@@ -20,9 +20,8 @@
 //!
 //! ## What the budget measures
 //!
-//! The text that `--format text` prints, header and trailer included. The
-//! structured answer carries the same items with their evidence fields and
-//! is not measured; the budget says so in `scope`.
+//! The text renderer retains its token budget contract. The complete serialized
+//! structured answer also has an independent byte budget, defaulting to 4,000 bytes.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -57,6 +56,9 @@ use self::navigation::{OpenGaps, navigation_of};
 /// The budget a pack gets when the caller names none.
 pub const DEFAULT_MAX_TOKENS: u64 = 2000;
 
+/// Maximum serialized size of a goal-pack response when the caller names none.
+pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 4_000;
+
 /// The largest budget a caller can ask for.
 pub const MAX_TOKENS_LIMIT: u64 = 200_000;
 
@@ -76,6 +78,9 @@ pub struct PackInput {
     /// answer names. Defaults to 2000.
     #[serde(default)]
     pub max_tokens: Option<u64>,
+    /// Maximum bytes in the complete serialized structured response. Defaults to 4,000.
+    #[serde(default)]
+    pub max_response_bytes: Option<usize>,
     /// The tokenizer to count with. Only `lexical-v1` is shipped and its
     /// count is exact for itself; without it the count is a declared upper
     /// bound, never an exact count.
@@ -129,6 +134,14 @@ pub struct PackInput {
     /// on how far it got, so it is not reproducible.
     #[serde(default)]
     pub time_ms: Option<u64>,
+}
+
+/// Measured boundary for the complete structured response.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+pub struct ResponseBudgetReport {
+    pub limit_bytes: usize,
+    pub used_bytes: usize,
+    pub scope: String,
 }
 
 /// How much of the candidate list a page delivered.
@@ -264,6 +277,8 @@ pub struct GoalPack {
     pub semantic_coverage: SemanticCoverage,
     /// The budget and what the rendered text costs.
     pub budget: BudgetReport,
+    /// The byte limit and measured size of this complete serialized response.
+    pub response_budget: ResponseBudgetReport,
     /// The snapshot the pack is frozen on.
     pub snapshot: SnapshotInfo,
     /// The way on: what expanding each delivered symbol reaches, and an
@@ -564,6 +579,13 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         basis: graph_basis(workspace, &built),
         change: change_report,
         adaptive: built_pack.adaptive,
+        response_budget: ResponseBudgetReport {
+            limit_bytes: input
+                .max_response_bytes
+                .unwrap_or(DEFAULT_MAX_RESPONSE_BYTES),
+            used_bytes: 0,
+            scope: "serialized_goal_pack".to_string(),
+        },
     })
 }
 
@@ -586,9 +608,77 @@ fn measure_label(kind: &MeasureKind) -> String {
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
     let input: PackInput = serde_json::from_value(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `pack` are not valid: {error}"))?;
-    let answer = pack(ctx, &input)?;
-    serde_json::to_value(answer)
-        .map_err(|error| format!("the answer of the goal `pack` is not serialisable: {error}"))
+    let limit = input
+        .max_response_bytes
+        .unwrap_or(DEFAULT_MAX_RESPONSE_BYTES);
+    let mut retry_input = input;
+    let mut compacted = false;
+    loop {
+        let answer = pack(ctx, &retry_input)?;
+        let mut value = serde_json::to_value(answer).map_err(|error| {
+            format!("the answer of the goal `pack` is not serialisable: {error}")
+        })?;
+        if compacted {
+            compact_response(&mut value);
+        }
+        match bounded_response(value, limit) {
+            Ok(value) => return Ok(value),
+            Err(error) if error.starts_with("pack response exceeds max_response_bytes") => {
+                if !compacted {
+                    compacted = true;
+                    continue;
+                }
+                let current = retry_input.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS);
+                if current == 0 {
+                    return Err(error);
+                }
+                retry_input.max_tokens = Some(next_response_token_budget(current));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+fn next_response_token_budget(current: u64) -> u64 {
+    if current > DEFAULT_MAX_TOKENS * 2 {
+        current / 2
+    } else {
+        current.saturating_sub(100)
+    }
+}
+
+fn compact_response(value: &mut Value) {
+    if let Some(summary) = value["summary"].as_str() {
+        let prefix = summary
+            .split_once(": ")
+            .map_or(summary, |(prefix, _)| prefix);
+        value["summary"] = Value::String(format!("{prefix}:"));
+    }
+    if value["adaptive"].is_object() {
+        value["selection"]["retrieval"] = Value::String("adaptive graph walk".to_string());
+    }
+    value["semantic_coverage"]["note"] =
+        Value::String("Selection completeness was not assessed.".to_string());
+    value["navigation"]["advisory"]["limits"] = Value::Array(vec![
+        Value::String("Coverage completeness is unknown.".to_string()),
+        Value::String("Unresolved graph edges are excluded.".to_string()),
+    ]);
+}
+
+fn bounded_response(mut value: Value, limit: usize) -> Result<Value, String> {
+    loop {
+        let serialized = serde_json::to_vec(&value).map_err(|error| error.to_string())?;
+        let used = serialized.len();
+        if value["response_budget"]["used_bytes"].as_u64() == Some(used as u64) {
+            if used > limit {
+                return Err(format!(
+                    "pack response exceeds max_response_bytes ({limit}); no structured response returned"
+                ));
+            }
+            return Ok(value);
+        }
+        value["response_budget"]["used_bytes"] = Value::from(used);
+    }
 }
 
 /// The answer of the goal `pack` as text.

@@ -82,6 +82,69 @@ fn a_rust_homonym_is_ambiguous_and_its_id_resolves_with_evidence() {
 }
 
 #[test]
+fn structured_response_obeys_its_complete_byte_budget() {
+    let dir = rust_project();
+    let answer = run_pack(dir.path(), json!({"symbols": ["run"]})).unwrap();
+    let bytes = serde_json::to_vec(&answer).unwrap().len();
+    assert!(
+        bytes <= DEFAULT_MAX_RESPONSE_BYTES,
+        "{bytes} bytes: {answer}"
+    );
+    assert!(
+        answer["items"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty())
+    );
+    assert_eq!(answer["response_budget"]["used_bytes"], bytes);
+    assert_eq!(
+        answer["response_budget"]["limit_bytes"],
+        DEFAULT_MAX_RESPONSE_BYTES
+    );
+
+    let refusal = run_pack(
+        dir.path(),
+        json!({"symbols": ["run"], "max_response_bytes": 10}),
+    )
+    .unwrap_err();
+    assert!(refusal.contains("max_response_bytes"), "{refusal}");
+}
+
+#[test]
+fn maximum_token_budget_contracts_in_bounded_retries() {
+    let mut remaining = MAX_TOKENS_LIMIT;
+    let mut attempts = 0;
+    while remaining > 0 {
+        remaining = next_response_token_budget(remaining);
+        attempts += 1;
+    }
+    assert!(attempts <= u64::BITS as usize);
+
+    let dir = rust_project();
+    let answer = run_pack(
+        dir.path(),
+        json!({"symbols": ["run"], "max_tokens": MAX_TOKENS_LIMIT}),
+    )
+    .unwrap();
+    assert!(!answer["items"].as_array().unwrap().is_empty());
+    assert!(serde_json::to_vec(&answer).unwrap().len() <= DEFAULT_MAX_RESPONSE_BYTES);
+}
+
+#[test]
+fn response_size_measurement_converges_across_digit_boundary() {
+    let mut value = json!({
+        "padding": "",
+        "response_budget": {"used_bytes": 0}
+    });
+    let empty_size = serde_json::to_vec(&value).unwrap().len();
+    value["padding"] = Value::String("x".repeat(9_998 - empty_size));
+    assert_eq!(serde_json::to_vec(&value).unwrap().len(), 9_998);
+
+    let bounded = bounded_response(value, 10_100).unwrap();
+    let final_size = serde_json::to_vec(&bounded).unwrap().len();
+    assert_eq!(bounded["response_budget"]["used_bytes"], final_size);
+}
+
+#[test]
 fn the_text_the_budget_measured_is_the_text_the_goal_renders() {
     let dir = rust_project();
     let answer = run_pack(dir.path(), json!({"intent": "parse", "max_tokens": 400})).unwrap();
@@ -453,6 +516,23 @@ mod adaptive {
 
         assert!(answer.get("adaptive").is_none(), "{answer}");
         assert!(!render(&answer).contains("selection: mode="));
+    }
+
+    #[test]
+    fn default_byte_budget_keeps_adaptive_items_usable() {
+        let dir = chain_project();
+        let answer = run_pack(
+            dir.path(),
+            json!({"symbols": ["decode"], "mode": "diagnose"}),
+        )
+        .unwrap();
+
+        assert!(!answer["items"].as_array().unwrap().is_empty(), "{answer}");
+        assert_eq!(answer["adaptive"]["policy"]["mode"], "diagnose");
+        assert!(
+            serde_json::to_vec(&answer).unwrap().len() <= DEFAULT_MAX_RESPONSE_BYTES,
+            "{answer}"
+        );
     }
 
     #[test]
