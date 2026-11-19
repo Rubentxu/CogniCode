@@ -10,9 +10,10 @@ use std::collections::HashSet;
 use crate::application::services::graph_queries::{
     CommunityDetection, CommunitySection, community_callflow,
 };
-use crate::domain::aggregates::call_graph::SymbolId;
+use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
 use crate::domain::value_objects::published_line;
 use crate::infrastructure::graph::analytics::community_detector::CommunityDetector;
+use crate::interface::cursor::{self, CursorContext};
 use crate::interface::mcp::handlers::{HandlerContext, HandlerError, HandlerResult};
 use crate::interface::symbol_identity::{
     Precision, default_provider_for_tool, precision_floor_for_tool,
@@ -35,6 +36,12 @@ pub struct GraphQueryInput {
     /// Maximum nodes to collect (default: 1500)
     #[serde(default = "default_budget")]
     pub budget: usize,
+    /// Resume a cut answer with the `continuation_token` of the previous
+    /// page, exactly as the `continue` link fills it. The token is anchored
+    /// to this workspace and to the graph revision it was minted from: a
+    /// token from another revision is refused, never reinterpreted.
+    #[serde(default)]
+    pub continuation_token: Option<String>,
 }
 
 fn default_max_depth() -> usize {
@@ -52,9 +59,20 @@ pub struct GraphQueryOutput {
     pub explanation: String,
     /// One line saying what the answer says.
     pub summary: String,
+    /// Whether the budget cut the answer and a cursor continues it.
+    pub has_more: bool,
+    /// The cursor to pass back as `continuation_token` for the next page.
+    ///
+    /// Opaque, and anchored to this workspace and to the revision of the
+    /// graph this page was read from: the same traversal resumes exactly
+    /// where this page stopped, and a cursor from another revision is
+    /// refused with its typed error, never reinterpreted. Published only
+    /// when `has_more` is true.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_continuation_token: Option<String>,
 }
 
-#[derive(Debug, serde::Serialize, JsonSchema)]
+#[derive(Debug, Clone, serde::Serialize, JsonSchema)]
 pub struct GraphQueryNode {
     pub id: String,
     pub label: String,
@@ -63,7 +81,7 @@ pub struct GraphQueryNode {
     pub why_matched: Vec<String>,
 }
 
-#[derive(Debug, serde::Serialize, JsonSchema)]
+#[derive(Debug, Clone, serde::Serialize, JsonSchema)]
 pub struct GraphQueryEdge {
     pub source: String,
     pub target: String,
@@ -72,8 +90,166 @@ pub struct GraphQueryEdge {
     pub confidence: f64,
 }
 
+/// One item of the canonical traversal: a discovered node, and the edge
+/// that discovered it (seeds carry none).
+///
+/// The traversal and the page are deliberately separate. The traversal is
+/// one sequence that depends on the question, the depth and the graph —
+/// never on the budget — and the page is a window into it. That is what
+/// makes the answer prefix-stable (CGH-084): a bigger budget extends a
+/// smaller answer instead of reordering it, and a cursor into the sequence
+/// resumes exactly where the previous page stopped.
+struct GraphQueryStreamItem {
+    node: GraphQueryNode,
+    edge: Option<GraphQueryEdge>,
+}
+
+/// The canonical traversal stream: seeds in keyword order, BFS per seed
+/// over outgoing dependencies, shared visited set.
+///
+/// The order is the graph's own: `find_by_name` and `dependencies` walk
+/// `BTreeMap`s, so the same graph publishes the same sequence on every run.
+///
+/// The walk visits items in canonical order; this keeps the ones the page
+/// shows. `start` skips the items earlier pages already returned, and the
+/// walk stops after `limit` kept items — one more than a full page, which
+/// is what tells the caller there is a next page without walking the whole
+/// graph for it.
+fn graph_query_stream(
+    graph: &CallGraph,
+    keywords: &[String],
+    max_depth: usize,
+    start: usize,
+    limit: usize,
+) -> Vec<GraphQueryStreamItem> {
+    let mut seeds: Vec<(SymbolId, Vec<String>)> = Vec::new();
+    for kw in keywords {
+        for sym in graph.find_by_name(kw) {
+            seeds.push((SymbolId::new(sym.fully_qualified_name()), vec![kw.clone()]));
+        }
+    }
+
+    let mut visited_nodes: HashSet<String> = HashSet::new();
+    let mut stream: Vec<GraphQueryStreamItem> = Vec::new();
+    // The item the walk is at, in the canonical order: the same index the
+    // cursor carries.
+    let mut position = 0usize;
+
+    'walk: for (seed_id, matched_kws) in &seeds {
+        let seed_str = seed_id.as_str();
+        if !visited_nodes.insert(seed_str.to_string()) {
+            continue;
+        }
+
+        if let Some(sym) = graph.get_symbol(seed_id) {
+            if position >= start {
+                stream.push(GraphQueryStreamItem {
+                    node: GraphQueryNode {
+                        id: seed_str.to_string(),
+                        label: sym.name().to_string(),
+                        kind: sym.kind().name().to_string(),
+                        source_path: Some(sym.location().file().to_string()),
+                        why_matched: matched_kws.clone(),
+                    },
+                    edge: None,
+                });
+                if stream.len() >= limit {
+                    break 'walk;
+                }
+            }
+            position += 1;
+        }
+
+        let mut frontier: Vec<(SymbolId, usize)> = vec![(seed_id.clone(), 0)];
+        let mut idx = 0;
+        while idx < frontier.len() {
+            let (current_id, depth) = frontier[idx].clone();
+            idx += 1;
+
+            if depth >= max_depth {
+                continue;
+            }
+
+            for (callee_id, _dep_type) in graph.dependencies(&current_id) {
+                let callee_str = callee_id.as_str().to_string();
+                if visited_nodes.insert(callee_str.clone()) {
+                    if let Some(sym) = graph.get_symbol(callee_id) {
+                        if position >= start {
+                            stream.push(GraphQueryStreamItem {
+                                node: GraphQueryNode {
+                                    id: callee_str.clone(),
+                                    label: sym.name().to_string(),
+                                    kind: sym.kind().name().to_string(),
+                                    source_path: Some(sym.location().file().to_string()),
+                                    why_matched: Vec::new(),
+                                },
+                                edge: Some(GraphQueryEdge {
+                                    source: current_id.as_str().to_string(),
+                                    target: callee_str.clone(),
+                                    relation: "calls".into(),
+                                    provenance: "Extracted".into(),
+                                    confidence: 1.0,
+                                }),
+                            });
+                            if stream.len() >= limit {
+                                break 'walk;
+                            }
+                        }
+                        position += 1;
+                    }
+                    frontier.push((callee_id.clone(), depth + 1));
+                }
+            }
+        }
+    }
+
+    stream
+}
+
+/// The revision identity of a loaded graph: a short hash over its symbols
+/// and edges in the graph's canonical order.
+///
+/// The traversal a cursor resumes depends on one thing — the graph the
+/// page was read from — and this names exactly that. Two builds that
+/// produce the same graph give the same revision, so a cursor keeps
+/// working across a rebuild that changed nothing; a graph that changed
+/// gives another revision, and the cursor for the old one is refused with
+/// its typed error (`snapshot_expired`) instead of resuming into a
+/// traversal that no longer exists. The store's checkpoint id is not used
+/// here on purpose: the binding a cursor needs is to the traversal's
+/// input, not to a counter, and the content hash works for every store —
+/// including the single-version ones whose checkpoint id is a placeholder.
+fn graph_revision(graph: &CallGraph) -> String {
+    let mut acc = String::new();
+    for (id, _) in graph.symbol_ids() {
+        acc.push_str(id.as_str());
+        acc.push('\n');
+    }
+    acc.push('#');
+    for (source, target, dep) in graph.all_dependencies() {
+        acc.push_str(source.as_str());
+        acc.push_str("->");
+        acc.push_str(target.as_str());
+        acc.push(':');
+        acc.push_str(&dep.to_string());
+        acc.push('\n');
+    }
+    cursor::short_hash(&acc)
+}
+
+/// The cursor travels with the payload the continuation has to pin: the
+/// envelope shape (`v`), the query it was minted for (its question, its
+/// depth) and the offset into the canonical traversal. The anchors
+/// (workspace, graph revision) live in the signed envelope itself —
+/// see [`crate::interface::cursor`].
+const GRAPH_QUERY_CURSOR_TAG: &str = "gq";
+/// The cursor payload version: bumping it without retiring the old read
+/// would silently reinterpret old offsets, so an unknown `v` is refused.
+const GRAPH_QUERY_CURSOR_VERSION: u64 = 1;
+
 /// Handle `graph_query` — natural language graph topology query.
-/// Simplified v1: keyword match + BFS from seed nodes.
+/// Simplified v1: keyword match + BFS from seed nodes, paginated by a
+/// signed cursor anchored to the graph revision.
 pub async fn handle_graph_query(
     ctx: &HandlerContext,
     input: GraphQueryInput,
@@ -99,80 +275,111 @@ pub async fn handle_graph_query(
                 "No keywords extracted from \"{}\": 0 nodes, 0 edges.",
                 input.question
             ),
+            has_more: false,
+            next_continuation_token: None,
         });
     }
 
-    let graph_ref = &graph;
+    // The cursor's anchors: this workspace, and the revision of the graph
+    // the page is read from. A cursor minted against another revision of
+    // another tree fails verification with its typed error — it does not
+    // resume, because what it would resume into is not the traversal that
+    // minted it.
+    let cursor_ctx = CursorContext {
+        workspace: ctx.working_dir().to_string_lossy().to_string(),
+        snapshot: graph_revision(&graph),
+    };
 
-    // Find seed nodes by matching keyword against symbol names
-    let mut seeds: Vec<(SymbolId, Vec<String>)> = Vec::new();
-    for kw in &keywords {
-        let matches = graph_ref.find_by_name(kw);
-        for sym in matches {
-            let sid = SymbolId::new(sym.fully_qualified_name());
-            seeds.push((sid, vec![kw.clone()]));
-        }
-    }
-
-    // BFS from seeds
-    let mut visited_nodes: HashSet<String> = HashSet::new();
-    let mut query_nodes: Vec<GraphQueryNode> = Vec::new();
-    let mut query_edges: Vec<GraphQueryEdge> = Vec::new();
-
-    for (seed_id, matched_kws) in &seeds {
-        let seed_str = seed_id.as_str();
-        if !visited_nodes.insert(seed_str.to_string()) {
-            continue;
-        }
-
-        // Add seed node
-        if let Some(sym) = graph_ref.get_symbol(seed_id) {
-            query_nodes.push(GraphQueryNode {
-                id: seed_str.to_string(),
-                label: sym.name().to_string(),
-                kind: sym.kind().name().to_string(),
-                source_path: Some(sym.location().file().to_string()),
-                why_matched: matched_kws.clone(),
-            });
-        }
-
-        // BFS: follow outgoing dependencies
-        let mut frontier: Vec<(SymbolId, usize)> = vec![(seed_id.clone(), 0)];
-        let mut idx = 0;
-        while idx < frontier.len() && visited_nodes.len() < input.budget {
-            let (current_id, depth) = frontier[idx].clone();
-            idx += 1;
-
-            if depth >= input.max_depth {
-                continue;
+    // Verify the cursor BEFORE traversing: a refused page pays nothing,
+    // and the refusal is the same typed error the rest of the cursor
+    // surface speaks (`garbled`, `workspace_mismatch`, `snapshot_expired`).
+    let offset = match input.continuation_token.as_deref() {
+        None => 0,
+        Some(token) => {
+            let refused = |reason: &str| {
+                HandlerError::InvalidInput(format!(
+                    "graph_query continuation refused: garbled: {reason}"
+                ))
+            };
+            let signed = cursor::verify_signed(token, &cursor_ctx).map_err(|e| {
+                HandlerError::InvalidInput(format!("graph_query continuation refused: {e}"))
+            })?;
+            if signed.tag != GRAPH_QUERY_CURSOR_TAG {
+                return Err(refused("the token is not a graph_query cursor"));
             }
-
-            for (callee_id, _dep_type) in graph_ref.dependencies(&current_id) {
-                let callee_str = callee_id.as_str().to_string();
-                if visited_nodes.insert(callee_str.clone()) {
-                    if let Some(sym) = graph_ref.get_symbol(callee_id) {
-                        query_nodes.push(GraphQueryNode {
-                            id: callee_str.clone(),
-                            label: sym.name().to_string(),
-                            kind: sym.kind().name().to_string(),
-                            source_path: Some(sym.location().file().to_string()),
-                            why_matched: Vec::new(),
-                        });
-                    }
-
-                    query_edges.push(GraphQueryEdge {
-                        source: current_id.as_str().to_string(),
-                        target: callee_str.clone(),
-                        relation: "calls".into(),
-                        provenance: "Extracted".into(),
-                        confidence: 1.0,
-                    });
-
-                    frontier.push((callee_id.clone(), depth + 1));
-                }
+            let v = signed
+                .payload
+                .get("v")
+                .and_then(serde_json::Value::as_u64)
+                .ok_or_else(|| refused("the cursor carries no payload version"))?;
+            if v != GRAPH_QUERY_CURSOR_VERSION {
+                return Err(refused(&format!(
+                    "cursor payload version {v} is not supported; this server speaks v{GRAPH_QUERY_CURSOR_VERSION}"
+                )));
             }
+            let q = signed
+                .payload
+                .get("q")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            let d = signed
+                .payload
+                .get("d")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(u64::MAX) as usize;
+            let o = signed
+                .payload
+                .get("o")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or_default() as usize;
+            // The offset indexes *this* traversal. A token replayed with
+            // another question or depth would skip into a different
+            // sequence, so it is refused rather than reinterpreted.
+            if q != cursor::short_hash(&input.question) || d != input.max_depth {
+                return Err(HandlerError::InvalidInput(
+                    "graph_query continuation refused: garbled: the cursor was minted for a different query".into(),
+                ));
+            }
+            o
         }
-    }
+    };
+
+    // The page fetches one item more than it shows: the extra item is not
+    // published, it is what proves there is a next page without walking
+    // the whole graph for it.
+    let stream = graph_query_stream(
+        &graph,
+        &keywords,
+        input.max_depth,
+        offset,
+        input.budget.saturating_add(1),
+    );
+    let shown = input.budget.min(stream.len());
+    let page = &stream[..shown];
+    let next_offset = offset + shown;
+
+    let query_nodes: Vec<GraphQueryNode> = page.iter().map(|item| item.node.clone()).collect();
+    let query_edges: Vec<GraphQueryEdge> =
+        page.iter().filter_map(|item| item.edge.clone()).collect();
+
+    // A page that brought nothing cannot continue: a zero-budget page, or
+    // one that ran past the end of the traversal, would mint a cursor to
+    // the offset it was already at, and a chain of tokens that never
+    // advances is worse than no token at all.
+    let has_more = input.budget > 0 && stream.len() > shown;
+    let next_continuation_token = has_more.then(|| {
+        cursor::encode_signed(
+            &cursor_ctx,
+            GRAPH_QUERY_CURSOR_TAG,
+            &serde_json::json!({
+                "v": GRAPH_QUERY_CURSOR_VERSION,
+                "q": cursor::short_hash(&input.question),
+                "d": input.max_depth,
+                "o": next_offset,
+            }),
+        )
+    });
 
     let explanation = format!(
         "Found {} nodes, {} edges in {} hops. Query: '{}'",
@@ -194,6 +401,8 @@ pub async fn handle_graph_query(
         edges: query_edges,
         explanation,
         summary,
+        has_more,
+        next_continuation_token,
     })
 }
 
@@ -801,4 +1010,376 @@ pub async fn handle_export_callflow(
         sections_drawn: callflow.sections_drawn,
         summary,
     })
+}
+
+// ============================================================================
+// Tests — graph_query continuation cursor (CGH-114)
+// ============================================================================
+
+#[cfg(test)]
+mod cursor_tests {
+    //! The cursor a cut `graph_query` answer publishes continues the same
+    //! traversal it was minted from, and nothing else.
+    //!
+    //! CGH-084 pinned the order of the traversal and made it prefix-stable:
+    //! a bigger budget extends a smaller answer. CGH-114 publishes that
+    //! stability as a continuation: page + cursor resumes exactly where
+    //! the page stopped, the cursor is bound to the revision of the graph
+    //! it was read from, and a cursor from another revision, another
+    //! query, or a tampered payload is refused with its typed error
+    //! instead of resuming into the wrong traversal.
+
+    use super::*;
+    use crate::domain::aggregates::call_graph::CallGraph;
+    use crate::domain::aggregates::symbol::Symbol;
+    use crate::domain::traits::graph_store::{GraphStore, StoreError};
+    use crate::domain::value_objects::file_manifest::FileManifest;
+    use crate::domain::value_objects::{Location, SymbolKind};
+    use crate::interface::mcp::handlers::HandlerContextBuilder;
+    use crate::interface::schema::schema_of;
+    use std::sync::{Arc, Mutex};
+
+    /// A store whose graph can be swapped: the revision the cursor is
+    /// bound to changes exactly when the traversal's input changes.
+    struct SwapStore {
+        graph: Mutex<Arc<CallGraph>>,
+    }
+
+    impl SwapStore {
+        fn new(graph: CallGraph) -> Self {
+            Self {
+                graph: Mutex::new(Arc::new(graph)),
+            }
+        }
+
+        fn replace(&self, graph: CallGraph) {
+            *self.graph.lock().unwrap() = Arc::new(graph);
+        }
+    }
+
+    impl GraphStore for SwapStore {
+        fn save_graph(&self, graph: &CallGraph) -> Result<(), StoreError> {
+            self.replace(graph.clone());
+            Ok(())
+        }
+        fn load_graph(&self) -> Result<Option<CallGraph>, StoreError> {
+            Ok(Some((**self.graph.lock().unwrap()).clone()))
+        }
+        fn load_graph_shared(&self) -> Result<Option<Arc<CallGraph>>, StoreError> {
+            Ok(Some(self.graph.lock().unwrap().clone()))
+        }
+        fn save_manifest(&self, _manifest: &FileManifest) -> Result<(), StoreError> {
+            Ok(())
+        }
+        fn load_manifest(&self) -> Result<Option<FileManifest>, StoreError> {
+            Ok(None)
+        }
+        fn clear(&self) -> Result<(), StoreError> {
+            Ok(())
+        }
+        fn exists(&self) -> Result<bool, StoreError> {
+            Ok(true)
+        }
+    }
+
+    /// A chain `root -> s0 -> s1 -> ... -> s{count-1}` discovered by the
+    /// question naming the seeds; the traversal is 1 + count nodes deep
+    /// enough (`max_depth >= count`) to be cut by a small budget.
+    fn chain_graph(count: usize) -> CallGraph {
+        let mut graph = CallGraph::new();
+        let root = graph.add_symbol(Symbol::new(
+            "root",
+            SymbolKind::Function,
+            Location::new("lib.rs", 1, 0),
+        ));
+        let mut prev = root;
+        for n in 0..count {
+            let s = graph.add_symbol(Symbol::new(
+                format!("s{n}"),
+                SymbolKind::Function,
+                Location::new("lib.rs", 2 + n as u32, 0),
+            ));
+            graph
+                .add_dependency(
+                    &prev,
+                    &s,
+                    crate::domain::value_objects::DependencyType::Calls,
+                )
+                .expect("both symbols are in the graph");
+            prev = s;
+        }
+        graph
+    }
+
+    fn context(graph: CallGraph) -> (HandlerContext, Arc<SwapStore>) {
+        let store = Arc::new(SwapStore::new(graph));
+        let ctx = HandlerContextBuilder::new()
+            .with_graph_store_arc(store.clone())
+            .build();
+        (ctx, store)
+    }
+
+    fn query(
+        question: &str,
+        max_depth: usize,
+        budget: usize,
+        token: Option<String>,
+    ) -> GraphQueryInput {
+        GraphQueryInput {
+            question: question.to_string(),
+            max_depth,
+            budget,
+            continuation_token: token,
+        }
+    }
+
+    /// The question that seeds the traversal: every node of the chain in
+    /// BFS order, 12 items — `root` plus `s0..s10`.
+    const QUESTION: &str = "root s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10";
+    const DEPTH: usize = 64;
+
+    #[tokio::test]
+    async fn a_cut_answer_publishes_a_cursor_that_resumes_exactly_where_it_stopped() {
+        let (ctx, _store) = context(chain_graph(11));
+
+        let page1 = handle_graph_query(&ctx, query(QUESTION, DEPTH, 5, None))
+            .await
+            .expect("the first page answers");
+        assert_eq!(page1.nodes.len(), 5);
+        assert!(page1.has_more, "12 items do not fit in a page of 5");
+        let token1 = page1
+            .next_continuation_token
+            .clone()
+            .expect("a cut page hands out its cursor");
+
+        let page2 = handle_graph_query(&ctx, query(QUESTION, DEPTH, 5, Some(token1.clone())))
+            .await
+            .expect("the cursor resumes the same traversal");
+        assert_eq!(page2.nodes.len(), 5);
+        assert!(page2.has_more);
+        let token2 = page2
+            .next_continuation_token
+            .clone()
+            .expect("a cut page hands out its cursor");
+        assert_ne!(
+            token1, token2,
+            "a repeated cursor would loop the chain forever"
+        );
+
+        let page3 = handle_graph_query(&ctx, query(QUESTION, DEPTH, 5, Some(token2)))
+            .await
+            .expect("the last page answers");
+        assert_eq!(page3.nodes.len(), 2, "the chain has 12 items: 5 + 5 + 2");
+        assert!(!page3.has_more, "the chain ends: no more, no cursor");
+        assert!(page3.next_continuation_token.is_none());
+
+        // Concatenating the pages rebuilds the whole traversal: no item
+        // is lost, repeated, or reordered.
+        let chained: Vec<&str> = page1
+            .nodes
+            .iter()
+            .chain(page2.nodes.iter())
+            .chain(page3.nodes.iter())
+            .map(|n| n.id.as_str())
+            .collect();
+        let whole = handle_graph_query(&ctx, query(QUESTION, DEPTH, 1000, None))
+            .await
+            .expect("a budget over the traversal answers");
+        let full: Vec<&str> = whole.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(
+            chained, full,
+            "the pages must concatenate into the full answer"
+        );
+        assert!(!whole.has_more);
+    }
+
+    #[tokio::test]
+    async fn a_bigger_budget_extends_a_smaller_answer_at_the_cursor_boundary() {
+        // The prefix-stability CGH-084 pinned inside one call: the page
+        // and the cursor keep it across calls. `page ++ cursor` equals the
+        // bigger budget, item for item.
+        let (ctx, _store) = context(chain_graph(11));
+
+        let small = handle_graph_query(&ctx, query(QUESTION, DEPTH, 4, None))
+            .await
+            .expect("page");
+        let token = small.next_continuation_token.clone().expect("cut page");
+        let next = handle_graph_query(&ctx, query(QUESTION, DEPTH, 4, Some(token)))
+            .await
+            .expect("continuation");
+        let merged: Vec<String> = small
+            .nodes
+            .iter()
+            .chain(next.nodes.iter())
+            .map(|n| n.id.clone())
+            .collect();
+        let merged_edges: Vec<(String, String)> = small
+            .edges
+            .iter()
+            .chain(next.edges.iter())
+            .map(|e| (e.source.clone(), e.target.clone()))
+            .collect();
+
+        let big = handle_graph_query(&ctx, query(QUESTION, DEPTH, 8, None))
+            .await
+            .expect("a bigger budget answers");
+        let big_ids: Vec<String> = big.nodes.iter().map(|n| n.id.clone()).collect();
+        assert_eq!(
+            merged, big_ids,
+            "page + cursor is the bigger budget's answer"
+        );
+        let big_edges: Vec<(String, String)> = big
+            .edges
+            .iter()
+            .map(|e| (e.source.clone(), e.target.clone()))
+            .collect();
+        assert_eq!(merged_edges, big_edges, "and its edges, in order");
+    }
+
+    #[tokio::test]
+    async fn a_cursor_from_another_graph_revision_is_refused() {
+        let (ctx, store) = context(chain_graph(11));
+        let page = handle_graph_query(&ctx, query(QUESTION, DEPTH, 5, None))
+            .await
+            .expect("page");
+        let token = page.next_continuation_token.clone().expect("cut page");
+
+        // The graph is rebuilt with one more symbol: the traversal the
+        // cursor indexes no longer exists, so the cursor is refused —
+        // honestly, with its typed error — and never resumed.
+        store.replace(chain_graph(12));
+        let refused = handle_graph_query(&ctx, query(QUESTION, DEPTH, 5, Some(token)))
+            .await
+            .expect_err("a cursor from another revision does not resume");
+        let message = refused.to_string();
+        assert!(
+            message.contains("SnapshotExpired"),
+            "the refusal names the typed reason it was minted for another revision: {message}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cursor_minted_for_another_query_is_refused() {
+        let (ctx, _store) = context(chain_graph(11));
+        let page = handle_graph_query(&ctx, query(QUESTION, DEPTH, 5, None))
+            .await
+            .expect("page");
+        let token = page.next_continuation_token.clone().expect("cut page");
+
+        // Same graph, different question: the offset would skip into a
+        // different traversal, so the cursor is refused, not reinterpreted.
+        let refused = handle_graph_query(&ctx, query("root s0 s1", DEPTH, 5, Some(token)))
+            .await
+            .expect_err("a cursor for another traversal does not resume");
+        assert!(
+            refused.to_string().contains("different query"),
+            "the refusal says why: {refused}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_tampered_cursor_is_refused() {
+        let (ctx, _store) = context(chain_graph(11));
+        let page = handle_graph_query(&ctx, query(QUESTION, DEPTH, 5, None))
+            .await
+            .expect("page");
+        let token = page.next_continuation_token.clone().expect("cut page");
+
+        // A cursor is opaque: rewriting a byte of its payload breaks the
+        // integrity tag the signed envelope carries.
+        let mut bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &token)
+            .expect("the cursor is valid base64");
+        // Flip one bit inside the JSON payload (well past the header).
+        let last = bytes.len() - 2;
+        bytes[last] ^= 0x01;
+        let tampered = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
+
+        let refused = handle_graph_query(&ctx, query(QUESTION, DEPTH, 5, Some(tampered)))
+            .await
+            .expect_err("a rewritten cursor is refused");
+        assert!(
+            refused.to_string().contains("Garbled"),
+            "the refusal names the typed tampering: {refused}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_page_that_brought_nothing_does_not_mint_a_stuck_cursor() {
+        let (ctx, _store) = context(chain_graph(11));
+        // A zero-budget page cannot advance, so it may not hand out a
+        // cursor to the offset it was already at.
+        let empty = handle_graph_query(&ctx, query(QUESTION, DEPTH, 0, None))
+            .await
+            .expect("a zero budget still answers");
+        assert!(empty.nodes.is_empty());
+        assert!(!empty.has_more, "an empty page must not loop the chain");
+        assert!(empty.next_continuation_token.is_none());
+    }
+
+    #[tokio::test]
+    async fn the_envelope_publishes_the_continue_link_for_a_cut_page() {
+        // The envelope owner (`hateoas::envelope_for`) builds the
+        // `continue` link from the published `has_more` and the cursor the
+        // answer carries, filled into the input argument the schema
+        // declares. The link is the machine-readable continuation: an
+        // agent that follows it calls exactly the resume this module
+        // serves.
+        let (ctx, _store) = context(chain_graph(11));
+        let page = handle_graph_query(&ctx, query(QUESTION, DEPTH, 5, None))
+            .await
+            .expect("page");
+        let token = page.next_continuation_token.clone().expect("cut page");
+
+        let arguments =
+            serde_json::Map::from_iter([("question".to_string(), serde_json::json!(QUESTION))]);
+        let result = serde_json::to_value(&page).expect("the page serializes");
+        let handle_ctx = crate::interface::hateoas::HandleContext {
+            workspace: ctx.working_dir().to_string_lossy().to_string(),
+            snapshot: "test".to_string(),
+        };
+        let envelope = crate::interface::hateoas::envelope_for(
+            "graph_query",
+            &arguments,
+            &result,
+            &handle_ctx,
+        );
+
+        let link = envelope
+            .links
+            .iter()
+            .find(|l| l.rel == "continue")
+            .expect("a cut answer publishes its continuation");
+        assert_eq!(link.tool, "graph_query");
+        assert_eq!(
+            link.required_args
+                .get("continuation_token")
+                .and_then(serde_json::Value::as_str),
+            Some(token.as_str()),
+            "the link refills the call with the cursor the answer published"
+        );
+        assert!(
+            envelope.budget.page.is_some(),
+            "the budget names the signed page handle of the continuation"
+        );
+    }
+
+    #[test]
+    fn the_cursor_is_declared_in_the_input_and_output_contracts() {
+        // AC #1 says the cursor appears in the schema: the published
+        // contract is derived from the structs, so the field is here, or
+        // it is nowhere a client can read.
+        let input = schema_of::<GraphQueryInput>();
+        let props = input.get("properties").expect("the input has properties");
+        assert!(
+            props.get("continuation_token").is_some(),
+            "the input schema must declare the cursor: {input:?}"
+        );
+
+        let output = schema_of::<GraphQueryOutput>();
+        let props = output.get("properties").expect("the output has properties");
+        assert!(
+            props.get("has_more").is_some() && props.get("next_continuation_token").is_some(),
+            "the output schema must publish the cut and its cursor: {output:?}"
+        );
+    }
 }

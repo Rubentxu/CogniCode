@@ -5654,6 +5654,14 @@
             "minimum": 0,
             "type": "integer"
           },
+          "continuation_token": {
+            "default": null,
+            "description": "Resume a cut answer with the `continuation_token` of the previous\npage, exactly as the `continue` link fills it. The token is anchored\nto this workspace and to the graph revision it was minted from: a\ntoken from another revision is refused, never reinterpreted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "max_depth": {
             "default": 3,
             "description": "Maximum BFS depth from seed nodes (default: 3)",
@@ -5934,6 +5942,17 @@
               "explanation": {
                 "type": "string"
               },
+              "has_more": {
+                "description": "Whether the budget cut the answer and a cursor continues it.",
+                "type": "boolean"
+              },
+              "next_continuation_token": {
+                "description": "The cursor to pass back as `continuation_token` for the next page.\n\nOpaque, and anchored to this workspace and to the revision of the\ngraph this page was read from: the same traversal resumes exactly\nwhere this page stopped, and a cursor from another revision is\nrefused with its typed error, never reinterpreted. Published only\nwhen `has_more` is true.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "nodes": {
                 "items": {
                   "$ref": "#/$defs/GraphQueryNode"
@@ -5953,7 +5972,8 @@
               "nodes",
               "edges",
               "explanation",
-              "summary"
+              "summary",
+              "has_more"
             ],
             "title": "GraphQueryOutput",
             "type": "object"
