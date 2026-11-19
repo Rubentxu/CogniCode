@@ -5,7 +5,7 @@
 > de estado: donde este documento y el ROADMAP diverjan, manda el ROADMAP y
 > este snapshot se considera obsoleto hasta su próxima regeneración.
 >
-> **Snapshot**: 2026-11-15, sobre `b9776403765321e6c0536472b4ae4140a789dac9` (la
+> **Snapshot**: 2026-11-19, sobre `ca38c4beebb46d60c29f8cd3331da2318428a3f8` (la línea CAA ya está integrada: el analizador consume cualquier proveedor de versiones por puertos SCM neutrales y el adapter Git exacto los implementa, los snapshots se dirigen por revisión y reutilizan contenido, la evidencia ChangeSet llega al planificador de trabajo afectado, los detectores se reutilizan por identidad de entrada en capas, el modo IncrementalComplete sólo reclama Pass con cobertura honesta, la planificación es consciente de coste con single-flight y cancelación segura, los git hooks gestionados son thin clients del lector de cambios, y el coste de cada fase de una respuesta del grafo se publica con su baseline instrumentada; el SDK está bumpado a `0.104.0` (PR #925, tag `v0.104.0`, sin release de GitHub); la
 > incrementalidad ya está integrada: el grafo se reconstruye sólo donde cambió,
 > el servicio dice cuánto conservó, y el escaneo declara los ficheros que no
 > puede fechar ni los que no puede leer; los recuentos que el producto
@@ -501,21 +501,34 @@
 > test —el contrato que fijaba la frescura de los goals que leen el árbol, que
 > la unidad anterior cambió a propósito— y lo corrigió TASK-321 (`a55d0c4e`);
 > el recibo del bloque lo escribe su cierre.
-> Versión del workspace: `0.103.1`. Última release publicada: `v0.103.1`
-> (2026-11-11, 8 assets).
+> Versión del workspace: `0.104.0` (bump `c7ffec4a`, merge PR #925; el tag
+> anotado `v0.104.0` existe sobre `211b2e9a`, pero no es la release de
+> GitHub: consultada el 2026-11-19, `v0.104.0` no figura entre las releases
+> publicadas). Última release publicada: `v0.103.1` (2026-11-11, 16 assets).
 >
 > **La historia vive en el Journal**; aquí sólo vive el estado.
 
-## Qué cambió desde el snapshot anterior (`6ca67fde794f442a940fd6f4d66f32f006a978ad` → `b9776403765321e6c0536472b4ae4140a789dac9`)
+## Qué cambió desde el snapshot anterior (`d9c441c48bea3b421867c9f1d22950b035153179` → `ca38c4beebb46d60c29f8cd3331da2318428a3f8`)
 
-Entre una punta y otra entraron **30 commits** (`git rev-list --count 6ca67fde794f442a940fd6f4d66f32f006a978ad..b9776403765321e6c0536472b4ae4140a789dac9`).
+Entre una punta y otra entraron **40 commits** (`git rev-list --count d9c441c48bea3b421867c9f1d22950b035153179..ca38c4beebb46d60c29f8cd3331da2318428a3f8`).
+
+El snapshot anterior declaraba un puntero que ya no existe en esta historia
+(`b9776403765321e6c0536472b4ae4140a789dac9`): el tip al que apuntaba se
+reescribió al entrar el bloque 6 en `main`; sus equivalentes alcanzables
+desde HEAD son `0b06063f` (TASK-318), `0e670ebf` (TASK-320), `1f24b675`
+(TASK-319) y `9ee8c2c9` (TASK-300), y las filas conservan la cita original
+como hace la prosa del Journal. La base de esta comparación es el commit que
+escribió aquel snapshot —el recibo del bloque 6, `d9c441c4`—, que sí existe y
+es ancestro de HEAD.
 Lo que sigue no es una lista de intenciones: cada fila dice qué se movió y
 en qué commits está; la medición de cada unidad está en su tarea de Backlog y,
 cuando la hay, en su recibo del `JOURNAL`. La tabla lleva las quince unidades
-del bloque 6; los quince commits anteriores —la regeneración del snapshot y el
-recibo del bloque 4, las diez tareas del bloque 5 con la corrección de su rojo,
-y el recibo del bloque 5— se cuentan en la prosa de la cabecera y tienen su
-recibo en el `JOURNAL`.
+del bloque 6 y veinte filas nuevas que cuentan las veinticuatro unidades
+del rango: de los 40 commits, 15 son merges de PR, 1 es un `cargo fmt` sobre el
+drift de merges anteriores y 24 son las unidades —TASK-322, el medidor de seams
+y sus dos refrescos, los dos lotes de laboratorios herméticos, la ancla golden
+de Assurance, la línea CAA-01..CAA-10 con sus dos commits de revisión y el bump
+`0.104.0`—; algunas filas agrupan los dos commits de una misma unidad.
 
 | Qué cambió | Commit | Lo que se midió |
 |---|---|---|
@@ -534,7 +547,27 @@ recibo en el `JOURNAL`.
 | El mapa de dueños de `impl` dice lo que el código escribe | `665fc694` (TASK-320, #907) | El defecto D6 —un `impl` anidado en un cuerpo de función concedía propiedad a todo el fichero— quedó resuelto por el recorrido por ámbitos de TASK-318, y este commit lo pina con un test de integración y con el motivo escrito. RED con el recorrido antiguo (`left: ["call_it"], right: []`); GREEN: 2/2; el contrato de TASK-318 → 6/6; los unitarios de `naming` → 58/58. El defecto D5 queda DECIDIDO, no implementado, y el doc lo dice con esas palabras. |
 | El hueco de la ruta sin índice se ve en la cobertura | `e6e2140e` (TASK-319, #908) | La ruta sin índice rechazaba llamadas que la ruta con índice publica, y lo peor no era el rechazo: era que no dejaba rastro. RED: las referencias pendientes del fichero eran `[]`; el control —una llamada que el fichero no nombra— y la ruta con índice pasaban antes y después. GREEN: `the_hole_of_the_file_route_is_visible` → 3/3; el contrato de TASK-280 → 21/21; los unitarios de `pending_reference` → 5/5 (tres nuevos). |
 | La latencia que el catálogo publica es un techo, no un coste | `b9776403` (TASK-300, #909) | `estimated_latency_ms` no decía qué era: el catálogo declaraba 40 ms para `search_content` y 20 ms para `list_files`, y las dos herramientas hacen el MISMO recorrido del árbol, que sobre este repositorio lee 3 057 ficheros y tarda 645 ms. El número es el techo que el producto concede al trabajo de la herramienta, y ahora significa lo mismo para todas; las dos publican 1 000 ms y `latency_basis` dice de dónde sale el número. RED: los tres tests nuevos fallaban; GREEN: `the_latency_the_catalog_publishes_is_a_ceiling` → 3/3, el contrato del plazo del despacho → verde, la paridad del catálogo → 5/5, el esquema del hilo → 11/11. |
-## Release: la última publicada es la v0.103.1
+| El motivo del rechazo sale del juicio y no se vuelve a derivar | `a1324647` (TASK-322) | El hueco que dejó TASK-319: la ruta sin índice contaba como hueco TODO rechazo cuando el fichero declaraba el nombre que la llamada nombra, incluso los rechazos que la ruta SÍ puede probar foráneos. Ahora el juicio (`CallJudgment`) dice POR QUÉ rechazó y la regla de qué hueco es hueco vive en un método. RED: una llamada a través de una dependencia externa dejaba una referencia `Unresolved`; GREEN: `the_hole_of_the_file_route_is_visible` → 5/5, el contrato de TASK-280 → 21/21 con sus recuentos sin cambio, los unitarios de `pending_reference` → 5/5. |
+| El medidor de seams de `WorkspaceSession` y su contrato | `b3ec5a85` (CGH-010, #912) | La regla acordada: ninguna extracción sin medición previa. El instrumento declara grupos de responsabilidad, mide radios de impacto por crates consumidores y caracterización por test real, y decide el veredicto READY. Veredicto medido: ningún grupo es extraíble sin romper la fachada; un contrato (`scripts/ci/test_seam_measurement.py`) impide que el informe caduque en silencio. |
+| La medición del seam se refresca sobre el HEAD actual | `fdff045d` y `4c3e6158` | TASK-318..322 añadieron tests: 337 ficheros leídos frente a 333. El contrato del instrumento pasa con el doc refrescado; el refresco es mecánico y lo exige el propio instrumento. |
+| Los repos laboratorio usan el git real, sin gobernanza | `30385bd1` (#914) y `192f7e3d` (#915) | Los tests que crean repos temporales y comitean caían contra la capa global de gobernanza de git del PATH: el commit fallaba y el test culpaba al producto. Se fija PATH al git del sistema dentro de los repos laboratorio —también en los `mod tests` de `src`—; la gobernanza sigue intacta para los humanos y los repos reales. |
+| El golden del CBOR de Assurance fija la serialización | `7d69f76a` (#916) | El digest depende del orden de campos compartido con Kotlin, y hasta hoy se recalculaba sobre el propio envelope: una reordenación pasaba desapercibida. Queda versionado el export exacto (`tests/data/assurance_golden_v1.cbor`) con regeneración explícita, y un test fija que `architecture` sigue viajando como Unsupported con motivo en `gaps[]`. |
+| Identidad de fuente y puertos SCM neutrales | `e9a3f9c9` (CAA-02, CGH-020, #918) | El vocabulario que faltaba para que el analizador consuma cualquier proveedor de versiones sin hablar Git: `SourceRef`, `SourceRevision`, `SourceInventory`, `ChangeSet` con Added/Deleted/Modified/Renamed/Copied y Unknown conservador, y los puertos `RevisionReader`, `ChangeReader`, `WorkingCopyReader`. El `RevisionHandle` es opaco y no redefine el `RevisionId` canónico. |
+| El contrato de los puertos SCM se fija con un proveedor falso | `e65b434e` | Trece tests sin Git, sin disco y sin red: la identidad de contenido como clave de reutilización, la clasificación conservadora y los cuatro fallos cerrados con nombre. RED capturado antes de existir el módulo (E0432); GREEN: 13/13, fmt y clippy `-D warnings`. |
+| Publicar qué coste tuvo cada fase de una respuesta del grafo | `e3279283` (CAA-01, CGH-019, #919) | La baseline de CAA-01 tiene que distinguir un cache hit de un parse frío: el producto reporta el coste de cada fase que corrió —walk, parse, ingest, resolve, build, cache lookup, serialization—. Las fases que no corrieron quedan ausentes: «no medido», nunca cero. |
+| El punto de entrada de medida vuelve a existir | `b55c9c57` | La línea `def` de `measure()` se perdió en task-173 y dejaba el módulo con un cuerpo huérfano que no podía correr. Restaurado, y probado que el módulo importa. |
+| La baseline de coste frío, templado e incremental por fase | `19da58e9` | Un corpus determinista con las cinco clases de cambio, un runner que conduce la ruta pública del CLI sobre él con caché aislada, y contratos sobre el instrumento: las respuestas parciales y los runs templados que reconstruyeron son FAILs —un número no puede describir un camino distinto del de su escenario. |
+| El adapter Git exacto sobre los puertos SCM | `2ce61172` (CAA-03, CGH-021, #920) | HEAD, index, árbol de trabajo y untracked se leen cada uno desde donde vive (`ls-tree` + `cat-file --batch`, `ls-files --stage`, `diff --cached`, `status -z`); argv fijo sin shell, todo NUL-safe y fail-closed con `ScmError` nombrado —nunca un `Ok(vacío)` que finja «no cambió nada»—. |
+| Snapshots inmutables dirigidos por revisión, con reutilización de contenido | `dfc9c1a7` (CAA-04, CGH-022, #921) | La caché durable se extiende del árbol actual a muchas revisiones: una entrada atómica e inmutable por linaje; los commits divergentes reabiertos reproducen sus hechos mientras los dos siguen válidos; el GC por cuota nunca elimina un snapshot referenciado. |
+| La evidencia ChangeSet llega al planificador de trabajo afectado | `f990ec84` (CAA-05, CGH-024, #922) | `scm_delta` es el seam de la evidencia SCM al `FactDelta` del kernel: identidad de snapshot por revisión, emparejamiento de renombrados desde los inventarios, y hechos de evidencia que lo que un triple diff no ve el planificador lo escala por su propia regla conservadora. Arreglado: el planificador promovía modificaciones emparejadas a Unknown. |
+| Los resultados de los detectores se reutilizan por identidad de entrada en capas | `9418ba2f` (CAA-06/CAA-07, CGH-025, #923) | Una corrida de detector se registra con su identidad en capas —digests de reglas, capacidades efectivas, parsers y read-set—: editar una regla no re-ejecuta un parser intacto, y la decisión de reutilización reporta exactamente las capas que caducaron. Persistencia: un índice JSON atómico por directorio de caché; un fichero corrupto cuesta trabajo, nunca corrección. |
+| `IncrementalComplete` compone snapshots con cobertura lógica honesta | `c24dd047` y `8fd6c980` (CAA-08, CGH-026, #924) | Un único dueño puro une el plan de trabajo afectado (CAA-05), la reutilización probada (CAA-06/07) y el veredicto: Pass sólo cuando todo el trabajo planeado se re-ejecuta o se reutiliza contra los snapshots que el plan nombra. La revisión goldfish cerró los huecos de honestidad: un plan cuyo `to_snapshot` no es el candidato bloquea, y un plan de trabajo vacío en modo que reclama completitud amoneda `empty_work_plan`, no un Pass vacuo. |
+| El SDK sube a `0.104.0` | `c7ffec4a` (release, #925) | Lleva la línea CAA (`domain::scm`, planificador y bridge de change-tracking, reutilización de detectores, veredictos complete-snapshot) a Guard, que consume `cognicode-core` por tag de git. Tag anotado `v0.104.0` sobre `211b2e9a`; sin release de GitHub (medido 2026-11-19). |
+| La planificación es consciente de coste, con single-flight y cancelación segura | `74f9e82b` (CAA-09, CGH-027, #926) y `421e3c98` | Admisión acotada justa con CI, estimaciones de coste medidas sobre el autorizador de presupuesto del dominio, `WorkKey` single-flight, cancelación por revisión con refcounts de objetos compartidos y comparación de rutas daemon-vs-direct. La revisión (`421e3c98`) cerró los huecos: reserva de presupuesto atómica con la admisión, `catch_unwind` en el leader para que los joiners reciban `ComputeFailed` en vez de colgar, y una bandera de cancelación por joiner con espera acotada. |
+| Los git hooks gestionados son thin clients del lector de cambios | `75d518b3` (CAA-10, CGH-028, #927) y `7fa30904` | `cognicode hooks install|uninstall|status|run` gestiona shims identificados por marcador en el directorio efectivo de hooks. Los eventos de gate (pre-commit, pre-push) fallan cerrados en NotPass e Inconclusive; los de observación nunca bloquean; el staging parcial se analiza del índice exacto y los paths sin mergear bloquean. La revisión independiente (`7fa30904`) cerró el bypass del pre-push: la punta de una ref nueva es revisión registrada o el veredicto es Inconclusive, y `install` rechaza lo que no puede entrecomillar. |
+| Los timings por fase no rompen la paridad calculado-vs-servido | `18dedfdf` | `e3279283` publicó `timings_ms` junto a `elapsed_ms`, y la comparación de respuestas fallaba en main por ver el reloj de dos maneras. El test excluye ambos campos, que son el mismo reloj que el contrato ya excluía. |
+| El bump de version del workspace a `0.104.0` queda citado | este cierre | La guarda `test_roadmap_or_journal_cites_the_workspace_version` pinea que `Cargo.toml [workspace.package].version` aparezca en ROADMAP o JOURNAL. El bump `c7ffec4a` movió el workspace sin anotar el delta en ningún dos; la regeneración del snapshot lo anota aquí y en el `JOURNAL`. |
+## Release: la última publicada sobre esta línea es la v0.103.1
 
 | Tag | Estado | Por qué |
 |---|---|---|
@@ -549,7 +582,9 @@ recibo en el `JOURNAL`.
 | `v0.102.0` | tag, sin release | su suite de candidato encontró dos defectos reales (un cert y un test de snapshot) |
 | `v0.102.1` | publicada (2026-11-07, 8 assets) | lleva los dos arreglos; instalada en local |
 | `v0.103.0` | publicada (2026-11-09, 8 assets) | la anterior |
-| `v0.103.1` | **publicada** (2026-11-11, 8 assets) | SDK en crates.io y GitHub Releases; lleva la baja del Explorer en árbol y los nueve arreglos de la auditoría |
+| `v0.103.1` | **publicada** (2026-11-11, 8 assets; la API de GitHub cuenta 16 hoy) | SDK en crates.io y GitHub Releases; lleva la baja del Explorer en árbol y los nueve arreglos de la auditoría |
+| `v0.104.0` | tag anotado sobre `211b2e9a`, sin release de GitHub | el bump `c7ffec4a` lleva el SDK a 0.104.0 y desbloquea CGH-023; medido 2026-11-19: `gh release view v0.104.0` responde «release not found» |
+| `v0.105.0` | publicada (2026-11-17, 12 assets), fuera de este árbol | su corte `3c96a90d` vive en la línea de `origin/main` posterior a esta base: no es alcanzable desde el SHA declarado, así que este snapshot no la documenta —la declara sólo como hecho externo medido por la API de GitHub— |
 
 Un tag que no llegó a publicarse no se mueve. `v0.101.27` sí se publicó, tras
 pasar su gate de candidato sobre el clon limpio —**6507 pruebas, 0 en rojo**—
@@ -1441,23 +1476,18 @@ escrito en su recibo: el radio de mutación quedó vacío y el crate del
 calendario no estaba en su turno, así que no se escribe línea de ancla; su
 recibo está en el Journal (`a07f2bff`).
 
-El sexto bloque está en vuelo en este árbol: su gate salió rojo en un test —el
-contrato que fijaba la frescura de los goals que leen el árbol, que TASK-317
-cambió a propósito— y lo corrigió TASK-321 (`a55d0c4e`); el recibo del bloque
-lo escribe su cierre.
-
-Y los contratos de producto están en rojo en este árbol, y el rojo es de
-TASK-300 (`b9776403`): el campo `latency_basis` —el que dice de dónde sale el
-número de latencia— se publica en el catálogo maestro (`/tools/58` y
-`/tools/73`) y el esquema publicado no lo declara, así que la comprobación
-responde «Additional properties are not allowed ('latency_basis' was
-unexpected)»; y la captura del runtime (`product/tool-catalog-runtime.json`)
-sigue con la latencia anterior —20 ms para `list_files` y 40 ms para
-`search_content`, donde el maestro dice 1 000—. Quedan en rojo cuatro
-aserciones: `test_committed_catalog_is_self_consistent_and_schema_valid`,
-`test_every_published_document_validates`,
-`test_the_runtime_metadata_agrees_with_the_capture` y
-`test_the_committed_master_is_synchronized`. La suite entera da rc=1.
+El sexto bloque cerró con quince tareas y su gate verde sobre `bc3e2c46` —4 106
+unitarios, 1 741 de integración (2 omitidos), 950 tests de la UI, 39 suites de
+contrato con 485 casos y `cargo fmt` + `clippy` rc=0—; los mutantes no se
+midieron (radio vacío, calendario fuera de turno) y su recibo está en el
+Journal (`d9c441c4`). El rojo de los contratos de producto que este snapshot
+declaraba abierto —el esquema publicado sin `latency_basis` y la captura del
+runtime con la latencia vieja— quedó corregido en el propio cierre del bloque
+(`d9c441c4`): medido hoy, las cuatro aserciones pasan y la suite da rc=0. El
+séptimo bloque no está en vuelo sobre esta línea: su base declarada en el
+recibo (`bc3e2c46`) no es alcanzable desde HEAD —la entrada del bloque 6 en
+`main` reescribió aquella punta—, y lo que sí entró después son las unidades
+de la línea CAA que cuenta la tabla siguiente.
 
 Entre cierres de bloque sólo se afirma que cada tarea cumple su criterio, no
 que `main` esté verde.

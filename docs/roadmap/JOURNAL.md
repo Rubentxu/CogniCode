@@ -39892,3 +39892,41 @@ que publica el goal que sí lo carga.
   inventado.
 
 **La base del bloque 7 es `bc3e2c46`.**
+---
+
+## Snapshot operativo regenerado y delta de versión 0.104.0 anotado (2026-11-19)
+
+**Qué estaba roto.** `python3 scripts/ci/test_roadmap_coherence.py` daba dos
+rojos documentales: `test_current_sha_matches_head` —CURRENT.md declaraba
+`b97764037653`, cuya punta se reescribió al entrar el bloque 6 en `main` y ya
+no es alcanzable desde HEAD— y
+`test_roadmap_or_journal_cites_the_workspace_version` —el bump `c7ffec4a`
+(PR #925, merge `211b2e9a`) subió el workspace de `0.103.1` a **`0.104.0`** y
+ningún ROADMAP ni JOURNAL citaba esa versión. No es un defecto del producto:
+es el desfase que dejó la entrada de la línea CAA en `main`.
+
+**Qué cambia.** Sólo la documentación del roadmap:
+
+- La cabecera de `CURRENT.md` declara la punta real de la línea vigente:
+  `ca38c4beebb46d60c29f8cd3331da2318428a3f8` (merge PR #927), a **0 commits**
+  de la base con `main` (`git rev-list --count ca38c4be..ca38c4be` = 0; la
+  ventana del contrato es de 20). El SHA de `origin/main` (`fa38694c`) no se
+  pudo declarar: no es ancestro de HEAD y el contrato lo rechaza por
+  alcanzabilidad.
+- «Qué cambió desde el snapshot anterior» pasa a `d9c441c4` → `ca38c4be`
+  (40 commits medidos con `git rev-list --count`): las quince filas del
+  bloque 6 se conservan con su cita original, y veinte filas nuevas cuentan
+  las veinticuatro unidades del rango —TASK-322, el medidor de seams, los
+  laboratorios herméticos, el golden de Assurance y la línea CAA-01..CAA-10
+  con el bump `0.104.0`—.
+- La versión del workspace y la release quedan declaradas: workspace
+  **`0.104.0`**, tag anotado `v0.104.0` sobre `211b2e9a` **sin release de
+  GitHub** (medido 2026-11-19: `gh release view v0.104.0` responde «release
+  not found»); la última release publicada sobre esta línea sigue siendo
+  `v0.103.1` (2026-11-11). `v0.105.0` (2026-11-17, 12 assets) es un hecho
+  externo de la línea posterior de `origin/main`, no alcanzable desde el SHA
+  declarado.
+- El rojo de contratos de producto que el snapshot viejo declaraba abierto
+  (esquema sin `latency_basis`, captura con la latencia vieja) estaba ya
+  corregido en `d9c441c4`: medido hoy, las cuatro aserciones pasan y la suite
+  da rc=0.
