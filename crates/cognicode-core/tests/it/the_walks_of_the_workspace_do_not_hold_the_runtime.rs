@@ -76,6 +76,7 @@ fn workspace(count: usize) -> (tempfile::TempDir, PathBuf) {
 /// The search of a literal marker, over the whole workspace.
 fn search_input(pattern: &str) -> SearchContentInput {
     SearchContentInput {
+        continuation_token: None,
         pattern: pattern.to_string(),
         path: None,
         file_glob: None,

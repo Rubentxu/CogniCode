@@ -2030,6 +2030,12 @@ pub struct SearchContentInput {
 
     /// Number of context lines around matches (default: 2)
     pub context_lines: Option<u32>,
+
+    /// Resume a cut answer with the `continuation_token` of the previous
+    /// page, exactly as the `continue` link fills it. The token is anchored
+    /// to this workspace and to the revision of the tree this page was read
+    /// from: a token from another revision is refused, never reinterpreted.
+    pub continuation_token: Option<String>,
 }
 
 #[allow(dead_code)]
@@ -2067,6 +2073,20 @@ pub struct SearchContentOutput {
     /// existed reads as "unknown", never as "complete".
     #[serde(default = "crate::interface::coverage::CoverageInfo::unmeasured")]
     pub coverage: crate::interface::coverage::CoverageInfo,
+
+    /// Whether the page cut the stream and a cursor continues it.
+    #[serde(default)]
+    pub has_more: bool,
+
+    /// The cursor to pass back as `continuation_token` for the next page.
+    ///
+    /// Opaque, and anchored to this workspace and to the revision of the
+    /// tree this page was read from: the same query resumes exactly where
+    /// this page stopped, and a cursor from another revision is refused
+    /// with its typed error, never reinterpreted. Published only when
+    /// `has_more` is true.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_continuation_token: Option<String>,
 }
 
 /// Input for list_files tool

@@ -73,6 +73,31 @@ impl FileOperationsService {
             .map_err(|e| AppError::InternalError(format!("the content search panicked: {e}")))?
     }
 
+    /// One page of the content search, off the runtime.
+    pub(crate) async fn search_content_page_off_the_runtime(
+        self: &Arc<Self>,
+        input: SearchContentRequest,
+        offset: usize,
+    ) -> AppResult<SearchContentResult> {
+        let service = Arc::clone(self);
+        off_the_runtime(move || service.search_content_page(input, offset, None))
+            .await
+            .map_err(|e| AppError::InternalError(format!("the content search panicked: {e}")))?
+    }
+
+    /// The revision of the tree a content search would read, off the
+    /// runtime. The cursor is verified against it before any page is cut.
+    pub(crate) async fn search_content_revision_off_the_runtime(
+        self: &Arc<Self>,
+        input: &SearchContentRequest,
+    ) -> AppResult<String> {
+        let service = Arc::clone(self);
+        let input = input.clone();
+        off_the_runtime(move || service.search_content_revision(&input))
+            .await
+            .map_err(|e| AppError::InternalError(format!("the content search panicked: {e}")))?
+    }
+
     /// The listing of the tree, off the runtime.
     ///
     /// The listing walks the same tree the content search walks, and it

@@ -8947,6 +8947,13 @@
               "null"
             ]
           },
+          "continuation_token": {
+            "description": "Resume a cut answer with the `continuation_token` of the previous\npage, exactly as the `continue` link fills it. The token is anchored\nto this workspace and to the revision of the tree this page was read\nfrom: a token from another revision is refused, never reinterpreted.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "file_glob": {
             "description": "Glob pattern to filter files (e.g., \"*.rs\")",
             "type": [

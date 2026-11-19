@@ -258,6 +258,7 @@ mod tests {
             .unwrap();
 
             let input = SearchContentInput {
+                continuation_token: None,
                 pattern: "fn".to_string(),
                 path: None,
                 file_glob: Some("*.txt".to_string()),

@@ -209,12 +209,21 @@ pub async fn handle_edit_file(
     }
 }
 
+/// The cursor tag of the content search: a token carrying another tag is
+/// not a content-search cursor and is refused as garbled.
+const SEARCH_CONTENT_CURSOR_TAG: &str = "sc";
+/// The cursor payload version: bumping it without retiring the old read
+/// would silently reinterpret old offsets, so an unknown `v` is refused.
+const SEARCH_CONTENT_CURSOR_VERSION: u64 = 1;
+
 /// Handler for search_content tool
 ///
 /// Search file contents with .gitignore awareness. Use INSTEAD of grep:
 /// - Automatically respects .gitignore
 /// - Supports regex and literal patterns
 /// - Returns matches with context lines and capped results
+/// - A cut answer continues with a signed `continuation_token`, anchored
+///   to the workspace and to the revision of the tree it was read from
 #[cognicode_macros::aix_tool(
     name = "search_content",
     description = "Search file contents with .gitignore awareness.",
@@ -224,6 +233,8 @@ pub async fn handle_search_content(
     ctx: &HandlerContext,
     input: SearchContentInput,
 ) -> HandlerResult<SearchContentOutput> {
+    let continuation_token = input.continuation_token.clone();
+    let dto_input: crate::application::dto::SearchContentRequest = input.into();
     let service = ctx.file_ops_service().clone().unwrap_or_else(|| {
         Arc::new(FileOperationsService::new(
             ctx.working_dir().to_string_lossy().as_ref(),
@@ -234,33 +245,126 @@ pub async fn handle_search_content(
             ),
         ))
     });
-    let metrics = match get_global_metrics() {
-        Some(m) => m,
-        None => {
-            let dto_input: crate::application::dto::SearchContentRequest = input.into();
-            let dto_result = service
-                .search_content_off_the_runtime(dto_input)
-                .await
-                .map_err(HandlerError::App)?;
-            return Ok(dto_result.into());
+
+    // The cursor's anchors: this workspace, and the revision of the tree
+    // the page is read from. The revision is a content hash over the
+    // candidate files the walk would visit, collected by walking the tree
+    // and statting its files — no file is read for it — and it is the same
+    // hash the page publishes, so a cursor minted against another tree
+    // fails verification with its typed error: it does not resume, because
+    // what it would resume into is not the stream that minted it.
+    let cursor_ctx = crate::interface::cursor::CursorContext {
+        workspace: ctx.working_dir().to_string_lossy().to_string(),
+        snapshot: service
+            .search_content_revision_off_the_runtime(&dto_input)
+            .await
+            .map_err(HandlerError::App)?,
+    };
+
+    // Verify the cursor BEFORE cutting the page: a refused page pays no
+    // reads, and the refusal is the same typed error the rest of the
+    // cursor surface speaks (`garbled`, `workspace_mismatch`,
+    // `snapshot_expired`).
+    let offset = match continuation_token.as_deref() {
+        None => 0,
+        Some(token) => {
+            let refused = |reason: &str| {
+                HandlerError::InvalidInput(format!(
+                    "search_content continuation refused: garbled: {reason}"
+                ))
+            };
+            let signed =
+                crate::interface::cursor::verify_signed(token, &cursor_ctx).map_err(|e| {
+                    HandlerError::InvalidInput(format!("search_content continuation refused: {e}"))
+                })?;
+            if signed.tag != SEARCH_CONTENT_CURSOR_TAG {
+                return Err(refused("the token is not a search_content cursor"));
+            }
+            let v = signed
+                .payload
+                .get("v")
+                .and_then(serde_json::Value::as_u64)
+                .ok_or_else(|| refused("the cursor carries no payload version"))?;
+            if v != SEARCH_CONTENT_CURSOR_VERSION {
+                return Err(refused(&format!(
+                    "cursor payload version {v} is not supported; this server speaks v{SEARCH_CONTENT_CURSOR_VERSION}"
+                )));
+            }
+            // The offset indexes *this* query's stream. A token replayed
+            // with another pattern would skip into a different sequence,
+            // so it is refused rather than reinterpreted.
+            let q = signed
+                .payload
+                .get("q")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            if q != crate::interface::cursor::short_hash(&dto_input.pattern) {
+                return Err(HandlerError::InvalidInput(
+                    "search_content continuation refused: garbled: the cursor was minted for a different query"
+                        .into(),
+                ));
+            }
+            signed
+                .payload
+                .get("o")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or_default() as usize
         }
     };
-    let dto_input: crate::application::dto::SearchContentRequest = input.into();
 
-    let result = instrument_tool(
-        &metrics,
-        "search_content",
-        async { service.search_content_off_the_runtime(dto_input).await },
-        app_error_to_tool_error,
-    )
-    .await;
+    let run = |service: Arc<FileOperationsService>,
+               input: crate::application::dto::SearchContentRequest| async move {
+        service
+            .search_content_page_off_the_runtime(input, offset)
+            .await
+    };
+
+    let result = match get_global_metrics() {
+        None => run(Arc::clone(&service), dto_input.clone()).await,
+        Some(metrics) => {
+            instrument_tool(
+                &metrics,
+                "search_content",
+                run(Arc::clone(&service), dto_input.clone()),
+                app_error_to_tool_error,
+            )
+            .await
+        }
+    };
 
     match result {
         Ok(output) => {
-            let mcp_output: SearchContentOutput = output.into();
-            metrics.record_search_matches(mcp_output.total as f64, "mixed");
-            metrics.record_files_scanned(mcp_output.files_scanned as f64);
-            Ok(mcp_output)
+            let coverage = crate::interface::coverage::CoverageInfo::of(
+                &crate::application::services::analyze::read_coverage(&output.unread),
+            );
+            let total = output.total;
+            let files_scanned = output.files_scanned;
+            // A cut page mints the cursor that continues it; a page that
+            // ended the stream publishes no token, so a chain of tokens
+            // that never advances cannot exist.
+            let next_continuation_token = output.has_more.then(|| {
+                crate::interface::cursor::encode_signed(
+                    &cursor_ctx,
+                    SEARCH_CONTENT_CURSOR_TAG,
+                    &serde_json::json!({
+                        "v": SEARCH_CONTENT_CURSOR_VERSION,
+                        "q": crate::interface::cursor::short_hash(&dto_input.pattern),
+                        "o": output.next_offset,
+                    }),
+                )
+            });
+            if let Some(metrics) = get_global_metrics() {
+                metrics.record_search_matches(total as f64, "mixed");
+                metrics.record_files_scanned(files_scanned as f64);
+            }
+            Ok(SearchContentOutput {
+                matches: output.matches,
+                total,
+                files_scanned,
+                coverage,
+                has_more: output.has_more,
+                next_continuation_token,
+            })
         }
         Err(e) => Err(HandlerError::App(e)),
     }
@@ -588,6 +692,7 @@ mod tests {
             let ctx = create_test_context(&temp_dir);
 
             let input = SearchContentInput {
+                continuation_token: None,
                 pattern: "test".to_string(),
                 path: Some("../../secrets".to_string()),
                 file_glob: None,
@@ -969,6 +1074,7 @@ mod tests {
             .unwrap();
 
             let input = SearchContentInput {
+                continuation_token: None,
                 pattern: r"item_\w+".to_string(),
                 path: None,
                 file_glob: Some("*.txt".to_string()),
@@ -998,6 +1104,7 @@ mod tests {
 
             // Use literal search (regex = false)
             let input = SearchContentInput {
+                continuation_token: None,
                 pattern: "item_one".to_string(),
                 path: None,
                 file_glob: Some("*.txt".to_string()),
@@ -1036,6 +1143,7 @@ mod tests {
             std::fs::write(temp_dir.path().join("secret.secret"), "API_KEY=supersecret").unwrap();
 
             let input = SearchContentInput {
+                continuation_token: None,
                 pattern: "password".to_string(),
                 path: None,
                 file_glob: None,
@@ -1192,6 +1300,212 @@ mod tests {
                     "file should have modified timestamp"
                 );
             }
+        }
+    }
+
+    // ========================================================================
+    // search_content continuation cursor (CGH-154)
+    // ========================================================================
+
+    mod search_content_cursor_tests {
+        use super::*;
+
+        /// A workspace of `n` files, each holding one literal marker, plus
+        /// a tail file that holds none: the stream is `n` matches long and
+        /// the pages cut inside it.
+        fn workspace_with(n: usize) -> (tempfile::TempDir, std::path::PathBuf) {
+            let dir = tempfile::tempdir().expect("tempdir");
+            for i in 0..n {
+                std::fs::write(
+                    dir.path().join(format!("f{i:03}.txt")),
+                    format!("before\nMARKER {i}\nafter\n"),
+                )
+                .expect("written");
+            }
+            std::fs::write(dir.path().join("zzz-tail.txt"), "no match here\n").expect("written");
+            let ctx_dir = dir.path().to_path_buf();
+            (dir, ctx_dir)
+        }
+
+        fn search(max_results: usize, token: Option<String>) -> SearchContentInput {
+            SearchContentInput {
+                pattern: "MARKER".to_string(),
+                path: None,
+                file_glob: None,
+                regex: Some(false),
+                case_insensitive: Some(false),
+                max_results: Some(max_results),
+                context_lines: Some(0),
+                continuation_token: token,
+            }
+        }
+
+        /// The pages of a cut search rejoin into the unpaged answer: the
+        /// cursor resumes exactly where the page stopped, the order is the
+        /// canonical one, and the last page ends the chain.
+        #[tokio::test]
+        async fn pages_concatenated_equal_the_unpaged_search() {
+            let (_tmp, root) = workspace_with(7);
+            let ctx = HandlerContext::builder().with_working_dir(root).build();
+
+            let whole = handle_search_content(&ctx, search(50, None))
+                .await
+                .expect("the unpaged search answers");
+            assert_eq!(whole.total, 7, "the tree holds 7 markers: {whole:?}");
+            assert!(!whole.has_more, "a search that fits is not cut");
+            assert!(whole.next_continuation_token.is_none());
+
+            let mut paged: Vec<String> = Vec::new();
+            let mut token: Option<String> = None;
+            let mut pages = 0;
+            loop {
+                let page = handle_search_content(&ctx, search(3, token))
+                    .await
+                    .expect("a page answers");
+                pages += 1;
+                paged.extend(
+                    page.matches
+                        .iter()
+                        .map(|m| format!("{}:{}", m.file, m.line)),
+                );
+                assert_eq!(page.has_more, page.next_continuation_token.is_some());
+                token = page.next_continuation_token;
+                if token.is_none() {
+                    break;
+                }
+                assert!(pages < 10, "the chain must end, not loop");
+            }
+            assert_eq!(pages, 3, "7 matches in pages of 3: 3+3+1");
+            let unpaged: Vec<String> = whole
+                .matches
+                .iter()
+                .map(|m| format!("{}:{}", m.file, m.line))
+                .collect();
+            assert_eq!(
+                paged, unpaged,
+                "the pages concatenated are exactly the unpaged answer"
+            );
+        }
+
+        /// The page order is the canonical one — sorted paths, then
+        /// line/column — and it does not move between pages: the second
+        /// page starts exactly where the first one stopped.
+        #[tokio::test]
+        async fn the_page_resumes_exactly_where_the_cut_page_stopped() {
+            let (_tmp, root) = workspace_with(5);
+            let ctx = HandlerContext::builder().with_working_dir(root).build();
+
+            let first = handle_search_content(&ctx, search(2, None))
+                .await
+                .expect("page one answers");
+            assert_eq!(first.matches.len(), 2);
+            assert!(first.has_more, "5 markers do not fit in a page of 2");
+            let token = first
+                .next_continuation_token
+                .clone()
+                .expect("a cut page publishes its cursor");
+
+            let second = handle_search_content(&ctx, search(2, Some(token)))
+                .await
+                .expect("the cursor resumes");
+            assert_eq!(second.matches.len(), 2);
+            assert!(second.has_more);
+            // Canonical order: f000, f001, f002, f003, f004 — the second
+            // page holds f002 and f003, and no match repeats or skips.
+            let files: Vec<&str> = second.matches.iter().map(|m| m.file.as_str()).collect();
+            assert!(
+                files.iter().any(|f| f.ends_with("f002.txt"))
+                    && files.iter().any(|f| f.ends_with("f003.txt")),
+                "the resume page holds the next two files of the canonical order: {files:?}"
+            );
+            let first_files: Vec<&str> = first.matches.iter().map(|m| m.file.as_str()).collect();
+            for f in &first_files {
+                assert!(
+                    !files.contains(f),
+                    "the pages do not overlap: {f} is in both"
+                );
+            }
+        }
+
+        /// A cursor minted before the tree changed is refused with its
+        /// typed error instead of resuming into a stream that no longer
+        /// exists: the pages of one revision never mix with the pages of
+        /// another.
+        #[tokio::test]
+        async fn a_cursor_from_another_tree_revision_is_refused() {
+            let (_tmp, root) = workspace_with(5);
+            let ctx = HandlerContext::builder()
+                .with_working_dir(root.clone())
+                .build();
+
+            let page = handle_search_content(&ctx, search(2, None))
+                .await
+                .expect("page one answers");
+            let token = page
+                .next_continuation_token
+                .clone()
+                .expect("a cut page publishes its cursor");
+
+            // The tree changes: one more file with one more marker. The
+            // stream the cursor indexes is no longer the tree's stream.
+            std::fs::write(root.join("f005.txt"), "MARKER 5\n").expect("the tree grew");
+            let refused = handle_search_content(&ctx, search(2, Some(token)))
+                .await
+                .expect_err("a cursor from another revision does not resume");
+            let message = refused.to_string();
+            assert!(
+                message.contains("SnapshotExpired"),
+                "the refusal names the typed reason it was minted for another revision: {message}"
+            );
+        }
+
+        /// A token replayed against another query would skip into a
+        /// different stream, so it is refused, not reinterpreted; and a
+        /// page that ended the stream mints no stuck cursor.
+        #[tokio::test]
+        async fn a_cursor_for_another_query_is_refused_and_a_full_chain_ends() {
+            let (_tmp, root) = workspace_with(4);
+            let ctx = HandlerContext::builder()
+                .with_working_dir(root.clone())
+                .build();
+
+            let page = handle_search_content(&ctx, search(2, None))
+                .await
+                .expect("page one answers");
+            let token = page
+                .next_continuation_token
+                .clone()
+                .expect("a cut page publishes its cursor");
+
+            let other = SearchContentInput {
+                pattern: "before".to_string(),
+                ..search(2, Some(token.clone()))
+            };
+            let refused = handle_search_content(&ctx, other)
+                .await
+                .expect_err("a cursor for another stream does not resume");
+            assert!(
+                refused.to_string().contains("different query"),
+                "the refusal says why: {refused}"
+            );
+
+            // The chain over the original query ends: the tail page that
+            // brings the last matches publishes no cursor, so no token
+            // ever points at the offset it was already at.
+            let second = handle_search_content(
+                &ctx,
+                SearchContentInput {
+                    continuation_token: Some(token),
+                    ..search(2, None)
+                },
+            )
+            .await
+            .expect("the second page answers");
+            assert_eq!(second.matches.len(), 2, "4 markers, 2 per page");
+            assert!(
+                !second.has_more && second.next_continuation_token.is_none(),
+                "a page that ends exactly at the stream end must not cut: {second:?}"
+            );
         }
     }
 }

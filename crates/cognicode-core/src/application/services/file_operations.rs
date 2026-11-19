@@ -1573,11 +1573,46 @@ impl FileOperationsService {
         input: SearchContentRequest,
         bound: Option<Bound>,
     ) -> AppResult<SearchContentResult> {
-        let search_path = input
-            .path
-            .as_ref()
-            .map(|p| self.validate_path(p))
-            .unwrap_or_else(|| Ok(self.workspace_root.clone()))?;
+        self.search_content_page(input, 0, bound)
+    }
+
+    /// The revision of the tree the content search would read.
+    ///
+    /// Cheap: it walks the tree and stats the files, it does not read them.
+    /// The cursor is verified against this revision before any file is
+    /// opened, so a refused page pays no reads.
+    pub(crate) fn search_content_revision(
+        &self,
+        input: &SearchContentRequest,
+    ) -> AppResult<String> {
+        let search_path = self.search_root(input.path.as_deref())?;
+        let (_candidates, _holes, revision) =
+            Self::collect_search_candidates(Path::new(&search_path), input.file_glob.as_deref());
+        Ok(revision)
+    }
+
+    /// One page of the content search over the canonical stream.
+    ///
+    /// The stream is the same sequence every page sees: the candidate
+    /// files in sorted path order, the matches within a file in
+    /// line/column order. The page is the window `[offset,
+    /// offset + max_results)` of that stream, and the walk fetches one
+    /// match past the window so the cut is proven without reading the
+    /// rest of the tree. `has_more` says the stream did not end with this
+    /// page, and `next_offset` says where the next page resumes; the
+    /// concatenation of the pages is exactly the unpaged search.
+    ///
+    /// The tree revision — a deterministic hash over the candidate files'
+    /// paths, sizes and mtimes — travels with the answer so the cursor can
+    /// be anchored to the tree this page was read from: a page taken after
+    /// the tree changed is refused, never mixed.
+    pub(crate) fn search_content_page(
+        &self,
+        input: SearchContentRequest,
+        offset: usize,
+        bound: Option<Bound>,
+    ) -> AppResult<SearchContentResult> {
+        let search_path = self.search_root(input.path.as_deref())?;
 
         let max_results = input.max_results.unwrap_or(50);
         let context_lines = input.context_lines.unwrap_or(2) as usize;
@@ -1592,7 +1627,13 @@ impl FileOperationsService {
             )));
         }
 
-        // Build walker with gitignore awareness
+        // The candidate list is collected by walking the whole tree before
+        // any file is read, and then sorted. The walk of `ignore` answers
+        // in the order the entries come off the disk — an order no two
+        // builds of the same tree promise to share — and a cursor indexes
+        // a position in the stream: an order that moves between pages
+        // would make the cursor resume into the middle of a sequence that
+        // no longer exists. Sorting is what makes the stream canonical.
         //
         // `require_git(false)`: the `.gitignore` of a project is the
         // project's own declaration of what is out of bounds, and
@@ -1603,34 +1644,23 @@ impl FileOperationsService {
         // `infrastructure::walk_policy`; the application cannot name
         // that module (CR-06), so the setting whose default is the
         // wrong way round is written here.
-        let mut walker = WalkBuilder::new(&search_path);
-        walker
-            .hidden(true)
-            .git_ignore(true)
-            .git_global(true)
-            .parents(true)
-            .require_git(false);
+        let (candidates, holes, revision) =
+            Self::collect_search_candidates(Path::new(&search_path), input.file_glob.as_deref());
 
-        let mut matches = Vec::new();
+        // The page fetches one match more than it shows: the extra match
+        // is not published, it is what proves there is a next page without
+        // reading the rest of the tree for it.
+        let cap = offset.saturating_add(max_results).saturating_add(1);
+
+        let mut stream: Vec<ContentMatch> = Vec::new();
         let mut files_scanned = 0;
-        let mut unread = Vec::new();
-        // Whether the limit stopped the walk, and why it stopped it. The
-        // walk that stops early did not cover the tree, and an answer that
-        // says it did is the lie this product does not tell: the tree may
-        // hold more matches, and the caller cannot know.
-        let mut truncation: Option<String> = None;
-        // One owner for the wording of the cut: the two places that stop
-        // the walk publish the same sentence, so the answer names the same
-        // limit wherever the walk was stopped.
-        let truncation_reason = || {
-            format!(
-                "the search stopped at max_results={max_results}: the tree may hold more matches"
-            )
-        };
+        // The holes the collection walk found travel first: a directory it
+        // could not list and a symlink it declined are holes of the tree
+        // the page is cut from, whether or not the page reached them.
+        let mut unread = holes;
 
-        for result in walker.build() {
-            if matches.len() >= max_results {
-                truncation = Some(truncation_reason());
+        for (path, readable) in &candidates {
+            if stream.len() >= cap {
                 break;
             }
 
@@ -1645,35 +1675,12 @@ impl FileOperationsService {
                 break;
             }
 
-            let entry = match result {
-                Ok(e) => e,
-                Err(error) => {
-                    unread.push(walk_failure(&error));
-                    continue;
-                }
-            };
-
-            if let Some(hole) = declined_symlink(&entry) {
-                unread.push(hole);
-                continue;
-            }
-
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
-
-            // Apply glob filter if provided
-            if let Some(glob) = &input.file_glob
-                && !path_matches_glob(path, glob)
-            {
-                continue;
-            }
-
             files_scanned += 1;
 
-            // Skip binary files
-            if Self::is_binary_file(path) {
+            // Binary files are scanned and not read: they are in the count
+            // of the walk and out of the revision of the matches, because
+            // the stream never holds a match from them.
+            if !readable {
                 continue;
             }
 
@@ -1699,11 +1706,10 @@ impl FileOperationsService {
             );
 
             for (line_num, col, text, context) in search_matches {
-                if matches.len() >= max_results {
-                    truncation = Some(truncation_reason());
+                if stream.len() >= cap {
                     break;
                 }
-                matches.push(ContentMatch {
+                stream.push(ContentMatch {
                     file: path.to_string_lossy().to_string(),
                     line: line_num,
                     col,
@@ -1713,22 +1719,142 @@ impl FileOperationsService {
             }
         }
 
-        let total = matches.len();
-
-        // The limit stopped the walk: the answer is about a part of the
-        // tree, and it says so. The hole is what turns the coverage from
-        // "complete" into "partial" — a search that stopped early did not
-        // cover the tree it was asked about.
-        if let Some(reason) = &truncation {
-            unread.push(budget_cut(reason));
+        // The window: the page shows `[offset, offset + max_results)` of
+        // the stream it generated, and the extra match — the one past the
+        // window, if the stream reached it — is what the cut is proven by.
+        let start = offset.min(stream.len());
+        // The extra match is only proven to exist when the stream actually
+        // reached the cap: a stream that ends exactly at the page boundary
+        // is a stream that ended, and the page must not mint a cursor past
+        // its end.
+        let reached_cap = stream.len() == cap;
+        let rest = stream.split_off(start);
+        let mut matches: Vec<ContentMatch> = rest.into_iter().take(max_results).collect();
+        matches.shrink_to_fit();
+        let next_offset = start + matches.len();
+        // A page that brought nothing cannot continue: a zero-budget page,
+        // or one that ran past the end of the stream, would mint a cursor
+        // to the offset it was already at, and a chain of tokens that never
+        // advances is worse than no token at all.
+        let has_more = max_results > 0 && reached_cap;
+        // The cut: the stream holds the match past the window. `has_more`
+        // says so, and the hole says which limit stopped the walk — the
+        // same sentence the unpaged search published before pagination
+        // existed, so a cut answer names its limit wherever it was stopped.
+        if has_more {
+            unread.push(budget_cut(&format!(
+                "the search stopped at max_results={max_results}: the tree may hold more matches"
+            )));
         }
+
+        let total = matches.len();
 
         Ok(SearchContentResult {
             matches,
             total,
             files_scanned,
             unread,
+            has_more,
+            next_offset,
+            tree_revision: revision,
         })
+    }
+
+    /// The root a content search walks: the requested path inside the
+    /// workspace, or the workspace root itself.
+    fn search_root(&self, path: Option<&str>) -> AppResult<String> {
+        path.map(|p| self.validate_path(p))
+            .unwrap_or_else(|| Ok(self.workspace_root.clone()))
+    }
+
+    /// The candidate files of a search, in canonical order, with the holes
+    /// the collection walk found, and the revision of the tree they were
+    /// collected from.
+    ///
+    /// The revision is a deterministic hash over the path, size and mtime
+    /// of every readable candidate: two walks of the same tree agree on it,
+    /// a tree that gained, lost or changed a file does not.
+    fn collect_search_candidates(
+        search_path: &Path,
+        file_glob: Option<&str>,
+    ) -> (
+        Vec<(std::path::PathBuf, bool)>,
+        Vec<crate::application::dto::UnreadEntry>,
+        String,
+    ) {
+        let mut walker = WalkBuilder::new(search_path);
+        walker
+            .hidden(true)
+            .git_ignore(true)
+            .git_global(true)
+            .parents(true)
+            .require_git(false);
+
+        let mut found: Vec<(std::path::PathBuf, bool, u64, i64)> = Vec::new();
+        let mut holes: Vec<crate::application::dto::UnreadEntry> = Vec::new();
+        for result in walker.build() {
+            let entry = match result {
+                Ok(e) => e,
+                Err(error) => {
+                    holes.push(walk_failure(&error));
+                    continue;
+                }
+            };
+            if let Some(hole) = declined_symlink(&entry) {
+                holes.push(hole);
+                continue;
+            }
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            if let Some(glob) = file_glob
+                && !path_matches_glob(path, glob)
+            {
+                continue;
+            }
+            let readable = !Self::is_binary_file(path);
+            // The stat is the walk's own: no second syscall racing the
+            // tree, and a file that will not stat contributes zeroes —
+            // a later read of it will be the page's hole to report.
+            let (len, mtime) = match entry.metadata() {
+                Ok(m) => {
+                    let secs = m
+                        .modified()
+                        .map(|t| {
+                            t.duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_secs() as i64)
+                                .unwrap_or(0)
+                        })
+                        .unwrap_or(0);
+                    (m.len(), secs)
+                }
+                Err(_) => (0, 0),
+            };
+            found.push((path.to_path_buf(), readable, len, mtime));
+        }
+        found.sort();
+        let mut acc = String::new();
+        for (path, readable, len, mtime) in &found {
+            if !readable {
+                continue;
+            }
+            acc.push_str(&path.to_string_lossy());
+            acc.push('\u{1}');
+            acc.push_str(&len.to_string());
+            acc.push('\u{1}');
+            acc.push_str(&mtime.to_string());
+            acc.push('\n');
+        }
+        let revision = crate::domain::findings::digest::sha256_short(acc.as_bytes());
+        (
+            found
+                .into_iter()
+                .map(|(path, readable, _, _)| (path, readable))
+                .collect(),
+            holes,
+            revision,
+        )
     }
 
     /// Validates a regex pattern before processing

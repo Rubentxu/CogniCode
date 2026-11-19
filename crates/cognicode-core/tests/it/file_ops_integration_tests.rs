@@ -82,6 +82,7 @@ mod path_traversal_tests {
         let ctx = create_test_context(&temp_dir);
 
         let input = SearchContentInput {
+            continuation_token: None,
             pattern: "test".to_string(),
             path: Some("../../secrets".to_string()),
             file_glob: None,
@@ -104,6 +105,7 @@ mod path_traversal_tests {
         let ctx = create_test_context(&temp_dir);
 
         let input = SearchContentInput {
+            continuation_token: None,
             pattern: "test".to_string(),
             path: Some("/etc".to_string()),
             file_glob: None,
@@ -264,6 +266,7 @@ mod gitignore_filtering_tests {
         std::fs::write(temp_dir.path().join("secret.secret"), "API_KEY=supersecret").unwrap();
 
         let input = SearchContentInput {
+            continuation_token: None,
             pattern: "password".to_string(),
             path: None,
             file_glob: None,
@@ -706,6 +709,7 @@ mod e2e_search_list_tests {
         .unwrap();
 
         let input = SearchContentInput {
+            continuation_token: None,
             pattern: "println".to_string(),
             path: None,
             file_glob: Some("*.rs".to_string()),
@@ -743,6 +747,7 @@ mod e2e_search_list_tests {
 
         // Use literal search (regex = false) for simple string matching
         let input = SearchContentInput {
+            continuation_token: None,
             pattern: "item_one".to_string(),
             path: None,
             file_glob: Some("*.txt".to_string()),
@@ -850,6 +855,7 @@ mod spec_compliance_tests {
 
         // Invalid regex - unclosed character class
         let input = SearchContentInput {
+            continuation_token: None,
             pattern: r"[unclosed".to_string(),
             path: None,
             file_glob: Some("*.txt".to_string()),
@@ -885,6 +891,7 @@ mod spec_compliance_tests {
 
         // Invalid regex - unclosed group
         let input = SearchContentInput {
+            continuation_token: None,
             pattern: r"(unclosed".to_string(),
             path: None,
             file_glob: Some("*.txt".to_string()),
@@ -1098,6 +1105,7 @@ mod telemetry_tests {
         std::fs::write(temp_dir.path().join("test.txt"), "hello world").unwrap();
 
         let input = SearchContentInput {
+            continuation_token: None,
             pattern: "hello".to_string(),
             path: None,
             file_glob: Some("*.txt".to_string()),
@@ -1464,6 +1472,7 @@ mod spec_compliance_new_tests {
 
         // Use (?i) flag in regex for case-insensitive matching
         let input = SearchContentInput {
+            continuation_token: None,
             pattern: r"(?i)hello".to_string(),
             path: None,
             file_glob: Some("*.txt".to_string()),

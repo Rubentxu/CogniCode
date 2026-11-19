@@ -428,6 +428,7 @@ fn a_tree_with_a_symlink_to_nothing() -> (tempfile::TempDir, PathBuf) {
 
 fn search_for(pattern: &str) -> SearchContentInput {
     SearchContentInput {
+        continuation_token: None,
         pattern: pattern.to_string(),
         path: None,
         file_glob: None,

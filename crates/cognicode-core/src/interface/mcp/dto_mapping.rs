@@ -146,6 +146,11 @@ impl From<SearchContentResult> for SearchContentOutput {
             total: result.total,
             files_scanned: result.files_scanned,
             coverage,
+            has_more: result.has_more,
+            // The cursor is signed by the handler, which owns the
+            // workspace anchor; a mapping from the bare service result
+            // publishes the cut and no way back.
+            next_continuation_token: None,
         }
     }
 }

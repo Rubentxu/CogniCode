@@ -232,6 +232,18 @@ pub struct SearchContentResult {
     /// from the serialized result.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unread: Vec<super::UnreadEntry>,
+    /// Whether the page cut the stream and a cursor continues it.
+    #[serde(default)]
+    pub has_more: bool,
+    /// Where the next page resumes in the canonical stream. The handler
+    /// signs it into the cursor; the wire never carries a bare offset.
+    #[serde(skip)]
+    pub next_offset: usize,
+    /// The revision of the tree this page was read from: a deterministic
+    /// hash over the candidate files' paths, sizes and mtimes. The cursor
+    /// is anchored to it, so a page from another tree is refused.
+    #[serde(skip)]
+    pub tree_revision: String,
 }
 
 // ============================================================================

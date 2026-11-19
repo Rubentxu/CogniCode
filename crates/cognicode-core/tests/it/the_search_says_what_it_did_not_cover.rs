@@ -60,6 +60,7 @@ fn workspace(count: usize) -> (tempfile::TempDir, PathBuf) {
 /// The search of the marker over the whole workspace, with a limit.
 fn search_input(max_results: usize) -> SearchContentInput {
     SearchContentInput {
+        continuation_token: None,
         pattern: MARKER.to_string(),
         path: None,
         file_glob: None,
