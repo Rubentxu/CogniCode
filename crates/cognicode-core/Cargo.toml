@@ -129,6 +129,7 @@ serde_norway.workspace = true
 bincode = { workspace = true, features = ["serde"] }
 sha2 = { workspace = true }
 hex = { workspace = true }
+flate2.workspace = true
 ciborium = { workspace = true }
 notify = { workspace = true }
 # The recipes of the product — `product/goals.toml` — are read from the
