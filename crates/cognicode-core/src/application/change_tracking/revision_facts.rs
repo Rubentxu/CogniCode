@@ -2647,9 +2647,7 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
             "the plain YAML of the chart and src/ok.rs are parsed; the templates are not"
         );
         assert!(
-            paths_of(&produced)
-                .iter()
-                .any(|path| *path == "deploy/web/templates/deployment.yaml"),
+            paths_of(&produced).contains(&"deploy/web/templates/deployment.yaml"),
             "static template-reference facts retain their source path"
         );
         assert!(
