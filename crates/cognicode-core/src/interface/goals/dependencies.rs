@@ -94,7 +94,7 @@ const LIMITS: [&str; 8] = [
     "Read offline from the tracked bytes of the ecosystems that have an adapter: Cargo, npm, build scripts and the network are never run.",
     "A lockfile does not record resolved features, nor the dev, build or target kind of an edge between two non-member packages: `reachable_via` is an upper bound.",
     "A Package URL is an identity, not a digest and not provenance; integrity comes from the lockfile checksum or the pinned Git commit.",
-    "The observed layer (source imports) is not collected.",
+    "The observed layer (the imports of the Rust sources of the revision) is collected and crossed with the declared layer per workspace member: the reader sees the `use` declarations the grammar writes, so an import a macro generates, a file an `include!` pulls in and a crate brought in with `#[macro_use]` are not seen, a derive or an attribute is not a declaration, so a crate the code only names through a derive looks unobserved, and a `use` behind a `cfg` attribute is seen whether the attribute holds or not. A disagreement between what a manifest asks for and what the source imports does not prove the lockfile is out of date. An import is not a package of the artifact: the source naming a crate says the code uses it, not that the build ships it, and a declared crate is not in the artifact either.",
     "The distributed layer (what a built artifact ships) is collected only from an SBOM the operator supplies: it is a claim by its producer, never verified build truth; the artifact is not inspected, a signature is never verified and nothing the document points at is fetched or executed. Without an SBOM the layer is not collected, and an SBOM that does not list a package does not prove the artifact lacks it.",
     "An SBOM is read as untrusted data under size, depth and count limits and compared by name, version, origin and SHA-256 with the lockfile: a package the lockfile resolves for every target and feature may legitimately be absent from an artifact, and a PURL or hash the SBOM does not state is reported as unresolved, never guessed.",
     "Only the Cargo and npm ecosystems are read, and only CycloneDX JSON 1.2 to 1.7 SBOMs; SPDX and the other ecosystems need an adapter with validated native resolution, and until then they are declared as not covered.",
@@ -368,6 +368,17 @@ pub fn render(answer: &Value) -> String {
                 "  several versions of {}: {}\n",
                 versions.name,
                 versions.versions.join(", ")
+            ));
+        }
+        for member in &unit.observed {
+            text.push_str(&format!(
+                "  observed {}: {}\n",
+                member.member,
+                if member.packages.is_empty() {
+                    "no external package".to_string()
+                } else {
+                    member.packages.join(", ")
+                }
             ));
         }
         for package in &unit.packages {
