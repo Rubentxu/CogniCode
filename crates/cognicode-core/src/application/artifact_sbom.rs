@@ -10,8 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::domain::dependency_inventory::sbom::{
-    ComparisonRequest, DistributionReport, SbomError, SbomLimits, compare_distribution,
-    parse_cyclonedx,
+    ComparisonRequest, DistributionReport, SbomError, SbomLimits, compare_distribution, parse_sbom,
 };
 use crate::domain::dependency_inventory::{DependencyLayer, WorkspaceInventory};
 use crate::domain::scm::ContentDigest;
@@ -178,7 +177,7 @@ pub fn distribute(
         }
         document.pinned = true;
     }
-    let parsed = match parse_cyclonedx(bytes, limits) {
+    let parsed = match parse_sbom(bytes, limits) {
         Ok(parsed) => parsed,
         Err(error) => {
             return unusable(SbomStatus::Refused, describe(&error), Some(document), units);

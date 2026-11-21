@@ -10,9 +10,10 @@ use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::model::{
-    ComponentScope, ParsedSbom, SbomComponent, SbomDiagnostic, SbomDiagnosticKind, SbomError,
+    ComponentScope, ParsedSbom, SbomComponent, SbomDiagnosticKind, SbomError, SbomFormat,
     SbomLimits, SbomStage, SbomSubject,
 };
+use super::read::{Diagnostics, bounded, ignored_sections, is_sha256, load, non_empty};
 use crate::domain::dependency_inventory::purl::parse_purl;
 
 /// The CycloneDX versions this reader covers, as the document writes them.
@@ -35,28 +36,6 @@ const MAX_LICENSES: usize = 32;
 const MAX_TOOLS: usize = 32;
 /// The most lifecycle phases read.
 const MAX_PHASES: usize = 16;
-/// The most ignored section names listed.
-const MAX_IGNORED: usize = 64;
-
-/// Collects diagnostics up to a limit and counts the rest.
-struct Diagnostics {
-    list: Vec<SbomDiagnostic>,
-    total: usize,
-    limit: usize,
-}
-
-impl Diagnostics {
-    fn push(&mut self, kind: SbomDiagnosticKind, subject: &str, detail: impl Into<String>) {
-        self.total += 1;
-        if self.list.len() < self.limit {
-            self.list.push(SbomDiagnostic {
-                kind,
-                subject: subject.chars().take(200).collect(),
-                detail: detail.into(),
-            });
-        }
-    }
-}
 
 struct Reader<'a> {
     limits: &'a SbomLimits,
@@ -64,19 +43,6 @@ struct Reader<'a> {
     components: Vec<SbomComponent>,
     refs: BTreeMap<String, usize>,
     rejected: usize,
-}
-
-/// A string no longer than the limit; `Err` carries its length when over.
-fn bounded(value: Option<&Value>, max: usize) -> Result<Option<String>, usize> {
-    match value.and_then(Value::as_str) {
-        Some(text) if text.len() > max => Err(text.len()),
-        Some(text) => Ok(Some(text.to_string())),
-        None => Ok(None),
-    }
-}
-
-fn non_empty(text: Option<String>) -> Option<String> {
-    text.filter(|text| !text.trim().is_empty())
 }
 
 fn scope_of(raw: Option<&str>) -> Option<ComponentScope> {
@@ -87,10 +53,6 @@ fn scope_of(raw: Option<&str>) -> Option<ComponentScope> {
         Some("excluded") => Some(ComponentScope::Excluded),
         Some(_) => None,
     }
-}
-
-fn is_sha256(content: &str) -> bool {
-    content.len() == 64 && content.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn tool_label(tool: &Map<String, Value>) -> Option<String> {
@@ -437,30 +399,18 @@ fn recognise(root: &Map<String, Value>) -> Result<String, SbomError> {
     }
 }
 
-fn ignored_sections(root: &Map<String, Value>) -> Vec<String> {
-    let mut ignored: Vec<String> = root
-        .keys()
-        .filter(|key| !KNOWN_SECTIONS.contains(&key.as_str()))
-        .map(|key| key.chars().take(64).collect())
-        .collect();
-    ignored.sort();
-    ignored.truncate(MAX_IGNORED);
-    ignored
-}
-
 /// Reads a CycloneDX JSON document under `limits`.
 pub fn parse_cyclonedx(bytes: &[u8], limits: &SbomLimits) -> Result<ParsedSbom, SbomError> {
-    if bytes.len() > limits.max_bytes {
-        return Err(SbomError::TooLarge {
-            bytes: bytes.len(),
-            limit: limits.max_bytes,
-        });
-    }
-    let document: Value = serde_json::from_slice(bytes).map_err(|error| SbomError::Malformed {
-        line: error.line(),
-        column: error.column(),
-    })?;
+    let document = load(bytes, limits)?;
     let root = document.as_object().ok_or(SbomError::NotAnSbom)?;
+    read_cyclonedx(root, limits)
+}
+
+/// Reads an already loaded CycloneDX document.
+pub(super) fn read_cyclonedx(
+    root: &Map<String, Value>,
+    limits: &SbomLimits,
+) -> Result<ParsedSbom, SbomError> {
     let spec_version = recognise(root)?;
     let mut reader = Reader {
         limits,
@@ -494,6 +444,7 @@ pub fn parse_cyclonedx(bytes: &[u8], limits: &SbomLimits) -> Result<ParsedSbom, 
             .filter(|text| !text.is_empty())
     };
     Ok(ParsedSbom {
+        format: SbomFormat::CycloneDx,
         spec_version,
         serial_number: text("serialNumber"),
         version: root.get("version").and_then(Value::as_u64),
@@ -506,7 +457,7 @@ pub fn parse_cyclonedx(bytes: &[u8], limits: &SbomLimits) -> Result<ParsedSbom, 
         dependency_entries,
         dependency_edges,
         signature_present: root.contains_key("signature"),
-        ignored_sections: ignored_sections(root),
+        ignored_sections: ignored_sections(root, &KNOWN_SECTIONS),
         rejected_components: reader.rejected,
         diagnostics: reader.diagnostics.list,
         diagnostics_total: reader.diagnostics.total,

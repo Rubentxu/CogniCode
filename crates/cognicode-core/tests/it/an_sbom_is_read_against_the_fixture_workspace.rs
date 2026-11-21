@@ -12,8 +12,8 @@ use cognicode_core::application::artifact_sbom::{
     distribute,
 };
 use cognicode_core::domain::dependency_inventory::sbom::{
-    BindingState, DistributionFindingKind, DistributionReport, SbomLimits, SbomStage,
-    SubjectResolution,
+    BindingState, DistributionFindingKind, DistributionReport, SbomDiagnosticKind, SbomLimits,
+    SbomStage, SubjectResolution,
 };
 use cognicode_core::domain::dependency_inventory::{
     CoverageStatus, DependencyLayer, SourceFile, UnitInput, WorkspaceInventory, inventory_unit,
@@ -214,10 +214,41 @@ fn an_answer_round_trips_through_its_wire_form_for_every_fixture() {
         "cargo-workspace.cargo-cyclonedx.cdx.json",
         "cargo-workspace.guard.cdx.json",
         "external-image.cdx.json",
+        "external-image.spdx.json",
     ] {
         let (answer, _) = run(&query(name, Some("app")));
         let wire = serde_json::to_string(&answer).expect("serialises");
         let back: DistributionAnswer = serde_json::from_str(&wire).expect("deserialises");
         assert_eq!(back, answer, "{name}");
     }
+}
+
+#[test]
+fn an_external_spdx_document_is_compared_and_reports_what_it_cannot_resolve() {
+    let mut asked = query("external-image.spdx.json", Some("app"));
+    asked.artifact_digest = Some(ContentDigest::from_hex(IMAGE_DIGEST).expect("hex"));
+    let (answer, _) = run(&asked);
+    let report = report(&answer);
+
+    assert_eq!(report.claim.format, "spdx");
+    assert_eq!(report.claim.stage, SbomStage::Unstated);
+    assert!(matches!(report.subject, SubjectResolution::Member { .. }));
+    assert_eq!(report.artifact_binding.state, BindingState::Agrees);
+    let diagnostics: Vec<SbomDiagnosticKind> =
+        report.claim.diagnostics.iter().map(|d| d.kind).collect();
+    for expected in [
+        SbomDiagnosticKind::MissingPurl,
+        SbomDiagnosticKind::DuplicateSpdxId,
+        SbomDiagnosticKind::UnresolvedRelationship,
+    ] {
+        assert!(
+            diagnostics.contains(&expected),
+            "{expected:?} in {diagnostics:?}"
+        );
+    }
+    assert_eq!(report.claim.diagnostics_total, 3, "{diagnostics:?}");
+    assert_eq!(
+        report.counts.not_comparable_components, 2,
+        "a deb and a package with no purl"
+    );
 }

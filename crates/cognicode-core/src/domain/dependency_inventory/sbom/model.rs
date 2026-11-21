@@ -1,4 +1,4 @@
-//! What a CycloneDX document claims, as plain values.
+//! What a CycloneDX or SPDX document claims, as plain values.
 //!
 //! Everything here is a claim by the producer of the document. Nothing in it
 //! has been checked against the artifact it describes.
@@ -53,14 +53,15 @@ pub enum SbomError {
         /// The column of the first problem.
         column: usize,
     },
-    /// The JSON is not an object with a `bomFormat`.
+    /// The JSON is not an object with a `bomFormat` or an `spdxVersion`.
     NotAnSbom,
-    /// A well-known SBOM format this reader does not read (SPDX).
+    /// A well-known SBOM format this reader does not read.
     UnsupportedFormat {
         /// The format, as far as it could be recognised.
         found: String,
     },
-    /// A CycloneDX `specVersion` outside the versions this reader covers.
+    /// A `specVersion` or `spdxVersion` outside the versions this reader
+    /// covers.
     UnsupportedSpecVersion {
         /// The `specVersion` the document states.
         found: String,
@@ -91,14 +92,17 @@ impl std::fmt::Display for SbomError {
             Self::Malformed { line, column } => {
                 write!(f, "not valid JSON at line {line}, column {column}")
             }
-            Self::NotAnSbom => write!(f, "not a CycloneDX document: no `bomFormat`"),
+            Self::NotAnSbom => write!(
+                f,
+                "not a CycloneDX or SPDX document: no `bomFormat` or `spdxVersion`"
+            ),
             Self::UnsupportedFormat { found } => write!(
                 f,
-                "the format `{found}` is not read yet; only CycloneDX JSON is"
+                "the format `{found}` is not read; only CycloneDX and SPDX JSON are"
             ),
             Self::UnsupportedSpecVersion { found } => write!(
                 f,
-                "CycloneDX specVersion `{found}` is not read; 1.2 to 1.7 are"
+                "specVersion `{found}` is not read; CycloneDX 1.2 to 1.7 and SPDX 2.2 and 2.3 are"
             ),
             Self::TooManyComponents { limit } => {
                 write!(f, "more than {limit} components")
@@ -109,6 +113,25 @@ impl std::fmt::Display for SbomError {
             Self::TooDeep { limit } => {
                 write!(f, "components nested deeper than {limit} levels")
             }
+        }
+    }
+}
+
+/// The SBOM format a document was read as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SbomFormat {
+    /// CycloneDX JSON.
+    CycloneDx,
+    /// SPDX JSON.
+    Spdx,
+}
+
+impl SbomFormat {
+    /// The name the claim publishes.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CycloneDx => "cyclonedx",
+            Self::Spdx => "spdx",
         }
     }
 }
@@ -210,9 +233,17 @@ pub enum SbomDiagnosticKind {
     MissingVersion,
     /// A `scope` outside `required`, `optional` and `excluded`.
     UnknownScope,
-    /// The document has no `metadata.component`: it does not say what it
-    /// describes.
+    /// The document has no `metadata.component` (CycloneDX) or no single
+    /// described package (SPDX): it does not say what it describes.
     MissingSubject,
+    /// An SPDX package with no `purl` external reference: it cannot be
+    /// matched to a resolved package and its identity is not guessed.
+    MissingPurl,
+    /// Two SPDX elements share an `SPDXID`.
+    DuplicateSpdxId,
+    /// An SPDX relationship or `documentDescribes` entry names an `SPDXID`
+    /// the document does not define.
+    UnresolvedRelationship,
 }
 
 /// One structural problem, with the entry it is about.
@@ -226,10 +257,12 @@ pub struct SbomDiagnostic {
     pub detail: String,
 }
 
-/// A CycloneDX document, read defensively.
+/// A CycloneDX or SPDX document, read defensively.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedSbom {
-    /// The `specVersion`.
+    /// The format the document was read as.
+    pub format: SbomFormat,
+    /// The `specVersion` (CycloneDX) or `spdxVersion` (SPDX).
     pub spec_version: String,
     /// The `serialNumber`.
     pub serial_number: Option<String>,
@@ -340,7 +373,7 @@ impl ParsedSbom {
     /// The claim part of the document, for a report.
     pub fn claim(&self) -> SbomClaim {
         SbomClaim {
-            format: "cyclonedx".to_string(),
+            format: self.format.as_str().to_string(),
             spec_version: self.spec_version.clone(),
             serial_number: self.serial_number.clone(),
             version: self.version,

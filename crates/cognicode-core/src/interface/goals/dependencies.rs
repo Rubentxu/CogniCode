@@ -48,7 +48,7 @@ pub struct DependenciesInput {
     /// this repository-relative path.
     #[serde(default)]
     pub path: Option<String>,
-    /// A CycloneDX JSON SBOM of a built artifact: a file inside the
+    /// A CycloneDX or SPDX JSON SBOM of a built artifact: a file inside the
     /// workspace, read and never fetched. The resolved inventory of the one
     /// workspace unit in scope is compared with it and the distributed layer
     /// is filled as a claim of the SBOM producer, never as verified build
@@ -97,7 +97,7 @@ const LIMITS: [&str; 7] = [
     "The observed layer (source imports) is not collected.",
     "The distributed layer (what a built artifact ships) is collected only from an SBOM the operator supplies: it is a claim by its producer, never verified build truth; the artifact is not inspected, a signature is never verified and nothing the document points at is fetched or executed. Without an SBOM the layer is not collected, and an SBOM that does not list a package does not prove the artifact lacks it.",
     "An SBOM is read as untrusted data under size, depth and count limits and compared by name, version, origin and SHA-256 with the lockfile: a package the lockfile resolves for every target and feature may legitimately be absent from an artifact, and a PURL or hash the SBOM does not state is reported as unresolved, never guessed.",
-    "Only the Cargo ecosystem is read, and only CycloneDX JSON 1.2 to 1.7 SBOMs; SPDX and other ecosystems need an adapter with validated native resolution.",
+    "Only the Cargo ecosystem is read, and only CycloneDX JSON 1.2 to 1.7 and SPDX JSON 2.2 and 2.3 SBOMs; other ecosystems need an adapter with validated native resolution.",
 ];
 
 fn count_packages(answer: &DependencyInventoryAnswer) -> usize {
