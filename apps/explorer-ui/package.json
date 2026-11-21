@@ -9,7 +9,7 @@
     "dev:mock": "VITE_USE_MOCKS=true vite --host 127.0.0.1 --port 5173",
     "dev:real": "VITE_USE_MOCKS=false vite --host 127.0.0.1 --port 5173",
     "build": "tsc -b && vite build",
-    "build:check-bundle": "node scripts/check-bundle-size.mjs",
+    "build:check-bundle": "npm run build && node scripts/check-bundle-size.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
