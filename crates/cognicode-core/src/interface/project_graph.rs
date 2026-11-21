@@ -163,6 +163,59 @@ pub struct GraphSession {
     ranking_stats: Arc<RankingStatsCache>,
 }
 
+/// The graph a goal works with, and the service that holds it.
+///
+/// The service is the one that holds the published graph, so what the goal
+/// asks of it —the statistics, the symbols, the dead code— is the owner's
+/// answer and not a count made apart.
+pub struct GoalGraph {
+    /// The service that holds the published graph.
+    pub service: Arc<AnalysisService>,
+    /// The graph of the workspace, and what the build could not cover.
+    pub graph: ProjectGraph,
+}
+
+/// The graph of `workspace` for a goal, and the service that holds it.
+///
+/// This is the one point that decides between the two routes. A goal does
+/// not ask whether there is a session: it asks for the graph of its
+/// environment, and the environment answers with the graph the session
+/// holds when there is one, and with the graph this call builds when there
+/// is not. Two answers cannot disagree, because there is only one answer
+/// here.
+///
+/// The session's route keeps the graph for as long as the tree has not
+/// changed: the graph the session holds is served, and the tree is read
+/// again only when the manifest says it no longer describes it. The
+/// one-shot route builds the graph for this call, which is what a command
+/// that ends with its answer needs.
+///
+/// The graph that comes back says where it came from: `graph.source` is
+/// the word that tells whether it was built now, served from the durable
+/// snapshot, or vouched for by a live daemon.
+pub fn goal_graph(
+    workspace: &Path,
+    cache_root: Option<&Path>,
+    session: Option<&GraphSession>,
+) -> Result<GoalGraph, String> {
+    match session {
+        Some(session) => {
+            let graph = session.project_graph(workspace, cache_root)?;
+            Ok(GoalGraph {
+                service: session.analysis().clone(),
+                graph,
+            })
+        }
+        None => {
+            let (service, graph) = service_with_graph(workspace, cache_root)?;
+            Ok(GoalGraph {
+                service: Arc::new(service),
+                graph,
+            })
+        }
+    }
+}
+
 impl GraphSession {
     /// A session over the state a server shares between its tools.
     pub fn new(
@@ -183,6 +236,15 @@ impl GraphSession {
         &self.ranking_stats
     }
 
+    /// The service the session publishes the graph with.
+    ///
+    /// The service is the owner of the graph the session holds, so a goal
+    /// that asks it for statistics or for symbols asks the same owner the
+    /// session published to.
+    pub fn analysis(&self) -> &Arc<AnalysisService> {
+        &self.analysis
+    }
+
     /// The graph of `dir` as the session holds it, or as it must be after
     /// the tree changed.
     ///
@@ -192,6 +254,27 @@ impl GraphSession {
     /// tool of the session, and its manifest is kept next to it. Between
     /// two calls over an unchanged tree the graph is the same `Arc`, which
     /// is what lets per-snapshot state be shared.
+    ///
+    /// ## The price of knowing that the tree has not changed
+    ///
+    /// Deciding that the graph still describes the tree is not free, and
+    /// the cost is paid on every call: the tree is walked once and the
+    /// content of every file is read and hashed again, in
+    /// `crate::application::graph_snapshot` —the walk is the `tree_state`
+    /// of the decision, and the hash is the `is_manifest_stale` it asks.
+    ///
+    /// The hash of the content is what that decision cannot do without: a
+    /// file can be rewritten keeping its timestamp —a restore, a
+    /// `touch -r`— and then only the content says that the tree changed,
+    /// so the modification time alone cannot certify that the graph still
+    /// describes it. The walk is therefore not removed: it is the price of
+    /// an answer that is not lying about the tree it was computed over.
+    ///
+    /// What does pay it once instead of per call is a live daemon that
+    /// watches the tree: its word about the index is the one the product
+    /// trusts, and with it the content of the tree is not read again
+    /// (`GraphSource::Daemon`). A session without such a watcher pays the
+    /// walk on every call, and that is the cost that remains.
     pub fn project_graph(
         &self,
         dir: &Path,

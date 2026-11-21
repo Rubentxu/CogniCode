@@ -41,7 +41,7 @@ use serde_json::{Map, Value};
 use std::path::Path;
 
 use crate::interface::catalog::ToolDescriptor;
-use crate::interface::project_graph::GraphSession;
+use crate::interface::project_graph::{GoalGraph, GraphSession};
 
 /// Lo que un goal puede hacer con el workspace.
 ///
@@ -133,6 +133,10 @@ impl GoalPhase {
 /// Un servidor de larga vida añade lo que ya guarda entre llamadas: la
 /// [`GraphSession`]. Sin ella (la terminal, las recetas) cada llamada
 /// decide su grafo de cero.
+///
+/// El grafo de un goal no se decide en el goal: se pide al entorno con
+/// [`GoalEnvironment::graph`], y ese es el único sitio que sabe si la
+/// sesión lo tiene o si hay que construirlo.
 #[derive(Debug, Clone, Copy)]
 pub struct GoalEnvironment<'a> {
     /// El workspace que se analiza.
@@ -159,6 +163,18 @@ impl<'a> GoalEnvironment<'a> {
             session: Some(session),
             ..self
         }
+    }
+
+    /// El grafo de este goal, y el servicio que lo sostiene.
+    ///
+    /// Un goal que necesita el grafo del workspace lo pide aquí y en
+    /// ningún otro sitio: este método decide si el grafo es el que la
+    /// sesión ya tiene —y entonces no lo vuelve a construir— o el que
+    /// esta llamada tiene que construir de cero. La ruta de una sola
+    /// llamada (la terminal, las recetas) sigue siendo la de siempre:
+    /// el grafo se construye para esta llamada y se acaba con ella.
+    pub fn graph(&self) -> Result<GoalGraph, String> {
+        crate::interface::project_graph::goal_graph(self.workspace, self.cache_root, self.session)
     }
 }
 
@@ -940,6 +956,9 @@ pub mod security;
 pub mod status;
 pub mod trace;
 pub mod verify;
+
+#[cfg(test)]
+mod session_differential;
 
 #[cfg(test)]
 mod tests {

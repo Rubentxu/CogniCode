@@ -46,7 +46,7 @@ use crate::interface::coverage::{
 };
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, graph_basis};
-use crate::interface::project_graph::{ProjectGraph, service_with_graph};
+use crate::interface::project_graph::ProjectGraph;
 
 use self::adaptive::{adaptive_of, token_scope_of};
 pub use self::change::ChangeReport;
@@ -358,9 +358,7 @@ fn snapshot_of(built: &ProjectGraph) -> Result<SnapshotView, String> {
 /// either way.
 pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack, String> {
     let GoalEnvironment {
-        workspace,
-        cache_root,
-        session,
+        workspace, session, ..
     } = *environment;
     let intent = input
         .intent
@@ -404,11 +402,8 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         (None, None) => String::new(),
     };
 
-    let built = match session {
-        Some(session) => session.project_graph(workspace, cache_root)?,
-        None => service_with_graph(workspace, cache_root)?.1,
-    };
-    let snapshot = snapshot_of(&built)?;
+    let built = environment.graph()?;
+    let snapshot = snapshot_of(&built.graph)?;
     let one_call = RankingStatsCache::default();
     let relevance = IdfRelevance {
         graph: &snapshot.graph,
@@ -425,7 +420,7 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         measure: measure.as_ref(),
         token_scope: &token_scope,
     };
-    let coverage = CoverageInfo::of(&built.coverage);
+    let coverage = CoverageInfo::of(&built.graph.coverage);
     let pending = pending_of(&coverage.pending_references);
     let (built_pack, change_report) = match (&scope, &change) {
         (Some(scope), Some(change)) => {
@@ -561,7 +556,7 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         items: built_pack.items,
         navigation,
         coverage,
-        basis: graph_basis(workspace, &built),
+        basis: graph_basis(workspace, &built.graph),
         change: change_report,
         adaptive: built_pack.adaptive,
     })

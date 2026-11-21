@@ -16,13 +16,11 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::Path;
 
 use crate::application::commands::RenameSymbolCommand;
 use crate::application::services::refactor_service::RefactorService;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::path_authorisation::authorise_workspace_file;
-use crate::interface::project_graph::service_with_graph;
 
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `change` goal
@@ -62,8 +60,7 @@ pub struct GoalChange {
 
 /// La respuesta del goal `change` para ese símbolo.
 pub fn change(
-    workspace: &Path,
-    cache_root: Option<&Path>,
+    ctx: &GoalEnvironment,
     symbol: &str,
     new_name: &str,
     file: Option<&str>,
@@ -71,13 +68,14 @@ pub fn change(
     // Un solo grafo para todo el goal: el que el índice consulta para
     // saber dónde vive el símbolo es el que mide el impacto del rename
     // (TASK-223).
-    let (service, built) = service_with_graph(workspace, cache_root)?;
+    let graph = ctx.graph()?;
+    let built = &graph.graph;
     let path = match file {
-        Some(given) => authorise_workspace_file(workspace, given)?,
+        Some(given) => authorise_workspace_file(ctx.workspace, given)?,
         None => {
-            let locations = service.find_symbol(symbol, workspace).locations;
+            let locations = graph.service.find_symbol(symbol, ctx.workspace).locations;
             match locations.first() {
-                Some(location) => authorise_workspace_file(workspace, &location.file)?,
+                Some(location) => authorise_workspace_file(ctx.workspace, &location.file)?,
                 None => {
                     return Err(format!(
                         "`{symbol}` is not declared anywhere, so there is nothing to rename."
@@ -87,9 +85,9 @@ pub fn change(
         }
     };
     let basis = crate::application::services::refactor_service::RefactorBasis {
-        graph: built.graph,
-        coverage: built.coverage,
-        workspace_root: workspace.to_path_buf(),
+        graph: built.graph.clone(),
+        coverage: built.coverage.clone(),
+        workspace_root: ctx.workspace.to_path_buf(),
     };
     let refactor = RefactorService::new();
     let command = RenameSymbolCommand::new(symbol, new_name, path.to_string_lossy().to_string());
@@ -120,16 +118,9 @@ pub fn change(
 
 /// La implementación del goal: lee sus argumentos y devuelve su respuesta.
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
-    let workspace = ctx.workspace;
     let input: ChangeInput = serde_json::from_value(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `change` are not valid: {error}"))?;
-    let answer = change(
-        workspace,
-        ctx.cache_root,
-        &input.symbol,
-        &input.new_name,
-        input.file.as_deref(),
-    )?;
+    let answer = change(ctx, &input.symbol, &input.new_name, input.file.as_deref())?;
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer of the goal `change` is not serialisable: {error}"))
 }
@@ -156,7 +147,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("main.rs"), "fn helper() {}").expect("write");
 
-        let answer = change(dir.path(), None, "nowhere", "elsewhere", None);
+        let answer = change(
+            &GoalEnvironment::new(dir.path(), None),
+            "nowhere",
+            "elsewhere",
+            None,
+        );
 
         assert!(
             answer.is_err(),
@@ -171,8 +167,13 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("main.rs"), "fn helper() {}").expect("write");
 
-        let answer = change(dir.path(), None, "helper", "renamed", Some("main.rs"))
-            .expect("a file inside the workspace is renamed");
+        let answer = change(
+            &GoalEnvironment::new(dir.path(), None),
+            "helper",
+            "renamed",
+            Some("main.rs"),
+        )
+        .expect("a file inside the workspace is renamed");
 
         assert_eq!(answer.file, dir.path().join("main.rs").to_string_lossy());
         assert_eq!(answer.change_count, 1);
@@ -192,15 +193,13 @@ mod tests {
         std::fs::write(outside.join("helper.rs"), "fn helper() {}").expect("write");
 
         let relative = change(
-            &work,
-            None,
+            &GoalEnvironment::new(&work, None),
             "helper",
             "renamed",
             Some("../outside/helper.rs"),
         );
         let absolute = change(
-            &work,
-            None,
+            &GoalEnvironment::new(&work, None),
             "helper",
             "renamed",
             Some(&outside.join("helper.rs").to_string_lossy()),

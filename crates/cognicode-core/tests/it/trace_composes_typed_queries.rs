@@ -6,6 +6,7 @@
 #![cfg(unix)]
 
 use cognicode_core::interface::cursor::CursorContext;
+use cognicode_core::interface::goals::GoalEnvironment;
 use cognicode_core::interface::goals::trace::{self, GoalTrace, TraceLimits};
 use cognicode_core::interface::hateoas::envelope_for;
 use serde_json::{Map, Value};
@@ -48,7 +49,14 @@ fn tree() -> (tempfile::TempDir, PathBuf) {
 }
 
 fn run(root: &Path, symbol: &str, direction: &str, depth: u32, limits: &TraceLimits) -> GoalTrace {
-    trace::trace(root, None, symbol, direction, depth, limits).expect("the goal answers")
+    trace::trace(
+        &GoalEnvironment::new(root, None),
+        symbol,
+        direction,
+        depth,
+        limits,
+    )
+    .expect("the goal answers")
 }
 
 fn names(answer: &GoalTrace) -> Vec<String> {
@@ -142,8 +150,14 @@ fn a_cycle_ends_and_lists_each_symbol_once() {
 fn a_homonym_is_refused_with_its_candidates_and_never_picked() {
     let (_tmp, root) = tree();
 
-    let error = trace::trace(&root, None, "twin", "callers", 1, &TraceLimits::default())
-        .expect_err("two declarations share the name");
+    let error = trace::trace(
+        &GoalEnvironment::new(&root, None),
+        "twin",
+        "callers",
+        1,
+        &TraceLimits::default(),
+    )
+    .expect_err("two declarations share the name");
 
     assert!(error.contains("twin"), "{error}");
     assert!(
@@ -156,11 +170,16 @@ fn a_homonym_is_refused_with_its_candidates_and_never_picked() {
 fn a_query_that_is_not_valid_is_refused_without_running() {
     let (_tmp, root) = tree();
 
-    let depth = trace::trace(&root, None, "target", "callers", 0, &TraceLimits::default())
-        .expect_err("depth zero is not a query");
+    let depth = trace::trace(
+        &GoalEnvironment::new(&root, None),
+        "target",
+        "callers",
+        0,
+        &TraceLimits::default(),
+    )
+    .expect_err("depth zero is not a query");
     let side = trace::trace(
-        &root,
-        None,
+        &GoalEnvironment::new(&root, None),
         "target",
         "MATCH (n) RETURN n",
         1,
@@ -168,8 +187,7 @@ fn a_query_that_is_not_valid_is_refused_without_running() {
     )
     .expect_err("text is not a side");
     let top_k = trace::trace(
-        &root,
-        None,
+        &GoalEnvironment::new(&root, None),
         "target",
         "callers",
         1,
