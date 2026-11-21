@@ -204,25 +204,77 @@ indirectos no llegan.
 
 ## Navegar los niveles desde un `pack`
 
-`pack_levels_walk.py` abre una sesión MCP real (`--profile full`) sobre un
-fixture con `hub` y doce llamantes en cuatro ficheros, y para una tarea de
-arquitectura («quién depende de `hub`») y una de fallo («lee el código de
-`hub`») compara tres brazos: `pack_only` (una llamada), `pack_links` (el
-`pack` y solo los enlaces `_links` del nivel que la tarea necesita, con los
-argumentos que traen) y `files` (`git grep -l -w` y leer entero cada fichero
-que casa). Por brazo: llamadas, bytes que lee el agente y éxito contra la
-verdad terreno (cada hecho como palabra completa, solo en lo entregado), más
-la autoridad de cada enlace seguido (`widened` vacío = ningún enlace ensancha
+`pack_levels_walk.py` abre una sesión MCP real (`--profile full`) y compara los
+brazos que un agente tiene delante para llegar a la verdad terreno de una tarea:
+
+| Brazo | Qué es |
+| --- | --- |
+| `pack_only` | Una llamada a `pack`: el pack estático. |
+| `pack_links` | El mismo `pack` y solo los enlaces `_links` del nivel que la tarea necesita —`read-range`, `inspect-contract`, `trace-consumers`—, con los argumentos que traen. |
+| `pack_links_inferred` | Los mismos hechos y además los dos niveles que el grafo infiere (`inspect-component`, `inspect-overview`), que el propio enlace declara como inferencias y no como hechos del código. |
+| `files` | Lo que haría hoy un agente sin grafo: `git grep -l -w` por las palabras de la petición (casa con cualquiera de ellas) y leer entero cada fichero que casa. |
+
+Por brazo y caso: llamadas, tokens reales con tokenizador, bytes que lee el
+agente y éxito contra la verdad terreno, con los falsos descartes (la verdad
+terreno que era alcanzable en el árbol medido y el brazo no encontró), más la
+autoridad de cada enlace seguido (`widened` vacío = ningún enlace ensancha
 permisos) y el consejo de parada del `pack`.
+
+La política de seguimiento es determinista y es la misma en los dos brazos de
+`pack`: lo que cambia entre brazos es la superficie (seguir o no los enlaces),
+nunca el criterio, el presupuesto ni la revisión.
+
+### Sobre el corpus congelado de CPK-06
+
+Por defecto el instrumento mide sobre el corpus congelado de CPK-06
+(`crates/cognicode-core/testdata/pack_eval/corpus.json`): sus tres árboles y sus
+22 casos, con la verdad terreno escrita a mano. El congelado se comprueba antes
+de medir: si el `HEAD` del checkout no es la revisión que nombra el corpus, el
+instrumento lo dice y sale con código 2 (`--allow-revision-mismatch` mide igual
+y deja la discrepancia escrita). Además, el informe dice si los árboles del
+corpus cambiaron entre la revisión congelada y el `HEAD` medido
+(`tree_drift`), y comprueba que cada símbolo de la verdad terreno sigue
+declarado donde el corpus lo declara: un falso descarte solo puede atribuirse
+al brazo cuando la verdad terreno era alcanzable en el árbol medido.
+
+El tokenizador se declara en el informe: `tiktoken` con la codificación
+`o200k_base`. Sin `tiktoken` los tokens no se
+miden —el informe lo dice con el motivo— y los bytes se siguen guardando
+aparte, sin convertirse en tokens. El `pack` se pide con el presupuesto en el
+tokenizador que publica el servidor (`lexical-v1`), cuyo conteo exacto el
+propio `pack` declara en su respuesta (`budget.used`).
 
 ```sh
 cargo build -p cognicode-mcp
+uv run --no-project --with tiktoken==0.14.0 python3 -I scripts/measure/pack_levels_walk.py \
+  --binary target/debug/cognicode-mcp --repo . \
+  --corpus crates/cognicode-core/testdata/pack_eval/corpus.json \
+  --allow-revision-mismatch \
+  --out crates/cognicode-core/testdata/pack_eval/reports/pack_links_bench.json \
+  --trace-out /tmp/cognicode-links-cgh153.jsonl
+```
+
+La traza que genera la corrida es la que cuenta `link_follow.py`, y el informe
+trae ya ese conteo (`link_follow`). La traza no se versiona: lleva argumentos de
+llamadas (ver `SECURITY.md`).
+
+El fixture del script se conserva (`--corpus ""`): `hub` y doce llamantes en
+cuatro ficheros, con una tarea de arquitectura y una de fallo.
+
+```sh
 python3 -I scripts/measure/pack_levels_walk.py \
-  --binary <target>/debug/cognicode-mcp --out /tmp/pack-levels-walk.json
+  --binary <target>/debug/cognicode-mcp --corpus "" \
+  --out crates/cognicode-core/testdata/pack_eval/reports/pack_levels_walk.json
 ```
 
 Límites: la política de seguimiento es determinista (no es un agente), el
-fixture es diminuto (un fichero entero cuesta menos bytes que la respuesta de
-un `pack`, que lleva envoltorio, enlaces y evidencia), los bytes no se
-convierten en tokens, una sola pasada, host compartido (se guarda la carga) y
-no es el baseline de recuperación real del Context Pack.
+fixture es diminuto, una sola pasada por caso, host compartido (se guarda la
+carga) y la comparación vale dentro de un mismo binario, un mismo árbol y una
+misma revisión.
+
+Los contratos del instrumento tienen su prueba:
+
+```sh
+python3 -m unittest discover -s scripts/measure -p 'test_pack_levels_walk.py'
+```
+
