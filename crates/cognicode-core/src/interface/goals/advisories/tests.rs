@@ -294,3 +294,59 @@ fn an_updated_or_withdrawn_advisory_changes_the_verdict_without_touching_the_loc
         fixed.advisories.feed.digest
     );
 }
+
+const INDEX: &str = r#"{"generated":"2099-01-10T00:00:00Z","versions":[
+  {"name":"serde","vers":"1.0.100","yanked":true}]}"#;
+
+fn with_index(index: Option<&str>) -> AdvisoriesInput {
+    let mut value = serde_json::json!({ "feed": "feed.json" });
+    if let Some(index) = index {
+        value["index"] = index.into();
+    }
+    serde_json::from_value(value).expect("every argument has a default")
+}
+
+#[test]
+fn a_yanked_release_is_reported_apart_from_the_advisory_match() {
+    use crate::application::yanked_status::YankedState;
+    let repo = repository();
+    std::fs::write(repo.path().join("index.json"), INDEX).expect("index");
+
+    let answer =
+        advisories_at(repo.path(), &with_index(Some("index.json")), PUBLISHED).expect("answer");
+
+    let serde = &answer.yanked.units[0].packages[1];
+    assert_eq!(serde.name, "serde");
+    assert_eq!(serde.state, YankedState::Yanked);
+    assert_eq!(state(&answer, "serde"), PackageState::Affected);
+    assert_eq!(
+        answer.yanked.index.digest.as_deref(),
+        Some(digest_of(INDEX).as_str())
+    );
+}
+
+#[test]
+fn without_an_index_snapshot_yanked_status_is_unknown_not_clean() {
+    use crate::application::yanked_status::YankedState;
+    let repo = repository();
+
+    let answer = advisories_at(repo.path(), &with_index(None), PUBLISHED).expect("answer");
+
+    assert_eq!(answer.yanked.totals.not_yanked, 0);
+    assert_eq!(
+        answer.yanked.units[0].packages[1].state,
+        YankedState::Unknown
+    );
+    assert!(answer.limits.iter().any(|limit| limit.contains("yanked")));
+}
+
+#[test]
+fn an_index_snapshot_outside_the_workspace_is_unreadable_and_leaves_yanked_unknown() {
+    let repo = repository();
+
+    let answer =
+        advisories_at(repo.path(), &with_index(Some("/etc/hostname")), PUBLISHED).expect("answer");
+
+    assert_eq!(answer.yanked.index.status, FeedStatus::Unreadable);
+    assert_eq!(answer.yanked.totals.not_yanked, 0);
+}

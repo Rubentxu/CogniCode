@@ -287,7 +287,7 @@ fn unusable(report: FeedReport) -> FeedEvaluation {
     }
 }
 
-fn status_of(error: &FeedError) -> FeedStatus {
+pub(crate) fn status_of(error: &FeedError) -> FeedStatus {
     match error {
         FeedError::TooLarge { .. } => FeedStatus::TooLarge,
         FeedError::Malformed { .. } => FeedStatus::Malformed,
@@ -297,10 +297,20 @@ fn status_of(error: &FeedError) -> FeedStatus {
 }
 
 fn freshness_of(parsed: &ParsedFeed, max_age_days: Option<u32>, now_unix: i64) -> FeedFreshness {
+    freshness_at(parsed.newest_modified_unix(), max_age_days, now_unix)
+}
+
+/// Judges a source dated `newest_unix` against the accepted window. Shared by
+/// every pinned input of this goal so they all age the same way.
+pub(crate) fn freshness_at(
+    newest_unix: Option<i64>,
+    max_age_days: Option<u32>,
+    now_unix: i64,
+) -> FeedFreshness {
     let Some(days) = max_age_days else {
         return FeedFreshness::Unchecked;
     };
-    match parsed.newest_modified_unix() {
+    match newest_unix {
         None => FeedFreshness::Undated,
         Some(newest) if now_unix.saturating_sub(newest) > i64::from(days) * DAY => {
             FeedFreshness::Stale
