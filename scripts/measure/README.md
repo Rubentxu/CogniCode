@@ -45,6 +45,26 @@ payload de fuzz. Los siete los analizza el compilador sin un solo error de
 sintaxis: el fallo es de la gramática, y por eso son huecos falsos y no
 errores.
 
+### Qué demuestra cada cosa
+
+- **La medición** demuestra que los huecos que la gramática deja en los
+  corpus son **falsos**: los compiladores reales del host analizan los siete
+  ficheros sin un solo error de sintaxis. El instrumento no pasa por la
+  confección del producto, porque no la necesita: sólo juzga ficheros.
+- **El lector del producto**
+  (`crates/cognicode-core/src/infrastructure/jvm/compiler_syntax.rs`) demuestra
+  otra cosa: sólo confirma un fichero cuando hay un compilador real
+  disponible, y lo sondea **dentro de su propia confección** antes de
+  preguntar por nada. Un binario que está en el `PATH` pero que no puede
+  correr ahí —el shim de un gestor de versiones, que resuelve el binario real
+  por el `HOME` de quien llama— no es un lector: el producto lo dice con su
+  motivo y el fichero se queda como error de sintaxis. Y un compilador que no
+  contesta nunca confirma nada: su silencio no es un veredicto.
+
+Las dos cosas se necesitan y no se sustituyen: la medición dice que los huecos
+son falsos, y el lector del producto dice que sólo se confirma cuando hay un
+compilador real que responda.
+
 ## Qué enlaces sigue un agente real (TASK-94)
 
 Cada respuesta de `cognicode-mcp` ofrece enlaces (`_links`, con `rel`, `tool` y

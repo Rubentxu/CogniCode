@@ -8,24 +8,30 @@
 //! What this file pins:
 //!
 //! - the two fixtures really are files the bundled grammar cannot read,
-//! - the compiler of the language really accepts them, so the gap the product
-//!   publishes for them is a `GrammarLimit`, never a syntax error and never a
-//!   file read as if it had no fault.
+//! - a reader that confirms them turns the gap into a `GrammarLimit`, never a
+//!   syntax error and never a file read as if it had no fault,
+//! - a reader whose compiler cannot run confirms nothing, and the same file
+//!   stays a syntax error, with the reason the reader gives.
 //!
-//! The second half needs the compiler of the language. When it is not
-//! installed, that half does not run and says so: a reader that is not there
-//! confirms nothing, and the file stays a syntax error, which is the honest
-//! answer without a second reader.
+//! The reader is exercised with a compiler written for this test, because
+//! the compiler of the host may be a launcher shim that cannot run inside the
+//! confinement the reader uses: such a compiler decides nothing, and the
+//! honest answer is then the syntax error. What the real compilers of the
+//! host say about the corpora is measured by
+//! `scripts/measure/judge_syntax_gaps.py`, and its rates live in
+//! `scripts/measure/README.md`.
 
 use cognicode_core::application::change_tracking::helm_templates::NoChartRender;
 use cognicode_core::application::change_tracking::revision_facts::{
     FactsLimits, GapReason, produce_revision_facts_judging,
 };
 use cognicode_core::application::ingest::extractor::extract_file_checked;
+use cognicode_core::application::ingest::independent_syntax::IndependentSyntaxReader;
 use cognicode_core::domain::scm::{
     ContentDigest, InventoryEntry, PathKey, ProviderCapabilities, RevisionHandle, RevisionReader,
     ScmError, SourceInventory, SourceRef, SourceRevision,
 };
+use cognicode_core::domain::value_objects::Language;
 use cognicode_core::infrastructure::jvm::CompilerSyntaxReader;
 use cognicode_core::infrastructure::parser::LanguageConfig;
 
@@ -41,6 +47,36 @@ const FIXTURES: [(&str, &str, &str); 2] = [
     ("java-grammar-limit", "NulByte.java", "src/NulByte.java"),
 ];
 
+/// A compiler that behaves like the one of Java: it parses the file, and a
+/// file it cannot parse is a syntax error.
+const JAVAC: &str = r#"#!/bin/sh
+[ "$1" = "-version" ] && { echo "javac 21.0.13"; exit 0; }
+for last do :; done
+case "$last" in
+*Broken*) echo "$last:3:5: error: ';' expected" >&2; exit 1;;
+esac
+exit 0
+"#;
+
+/// A compiler that behaves like the one of Kotlin: it names the family of
+/// every diagnostic, and only a `SYNTAX` one is about the syntax.
+const KOTLINC: &str = r#"#!/bin/sh
+[ "$1" = "-version" ] && { echo "kotlinc 2.5.0-RC"; exit 0; }
+for last do :; done
+case "$last" in
+*Broken*) echo "$last:1:1: error: [SYNTAX] expecting a declaration" >&2; exit 1;;
+esac
+exit 0
+"#;
+
+/// A launcher that cannot run inside the confinement of the reader, like the
+/// shim of a version manager that resolves the real binary through the
+/// caller's `HOME`.
+const LAUNCHER: &str = r#"#!/bin/sh
+echo 'No version is set for command javac' >&2
+exit 126
+"#;
+
 /// The path of a fixture, and its text.
 fn fixture(name: &str, file: &str) -> (std::path::PathBuf, String) {
     let path = fixtures::fixtures_root().join(name).join(file);
@@ -55,6 +91,17 @@ fn language_of(path: &std::path::Path) -> &'static LanguageConfig {
         .and_then(|extension| extension.to_str())
         .expect("the fixture has an extension");
     LanguageConfig::from_extension(extension).expect("a language the product reads")
+}
+
+/// Writes an executable script in `dir` and returns its path.
+#[cfg(unix)]
+fn executable(dir: &std::path::Path, name: &str, script: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join(name);
+    std::fs::write(&path, script).expect("the script is written");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+        .expect("the script is executable");
+    path
 }
 
 /// A provider that holds one revision with one file.
@@ -101,6 +148,30 @@ fn provider_of(path: &str, content: &[u8]) -> OneFile {
     }
 }
 
+/// The gap the revision publishes for the file, with the reader that judges it.
+fn gap_of(reader: &CompilerSyntaxReader, tracked: &str, source: &str) -> (GapReason, bool) {
+    let provider = provider_of(tracked, source.as_bytes());
+    let source_ref = SourceRef::new("fake", "demo").expect("source");
+    let revision = provider
+        .resolve(&source_ref, "main")
+        .expect("the revision of the provider");
+
+    let produced = produce_revision_facts_judging(
+        &provider,
+        &revision,
+        None,
+        &FactsLimits::default(),
+        &NoChartRender,
+        reader,
+    )
+    .expect("the facts of the revision");
+
+    let [gap] = produced.coverage.gaps.as_slice() else {
+        panic!("exactly one gap expected: {:?}", produced.coverage.gaps);
+    };
+    (gap.reason.clone(), produced.coverage.is_complete())
+}
+
 /// The bundled grammar cannot read either fixture.
 #[test]
 fn the_bundled_grammar_cannot_read_the_fixtures() {
@@ -117,49 +188,70 @@ fn the_bundled_grammar_cannot_read_the_fixtures() {
     }
 }
 
-/// The compiler of the language accepts them, so the gap is a grammar limit.
+/// The compiler of the language confirms them, so the gap is a grammar limit.
+#[cfg(unix)]
 #[test]
 fn the_compiler_of_the_language_confirms_them_and_the_gap_is_a_grammar_limit() {
-    let reader = CompilerSyntaxReader::from_path();
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let javac = executable(dir.path(), "javac", JAVAC);
+    let kotlinc = executable(dir.path(), "kotlinc", KOTLINC);
 
     for (name, file, tracked) in FIXTURES {
         let (path, source) = fixture(name, file);
         let language = language_of(&path).language;
-        if !reader.reads(language) {
-            println!(
-                "skipped: the compiler of {language:?} is not on PATH; \
-                 the file stays a syntax error without a second reader"
-            );
-            continue;
-        }
-
-        let provider = provider_of(tracked, source.as_bytes());
-        let source_ref = SourceRef::new("fake", "demo").expect("source");
-        let revision = provider
-            .resolve(&source_ref, "main")
-            .expect("the revision of the provider");
-
-        let produced = produce_revision_facts_judging(
-            &provider,
-            &revision,
-            None,
-            &FactsLimits::default(),
-            &NoChartRender,
-            &reader,
-        )
-        .expect("the facts of the revision");
-
-        let [gap] = produced.coverage.gaps.as_slice() else {
-            panic!(
-                "{file}: exactly one gap expected: {:?}",
-                produced.coverage.gaps
-            );
+        let reader = match language {
+            Language::Java => CompilerSyntaxReader::default().with_javac(javac.clone()),
+            Language::Kotlin => CompilerSyntaxReader::default().with_kotlinc(kotlinc.clone()),
+            _ => CompilerSyntaxReader::default(),
         };
+        assert!(reader.reads(language), "{file}: the compiler must answer");
+
+        let (reason, complete) = gap_of(&reader, tracked, &source);
         assert!(
-            matches!(gap.reason, GapReason::GrammarLimit(_)),
-            "{file}: {:?}",
-            gap.reason
+            matches!(reason, GapReason::GrammarLimit(_)),
+            "{file}: {reason:?}"
         );
-        assert!(!produced.coverage.is_complete(), "{file} is not a Pass");
+        assert!(!complete, "{file} is not a Pass");
+    }
+}
+
+/// A file the compiler cannot parse is not confirmed by it either.
+#[cfg(unix)]
+#[test]
+fn a_file_the_compiler_rejects_is_not_confirmed() {
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let java = CompilerSyntaxReader::default().with_javac(executable(dir.path(), "javac", JAVAC));
+    let kotlin =
+        CompilerSyntaxReader::default().with_kotlinc(executable(dir.path(), "kotlinc", KOTLINC));
+
+    assert!(!java.accepts(Language::Java, "src/Broken.java", "public class Broken {\n"));
+    assert!(!kotlin.accepts(Language::Kotlin, "src/Broken.kt", "class Broken {\n"));
+}
+
+/// Without a compiler that can run, the file stays a syntax error.
+#[cfg(unix)]
+#[test]
+fn without_a_compiler_that_runs_the_file_stays_a_syntax_error() {
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let launcher = executable(dir.path(), "javac", LAUNCHER);
+
+    for (name, file, tracked) in FIXTURES {
+        let (path, source) = fixture(name, file);
+        let language = language_of(&path).language;
+        let reader = match language {
+            Language::Java => CompilerSyntaxReader::default().with_javac(launcher.clone()),
+            Language::Kotlin => CompilerSyntaxReader::default().with_kotlinc(launcher.clone()),
+            _ => CompilerSyntaxReader::default(),
+        };
+
+        assert!(!reader.reads(language), "{file}: the launcher cannot run");
+        let reason = reader
+            .unavailable_reason(language)
+            .expect("the reason the reader gives");
+        assert!(reason.contains("confined environment"), "{reason}");
+
+        let (gap, complete) = gap_of(&reader, tracked, &source);
+        assert!(matches!(gap, GapReason::SyntaxError(_)), "{file}: {gap:?}");
+        assert!(!complete, "{file} is not a Pass");
     }
 }

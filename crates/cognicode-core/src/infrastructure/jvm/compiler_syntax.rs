@@ -15,9 +15,16 @@
 //! `SYNTAX` one is about the syntax.
 //!
 //! A compiler that is not installed, cannot run, or does not answer is not a
-//! reader: the file is then unconfirmed, and stays a syntax error. The reader
-//! is asked only about the files the bundled grammar could not read, so its
-//! cost is paid only there.
+//! reader: the file is then unconfirmed, and stays a syntax error. So the
+//! binary is probed when the reader is built, inside the very confinement a
+//! compilation runs in: a launcher shim that resolves the real binary through
+//! the caller's `HOME` (the shims of a version manager) is found on `PATH`
+//! but cannot run there, and the reader reports it as unavailable with the
+//! reason. The same holds for the run itself: a compiler that never started
+//! says nothing about the file, and its silence never confirms one.
+//!
+//! The reader is asked only about the files the bundled grammar could not
+//! read, so its cost is paid only there.
 
 use std::ffi::OsString;
 use std::io::Read;
@@ -31,42 +38,78 @@ use crate::domain::value_objects::Language;
 /// How long one compilation may take before it is abandoned.
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// How long the probe of a compiler may take before it is abandoned.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// How much of the output of one compilation is read.
 const MAX_OUTPUT_BYTES: u64 = 32 * 1024 * 1024;
+
+/// The exit code a shell reports for a program it found but could not execute.
+const EXIT_CANNOT_EXECUTE: i32 = 126;
+
+/// The exit code a shell reports for a program it could not find.
+const EXIT_NOT_FOUND: i32 = 127;
 
 /// Reads Java and Kotlin with the compiler of the language.
 ///
 /// The reader confirms a file only when the compiler of its language parsed
-/// it. A language whose compiler is not installed is never confirmed.
-#[derive(Debug, Clone, Default)]
+/// it. A language whose compiler is not installed, or cannot run in the
+/// confinement of the reader, is never confirmed.
+#[derive(Debug, Clone)]
 pub struct CompilerSyntaxReader {
-    javac: Option<PathBuf>,
-    kotlinc: Option<PathBuf>,
+    /// The `javac` that answered the probe, or why there is none.
+    javac: Result<PathBuf, String>,
+    /// The `kotlinc` that answered the probe, or why there is none.
+    kotlinc: Result<PathBuf, String>,
     timeout: Duration,
+}
+
+impl Default for CompilerSyntaxReader {
+    /// A reader with no compiler at all: it confirms nothing.
+    fn default() -> Self {
+        Self {
+            javac: Err("no `javac` was configured".to_string()),
+            kotlinc: Err("no `kotlinc` was configured".to_string()),
+            timeout: DEFAULT_TIMEOUT,
+        }
+    }
 }
 
 impl CompilerSyntaxReader {
     /// Use the `javac` and `kotlinc` binaries on `PATH`.
     ///
-    /// Nothing is run here: the compiler of a language is started only when
-    /// a file of that language has to be judged.
+    /// Each binary is probed inside the confinement a compilation runs in, so
+    /// the reader knows which of them can really answer here.
     pub fn from_path() -> Self {
+        Self::from_search_path(std::env::var_os("PATH"))
+    }
+
+    /// Use the binaries of a search path, probing each of them.
+    fn from_search_path(search_path: Option<OsString>) -> Self {
         Self {
-            javac: find_on_path("javac", std::env::var_os("PATH")),
-            kotlinc: find_on_path("kotlinc", std::env::var_os("PATH")),
+            javac: resolve("javac", find_on_path("javac", search_path.clone())),
+            kotlinc: resolve("kotlinc", find_on_path("kotlinc", search_path)),
             timeout: DEFAULT_TIMEOUT,
         }
     }
 
     /// Use a specific `javac`, for a build whose Java is not on `PATH`.
+    ///
+    /// The binary is probed like one found on `PATH`: one that cannot run in
+    /// the confinement of the reader is reported as unavailable with the
+    /// reason.
     pub fn with_javac(mut self, javac: PathBuf) -> Self {
-        self.javac = Some(javac);
+        self.javac = resolve("javac", Some(javac));
         self
     }
 
     /// Use a specific `kotlinc`, for a build whose Kotlin is not on `PATH`.
+    ///
+    /// The binary is probed like one found on `PATH`: one that cannot run in
+    /// the confinement of the reader is reported as unavailable with the
+    /// reason.
     pub fn with_kotlinc(mut self, kotlinc: PathBuf) -> Self {
-        self.kotlinc = Some(kotlinc);
+        self.kotlinc = resolve("kotlinc", Some(kotlinc));
         self
     }
 
@@ -76,15 +119,24 @@ impl CompilerSyntaxReader {
         self
     }
 
-    /// Whether the reader has a compiler for `language`.
+    /// Whether the reader has a compiler for `language` that can answer.
     ///
     /// A language without one is never confirmed, so a caller that wants to
     /// say so can ask before it asks the reader.
     pub fn reads(&self, language: Language) -> bool {
         match language {
-            Language::Java => self.javac.is_some(),
-            Language::Kotlin => self.kotlinc.is_some(),
+            Language::Java => self.javac.is_ok(),
+            Language::Kotlin => self.kotlinc.is_ok(),
             _ => false,
+        }
+    }
+
+    /// Why the compiler of `language` cannot be used, or `None` when it can.
+    pub fn unavailable_reason(&self, language: Language) -> Option<&str> {
+        match language {
+            Language::Java => self.javac.as_ref().err().map(String::as_str),
+            Language::Kotlin => self.kotlinc.as_ref().err().map(String::as_str),
+            _ => Some("the language has no compiler reader"),
         }
     }
 }
@@ -95,13 +147,47 @@ impl IndependentSyntaxReader for CompilerSyntaxReader {
             Language::Java => self
                 .javac
                 .as_deref()
-                .is_some_and(|javac| java_accepts(javac, path, source, self.timeout)),
+                .is_ok_and(|javac| java_accepts(javac, path, source, self.timeout)),
             Language::Kotlin => self
                 .kotlinc
                 .as_deref()
-                .is_some_and(|kotlinc| kotlin_accepts(kotlinc, path, source, self.timeout)),
+                .is_ok_and(|kotlinc| kotlin_accepts(kotlinc, path, source, self.timeout)),
             _ => false,
         }
+    }
+}
+
+/// The binary of a language, when it can answer in the confinement.
+///
+/// A binary that is there but cannot run there is not a binary of the
+/// language: the reason it gives is the one the reader reports.
+fn resolve(name: &str, binary: Option<PathBuf>) -> Result<PathBuf, String> {
+    let Some(binary) = binary else {
+        return Err(format!("`{name}` binary not found on PATH"));
+    };
+    match probe(&binary) {
+        Ok(()) => Ok(binary),
+        Err(reason) => Err(format!(
+            "`{}` cannot run in the confined environment ({reason}); \
+             it must be a real binary, not a launcher that needs the caller's PATH or HOME",
+            binary.display()
+        )),
+    }
+}
+
+/// Ask the binary for its version inside the confinement a compilation runs in.
+fn probe(binary: &Path) -> Result<(), String> {
+    let scratch = tempfile::tempdir()
+        .map_err(|error| format!("cannot create the scratch directory: {error}"))?;
+    let mut command = Command::new(binary);
+    command.arg("-version");
+    match run_bounded(command, scratch.path(), PROBE_TIMEOUT) {
+        Some(run) if run.succeeded() => Ok(()),
+        Some(run) if !run.executed() => {
+            Err(format!("it could not be executed ({})", run.outcome()))
+        }
+        Some(run) => Err(format!("it answered with {}", run.outcome())),
+        None => Err("it did not answer".to_string()),
     }
 }
 
@@ -126,7 +212,12 @@ fn java_accepts(javac: &Path, path: &str, source: &str, timeout: Duration) -> bo
         .arg("-d")
         .arg(&classes)
         .arg(&file);
-    run_bounded(command, scratch.path(), timeout).is_some_and(|run| run.success)
+    match run_bounded(command, scratch.path(), timeout) {
+        // A compiler that never ran says nothing about the file.
+        Some(run) if !run.executed() => false,
+        Some(run) => run.succeeded(),
+        None => false,
+    }
 }
 
 /// Whether the Kotlin compiler parsed `source`.
@@ -155,9 +246,10 @@ fn kotlin_accepts(kotlinc: &Path, path: &str, source: &str, timeout: Duration) -
     let Some(run) = run_bounded(command, scratch.path(), timeout) else {
         return false;
     };
-    !run.stderr
-        .lines()
-        .any(|line| line.contains("error: [SYNTAX]"))
+    if !run.executed() {
+        return false;
+    }
+    !run.lines().any(|line| line.contains("error: [SYNTAX]"))
 }
 
 /// Writes `source` as a file of the language, named after the path it had.
@@ -174,17 +266,54 @@ fn materialize(dir: &Path, path: &str, source: &str, extension: &str) -> Option<
 
 /// What one bounded run of a compiler answered.
 struct Run {
-    /// Whether the process exited successfully.
-    success: bool,
+    /// The exit code of the process, when it exited on its own.
+    code: Option<i32>,
     /// What it wrote to its error stream.
     stderr: String,
+    /// What it wrote to its output stream.
+    stdout: String,
+}
+
+impl Run {
+    /// Whether the process finished successfully.
+    fn succeeded(&self) -> bool {
+        self.code == Some(0)
+    }
+
+    /// Whether the program actually ran.
+    ///
+    /// A shell reports `126` for a program it found but could not execute,
+    /// and `127` for one it could not find: neither ran, and neither says
+    /// anything about the file.
+    fn executed(&self) -> bool {
+        !matches!(self.code, Some(EXIT_CANNOT_EXECUTE) | Some(EXIT_NOT_FOUND))
+    }
+
+    /// Every line the compiler wrote, on either stream.
+    fn lines(&self) -> impl Iterator<Item = &str> {
+        self.stderr.lines().chain(self.stdout.lines())
+    }
+
+    /// How the run ended, in words.
+    fn outcome(&self) -> String {
+        match self.code {
+            Some(code) => format!("exit code {code}"),
+            None => "a signal".to_string(),
+        }
+    }
 }
 
 /// Runs `command` in `scratch`, and gives up on it after `timeout`.
 ///
 /// The environment is kept, because the compiler of a JVM language needs the
 /// `PATH` that holds its own runtime, but `HOME` points at the scratch
-/// directory, so no configuration of the host is read.
+/// directory and the working directory is the scratch directory too, so no
+/// configuration of the host is read.
+///
+/// `None` means the compiler did not answer: it could not be started, it did
+/// not finish in time, or it could not be executed. A compiler that did not
+/// answer says nothing about the file, so the caller must not read its
+/// silence as a verdict.
 fn run_bounded(mut command: Command, scratch: &Path, timeout: Duration) -> Option<Run> {
     let mut child = command
         .env("HOME", scratch)
@@ -209,10 +338,10 @@ fn run_bounded(mut command: Command, scratch: &Path, timeout: Duration) -> Optio
             Err(_) => return None,
         }
     };
-    let _ = stdout.join();
     Some(Run {
-        success: status.success(),
+        code: status.code(),
         stderr: stderr.join().unwrap_or_default(),
+        stdout: stdout.join().unwrap_or_default(),
     })
 }
 
@@ -253,6 +382,8 @@ mod tests {
         let reader = CompilerSyntaxReader::default();
         assert!(!reader.accepts(Language::Java, "Demo.java", "class Demo {}\n"));
         assert!(!reader.accepts(Language::Kotlin, "Demo.kt", "class Demo\n"));
+        assert!(!reader.reads(Language::Java));
+        assert!(!reader.reads(Language::Kotlin));
     }
 
     #[test]
@@ -260,11 +391,104 @@ mod tests {
         let reader =
             CompilerSyntaxReader::default().with_javac(PathBuf::from("/nonexistent/javac"));
         assert!(!reader.accepts(Language::Kotlin, "Demo.kt", "class Demo\n"));
+        assert!(!reader.reads(Language::Java));
     }
 
     #[test]
     fn the_decision_is_the_readers_own() {
         let reader = ScriptedReader(true);
         assert!(reader.accepts(Language::Java, "Demo.java", "class Demo {}\n"));
+    }
+
+    /// Writes an executable script in `dir` and returns its path.
+    #[cfg(unix)]
+    fn executable(dir: &Path, name: &str, script: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join(name);
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    /// A launcher like the one a version manager puts on `PATH`: it resolves
+    /// the real binary through the caller's `HOME`, which the confinement
+    /// does not carry.
+    #[cfg(unix)]
+    fn launcher_that_needs_the_caller_home(dir: &Path) -> PathBuf {
+        executable(
+            dir,
+            "launcher",
+            "#!/bin/sh\n[ -f \"$HOME/.tool-versions\" ] || { echo 'No version is set' >&2; exit 126; }\necho 'real compiler 1.0'\n",
+        )
+    }
+
+    /// A compiler that answers the probe and then reads the file it is given.
+    #[cfg(unix)]
+    fn compiler(dir: &Path, name: &str, diagnostic: &str) -> PathBuf {
+        executable(
+            dir,
+            name,
+            &format!(
+                "#!/bin/sh\n[ \"$1\" = \"-version\" ] && exit 0\nfor last do :; done\ncase \"$last\" in\n*Broken*) echo \"$last:1:1: {diagnostic}\" >&2; exit 1;;\nesac\nexit 0\n"
+            ),
+        )
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_launcher_that_cannot_run_in_the_confinement_is_unavailable_with_the_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let launcher = launcher_that_needs_the_caller_home(dir.path());
+        let reader = CompilerSyntaxReader::default().with_kotlinc(launcher.clone());
+
+        assert!(!reader.reads(Language::Kotlin));
+        let reason = reader.unavailable_reason(Language::Kotlin).unwrap();
+        assert!(reason.contains(&launcher.display().to_string()), "{reason}");
+        assert!(reason.contains("confined environment"), "{reason}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_launcher_found_on_the_search_path_is_unavailable_not_a_reader() {
+        let dir = tempfile::tempdir().unwrap();
+        launcher_that_needs_the_caller_home(dir.path());
+        let reader =
+            CompilerSyntaxReader::from_search_path(Some(dir.path().as_os_str().to_owned()));
+
+        assert!(!reader.reads(Language::Kotlin));
+        assert!(reader.unavailable_reason(Language::Kotlin).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_compiler_that_answers_decides_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let kotlinc = compiler(
+            dir.path(),
+            "kotlinc",
+            "error: [SYNTAX] expecting a declaration",
+        );
+        let reader = CompilerSyntaxReader::default().with_kotlinc(kotlinc);
+
+        assert!(reader.reads(Language::Kotlin));
+        assert!(reader.accepts(Language::Kotlin, "Demo.kt", "class Demo\n"));
+        assert!(!reader.accepts(Language::Kotlin, "Broken.kt", "class Broken {\n"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_compiler_that_never_started_confirms_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        // It answers the probe and then cannot be executed: the silence of a
+        // compiler that never ran is not a verdict.
+        let kotlinc = executable(
+            dir.path(),
+            "kotlinc",
+            "#!/bin/sh\n[ \"$1\" = \"-version\" ] && exit 0\nexit 126\n",
+        );
+        let reader = CompilerSyntaxReader::default().with_kotlinc(kotlinc);
+
+        assert!(reader.reads(Language::Kotlin));
+        assert!(!reader.accepts(Language::Kotlin, "Demo.kt", "class Demo\n"));
     }
 }
