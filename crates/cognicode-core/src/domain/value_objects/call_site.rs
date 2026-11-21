@@ -12,9 +12,13 @@
 //! which one cannot do anything with the fact.
 
 use crate::domain::aggregates::call_graph::SymbolId;
+use crate::domain::services::ExtractionContext;
 
 /// A call, as the reader saw it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Equality is `PartialEq` and not `Eq`: the extraction context carries a
+/// heuristic score, and a score is an `f64`.
+#[derive(Debug, Clone, PartialEq)]
 pub struct CallSite {
     /// The declaration that holds the call.
     pub source: SymbolId,
@@ -77,6 +81,17 @@ pub struct CallSite {
     /// `None` when the call is not written on a value: a call through a path
     /// names what the path names, and the path is the qualifier's business.
     pub receiver: Option<Receiver>,
+    /// How the reader obtained the call, as the extraction context the
+    /// graph's own rules service speaks.
+    ///
+    /// A call read out of code is `DirectExtraction`; a call the reader
+    /// only recognised —in the token tree of a macro body, where the
+    /// grammar does not parse expressions— is a `Heuristic`, and the
+    /// graph edge it becomes carries the class the rules service assigns
+    /// to that context. The context travels with the call from the tree
+    /// to the graph because the graph decides the class of an edge from
+    /// how the edge was obtained, and only the reader knows that.
+    pub extraction_context: ExtractionContext,
 }
 
 /// What a file says about the receiver of a call.

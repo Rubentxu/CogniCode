@@ -11,13 +11,20 @@
 //! - `dependency.references` edges → `(S, core:references, Text(name))`;
 //! - `dependency.inherits` edges → `(S, core:inherits, Text(name))`.
 //!
+//! Every edge carries the class it was obtained with: the fact's
+//! provenance class says whether the reader read the relation or only
+//! recognised it, and the score rides the provenance detail
+//! (`score=<f64>`), so the graph can publish the confidence the domain's
+//! rules assign to that class.
+//!
 //! Producer: `DeterministicAnalyzer` (design D1 authority table).
 
 use crate::application::fact_bridge::batch_builder::FactBatchBuilder;
 use crate::application::ingest::types::{ExtractionResult, TargetRef};
+use crate::domain::evidence_kernel::edge_score_detail::EdgeScoreDetail;
 use crate::domain::evidence_kernel::fact::ProducerKind;
 use crate::domain::evidence_kernel::symbol_kind_detail::SymbolKindDetail;
-use crate::domain::value_objects::{NodeKind, SymbolKind};
+use crate::domain::value_objects::{NodeKind, Provenance, SymbolKind};
 
 /// Producer stamped on every tree-sitter-derived observation (design D1).
 const PRODUCER: ProducerKind = ProducerKind::DeterministicAnalyzer;
@@ -76,13 +83,25 @@ pub fn collect(builder: &mut FactBatchBuilder, result: &ExtractionResult) {
             TargetRef::Resolved(id) => id.as_str(),
             TargetRef::Unresolved(name) => name.as_str(),
         };
+        // The class of the edge rides the fact: a call the reader only
+        // recognised —in the body of a macro, where the grammar does not
+        // parse expressions— is not a call it read, and the graph
+        // publishes the class of every edge it holds. The score the class
+        // was obtained with rides the detail, so the consumer can publish
+        // the confidence the domain's rules assign to that class.
+        let class = edge.provenance;
+        let detail = match class {
+            Provenance::Extracted => None,
+            _ => Some(EdgeScoreDetail::encode(edge.confidence)),
+        };
         builder
-            .add_observation(
+            .add_observation_with_class(
                 edge.source.as_str(),
                 super::relation(predicate),
                 object,
                 PRODUCER,
-                None,
+                detail,
+                class,
             )
             .expect("DeterministicAnalyzer is never rejected");
     }

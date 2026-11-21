@@ -27,7 +27,7 @@ use crate::application::services::usage_search::{FileOccurrences, Occurrence};
 use crate::application::single_flight::SingleFlight;
 use crate::domain::aggregates::CallGraph;
 use crate::domain::aggregates::call_graph::SymbolId;
-use crate::domain::services::{ComplexityCalculator, CycleDetector, attach_relations};
+use crate::domain::services::{ComplexityCalculator, CycleDetector, attach_to_repository};
 use crate::domain::traits::{DependencyRepository, ParseError};
 use crate::domain::value_objects::{Language, RejectedRelation};
 use crate::infrastructure::graph::per_file_graph::GlobalSymbolIndex;
@@ -1082,15 +1082,9 @@ impl AnalysisService {
         // one it refuses is a hole in the graph, and a hole nobody names
         // is indistinguishable from a relation the code never stated.
         let mut rejected: Vec<RejectedRelation> = Vec::new();
-        rejected.extend(attach_relations(
-            |source, target, kind| store.add_dependency(source, target, kind),
-            identified_relations.iter().map(|relation| {
-                (
-                    relation.caller.clone(),
-                    relation.callee.clone(),
-                    relation.kind,
-                )
-            }),
+        rejected.extend(attach_to_repository(
+            &mut *store,
+            identified_relations.iter().map(|relation| relation.offer()),
         ));
 
         // The references the files could not tie to a declaration are
@@ -1103,12 +1097,9 @@ impl AnalysisService {
             pending_references,
             &global_index,
         );
-        rejected.extend(attach_relations(
-            |source, target, kind| store.add_dependency(source, target, kind),
-            pending_resolution
-                .proven
-                .iter()
-                .map(|(source_id, target_id, kind)| (source_id.clone(), target_id.clone(), *kind)),
+        rejected.extend(attach_to_repository(
+            &mut *store,
+            pending_resolution.proven.iter().cloned(),
         ));
 
         // The relationships the resolver looks up by name go through the
@@ -1117,12 +1108,9 @@ impl AnalysisService {
         let resolution =
             self.reuse
                 .resolve(&all_calls, &global_index, declared_files, pending_count);
-        rejected.extend(attach_relations(
-            |source, target, kind| store.add_dependency(source, target, kind),
-            resolution
-                .edges
-                .iter()
-                .map(|(caller, callee, kind)| (caller.clone(), callee.clone(), *kind)),
+        rejected.extend(attach_to_repository(
+            &mut *store,
+            resolution.edges.iter().cloned(),
         ));
         unresolved_edges += resolution.unresolved;
 
@@ -1480,11 +1468,9 @@ impl AnalysisService {
                 let mut rejected: Vec<RejectedRelation> = Vec::new();
                 {
                     let mut guard = store.lock().unwrap();
-                    rejected.extend(attach_relations(
-                        |source, target, kind| guard.add_dependency(source, target, kind),
-                        identified_relations
-                            .iter()
-                            .map(|relation| (relation.caller.clone(), relation.callee.clone(), relation.kind)),
+                    rejected.extend(attach_to_repository(
+                        &mut **guard,
+                        identified_relations.iter().map(|relation| relation.offer()),
                     ));
                 }
 
@@ -1504,12 +1490,9 @@ impl AnalysisService {
                     );
                 {
                     let mut guard = store.lock().unwrap();
-                    rejected.extend(attach_relations(
-                        |source, target, kind| guard.add_dependency(source, target, kind),
-                        pending_resolution
-                            .proven
-                            .iter()
-                            .map(|(source_id, target_id, kind)| (source_id.clone(), target_id.clone(), *kind)),
+                    rejected.extend(attach_to_repository(
+                        &mut **guard,
+                        pending_resolution.proven.iter().cloned(),
                     ));
                 }
 
@@ -1524,12 +1507,9 @@ impl AnalysisService {
                 );
                 {
                     let mut guard = store.lock().unwrap();
-                    rejected.extend(attach_relations(
-                        |source, target, kind| guard.add_dependency(source, target, kind),
-                        resolution
-                            .edges
-                            .iter()
-                            .map(|(caller, callee, kind)| (caller.clone(), callee.clone(), *kind)),
+                    rejected.extend(attach_to_repository(
+                        &mut **guard,
+                        resolution.edges.iter().cloned(),
                     ));
                 }
                 unresolved_edges += resolution.unresolved;

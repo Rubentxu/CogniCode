@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use crate::domain::aggregates::GraphNode;
 use crate::domain::aggregates::{Symbol, SymbolId};
-use crate::domain::value_objects::{CallSite, DependencyType, PendingReference, Provenance};
+use crate::domain::value_objects::{CallSite, EdgeWeight, PendingReference, Provenance};
 use cognicode_graph_algos::algorithms::Statement;
 use serde::{Deserialize, Serialize};
 
@@ -270,14 +270,26 @@ pub struct FileFacts {
 }
 
 /// A relation between two declarations, both of them already identified.
+///
+/// The relation travels with the class that says how it was obtained: the
+/// graph publishes the class of every edge it holds, and the reader that
+/// produced the relation is the only one that knows it.
 #[derive(Debug, Clone)]
 pub struct FileRelation {
     /// The declaration that holds the relation.
     pub caller: SymbolId,
     /// The declaration the relation points at.
     pub callee: SymbolId,
-    /// What the relation is.
-    pub kind: DependencyType,
+    /// What the relation is, and how it was obtained.
+    pub weight: EdgeWeight,
+}
+
+impl FileRelation {
+    /// The relation as an offer to the graph: its two ends and the class
+    /// it was obtained with.
+    pub fn offer(&self) -> (SymbolId, SymbolId, EdgeWeight) {
+        (self.caller.clone(), self.callee.clone(), self.weight)
+    }
 }
 
 /// What the reader of a language says about one file.
