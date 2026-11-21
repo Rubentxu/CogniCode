@@ -107,6 +107,11 @@ RUNNER = REPO / "scripts/mem-capped-runner.sh"
 EXPLORER_UI_PKG = REPO / "apps/explorer-ui/package.json"
 BUDGET_CHECK = REPO / "apps/explorer-ui/scripts/check-bundle-size.mjs"
 
+# The witness that watches the tree the gate runs in: the bundle-budget step
+# builds the frontend inside the tree, so the witness has to know that build
+# is the harness's own output (CGH-164).
+WITNESS = REPO / "scripts" / "ci" / "tree_witness.py"
+
 # The owner of the budget: one file, so the numbers that decide how much
 # memory the mutation step may ask for have one place to live.
 BUDGET_OWNER = REPO / "scripts/mutants-budget.sh"
@@ -2084,6 +2089,14 @@ def test_the_explorer_ui_bundle_budget_is_a_gate_step() -> None:
             "la regla declarada: multiplo de 50 KiB hacia arriba desde la "
             "medicion (un techo exacto es una foto, no un limite)",
         )
+
+    witness_text = WITNESS.read_text(encoding="utf-8")
+    check(
+        '"apps/explorer-ui/dist/"' in witness_text,
+        "scripts/ci/tree_witness.py: el paso de bundle del gate construye "
+        "apps/explorer-ui/dist/ dentro del arbol, y el chivato lo veria como "
+        "residuo: el gate se pondria en rojo por su propio paso (CGH-164)",
+    )
 
 
 def main() -> int:
