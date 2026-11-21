@@ -9,6 +9,10 @@ pub mod artifact_sbom;
 pub mod behaviors;
 pub mod cancellation;
 pub mod dependency_inventory;
+// The opt-in native resolution of a workspace unit: the package manager
+// itself, under an explicit authorisation and an isolation-capable
+// backend. Nothing here runs unless the operator asked for it.
+pub mod dependency_inventory_native;
 // M11 (AI Foundation, cycle e79) — read-only AI support.
 // Provides `FakeLlmPort` (deterministic in-memory adapter),
 // `SemanticMiner`, and `FindingCritic`. No canonical writes;

@@ -8,6 +8,13 @@
 //! was not collected. It is a thin shell over
 //! [`crate::application::dependency_inventory`], which the terminal and the
 //! wire both reach through this one function.
+//!
+//! The native resolution of one unit is opt-in: with `native` the package
+//! manager itself is asked what it resolved — the features it enabled and
+//! the kind and the target of every edge of its resolve graph, which a
+//! lockfile does not record — under an explicit authorisation and an
+//! isolation-capable backend. Without it nothing is launched and the
+//! answer is the offline one.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -18,16 +25,40 @@ use crate::application::artifact_sbom::{
     DistributionAnswer, DistributionEvaluation, DistributionQuery, SbomStatus, SbomSupply,
 };
 use crate::application::dependency_inventory::{
-    DependencyInventoryAnswer, InventoryLimits, InventoryQuery, UnitChange, answer as inventory,
+    DependencyInventoryAnswer, InventoryLimits, InventoryQuery, NativeContext, UnitChange,
+    answer as inventory,
 };
+use crate::application::portable_execution::{PodmanBackend, default_discovery};
 use crate::domain::dependency_inventory::{CoverageStatus, LockFreshness};
 use crate::domain::scm::SourceRef;
 use crate::infrastructure::git::GitScmAdapter;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{parse_sha256_digest, read_workspace_file};
+use crate::refactor::apply::AuthorizationToken;
 
 fn default_revision() -> String {
     "HEAD".to_string()
+}
+
+/// The opt-in native resolution of one unit.
+///
+/// The resolution is the package manager itself: it publishes the features
+/// it enabled and the kinds and the targets of the edges of its resolve
+/// graph, which a lockfile does not record. It runs only when the
+/// operator authorises it and an isolation-capable backend can serve it.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+pub struct NativeAuthorisation {
+    /// The unit root, relative to the workspace. An empty value or `.` is
+    /// the workspace root.
+    #[serde(default)]
+    pub unit: String,
+    /// The value of the authorisation token.
+    pub token: String,
+    /// When the token was issued, in RFC 3339 (`2026-11-21T12:00:00Z`). The
+    /// token is judged by the same window as every other authorisation of
+    /// this repository: a moment of issue that is not recent is not
+    /// consent.
+    pub issued_at: String,
 }
 
 /// Arguments for the `dependencies` goal.
@@ -70,6 +101,12 @@ pub struct DependenciesInput {
     /// package). Requires `sbom`.
     #[serde(default)]
     pub sbom_member: Option<String>,
+    /// The opt-in native resolution of one unit: the package manager
+    /// itself, under an explicit authorisation and an isolation-capable
+    /// backend. Without it nothing is launched and the inventory is read
+    /// offline, as always.
+    #[serde(default)]
+    pub native: Option<NativeAuthorisation>,
 }
 
 /// The answer of the goal `dependencies`.
@@ -90,15 +127,16 @@ pub struct GoalDependencies {
 
 /// What an offline reading of manifests and lockfiles cannot say. Published
 /// with every answer so no consumer reads silence as completeness.
-const LIMITS: [&str; 8] = [
+const LIMITS: [&str; 9] = [
     "Read offline from the tracked bytes of the ecosystems that have an adapter: Cargo, npm, build scripts and the network are never run.",
-    "A lockfile does not record resolved features, nor the dev, build or target kind of an edge between two non-member packages: `reachable_via` is an upper bound.",
+    "A lockfile does not record resolved features, nor the dev, build or target kind of an edge between two non-member packages: `reachable_via` is an upper bound, and only the native resolution says the real kind of those edges.",
     "A Package URL is an identity, not a digest and not provenance; integrity comes from the lockfile checksum or the pinned Git commit.",
     "The observed layer (the imports of the Rust sources of the revision) is collected and crossed with the declared layer per workspace member: the reader sees the `use` declarations the grammar writes, so an import a macro generates, a file an `include!` pulls in and a crate brought in with `#[macro_use]` are not seen, a derive or an attribute is not a declaration, so a crate the code only names through a derive looks unobserved, and a `use` behind a `cfg` attribute is seen whether the attribute holds or not. A disagreement between what a manifest asks for and what the source imports does not prove the lockfile is out of date. An import is not a package of the artifact: the source naming a crate says the code uses it, not that the build ships it, and a declared crate is not in the artifact either.",
     "The distributed layer (what a built artifact ships) is collected only from an SBOM the operator supplies: it is a claim by its producer, never verified build truth; the artifact is not inspected, a signature is never verified and nothing the document points at is fetched or executed. Without an SBOM the layer is not collected, and an SBOM that does not list a package does not prove the artifact lacks it.",
     "An SBOM is read as untrusted data under size, depth and count limits and compared by name, version, origin and SHA-256 with the lockfile: a package the lockfile resolves for every target and feature may legitimately be absent from an artifact, and a PURL or hash the SBOM does not state is reported as unresolved, never guessed.",
     "Only the Cargo and npm ecosystems are read, and only CycloneDX JSON 1.2 to 1.7 SBOMs; SPDX and the other ecosystems need an adapter with validated native resolution, and until then they are declared as not covered.",
     "The integrity an npm lockfile records is a SHA-512, not the SHA-256 a Cargo lockfile records: the two are never compared as equal, and a digest of an npm package is reported as unresolved, never guessed.",
+    "The native resolution is opt-in: without `native` nothing is launched. With it the package manager runs with `--locked --offline`, so no build script runs and nothing is downloaded, and only an isolation-capable backend may serve it: without one the layer is not collected and says so. A Git source the machine has not checked out cannot be resolved offline, so the resolution of such a unit fails and the layer says so too. The sandbox sees the workspace and nothing else, so no host configuration and no credential is readable inside it, and the isolation image has to carry the toolchain and the package cache the resolution needs. The native resolution describes the working tree of the unit, not the revision: a working tree that differs from the revision publishes facts about another state.",
 ];
 
 fn count_packages(answer: &DependencyInventoryAnswer) -> usize {
@@ -217,6 +255,33 @@ fn distribution_query(
     }))
 }
 
+/// The native resolution the operator asked for, and the host that may
+/// serve it.
+///
+/// The backend is the isolation-capable one: the resolution demands
+/// isolation, and a backend that cannot isolate the work answers
+/// `UnavailableCapability` instead of running it unisolated. Nothing is
+/// launched when the operator did not ask for the resolution.
+fn native_context(root: &Path, input: &DependenciesInput) -> Result<Option<NativeContext>, String> {
+    let Some(authorisation) = &input.native else {
+        return Ok(None);
+    };
+    let issued_at = chrono::DateTime::parse_from_rfc3339(&authorisation.issued_at)
+        .map_err(|error| {
+            format!("the authorisation of the native resolution is not a valid moment: {error}")
+        })?
+        .with_timezone(&chrono::Utc);
+    Ok(Some(NativeContext {
+        backend: Box::new(PodmanBackend::new(default_discovery())),
+        workspace: root.to_path_buf(),
+        unit_root: authorisation.unit.clone(),
+        authorisation: AuthorizationToken {
+            value: authorisation.token.clone(),
+            created_at: issued_at,
+        },
+    }))
+}
+
 /// Answers the goal over the repository at `workspace`.
 pub fn dependencies(
     workspace: &Path,
@@ -229,6 +294,7 @@ pub fn dependencies(
         SourceRef::new("git", &root.to_string_lossy()).map_err(|error| error.to_string())?;
     let limits = InventoryLimits::default();
     let distribution = distribution_query(&root, input, &limits)?;
+    let native = native_context(&root, input)?;
     let scm = GitScmAdapter::new(root);
     let query = InventoryQuery {
         revision: input.revision.clone(),
@@ -237,12 +303,25 @@ pub fn dependencies(
         path: input.path.clone(),
         distribution,
     };
-    let answer = inventory(&scm, &source, &query, &limits).map_err(|error| {
+    let answer = inventory(&scm, &source, &query, &limits, native.as_ref()).map_err(|error| {
         format!(
             "cannot inventory the dependencies of `{}`: {error}",
             input.revision
         )
     })?;
+    if native.is_some() && !answer.units.iter().any(|unit| unit.native.is_some()) {
+        // The operator asked for the resolution of a unit the answer does
+        // not carry: a silent answer without the layer would read as a
+        // resolution that found nothing.
+        return Err(format!(
+            "`{}` is not a unit of this answer, so it has no native resolution",
+            input
+                .native
+                .as_ref()
+                .expect("the operator asked for it")
+                .unit
+        ));
+    }
     Ok(GoalDependencies {
         summary: summarise(&answer),
         schema_version: "cognicode.goal.dependencies/v1".to_string(),
@@ -380,6 +459,30 @@ pub fn render(answer: &Value) -> String {
                     member.packages.join(", ")
                 }
             ));
+        }
+        if let Some(native) = &unit.native {
+            text.push_str(&format!(
+                "  native resolution: {:?} ({})\n",
+                native.status, native.note
+            ));
+            for package in &native.packages {
+                let features = if package.features.is_empty() {
+                    "no feature".to_string()
+                } else {
+                    package
+                        .features
+                        .iter()
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                text.push_str(&format!(
+                    "    {} [{}] features: {}\n",
+                    package.id,
+                    package.source.kind(),
+                    features
+                ));
+            }
         }
         for package in &unit.packages {
             let identity = package.purl.as_deref().unwrap_or("(no PURL)");

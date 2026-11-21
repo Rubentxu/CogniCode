@@ -675,6 +675,7 @@ pub fn inventory_unit(unit: &UnitInput) -> WorkspaceInventory {
         multiple_versions: multiple_versions(&packages),
         resolved_digest: resolved_digest(&packages),
         observed: Vec::new(),
+        native: None,
         packages,
         unresolved_declarations: unresolved,
         layers: layer_rows,

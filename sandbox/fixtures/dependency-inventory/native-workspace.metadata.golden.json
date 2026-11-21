@@ -1,0 +1,271 @@
+{
+  "command": "cargo metadata --locked --offline --format-version 1",
+  "edges": [
+    {
+      "from": "app@0.4.0",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      "to": "blake3@1.8.7"
+    },
+    {
+      "from": "app@0.4.0",
+      "kinds": [
+        {
+          "kind": "build",
+          "target": null
+        }
+      ],
+      "to": "cc@1.11.3"
+    },
+    {
+      "from": "app@0.4.0",
+      "kinds": [
+        {
+          "kind": "dev",
+          "target": null
+        }
+      ],
+      "to": "itoa@1.0.19"
+    },
+    {
+      "from": "app@0.4.0",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": "cfg(unix)"
+        }
+      ],
+      "to": "libc@0.2.191"
+    },
+    {
+      "from": "app@0.4.0",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      "to": "once_cell@1.21.4"
+    },
+    {
+      "from": "app@0.4.0",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      "to": "smallvec@1.16.6"
+    },
+    {
+      "from": "blake3@1.8.7",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      "to": "arrayvec@0.7.8"
+    },
+    {
+      "from": "blake3@1.8.7",
+      "kinds": [
+        {
+          "kind": "build",
+          "target": null
+        }
+      ],
+      "to": "cc@1.11.3"
+    },
+    {
+      "from": "blake3@1.8.7",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      "to": "cfg-if@1.0.5"
+    },
+    {
+      "from": "blake3@1.8.7",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      "to": "constant_time_eq@0.4.2"
+    },
+    {
+      "from": "blake3@1.8.7",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": "cfg(any(target_arch = \"x86\", target_arch = \"x86_64\"))"
+        }
+      ],
+      "to": "cpufeatures@0.3.1"
+    },
+    {
+      "from": "cc@1.11.3",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      "to": "find-msvc-tools@0.1.15"
+    },
+    {
+      "from": "cc@1.11.3",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      "to": "shlex@2.0.1"
+    },
+    {
+      "from": "cpufeatures@0.3.1",
+      "kinds": [
+        {
+          "kind": "normal",
+          "target": "cfg(all(target_arch = \"aarch64\", target_os = \"android\"))"
+        },
+        {
+          "kind": "normal",
+          "target": "cfg(all(target_arch = \"aarch64\", target_os = \"linux\"))"
+        },
+        {
+          "kind": "normal",
+          "target": "cfg(all(target_arch = \"aarch64\", target_vendor = \"apple\"))"
+        },
+        {
+          "kind": "normal",
+          "target": "cfg(all(target_arch = \"loongarch64\", target_os = \"linux\"))"
+        }
+      ],
+      "to": "libc@0.2.191"
+    }
+  ],
+  "packages": [
+    {
+      "features": [],
+      "id": "app@0.4.0",
+      "name": "app",
+      "source": "path",
+      "version": "0.4.0"
+    },
+    {
+      "features": [],
+      "id": "arrayvec@0.7.8",
+      "name": "arrayvec",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "0.7.8"
+    },
+    {
+      "features": [
+        "default",
+        "std"
+      ],
+      "id": "blake3@1.8.7",
+      "name": "blake3",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "1.8.7"
+    },
+    {
+      "features": [],
+      "id": "cc@1.11.3",
+      "name": "cc",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "1.11.3"
+    },
+    {
+      "features": [],
+      "id": "cfg-if@1.0.5",
+      "name": "cfg-if",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "1.0.5"
+    },
+    {
+      "features": [
+        "std"
+      ],
+      "id": "constant_time_eq@0.4.2",
+      "name": "constant_time_eq",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "0.4.2"
+    },
+    {
+      "features": [],
+      "id": "cpufeatures@0.3.1",
+      "name": "cpufeatures",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "0.3.1"
+    },
+    {
+      "features": [],
+      "id": "find-msvc-tools@0.1.15",
+      "name": "find-msvc-tools",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "0.1.15"
+    },
+    {
+      "features": [],
+      "id": "itoa@1.0.19",
+      "name": "itoa",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "1.0.19"
+    },
+    {
+      "features": [
+        "default",
+        "std"
+      ],
+      "id": "libc@0.2.191",
+      "name": "libc",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "0.2.191"
+    },
+    {
+      "features": [
+        "alloc",
+        "default",
+        "race",
+        "std"
+      ],
+      "id": "once_cell@1.21.4",
+      "name": "once_cell",
+      "source": "git+https://github.com/matklad/once_cell?tag=v1.21.4#80fe900b21f6d76c1a2ed74d3343e8a3a88c46d0",
+      "version": "1.21.4"
+    },
+    {
+      "features": [
+        "default",
+        "std"
+      ],
+      "id": "shlex@2.0.1",
+      "name": "shlex",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "2.0.1"
+    },
+    {
+      "features": [
+        "union"
+      ],
+      "id": "smallvec@1.16.6",
+      "name": "smallvec",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "version": "1.16.6"
+    }
+  ],
+  "workspace_members": [
+    "app@0.4.0"
+  ]
+}

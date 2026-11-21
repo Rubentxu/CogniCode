@@ -13,6 +13,9 @@
 //!   resolved layer (lockfile) of one unit and reports every disagreement.
 //! * [`observed`] crosses the imports the sources of a unit make with what
 //!   its manifests declare, per workspace member.
+//! * [`native`] reads what the package manager itself published about a
+//!   unit: the features it enabled and the kinds and the targets of the
+//!   edges of its resolve graph.
 //! * [`diff_inventories`] computes the change between two inventories.
 //! * [`dependents_of`] answers who reaches a package.
 //! * [`cargo_purl`] gives a resolved package its Package URL identity.
@@ -25,6 +28,7 @@ pub mod delta;
 pub mod dependents;
 pub mod ecosystem;
 pub mod model;
+pub mod native;
 pub mod npm;
 pub mod observed;
 pub mod purl;
@@ -43,6 +47,7 @@ pub use model::{
     Integrity, LayerStatus, LockFreshness, MemberSummary, MultipleVersions, ResolvedPackage,
     WorkspaceInventory,
 };
+pub use native::{NativeEdge, NativeEdgeKind, NativeError, NativeLayer, NativePackage};
 pub use observed::{
     ObservedFacts, ObservedImport, ObservedMember, ObservedSkip, apply as apply_observed,
     cargo_packages,
