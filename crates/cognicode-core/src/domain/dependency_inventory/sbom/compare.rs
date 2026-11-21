@@ -12,6 +12,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::edges::{EdgeComparison, compare_edges};
 use super::model::{
     ComponentFacts, ComponentScope, ParsedSbom, SbomClaim, SbomComponent, SbomStage,
 };
@@ -195,6 +196,18 @@ pub enum DistributionFindingKind {
     AmbiguousMatch,
     /// A component no resolved package matches.
     ListedNotResolved,
+    /// The document declares no dependency edge: it does not state who
+    /// depends on whom, which is not the same as stating that nothing does.
+    EdgesNotStated,
+    /// The SBOM states that one package depends on another and the resolved
+    /// graph has no such edge.
+    EdgeOnlyInSbom,
+    /// The resolved graph has an edge from a package the SBOM describes and
+    /// the SBOM does not state it.
+    EdgeOnlyResolved,
+    /// A dependency entry the comparison could not place: an endpoint is not
+    /// a resolved package, so the edge is not compared.
+    EdgeUnresolved,
 }
 
 /// One discrepancy, with the subject it is about.
@@ -301,24 +314,27 @@ pub struct DistributionReport {
     pub findings: Vec<DistributionFinding>,
     /// The counts.
     pub counts: DistributionCounts,
+    /// The dependency edges the SBOM states, against the resolved graph.
+    #[serde(default)]
+    pub edges: EdgeComparison,
 }
 
-type Key = (String, String);
+pub(super) type Key = (String, String);
 
 /// A component and the identity it claims.
-struct Identified<'a> {
-    component: &'a SbomComponent,
-    purl: Option<ParsedPurl>,
+pub(super) struct Identified<'a> {
+    pub(super) component: &'a SbomComponent,
+    pub(super) purl: Option<ParsedPurl>,
 }
 
-enum Identity {
+pub(super) enum Identity {
     Cargo(Key),
     /// A Cargo component whose version is unknown.
     Unversioned,
     NotCargo,
 }
 
-fn identify(item: &Identified<'_>) -> Identity {
+pub(super) fn identify(item: &Identified<'_>) -> Identity {
     let component = item.component;
     match &item.purl {
         Some(purl) if purl.purl_type != "cargo" => Identity::NotCargo,
@@ -948,6 +964,9 @@ pub fn compare_distribution(
     stage_findings(sbom, &subject, unit, &binding, &mut findings);
     findings.sort();
     let counts = count(&rows, unmatched_total, &matching);
+    let (edges, edge_findings) = compare_edges(unit, sbom, &subject, &items);
+    findings.extend(edge_findings);
+    findings.sort();
     DistributionReport {
         claim: sbom.claim(),
         subject,
@@ -956,6 +975,7 @@ pub fn compare_distribution(
         unmatched,
         findings,
         counts,
+        edges,
     }
 }
 

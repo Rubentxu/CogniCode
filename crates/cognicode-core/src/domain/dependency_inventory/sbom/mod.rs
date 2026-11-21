@@ -14,6 +14,7 @@
 
 pub mod compare;
 pub mod cyclonedx;
+mod edges;
 pub mod model;
 mod read;
 pub mod spdx;
@@ -24,12 +25,16 @@ pub use compare::{
     PackageDistribution, Presence, SubjectResolution, UnmatchedComponent, compare_distribution,
 };
 pub use cyclonedx::parse_cyclonedx;
+pub use edges::{EdgeComparison, EdgeStatement};
 pub use model::{
     ComponentFacts, ComponentScope, ParsedSbom, SbomClaim, SbomComponent, SbomDiagnostic,
     SbomDiagnosticKind, SbomError, SbomFormat, SbomLimits, SbomStage, SbomSubject,
 };
 pub use read::parse_sbom;
 pub use spdx::parse_spdx;
+
+#[cfg(test)]
+mod edges_tests;
 
 #[cfg(test)]
 mod tests;
