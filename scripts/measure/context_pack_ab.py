@@ -835,9 +835,17 @@ def saving_verdict(baseline: dict, contender: dict) -> dict:
     A saving is accepted only when the quality is equivalent and the errors
     are stable: a cheaper answer that finds less, or that fails more, is not
     a saving.
+
+    Every return carries the same keys (`accepted`, `cheaper`, `reason`), so a
+    report can be read without knowing which of the three cases happened: an
+    arm that was not measured is not a saving, and says so in `reason`.
     """
     if not baseline.get("samples") or not contender.get("samples"):
-        return {"accepted": False, "reason": "an arm has no measurement"}
+        return {
+            "accepted": False,
+            "cheaper": False,
+            "reason": "an arm has no measurement",
+        }
     reasons = []
     baseline_quality = baseline.get("recall_at_10")
     contender_quality = contender.get("recall_at_10")
@@ -982,8 +990,8 @@ def print_table(report: dict, corpus: dict) -> None:
             )
     print()
     print(
-        f"saving of the pack over the lexical search: accepted={saving['accepted']} "
-        f"cheaper={saving['cheaper']} ({saving['reason']})"
+        f"saving of the pack over the lexical search: accepted={saving.get('accepted')} "
+        f"cheaper={saving.get('cheaper')} ({saving.get('reason')})"
     )
     for arm, metrics in report["arms"].items():
         if metrics.get("samples"):
@@ -1056,10 +1064,12 @@ def main() -> int:
         },
         **summarise(sessions, arms, corpus),
     }
-    print_table(report, corpus)
-    print("host:", json.dumps(host))
+    # The report is written before the table is printed: a failure while
+    # printing must not throw away the measurement that was just taken.
     if args.out:
         Path(args.out).write_text(json.dumps(report, indent=2) + "\n")
+    print_table(report, corpus)
+    print("host:", json.dumps(host))
     return 0
 
 

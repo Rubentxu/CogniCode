@@ -103,6 +103,33 @@ python3 -I scripts/measure/context_pack_ab.py --server <cognicode-mcp> \
   --out crates/cognicode-core/testdata/pack_eval/reports/pack_eval_arms.json
 ```
 
+### Medir un subconjunto de brazos
+
+`--arms` acepta los nombres de la tabla de arriba, y un subconjunto es una
+forma legítima de medir (un brazo suelto, o los tres de la búsqueda textual).
+El veredicto de ahorro compara `lexical` (la base) con `hybrid` (el
+contender): cuando el subconjunto no trae los dos, no se puede decidir el
+ahorro, y el instrumento lo dice con su motivo en vez de callarlo
+(`an arm has no measurement`). El veredicto trae siempre las mismas tres
+claves —`accepted`, `cheaper` y `reason`— con `cheaper=false` cuando no se
+puede decidir, y el informe se escribe igual.
+
+```sh
+python3 -I scripts/measure/context_pack_ab.py --server <cognicode-mcp> \
+  --repo . --arms lexical,lexical_ident,idf --sessions 1 --rounds 2 \
+  --out /tmp/pack-eval-subset-arms.json
+```
+
+El congelado se comprueba igual que en la medición completa: el checkout tiene
+que estar en la revisión que nombra el corpus, o la marca
+`--allow-revision-mismatch` deja la discrepancia escrita en el informe.
+
+Los contratos del veredicto tienen su prueba:
+
+```sh
+python3 -m unittest discover -s scripts/measure -p 'test_context_pack_ab.py'
+```
+
 ## El flujo de agente real
 
 `pack_agent_flow.py` es un agente de verdad: un modelo decide qué herramienta
