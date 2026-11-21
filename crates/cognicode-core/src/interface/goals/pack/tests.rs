@@ -51,6 +51,23 @@ fn ids_named(answer: &Value, name: &str) -> Vec<String> {
 }
 
 #[test]
+fn cancellation_keeps_the_anchors_selected_before_expansion_stopped() {
+    let dir = rust_project();
+    let cancellation = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let environment = GoalEnvironment::new(dir.path(), None).with_cancellation(&cancellation);
+
+    let answer = run(
+        &environment,
+        &json!({"symbols": ["run"], "mode": "diagnose", "expansion": "always"}),
+    )
+    .unwrap();
+
+    assert_eq!(answer["adaptive"]["expansion"]["status"], "cancelled");
+    assert_eq!(answer["items"].as_array().unwrap().len(), 1, "{answer}");
+    assert!(answer["items"][0]["id"].as_str().unwrap().contains("run"));
+}
+
+#[test]
 fn a_rust_homonym_is_ambiguous_and_its_id_resolves_with_evidence() {
     let dir = rust_project();
     let answer = run_pack(dir.path(), json!({"symbols": ["parse"]})).unwrap();

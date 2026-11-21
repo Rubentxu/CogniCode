@@ -43,13 +43,54 @@ pub async fn handle_goal(
         ctx.get_graph_store(),
         ctx.ranking_stats_cache(),
     );
+    let cancellation = ctx.cancellation_token().clone();
     let run = goal.run;
     tokio::task::spawn_blocking(move || {
-        let context =
-            GoalEnvironment::new(&workspace, cache_root.as_deref()).with_session(&session);
+        let context = GoalEnvironment::new(&workspace, cache_root.as_deref())
+            .with_session(&session)
+            .with_cancellation(&cancellation);
         run(&context, &arguments)
     })
     .await
     .map_err(|error| HandlerError::Internal(format!("the goal task did not finish: {error}")))?
     .map_err(HandlerError::InvalidInput)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    #[tokio::test]
+    async fn cancelled_mcp_pack_keeps_items_selected_before_expansion() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        std::fs::create_dir_all(workspace.path().join("src")).expect("src");
+        std::fs::write(
+            workspace.path().join("src/lib.rs"),
+            "pub fn run() { helper(); }\npub fn helper() {}\n",
+        )
+        .expect("source");
+        let cancellation = Arc::new(AtomicBool::new(true));
+        let ctx = HandlerContext::builder()
+            .with_working_dir(workspace.path())
+            .with_cancellation_token(cancellation)
+            .build();
+        let goal = crate::interface::goals::find("pack").expect("pack goal");
+
+        let answer = handle_goal(
+            &ctx,
+            goal,
+            serde_json::json!({
+                "symbols": ["run"],
+                "mode": "diagnose",
+                "expansion": "always"
+            }),
+        )
+        .await
+        .expect("goal response");
+
+        assert_eq!(answer["adaptive"]["expansion"]["status"], "cancelled");
+        assert_eq!(answer["items"].as_array().unwrap().len(), 1, "{answer}");
+    }
 }

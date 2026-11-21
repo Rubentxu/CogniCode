@@ -141,6 +141,8 @@ pub struct GoalEnvironment<'a> {
     pub cache_root: Option<&'a Path>,
     /// Lo que la sesión comparte entre llamadas, cuando hay sesión.
     pub session: Option<&'a GraphSession>,
+    /// La señal de cancelación de esta petición, si la superficie la tiene.
+    pub cancellation: Option<&'a std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl<'a> GoalEnvironment<'a> {
@@ -150,6 +152,7 @@ impl<'a> GoalEnvironment<'a> {
             workspace,
             cache_root,
             session: None,
+            cancellation: None,
         }
     }
 
@@ -157,6 +160,17 @@ impl<'a> GoalEnvironment<'a> {
     pub fn with_session(self, session: &'a GraphSession) -> Self {
         Self {
             session: Some(session),
+            ..self
+        }
+    }
+
+    /// El mismo contexto, con la señal de cancelación de la petición.
+    pub fn with_cancellation(
+        self,
+        cancellation: &'a std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Self {
+        Self {
+            cancellation: Some(cancellation),
             ..self
         }
     }
