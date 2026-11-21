@@ -19,6 +19,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::application::context_pack::change::base::{
+    BaseSnapshot, BaseSnapshotInfo, DeletedSymbol, select_base,
+};
 use crate::application::context_pack::change::input::{
     ChangeBytes, ChangeScope, ChangeSource, MAX_CHANGED_FILES,
 };
@@ -26,8 +29,10 @@ use crate::application::context_pack::change::seed::{ChangedFile, derive};
 use crate::application::context_pack::change::select::{
     ChangeGap, ChangedSymbol, PendingRef, select_change,
 };
-use crate::application::context_pack::{ContextPack, ContextPackError, ContextPackService};
-use crate::infrastructure::git::GitChangeSource;
+use crate::application::context_pack::{
+    ContextPack, ContextPackError, ContextPackService, PackItem,
+};
+use crate::infrastructure::git::{GitBaseSnapshot, GitChangeSource};
 use crate::interface::coverage::{PendingReason, PendingReferenceInfo};
 
 use super::PackInput;
@@ -42,7 +47,7 @@ const GAPS_LISTED: usize = 50;
 const REVISION_PREFIX: usize = 12;
 
 /// What the pack says about the change it is about.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
 pub struct ChangeReport {
     /// The scope that was read: `staged`, `working_tree`, `commit`, `range`
     /// or `merge_candidate`.
@@ -70,6 +75,16 @@ pub struct ChangeReport {
     pub gaps_total: usize,
     /// The lines the text of the pack carries about the change.
     pub notes: Vec<String>,
+    /// The snapshot the change starts at, read as a snapshot of its own:
+    /// the revision it is, named, and what it holds.
+    pub base_snapshot: BaseSnapshotInfo,
+    /// The symbols the change deleted, and the consumers they had in the
+    /// base snapshot.
+    pub deleted_symbols: Vec<DeletedSymbol>,
+    /// The items of the base snapshot: the consumers of the deleted
+    /// symbols. Each of them names the revision it was read from, so none
+    /// of them can be read as a symbol of the head.
+    pub base_items: Vec<PackItem>,
     /// What this pack is and is not.
     pub advisory: String,
 }
@@ -108,6 +123,16 @@ pub(super) fn read_change(workspace: &Path, scope: &ChangeScope) -> Result<Chang
     GitChangeSource::new(workspace)?.read(scope)
 }
 
+/// Reads the base snapshot of the change from the repository at `workspace`,
+/// or why it cannot be read.
+///
+/// The base is the revision the change starts at. It is read as a snapshot
+/// of its own: a revision that cannot be read is an absence the answer
+/// names, never a base without consumers.
+fn read_base(workspace: &Path, revision: &str) -> Result<Box<dyn BaseSnapshot>, String> {
+    Ok(Box::new(GitBaseSnapshot::new(workspace)?.read(revision)?))
+}
+
 /// The references of the graph that could not be tied to a declaration.
 pub(super) fn pending_of(pending: &[PendingReferenceInfo]) -> Vec<PendingRef> {
     pending
@@ -133,16 +158,73 @@ pub(super) fn build(
     let offset = service.offset_of(continuation)?;
     let seed = derive(change, service.snapshot, service.declarations);
     let selected = select_change(&service.snapshot.graph, &seed, pending);
-    let notes = notes_of(
+    let base = read_base(service.snapshot.root.as_path(), &change.base);
+    let mut notes = notes_of(
         scope,
         change,
         &seed.files,
         selected.symbols.len(),
         &selected.gaps,
     );
+    let mut gaps = selected.gaps;
+    let mut deleted_symbols = Vec::new();
+    let mut base_items = Vec::new();
+    let base_snapshot = match &base {
+        Ok(base) => {
+            let selection =
+                select_base(service.snapshot, base.as_ref(), &seed, service.declarations);
+            deleted_symbols = selection.deleted;
+            base_items = selection.items;
+            gaps.extend(selection.gaps);
+            if base.not_read() > 0 {
+                gaps.push(ChangeGap {
+                    kind: "base_files_not_read".to_string(),
+                    subject: base.revision().to_string(),
+                    detail: format!(
+                        "{} file(s) of the base snapshot could not be read",
+                        base.not_read()
+                    ),
+                });
+            }
+            notes.push(format!(
+                "base snapshot {}: {} deleted symbol(s), {} consumer(s) read from it",
+                short(base.revision()),
+                deleted_symbols.len(),
+                base_items.len()
+            ));
+            BaseSnapshotInfo {
+                revision: base.revision().to_string(),
+                digest: base.digest().to_string(),
+                files: base.files(),
+                status: "read".to_string(),
+                note: None,
+            }
+        }
+        Err(why) => {
+            gaps.push(ChangeGap {
+                kind: "base_snapshot_unavailable".to_string(),
+                subject: change.base.clone(),
+                detail: format!(
+                    "the base snapshot of the change could not be read: {why}; the consumers \
+                     of a deleted symbol are not known"
+                ),
+            });
+            notes.push(format!(
+                "base snapshot {}: not read, so the consumers of a deleted symbol are not known",
+                short(&change.base)
+            ));
+            BaseSnapshotInfo {
+                revision: change.base.clone(),
+                digest: String::new(),
+                files: 0,
+                status: "unavailable".to_string(),
+                note: Some(why.clone()),
+            }
+        }
+    };
     let page = service.pack_with_notes(&selected.selection, offset, max_tokens, &notes);
     let files_total = seed.files.len();
-    let gaps_total = selected.gaps.len();
+    let gaps_total = gaps.len();
     Ok(ChangePack {
         page,
         report: ChangeReport {
@@ -154,13 +236,17 @@ pub(super) fn build(
             files_total,
             files_not_read: change.files_not_read,
             symbols: selected.symbols,
-            gaps: selected.gaps.into_iter().take(GAPS_LISTED).collect(),
+            gaps: gaps.into_iter().take(GAPS_LISTED).collect(),
             gaps_total,
+            base_snapshot,
+            deleted_symbols,
+            base_items,
             notes,
             advisory: "a reading selection around the changed lines, each item with the \
-                       relation that justifies it; it is not an impact analysis, a \
-                       verification or a gate decision, and what it lists under gaps is \
-                       not known"
+                       relation that justifies it; the consumers of a deleted symbol are \
+                       read from the named base snapshot and are published apart from the \
+                       items of the head; it is not an impact analysis, a verification or \
+                       a gate decision, and what it lists under gaps is not known"
                 .to_string(),
         },
     })

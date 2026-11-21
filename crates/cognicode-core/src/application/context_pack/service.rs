@@ -43,6 +43,13 @@ use crate::domain::value_objects::published_line;
 /// The most omissions a pack lists by name; the rest are counted.
 pub const OMISSIONS_LISTED: usize = 20;
 
+/// The name of the snapshot the items of the pack itself are read from.
+///
+/// The pack is computed over the snapshot of the head, so its items say so.
+/// An item that comes from the base snapshot of a change names that
+/// revision instead, and the two are never the same item.
+pub const HEAD_SNAPSHOT: &str = "head";
+
 /// How many characters of a declaration header a pack keeps.
 const HEADER_LIMIT: usize = 240;
 
@@ -137,6 +144,12 @@ pub struct PackItem {
     /// Why the item is where it is: present when the selection is adaptive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection: Option<ItemSelection>,
+    /// The snapshot the item was read from: `head` for the items of the
+    /// snapshot the pack was built over, and `base:<revision>` for an item
+    /// that comes from the base snapshot of a change. The name is what
+    /// keeps a consumer of a deleted symbol from being read as a symbol of
+    /// the head.
+    pub snapshot: String,
 }
 
 /// Why an item of an adaptive pack is where it is.
@@ -668,6 +681,7 @@ impl ContextPackService<'_> {
             score: candidate.score,
             representation,
             selection: shown.and_then(|shown| shown.trace.cloned()),
+            snapshot: HEAD_SNAPSHOT.to_string(),
         })
     }
 
@@ -722,7 +736,7 @@ fn push_planned(
 }
 
 /// A header on one line, bounded.
-fn one_line(header: &str) -> String {
+pub(crate) fn one_line(header: &str) -> String {
     let joined = header.split_whitespace().collect::<Vec<_>>().join(" ");
     if joined.chars().count() <= HEADER_LIMIT {
         return joined;

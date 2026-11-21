@@ -99,6 +99,20 @@ pub enum Reason {
         /// The kind of the edge, as the graph publishes it.
         edge: String,
     },
+    /// It depends on a symbol the change deleted, through an edge of the
+    /// base snapshot: the head holds no edge to a symbol it does not have.
+    ConsumerOfDeleted {
+        /// The deleted symbol it depended on, in the base snapshot.
+        deleted: SymbolId,
+        /// The kind of the edge, as the graph publishes it.
+        edge: String,
+        /// How the edge was obtained.
+        provenance: String,
+        /// The confidence the edge carries.
+        confidence: f64,
+        /// The snapshot the edge comes from: `base:<revision>`.
+        snapshot: String,
+    },
     /// It is a test the reader marked, and the graph reaches a changed
     /// symbol from it.
     TestOfChange {
@@ -122,6 +136,7 @@ impl Reason {
             Reason::HotPath { .. } => "hot_path",
             Reason::ChangedSymbol { .. } => "changed_symbol",
             Reason::ConsumerOfChange { .. } => "consumer_of_change",
+            Reason::ConsumerOfDeleted { .. } => "consumer_of_deleted_symbol",
             Reason::ContractOfChange { .. } => "contract_of_change",
             Reason::TestOfChange { .. } => "test_of_change",
         }
@@ -158,6 +173,17 @@ impl Reason {
                 confidence,
             } => Some(format!(
                 "{edge} {changed} ({}, confidence {confidence:.2})",
+                provenance.to_lowercase()
+            )),
+            Reason::ConsumerOfDeleted {
+                deleted,
+                edge,
+                provenance,
+                confidence,
+                snapshot,
+            } => Some(format!(
+                "{snapshot} holds {deleted} and this symbol depends on it through {edge} \
+                 ({}, confidence {confidence:.2})",
                 provenance.to_lowercase()
             )),
             Reason::ContractOfChange { changed, edge } => Some(format!("{changed} {edge}")),

@@ -298,7 +298,7 @@ impl ChangeSource for GitChangeSource {
 /// The top level of the repository that holds `workspace`, and the
 /// workspace relative to it. A directory that Git does not place in a
 /// repository is its own top level, so the reads that follow name the cause.
-fn locate_repository(workspace: &Path) -> (PathBuf, String) {
+pub(crate) fn locate_repository(workspace: &Path) -> (PathBuf, String) {
     let answer = Command::new("git")
         .arg("-C")
         .arg(workspace)
