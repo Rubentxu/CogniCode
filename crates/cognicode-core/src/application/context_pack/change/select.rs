@@ -332,11 +332,9 @@ fn consumers_of(graph: &CallGraph, symbol: &SeedSymbol) -> (Vec<Candidate>, Opti
 /// holds no path from does not reach it, and it is not offered.
 fn tests_of(graph: &CallGraph, symbol: &SeedSymbol) -> (Vec<Candidate>, Option<ChangeGap>) {
     let mut found: Vec<Candidate> = graph
-        .find_all_dependents(&symbol.id)
+        .find_reaching_paths(&symbol.id, 0)
         .into_iter()
-        .filter(|id| id != &symbol.id)
-        .filter(|id| is_test(graph, id))
-        .filter_map(|id| graph.find_path(&id, &symbol.id).map(|path| (id, path)))
+        .filter(|(id, _)| is_test(graph, id))
         .map(|(id, path)| Candidate {
             score: 1.0 / path.len().max(1) as f64,
             reason: Reason::TestOfChange {
