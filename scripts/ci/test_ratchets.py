@@ -1368,6 +1368,10 @@ REGISTERED_TRAVERSALS: dict[str, str] = {
         "content search deliberately walks caller-selected paths for arbitrary file types, "
         "using its own ignore/hidden policy to produce matches and a revision-bound cursor; "
         "the graph inventory's source-name pruning is not the search result set",
+    "crates/cognicode-core/src/application/services/text_index_policy.rs":
+        "measures the corpus a content search reads, and must use that search's exact ignore/hidden "
+        "configuration; the application layer cannot name the walk owner in infrastructure, so it "
+        "repeats the search's configuration and a test compares the two entry sets",
     "crates/cognicode-core/src/assurance_export/workspace_extractor.rs":
         "the assurance export walks Rust files sorted by path with its own skip "
         "list; the export digest is computed over what it reads. Measured in "
