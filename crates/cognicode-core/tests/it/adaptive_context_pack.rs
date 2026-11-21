@@ -2,16 +2,17 @@
 //! each symbol, which symbols it picks, how it reports what it could not use
 //! and how it stops.
 
-use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex};
 
 use cognicode_core::application::context_pack::{
-    Adaptive, ContextPack, Detail, Expansion, ExpansionStatus, Interrupt, Purpose, Role,
-    SelectionPolicy, Stop, Weights, WorkBudget,
+    Adaptive, ContextPack, DeclarationReader, DeclarationSpan, Detail, Expansion, ExpansionStatus,
+    Interrupt, Purpose, Role, SelectionPolicy, Stop, Weights, WorkBudget,
 };
 use cognicode_core::domain::findings::digest::sha256_hex;
 use cognicode_core::domain::services::ExtractionContext;
 use cognicode_core::domain::value_objects::DependencyType;
+use cognicode_core::infrastructure::semantic::TreeSitterDeclarations;
 
 use super::adaptive_pack_storage::{HELPERS, storage_symbols, storage_world};
 use super::adaptive_pack_world::World;
@@ -502,4 +503,63 @@ fn a_plain_request_keeps_the_plain_answer() {
     assert!(json.get("adaptive").is_none());
     assert!(json["items"][0].get("representation").is_none());
     assert!(!pack.rendered.contains("selection:"));
+}
+
+// -- one parse per declaration, and what the tail of the pool says ----------
+
+/// Counts how often each position is parsed.
+struct Counting(Mutex<HashMap<(String, u32, u32), usize>>);
+
+impl DeclarationReader for Counting {
+    fn declaration(
+        &self,
+        file: &str,
+        source: &str,
+        line: u32,
+        column: u32,
+    ) -> Option<DeclarationSpan> {
+        *self
+            .0
+            .lock()
+            .unwrap()
+            .entry((file.to_string(), line, column))
+            .or_default() += 1;
+        TreeSitterDeclarations.declaration(file, source, line, column)
+    }
+}
+
+#[test]
+fn a_declaration_is_parsed_once_for_costing_and_rendering_and_the_pack_is_unchanged() {
+    let world = storage_world();
+    let counting = Counting(Mutex::new(HashMap::new()));
+
+    let pack = world.pack_with(
+        &world.service_reading(&counting),
+        &["file_save"],
+        Some(INTENT),
+        Some(adaptive(Purpose::Diagnose)),
+        TIGHT,
+    );
+    let reference = anchored(&world, Some(adaptive(Purpose::Diagnose)), TIGHT);
+
+    let counts = counting.0.lock().unwrap();
+    assert!(!counts.is_empty());
+    assert!(counts.values().all(|&n| n == 1), "{counts:?}");
+    assert_eq!(
+        pack.rendered, reference.rendered,
+        "same bytes as a plain read"
+    );
+}
+
+#[test]
+fn a_pool_longer_than_the_reranked_head_says_its_tail_is_unranked() {
+    let world = storage_world();
+    let pack = anchored(&world, Some(adaptive(Purpose::Diagnose)), TIGHT);
+    let mut report = pack.adaptive.expect("an adaptive pack reports");
+    report.pool = report.reranked + 5;
+
+    let notes = report.notes().join("\n");
+
+    assert!(notes.contains("5 of "), "{notes}");
+    assert!(notes.contains("unranked"), "{notes}");
 }

@@ -7,6 +7,7 @@
 
 pub mod adaptive;
 pub mod change;
+mod declaration_memo;
 pub mod detail;
 pub mod expansion;
 pub mod measure;
