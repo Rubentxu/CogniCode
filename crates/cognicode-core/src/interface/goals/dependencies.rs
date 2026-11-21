@@ -90,14 +90,15 @@ pub struct GoalDependencies {
 
 /// What an offline reading of manifests and lockfiles cannot say. Published
 /// with every answer so no consumer reads silence as completeness.
-const LIMITS: [&str; 7] = [
-    "Read offline from tracked Cargo.toml and Cargo.lock bytes: Cargo, build scripts and the network are never run.",
+const LIMITS: [&str; 8] = [
+    "Read offline from the tracked bytes of the ecosystems that have an adapter: Cargo, npm, build scripts and the network are never run.",
     "A lockfile does not record resolved features, nor the dev, build or target kind of an edge between two non-member packages: `reachable_via` is an upper bound.",
     "A Package URL is an identity, not a digest and not provenance; integrity comes from the lockfile checksum or the pinned Git commit.",
     "The observed layer (source imports) is not collected.",
     "The distributed layer (what a built artifact ships) is collected only from an SBOM the operator supplies: it is a claim by its producer, never verified build truth; the artifact is not inspected, a signature is never verified and nothing the document points at is fetched or executed. Without an SBOM the layer is not collected, and an SBOM that does not list a package does not prove the artifact lacks it.",
     "An SBOM is read as untrusted data under size, depth and count limits and compared by name, version, origin and SHA-256 with the lockfile: a package the lockfile resolves for every target and feature may legitimately be absent from an artifact, and a PURL or hash the SBOM does not state is reported as unresolved, never guessed.",
-    "Only the Cargo ecosystem is read, and only CycloneDX JSON 1.2 to 1.7 SBOMs; SPDX and other ecosystems need an adapter with validated native resolution.",
+    "Only the Cargo and npm ecosystems are read, and only CycloneDX JSON 1.2 to 1.7 SBOMs; SPDX and the other ecosystems need an adapter with validated native resolution, and until then they are declared as not covered.",
+    "The integrity an npm lockfile records is a SHA-512, not the SHA-256 a Cargo lockfile records: the two are never compared as equal, and a digest of an npm package is reported as unresolved, never guessed.",
 ];
 
 fn count_packages(answer: &DependencyInventoryAnswer) -> usize {
@@ -135,11 +136,25 @@ fn summarise(answer: &DependencyInventoryAnswer) -> String {
         .filter(|unit| unit.freshness == LockFreshness::Stale)
         .count();
     let coverage = if answer.coverage.complete {
-        "every tracked Cargo file read".to_string()
+        "every tracked dependency file read".to_string()
     } else {
         format!(
-            "{} Cargo file(s) not read: coverage is partial",
+            "{} dependency file(s) not read: coverage is partial",
             answer.coverage.skipped.len()
+        )
+    };
+    let units = if answer.ecosystems.len() == 1
+        && answer
+            .ecosystems
+            .first()
+            .is_some_and(|ecosystem| ecosystem == "cargo")
+    {
+        format!("{} Cargo unit(s)", answer.units.len())
+    } else {
+        format!(
+            "{} unit(s) in {} ecosystem(s)",
+            answer.units.len(),
+            answer.ecosystems.len()
         )
     };
     let sbom = answer
@@ -148,9 +163,8 @@ fn summarise(answer: &DependencyInventoryAnswer) -> String {
         .map(distribution_sentence)
         .unwrap_or_default();
     format!(
-        "Revision {}: {} Cargo unit(s), {} resolved package(s), {} with a stale lockfile; {coverage}.{sbom}",
+        "Revision {}: {units}, {} resolved package(s), {} with a stale lockfile; {coverage}.{sbom}",
         answer.revision.revision,
-        answer.units.len(),
         count_packages(answer),
         stale
     )
@@ -325,10 +339,17 @@ pub fn render(answer: &Value) -> String {
             skipped.path, skipped.reason
         ));
     }
+    for row in &goal.inventory.ecosystem_coverage {
+        text.push_str(&format!(
+            "  ecosystem {}: {:?} ({} tracked file(s), {} unit(s)) {}\n",
+            row.ecosystem, row.status, row.tracked_files, row.units, row.note
+        ));
+    }
     for unit in &goal.inventory.units {
         text.push_str(&format!(
-            "\nunit {} ({} member(s), {} package(s)), lockfile {:?}\n",
+            "\nunit {} ({} unit, {} member(s), {} package(s)), lockfile {:?}\n",
             unit.root,
+            unit.ecosystem,
             unit.members.len(),
             unit.packages.len(),
             unit.freshness

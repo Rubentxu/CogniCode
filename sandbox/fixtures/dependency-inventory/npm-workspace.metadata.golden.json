@@ -1,0 +1,82 @@
+{
+  "command": "npm ls --all --json --package-lock-only",
+  "edges": [
+    {
+      "from": "@fixture/a@1.0.0",
+      "to": "@fixture/b@1.2.0"
+    },
+    {
+      "from": "is-odd@3.0.1",
+      "to": "is-number@6.0.0"
+    },
+    {
+      "from": "npm-workspace@1.0.0",
+      "to": "@fixture/a@1.0.0"
+    },
+    {
+      "from": "npm-workspace@1.0.0",
+      "to": "@fixture/b@1.2.0"
+    },
+    {
+      "from": "npm-workspace@1.0.0",
+      "to": "@sindresorhus/is@8.1.0"
+    },
+    {
+      "from": "npm-workspace@1.0.0",
+      "to": "is-number@7.0.0"
+    },
+    {
+      "from": "npm-workspace@1.0.0",
+      "to": "is-odd@3.0.1"
+    }
+  ],
+  "packages": [
+    {
+      "id": "@fixture/a@1.0.0",
+      "name": "@fixture/a",
+      "source": "path",
+      "version": "1.0.0"
+    },
+    {
+      "id": "@fixture/b@1.2.0",
+      "name": "@fixture/b",
+      "source": "path",
+      "version": "1.2.0"
+    },
+    {
+      "id": "@sindresorhus/is@8.1.0",
+      "name": "@sindresorhus/is",
+      "source": "https://registry.npmjs.org/@sindresorhus/is/-/is-8.1.0.tgz",
+      "version": "8.1.0"
+    },
+    {
+      "id": "is-number@6.0.0",
+      "name": "is-number",
+      "source": "https://registry.npmjs.org/is-number/-/is-number-6.0.0.tgz",
+      "version": "6.0.0"
+    },
+    {
+      "id": "is-number@7.0.0",
+      "name": "is-number",
+      "source": "https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz",
+      "version": "7.0.0"
+    },
+    {
+      "id": "is-odd@3.0.1",
+      "name": "is-odd",
+      "source": "https://registry.npmjs.org/is-odd/-/is-odd-3.0.1.tgz",
+      "version": "3.0.1"
+    },
+    {
+      "id": "npm-workspace@1.0.0",
+      "name": "npm-workspace",
+      "source": "path",
+      "version": "1.0.0"
+    }
+  ],
+  "workspace_members": [
+    "@fixture/a@1.0.0",
+    "@fixture/b@1.2.0",
+    "npm-workspace@1.0.0"
+  ]
+}

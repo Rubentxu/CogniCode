@@ -1,7 +1,8 @@
 //! The vocabulary of a resolved dependency inventory.
 //!
-//! One inventory describes one Cargo workspace unit at one revision. Four
-//! layers are kept apart and never merged into a single "dependency" notion:
+//! One inventory describes one workspace unit of one ecosystem at one
+//! revision. Four layers are kept apart and never merged into a single
+//! "dependency" notion:
 //!
 //! * **declared**: what a manifest asks for (requirement, kind, target,
 //!   features);
@@ -97,7 +98,9 @@ pub struct ResolvedPackage {
     /// Package URL identity, where the source has a published identity. An
     /// identity only: not a digest and not provenance.
     pub purl: Option<String>,
-    /// The registry checksum (SHA-256 hex) the lockfile records.
+    /// The registry checksum the lockfile records, in the notation of the
+    /// ecosystem: the SHA-256 hex of a Cargo lockfile, the `integrity` string
+    /// of an npm one.
     pub checksum: Option<String>,
     /// What guards the package bytes.
     pub integrity: Integrity,
@@ -207,9 +210,13 @@ pub struct MultipleVersions {
     pub versions: Vec<String>,
 }
 
-/// The inventory of one Cargo workspace unit at one revision.
+/// The inventory of one workspace unit at one revision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceInventory {
+    /// The ecosystem the unit belongs to: `cargo`, `npm`. An empty value
+    /// means the ecosystem is not stated.
+    #[serde(default)]
+    pub ecosystem: String,
     /// The unit root directory, relative to the repository (`.` for the root).
     pub root: String,
     /// The lockfile the resolved layer was read from, with its digest. This
