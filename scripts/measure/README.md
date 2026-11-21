@@ -61,6 +61,78 @@ en tokens; un campo que la respuesta no trae es `false`, no una estimación. La
 comparación vale dentro de un mismo binario (uno debug es mucho más lento que
 uno release).
 
+### El corpus congelado y los brazos
+
+El instrumento mide sobre un corpus congelado por revisión
+(`crates/cognicode-core/testdata/pack_eval/corpus.json`): casos `locate`,
+`diagnose`, `impact` y `edit`, con la verdad terreno de símbolos y líneas
+escrita a mano, el test que la confirma, y casos negativos (la respuesta
+correcta es que el árbol no tiene eso). El congelado se comprueba antes de
+medir: si el `HEAD` del checkout no es la revisión del corpus, o si algún
+árbol tiene cambios sin commitear, el instrumento lo dice y sale con código 2
+(`--allow-revision-mismatch` mide igual y deja la discrepancia escrita).
+
+Los brazos son superficies del servidor, no algoritmos del instrumento:
+
+| Brazo | Qué es |
+| --- | --- |
+| `lexical` | `smart_search` con la petición tal cual. |
+| `lexical_ident` | `smart_search` con las palabras unidas por `_`, como escribe quien conoce el repo. |
+| `idf` | `graph_search_idf`: el rango por identificador sobre el grafo. |
+| `codebase_map` | `codebase_map`: el mapa del proyecto en prosa. |
+| `ppr` | `graph_pagerank`: la centralidad del grafo, que no lee la petición. |
+| `graph_tools` | `find_usages` sobre el símbolo que la petición nombra: la línea base honesta de una tarea relacional. |
+| `hybrid` | `pack`: la política del modo, la caminata del grafo y el presupuesto. |
+| `diff_seed` | `pack --change-scope`: el pack sembrado por un cambio del repositorio. |
+
+Cada respuesta se clasifica, no se promedia en silencio: `found`,
+`partly_found`, `not_found`, `missed`, `abstained_correct`, `false_positive`,
+`search_failure` y `unknown_coverage`. Los tres últimos son los que separan
+«no había nada» de «no lo encontró» de «no lo sé»: una ausencia solo es
+evidencia cuando la cobertura del snapshot o del grafo lo permite, y el
+informe mide esa cobertura (ficheros del snapshot frente a los del árbol,
+cobertura del grafo, referencias pendientes).
+
+El informe solo acepta un ahorro cuando la calidad es equivalente y los
+errores son estables; cuando no, dice por qué y enseña las dos columnas
+juntas.
+
+```sh
+python3 -I scripts/measure/context_pack_ab.py --server <cognicode-mcp> \
+  --repo . --sessions 2 --rounds 3 \
+  --out crates/cognicode-core/testdata/pack_eval/reports/pack_eval_arms.json
+```
+
+## El flujo de agente real
+
+`pack_agent_flow.py` es un agente de verdad: un modelo decide qué herramienta
+llamar, la herramienta responde por una sesión MCP real, y el modelo decide
+cuándo tiene bastante. Los brazos son el mismo agente con otra superficie:
+`no_pack` (las herramientas de recuperación de hoy), `with_pack` (las mismas y
+el pack), `navigate` (las de siempre, con el protocolo de navegación activa:
+mirar, inspeccionar, navegar, comparar y parar) y `pack_static` (el pack como
+contexto y la instrucción de responder con lo que trae).
+
+Por caso mide: si la respuesta nombra el símbolo que el corpus exige, las
+llamadas y los bytes leídos, el coste hasta el éxito (las llamadas y los bytes
+que llevaba gastados cuando alcanzó el símbolo) y los falsos descartes (los
+símbolos esperados que vio en una respuesta y no llevó a la respuesta final).
+
+Los prompts de la sesión no se guardan nunca en disco: lo que se escribe es la
+traza de las llamadas (herramienta, bytes, tiempo) y la respuesta redactada,
+donde la raíz del árbol y el home del usuario son `<repo>` y `<home>`. El
+modelo, el endpoint y el protocolo que se usaron quedan declarados en el
+informe.
+
+```sh
+python3 -I scripts/measure/pack_agent_flow.py \
+  --server <cognicode-mcp> --repo . \
+  --corpus crates/cognicode-core/testdata/pack_eval/corpus.json \
+  --arm with_pack \
+  --out crates/cognicode-core/testdata/pack_eval/reports/pack_agent_flow.json
+```
+
+
 ## Pack de un cambio frente a `git diff` y leer ficheros
 
 `change_pack_ab.py` crea en un directorio temporal un repositorio Rust escrito a
