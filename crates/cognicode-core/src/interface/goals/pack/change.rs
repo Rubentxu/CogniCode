@@ -14,11 +14,12 @@
 //! could not resolve and a changed symbol no test reaches are listed as
 //! gaps, and a pack with gaps is never reported as complete.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::application::context_pack::Reason;
 use crate::application::context_pack::change::input::{
     ChangeBytes, ChangeScope, ChangeSource, MAX_CHANGED_FILES,
 };
@@ -37,6 +38,9 @@ const FILES_LISTED: usize = 100;
 
 /// How many gaps the answer lists; the total is always exact.
 const GAPS_LISTED: usize = 50;
+
+/// How many omitted tests the answer names; the count is always exact.
+const TESTS_NOT_DELIVERED_LISTED: usize = 20;
 
 /// How many digest characters of a revision the notes show.
 const REVISION_PREFIX: usize = 12;
@@ -68,6 +72,15 @@ pub struct ChangeReport {
     pub gaps: Vec<ChangeGap>,
     /// How many gaps there are, listed or not.
     pub gaps_total: usize,
+    /// How many tests the selection chose that this page did not deliver
+    /// because the budget cut it. They exist in the graph; a next page
+    /// continues with them. Always exact.
+    #[serde(default)]
+    pub tests_not_delivered: usize,
+    /// The ids of those tests, in delivery order, up to 20; the count in
+    /// `tests_not_delivered` is exact when the list is shorter.
+    #[serde(default)]
+    pub tests_not_delivered_names: Vec<String>,
     /// The lines the text of the pack carries about the change.
     pub notes: Vec<String>,
     /// What this pack is and is not.
@@ -142,7 +155,33 @@ pub(super) fn build(
     );
     let page = service.pack_with_notes(&selected.selection, offset, max_tokens, &notes);
     let files_total = seed.files.len();
-    let gaps_total = selected.gaps.len();
+    let delivered: BTreeSet<&str> = page.items.iter().map(|item| item.id.as_str()).collect();
+    let not_delivered: Vec<String> = selected
+        .selection
+        .candidates
+        .iter()
+        .skip(page.offset)
+        .filter(|candidate| matches!(candidate.reason, Reason::TestOfChange { .. }))
+        .map(|candidate| candidate.id.to_string())
+        .filter(|id| !delivered.contains(id.as_str()))
+        .collect();
+    let mut gaps = selected.gaps;
+    if !not_delivered.is_empty() {
+        gaps.insert(
+            0,
+            ChangeGap {
+                kind: "tests_not_delivered".to_string(),
+                subject: "change".to_string(),
+                detail: format!(
+                    "{} test(s) the graph reaches the change with were cut by the budget \
+                     and are not in this page: they exist, they did not fit",
+                    not_delivered.len()
+                ),
+            },
+        );
+    }
+    let gaps_total = gaps.len();
+    let tests_not_delivered = not_delivered.len();
     Ok(ChangePack {
         page,
         report: ChangeReport {
@@ -154,8 +193,13 @@ pub(super) fn build(
             files_total,
             files_not_read: change.files_not_read,
             symbols: selected.symbols,
-            gaps: selected.gaps.into_iter().take(GAPS_LISTED).collect(),
+            gaps: gaps.into_iter().take(GAPS_LISTED).collect(),
             gaps_total,
+            tests_not_delivered,
+            tests_not_delivered_names: not_delivered
+                .into_iter()
+                .take(TESTS_NOT_DELIVERED_LISTED)
+                .collect(),
             notes,
             advisory: "a reading selection around the changed lines, each item with the \
                        relation that justifies it; it is not an impact analysis, a \

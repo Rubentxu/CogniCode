@@ -371,3 +371,62 @@ fn a_change_that_cannot_be_read_is_an_error_not_an_empty_pack() {
     let error = run_pack(dir.path(), json!({"change_scope": "staged"})).unwrap_err();
     assert!(error.contains("not available"), "{error}");
 }
+
+#[test]
+fn a_budget_that_cuts_the_tests_names_them_and_carries_a_gap_kind() {
+    let dir = project();
+    let repo = dir.path();
+    let mut lib = LIB.to_string();
+    for n in 0..6 {
+        lib.push_str(&format!(
+            "\n#[test]\nfn parse_case_{n}() {{\n    let n = parse(\"ab\");\n    assert_eq!(n, 2);\n}}\n"
+        ));
+    }
+    write(repo, "src/lib.rs", &lib);
+    git(repo, &["add", "-A"]);
+    git(repo, &["commit", "-q", "-m", "tests"]);
+    write(
+        repo,
+        "src/lib.rs",
+        &lib.replace(
+            "fn parse(input: &str) -> u32",
+            "fn parse(input: &str) -> u64",
+        ),
+    );
+    let full = run_pack(
+        repo,
+        json!({"change_scope": "working_tree", "max_tokens": 20000}),
+    )
+    .unwrap();
+    assert_eq!(full["change"]["tests_not_delivered"], 0, "{full}");
+    assert!(!gap_kinds(&full).contains(&"tests_not_delivered".to_string()));
+
+    let cut = (60..1500)
+        .step_by(20)
+        .filter_map(|limit| {
+            run_pack(
+                repo,
+                json!({"change_scope": "working_tree", "max_tokens": limit}),
+            )
+            .ok()
+        })
+        .find(|page| page["change"]["tests_not_delivered"].as_u64().unwrap_or(0) > 0)
+        .expect("some budget cuts the tests");
+    assert_eq!(cut["status"], "partial");
+    assert!(
+        gap_kinds(&cut).contains(&"tests_not_delivered".to_string()),
+        "{cut}"
+    );
+    let listed = cut["change"]["tests_not_delivered_names"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        listed.len() as u64,
+        cut["change"]["tests_not_delivered"].as_u64().unwrap()
+    );
+    let delivered = ids(&cut);
+    for id in listed {
+        assert!(id.as_str().unwrap().contains("parse_"), "{id}");
+        assert!(!delivered.contains(&id.as_str().unwrap().to_string()));
+    }
+}

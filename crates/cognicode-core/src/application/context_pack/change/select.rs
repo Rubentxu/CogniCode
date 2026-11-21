@@ -76,7 +76,8 @@ impl PendingRef {
 pub struct ChangeGap {
     /// `unmapped_file`, `outside_symbols`, `inexact_diff`, `files_not_read`,
     /// `no_test_found`, `unresolved_reference`, `ambiguous_reference`,
-    /// `consumers_truncated`, `tests_truncated` or `candidates_truncated`.
+    /// `consumers_truncated`, `tests_truncated`, `candidates_truncated` or
+    /// `tests_not_delivered` (tests selected that the page budget cut).
     pub kind: String,
     /// What the gap is about: a path or a symbol id.
     pub subject: String,
