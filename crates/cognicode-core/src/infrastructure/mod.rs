@@ -3,6 +3,7 @@
 //! This module implements the domain traits using concrete technologies
 //! such as tree-sitter for parsing and petgraph for dependency graphs.
 
+pub mod artifact;
 pub mod avc;
 pub mod complexity;
 // LSI evidence kernel in-memory adapters (E36 M1, design D7). Hidden on

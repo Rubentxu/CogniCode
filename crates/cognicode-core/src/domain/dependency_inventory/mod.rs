@@ -11,7 +11,10 @@
 //! * [`dependents_of`] answers who reaches a package.
 //! * [`cargo_purl`] gives a resolved package its Package URL identity.
 //! * [`sbom`] reads an artifact SBOM and compares it with the inventory.
+//! * [`artifact`] reads a built artifact and fills the distributed layer
+//!   with what the artifact itself shows.
 
+pub mod artifact;
 pub mod cargo_lock;
 pub mod cargo_manifest;
 pub mod declared;
@@ -25,6 +28,11 @@ pub mod source;
 pub mod units;
 pub mod version_req;
 
+pub use artifact::{
+    ArtifactCoverage, ArtifactError, ArtifactLayer, ArtifactLimits, ArtifactPackage,
+    ArtifactPresence, ComponentCorroboration, CorroborationState, ElfArtifact, ElfKind,
+    corroborate_components, distributed_layer, read_elf,
+};
 pub use declared::{DeclaredDependency, DeclaredOrigin, DependencyKind};
 pub use delta::{InventoryDelta, PackageUpdate, diff_inventories, diff_packages};
 pub use dependents::{Dependent, DependentsReport, dependents_of};

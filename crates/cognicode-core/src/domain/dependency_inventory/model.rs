@@ -7,9 +7,9 @@
 //!   features);
 //! * **resolved**: what the lockfile pins (version, source, checksum);
 //! * **observed**: what the source code imports (not collected here);
-//! * **distributed**: what a built artifact actually ships (not collected
-//!   here: it needs the artifact or its SBOM, which a repository revision
-//!   does not hold).
+//! * **distributed**: what a built artifact actually ships (collected
+//!   from the bytes of the artifact itself, or claimed by an SBOM; a
+//!   repository revision holds neither).
 //!
 //! A manifest is not a distributed package, a PURL is not a digest, and a
 //! layer that was not collected says so in [`LayerStatus`] instead of being

@@ -340,6 +340,27 @@ fn identify(item: &Identified<'_>) -> Identity {
     }
 }
 
+/// The crate a component of the document stands for, when it stands for
+/// one.
+///
+/// The rule is the one the comparison uses to match a component with a
+/// resolved package, so that a component is read the same way wherever
+/// it is read. A component whose version is unknown, or one that is not
+/// a Cargo component at all, stands for no crate.
+pub fn cargo_crate_of(component: &SbomComponent) -> Option<String> {
+    let item = Identified {
+        component,
+        purl: component
+            .purl
+            .as_deref()
+            .and_then(|raw| parse_purl(raw).ok()),
+    };
+    match identify(&item) {
+        Identity::Cargo((name, _)) => Some(name),
+        Identity::Unversioned | Identity::NotCargo => None,
+    }
+}
+
 fn normalise_url(url: &str) -> String {
     let url = url.strip_prefix("git+").unwrap_or(url);
     url.trim_end_matches('/')

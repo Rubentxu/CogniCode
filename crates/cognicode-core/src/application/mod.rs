@@ -5,6 +5,7 @@
 
 pub mod advisory_correlation;
 pub mod architecture;
+pub mod artifact_inspection;
 pub mod artifact_sbom;
 pub mod behaviors;
 pub mod cancellation;

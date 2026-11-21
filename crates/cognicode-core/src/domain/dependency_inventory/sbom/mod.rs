@@ -17,7 +17,8 @@ pub mod model;
 pub use compare::{
     ArtifactBinding, BindingState, Check, CheckState, ComparisonRequest, DistributionCounts,
     DistributionFinding, DistributionFindingKind, DistributionReport, Expectation, ListedComponent,
-    PackageDistribution, Presence, SubjectResolution, UnmatchedComponent, compare_distribution,
+    PackageDistribution, Presence, SubjectResolution, UnmatchedComponent, cargo_crate_of,
+    compare_distribution,
 };
 pub use cyclonedx::parse_cyclonedx;
 pub use model::{
