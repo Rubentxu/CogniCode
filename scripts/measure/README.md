@@ -2,6 +2,49 @@
 
 Instrumentos de medición. Ninguno forma parte del core ni del gate.
 
+## Huecos de sintaxis: la gramática no lee, el compilador sí
+
+`syntax_gaps.py` lista los ficheros de un corpus que la gramática empaquetada
+no lee y la tasa de ese fallo por corpus y por lenguaje. No decide qué significa
+un fallo: un fichero puede estar roto o ser código válido que la gramática no
+sabe leer. `judge_syntax_gaps.py` es esa decisión: consume lo que el primero
+escribió (su lista `--faults` y su tabla `--json`) y pregunta al compilador de
+cada lenguaje por cada fichero con fallo.
+
+```sh
+python3 scripts/measure/syntax_gaps.py --git okio=/ruta/a/okio \
+    --git commons-lang=/ruta/a/commons-lang --json > rates.json --faults faults.tsv
+python3 scripts/measure/judge_syntax_gaps.py --rates rates.json --faults faults.tsv \
+    --classified classified.tsv
+```
+
+Decide el compilador, nunca la gramática. En Java se le pide que pare justo
+después de analizar (`-XDshould-stop.ifNoError=PARSE`), así que lo que contesta
+es el analizador: un símbolo que no resuelve o una dependencia que falta son
+cosa del resolutor, no un fallo de sintaxis. En Kotlin el compilador nombra la
+familia de cada diagnóstico (`-Xrender-internal-diagnostic-names`), y solo un
+`SYNTAX` habla de la sintaxis. Un fichero que el compilador no puede juzgar
+(no está instalado, no corre, no contesta) se declara **no clasificable** y se
+cuenta aparte: nunca se arrima a ningún bando.
+
+Medido el 2026-11-21 con `javac` 21.0.13 y `kotlinc` 2.5.0-RC:
+
+| corpus | lenguaje | leídos | con fallo | falsos huecos | inválidos | no clasificables |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| okio | Kotlin | 327 | 6 | 6 | 0 | 0 |
+| okio | Java | 28 | 0 | 0 | 0 | 0 |
+| commons-lang | Java | 647 | 1 | 1 | 0 | 0 |
+| gson | Java | 268 | 0 | 0 | 0 | 0 |
+
+La tasa de falsos huecos, con su denominador: **okio Kotlin 6/6 ficheros con
+fallo (100 %) y 6/327 ficheros leídos (1,835 %)**; **commons-lang Java 1/1
+fichero con fallo (100 %) y 1/647 ficheros leídos (0,155 %)**. Los seis ficheros
+de Kotlin de okio son un `expect` de plataforma con su constructor; el de
+commons-lang es un literal de cadena con un byte NUL, la forma que deja un
+payload de fuzz. Los siete los analizza el compilador sin un solo error de
+sintaxis: el fallo es de la gramática, y por eso son huecos falsos y no
+errores.
+
 ## Qué enlaces sigue un agente real (TASK-94)
 
 Cada respuesta de `cognicode-mcp` ofrece enlaces (`_links`, con `rel`, `tool` y
