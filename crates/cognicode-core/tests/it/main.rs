@@ -250,6 +250,7 @@ mod the_specialized_reader_says_what_happened;
 mod the_tests_do_not_wait_for_the_clock;
 mod the_tree_has_one_file_set;
 mod the_usage_search_does_not_hold_the_runtime;
+mod the_vex_proposal_is_explainable;
 mod the_walk_prunes_by_directory_name;
 mod the_walks_of_the_workspace_do_not_hold_the_runtime;
 mod the_whole_route_is_the_filtered_route_over_the_root;

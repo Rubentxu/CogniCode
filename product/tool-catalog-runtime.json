@@ -1918,6 +1918,128 @@
     "_meta": {
       "cognicode": {
         "authority": "read",
+        "category": "goal",
+        "estimated_latency_ms": 100,
+        "mutates_workspace": false,
+        "requires_graph": true,
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Propose, for every package a pinned OSV feed covers, how far the reach of its vulnerable code could be established over the call graph of the tree. The reach is `reachable` (a path from the runtime code to the vulnerable code was found, and the path is published hop by hop), `no_path_with_coverage` (no path was found and the search that looked for one was complete and bounded, with the coverage naming the scope) or `unknown` (the search could not be completed, with the gaps naming why). A package that is only a development dependency is not part of the runtime, and its coverage says so; a package whose code was never observed is `unknown`, never absent. The absence of a path is never a clean bill: `not_affected` needs a normative justification, sufficient evidence, an explicit authorisation and a fixed artefact digest, and without the four the proposal is `under_investigation`. The OpenVEX and CycloneDX documents are candidates and carry no signature and no mark of any agent: they are identified by the digest of their content. The answer names the revision, the lockfile digest, the feed digest and the snapshot it was computed over, so a proposal over other code, another lock or another feed is stale. Example: `cognicode vex --feed osv-snapshot.json --expected-digest sha256:<hex>`.",
+    "inputSchema": {
+      "description": "Arguments for the `vex` goal.",
+      "properties": {
+        "artifact_digest": {
+          "default": null,
+          "description": "The digest of the artefact a statement is about, as 64 lowercase hex\ndigits or `sha256:<hex>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authorization_issued_at": {
+          "default": null,
+          "description": "When the authorisation was granted, in seconds since the Unix epoch.\nWithout it the authorisation is read as granted now.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "authorization_token": {
+          "default": null,
+          "description": "The authorisation token of the operator. It travels by its own\nchannel: this goal records that it was given, and never issues one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authorized_by": {
+          "default": null,
+          "description": "Who granted the authorisation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expected_digest": {
+          "default": null,
+          "description": "The SHA-256 digest the feed is pinned to, as 64 lowercase hex digits\nor `sha256:<hex>`. A feed whose bytes differ is not used.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "feed": {
+          "default": null,
+          "description": "The OSV feed: a JSON file inside the workspace holding an array of\nOSV records or an object with a `vulns` array. It is read, never\nfetched. Without it the answer proposes nothing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "justification_citation": {
+          "default": null,
+          "description": "Where the rule is written down.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "justification_policy": {
+          "default": null,
+          "description": "The policy that supports a `not_affected` statement. It names a rule,\nnot an opinion: without the rule and its citation there is no\njustification.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "justification_rule": {
+          "default": null,
+          "description": "The rule of that policy, in its own words.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max_age_days": {
+          "default": null,
+          "description": "The most days the newest advisory of the feed may be older than now\nbefore the feed counts as stale. Without it freshness is not checked.",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "path": {
+          "default": null,
+          "description": "Restricts the answer to the workspace units that contain or lie under\nthis repository-relative path.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision": {
+          "default": "HEAD",
+          "description": "The Git revision whose packages are proposed about. Defaults to\n`HEAD`.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "vex"
+  },
+  {
+    "_meta": {
+      "cognicode": {
+        "authority": "read",
         "category": "quality",
         "estimated_latency_ms": 150,
         "mutates_workspace": false,

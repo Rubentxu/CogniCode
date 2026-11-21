@@ -151,6 +151,11 @@ pub mod workspace_session;
 // Fronteras de caracter en texto UTF-8: la unica via por la que el producto
 // recorta texto sin partir un caracter multibyte.
 pub mod text_boundary;
+// The VEX proposal: the resolved inventory, the advisories of a pinned feed
+// and the call graph of the tree, put together into one candidate per
+// package and advisory. It reads no lockfile of its own and decides
+// nothing.
+pub mod vex;
 
 // Re-export error types for convenience
 pub use error::{AppError, AppResult};

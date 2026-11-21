@@ -608,8 +608,27 @@ pub const ADVISORIES: GoalSpec = GoalSpec {
     render: advisories::render,
 };
 
+/// The `vex` goal: a candidate proposal about the reach of a vulnerable
+/// package.
+pub const VEX: GoalSpec = GoalSpec {
+    name: "vex",
+    title: "A candidate proposal about the reach of a vulnerable package",
+    description: "Propose, for every package a pinned OSV feed covers, how far the reach of its vulnerable code could be established over the call graph of the tree. The reach is `reachable` (a path from the runtime code to the vulnerable code was found, and the path is published hop by hop), `no_path_with_coverage` (no path was found and the search that looked for one was complete and bounded, with the coverage naming the scope) or `unknown` (the search could not be completed, with the gaps naming why). A package that is only a development dependency is not part of the runtime, and its coverage says so; a package whose code was never observed is `unknown`, never absent. The absence of a path is never a clean bill: `not_affected` needs a normative justification, sufficient evidence, an explicit authorisation and a fixed artefact digest, and without the four the proposal is `under_investigation`. The OpenVEX and CycloneDX documents are candidates and carry no signature and no mark of any agent: they are identified by the digest of their content. The answer names the revision, the lockfile digest, the feed digest and the snapshot it was computed over, so a proposal over other code, another lock or another feed is stale. Example: `cognicode vex --feed osv-snapshot.json --expected-digest sha256:<hex>`.",
+    examples: &[
+        "cognicode vex --feed osv-snapshot.json",
+        "cognicode vex --feed osv-snapshot.json --expected-digest sha256:<hex> --format json",
+    ],
+    authority: GoalAuthority::Read,
+    minimum_phase: GoalPhase::Analyze,
+    owner: "interface::goals::vex",
+    requires_graph: true,
+    replaces: &[],
+    run: vex::run,
+    render: vex::render,
+};
+
 /// El registro: los goals que este build declara.
-static REGISTRY: [GoalSpec; 17] = [
+static REGISTRY: [GoalSpec; 18] = [
     STATUS,
     CONTEXT,
     FIND,
@@ -627,6 +646,7 @@ static REGISTRY: [GoalSpec; 17] = [
     DEPENDENCIES,
     PACK,
     ADVISORIES,
+    VEX,
 ];
 
 /// Los goals declarados, en orden de registro.
@@ -662,6 +682,7 @@ pub fn input_schema(goal: &GoalSpec) -> Map<String, Value> {
         "dependencies" => crate::interface::schema::schema_of::<dependencies::DependenciesInput>(),
         "pack" => crate::interface::schema::schema_of::<pack::PackInput>(),
         "advisories" => crate::interface::schema::schema_of::<advisories::AdvisoriesInput>(),
+        "vex" => crate::interface::schema::schema_of::<vex::VexInput>(),
         _ => Map::new(),
     }
 }
@@ -846,6 +867,11 @@ fn limitations(goal: &GoalSpec) -> Vec<String> {
             "Only crates.io packages of Cargo lockfiles are correlated; yanked status is not known; a stale, partial or unparseable feed never yields a clean result."
                 .to_string(),
         ]
+    } else if goal.name == "vex" {
+        vec![
+            "The reach is decided over the static call graph of the analysed tree, bounded to twelve hops: a reflection, a foreign function or a macro expansion is not followed, and the holes the search left are published with every proposal.".to_string(),
+            "The absence of a path is never a clean bill: only a normative justification, sufficient evidence, an explicit authorisation and a fixed artefact digest support `not_affected`, and the documents carry no signature and no mark of any agent.".to_string(),
+        ]
     } else if goal.name == "pack" {
         vec![
             "The selection is by identity, name weight and direct relation: a pack that delivered every candidate is still not a statement about the code it did not select."
@@ -940,6 +966,7 @@ pub mod security;
 pub mod status;
 pub mod trace;
 pub mod verify;
+pub mod vex;
 
 #[cfg(test)]
 mod tests {

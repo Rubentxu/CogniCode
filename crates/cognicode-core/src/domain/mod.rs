@@ -96,6 +96,10 @@ pub mod services;
 pub mod symbol_identity;
 pub mod traits;
 pub mod value_objects;
+/// The vocabulary of the VEX proposals: the reach of a vulnerable
+/// package, the observations it rests on, and the documents it is
+/// published as.
+pub mod vex;
 
 pub use aggregates::{CallGraph, Refactor, Symbol};
 pub use error::DomainError;
