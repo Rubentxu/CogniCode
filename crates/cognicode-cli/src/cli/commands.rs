@@ -538,7 +538,7 @@ pub enum GraphCommand {
         from: String,
         /// Target symbol name
         to: String,
-        /// Maximum depth of the path (0 means no limit)
+        /// Maximum depth of the path, in the symbols of the path (0 means no limit)
         #[arg(long, default_value = "10")]
         max_depth: usize,
         /// Directory to analyze

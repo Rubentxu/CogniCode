@@ -2047,7 +2047,7 @@ impl AnalysisService {
     /// Returns the path from source to target if one exists, or None if no path
     /// is found. The path includes both source and target symbols.
     ///
-    /// When max_depth is 0, no depth limit is applied.
+    /// When max_depth is 0, no depth limit is applied; the limit counts the symbols of the path.
     pub fn trace_path(
         &self,
         source_name: &str,

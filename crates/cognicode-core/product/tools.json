@@ -11181,7 +11181,7 @@
           },
           "max_depth": {
             "default": 1,
-            "description": "Maximum depth for path search (default: 10)",
+            "description": "Maximum depth for path search, counted in the symbols of the path (default: 10)",
             "maximum": 255,
             "minimum": 0,
             "type": "integer"
@@ -11232,7 +11232,7 @@
       ],
       "limitations": [
         "requires build_graph to be current",
-        "BFS; depth-bounded"
+        "BFS; depth-bounded in the symbols of the path"
       ],
       "impact_direction_floor": "observed"
     },

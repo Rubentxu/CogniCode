@@ -620,7 +620,7 @@ pub struct TracePathInput {
     /// Target symbol name (function or method)
     pub target: String,
 
-    /// Maximum depth for path search (default: 10)
+    /// Maximum depth for path search, counted in the symbols of the path (default: 10)
     #[serde(default = "default_depth")]
     pub max_depth: u8,
 

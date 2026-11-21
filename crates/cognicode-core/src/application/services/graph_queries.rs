@@ -32,6 +32,30 @@
 //! layer does not pick between homonyms: it cannot prove which one was
 //! meant, and an answer through a symbol nobody named is worse than no
 //! answer.
+//!
+//! The rule for depth
+//!
+//! The shortest path between two symbols has ONE answer, and it is the
+//! domain's: the breadth-first walk of the aggregate
+//! ([`CallGraph::find_path_with_max_depth`]). This module does not walk
+//! the graph a second time to answer it — it asks the aggregate and
+//! translates the limit the surface publishes into the limit the aggregate
+//! counts.
+//!
+//! The aggregate counts its limit in EDGES: a path of exactly `max_depth`
+//! edges is found. The surfaces that ask here count theirs in the SYMBOLS
+//! of the path: a path of exactly `max_depth` symbols is found, and one
+//! symbol more is not. A path of `D` symbols has `D - 1` edges, so the
+//! same number is one hop stricter here than in the aggregate. A limit of
+//! zero means no limit in both.
+//!
+//! The other two answers to a path question are different questions, and
+//! neither of them is this one: the enumeration ([`trace_paths`]) lists
+//! EVERY path it finds — a symbol may be visited three times on the way —
+//! and the analytic of the graph of indices enumerates the SIMPLE paths
+//! of that graph; the weighted walk of the projection answers for the
+//! CHEAPEST path, where the price of an edge is the confidence it
+//! carries.
 
 use std::collections::VecDeque;
 
@@ -221,8 +245,10 @@ pub fn resolve(graph: &CallGraph, name: &str) -> Result<SymbolId, GraphQueryErro
 
 /// The call path from one name to another, if there is one.
 ///
-/// `max_depth` of zero means no limit. The path is the shortest one the
-/// graph holds, and it names the symbols by the name the reader gave.
+/// `max_depth` of zero means no limit. The limit is counted in the
+/// SYMBOLS of the path: a path of exactly `max_depth` symbols is found,
+/// and one symbol more is not. The path is the shortest one the graph
+/// holds, and it names the symbols by the name the reader gave.
 pub fn trace_path(
     graph: &CallGraph,
     from: &str,
@@ -241,8 +267,9 @@ pub fn trace_path(
 
 /// Every call path from one name to another, up to `max_depth`.
 ///
-/// A symbol is visited at most three times on the way, so a graph with a
-/// cycle does not answer with an endless number of paths.
+/// The limit is counted in the SYMBOLS of the path, like the limit of the
+/// shortest path. A symbol is visited at most three times on the way, so a
+/// graph with a cycle does not answer with an endless number of paths.
 pub fn trace_paths(
     graph: &CallGraph,
     from: &str,
@@ -527,6 +554,10 @@ fn mermaid_label(label: &str) -> String {
 
 /// The shortest call path between two symbols, up to `max_depth`.
 ///
+/// The limit is counted in the SYMBOLS of the path — the aggregate that
+/// walks the graph counts its own limit in edges, and a path of `D`
+/// symbols has `D - 1` of them.
+///
 /// `max_depth` of zero means no limit.
 pub fn trace_path_between(
     graph: &CallGraph,
@@ -542,6 +573,9 @@ pub fn trace_path_between(
 }
 
 /// Every simple call path between two symbols, up to `max_depth`.
+///
+/// The limit is counted in the SYMBOLS of the path, like the limit of the
+/// shortest path.
 pub fn trace_paths_between(
     graph: &CallGraph,
     source: &SymbolId,
@@ -560,6 +594,10 @@ pub fn trace_paths_between(
 
 /// The shortest call path between two symbols, up to `max_depth`.
 ///
+/// The walk belongs to the aggregate ([`CallGraph::find_path_with_max_depth`]),
+/// which counts its limit in edges; this function translates the limit of
+/// the surface, which counts it in the symbols of the path.
+///
 /// `max_depth` of zero means no limit.
 fn shortest_path(
     graph: &CallGraph,
@@ -567,29 +605,16 @@ fn shortest_path(
     target: &SymbolId,
     max_depth: usize,
 ) -> Option<Vec<SymbolId>> {
-    let mut queue: VecDeque<(SymbolId, Vec<SymbolId>)> = VecDeque::new();
-    let mut visited: std::collections::HashSet<SymbolId> = std::collections::HashSet::new();
-
-    queue.push_back((source.clone(), vec![source.clone()]));
-    visited.insert(source.clone());
-
-    while let Some((current, path)) = queue.pop_front() {
-        if current == *target {
-            return Some(path);
-        }
-        if max_depth > 0 && path.len() >= max_depth {
-            continue;
-        }
-        for (callee_id, _) in graph.callees(&current) {
-            if visited.insert(callee_id.clone()) {
-                let mut new_path = path.clone();
-                new_path.push(callee_id.clone());
-                queue.push_back((callee_id.clone(), new_path));
-            }
-        }
+    match max_depth {
+        // No limit, and the aggregate reads a limit of zero as no limit too.
+        0 => graph.find_path_with_max_depth(source, target, 0),
+        // A path of one symbol is the source itself, and no edge fits in
+        // it. The aggregate reads a limit of zero EDGES as no limit, so
+        // this case is answered here.
+        1 => (source == target).then(|| vec![source.clone()]),
+        // A path of `max_depth` symbols has `max_depth - 1` edges.
+        symbols => graph.find_path_with_max_depth(source, target, symbols - 1),
     }
-
-    None
 }
 
 /// Every simple call path between two symbols, up to `max_depth`.
@@ -662,6 +687,9 @@ impl AnalysisService {
     }
 
     /// The call path from one name to another, if there is one.
+    ///
+    /// `max_depth` is counted in the SYMBOLS of the path, and a limit of
+    /// zero means no limit.
     pub fn trace_path_by_name(
         graph: &CallGraph,
         from: &str,
@@ -672,6 +700,9 @@ impl AnalysisService {
     }
 
     /// Every call path from one name to another, up to `max_depth`.
+    ///
+    /// `max_depth` is counted in the SYMBOLS of the path, like the limit
+    /// of the shortest path.
     pub fn trace_paths_by_name(
         graph: &CallGraph,
         from: &str,
@@ -682,6 +713,9 @@ impl AnalysisService {
     }
 
     /// The shortest call path between two symbols, up to `max_depth`.
+    ///
+    /// `max_depth` is counted in the SYMBOLS of the path, and a limit of
+    /// zero means no limit.
     pub fn trace_path_between(
         graph: &CallGraph,
         source: &SymbolId,
@@ -692,6 +726,9 @@ impl AnalysisService {
     }
 
     /// Every simple call path between two symbols, up to `max_depth`.
+    ///
+    /// `max_depth` is counted in the SYMBOLS of the path, like the limit
+    /// of the shortest path.
     pub fn trace_paths_between(
         graph: &CallGraph,
         source: &SymbolId,
