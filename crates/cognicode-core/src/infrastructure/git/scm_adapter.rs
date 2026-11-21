@@ -666,6 +666,20 @@ impl GitScmAdapter {
         self.changes_between(&base_head, &head_revision)
     }
 
+    /// The change of a root commit: everything `head` holds, against the
+    /// empty tree. A commit with no parent has nothing else to be compared
+    /// with, and the empty tree is the honest base.
+    pub fn changes_from_empty_tree(&self, head: &SourceRevision) -> Result<ChangeSet, ScmError> {
+        let base = handle_from_sha(EMPTY_TREE)?;
+        self.derive_with_evidence(
+            &base,
+            head.handle(),
+            &[],
+            EMPTY_TREE,
+            Some(head.handle().as_str()),
+        )
+    }
+
     /// The merge-base of two references, or `None` when they share no
     /// recorded history (unrelated lines, shallow grafts).
     pub fn merge_base(&self, a: &str, b: &str) -> Result<Option<SourceRevision>, ScmError> {

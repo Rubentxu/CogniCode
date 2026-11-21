@@ -147,10 +147,63 @@ fn a_commit_does_not_inherit_what_is_on_disk() {
             commit: "HEAD~1".to_string(),
         },
     );
+    let earlier = earlier.expect("a root commit packs against the empty tree");
+    assert_eq!(paths(&earlier), ["a.rs", "b.rs"]);
     assert!(
-        earlier.is_err(),
-        "a root commit has no first parent: {earlier:?}"
+        earlier
+            .files
+            .iter()
+            .all(|file| { file.change == FileDelta::Added && file.before == Content::Absent })
     );
+    assert_eq!(earlier.files[0].after, bytes("one\n"));
+}
+
+#[test]
+fn a_subdirectory_workspace_maps_paths_relative_to_itself() {
+    let directory = repo_with(&[
+        ("ws/src/a.rs", "one\n"),
+        ("ws/src/old.rs", "same\n"),
+        ("other/b.rs", "one\n"),
+        ("top.rs", "one\n"),
+    ]);
+    let repo = directory.path();
+    let workspace = repo.join("ws");
+    write(repo, "ws/src/a.rs", "two\n");
+    write(repo, "other/b.rs", "two\n");
+    write(repo, "top.rs", "two\n");
+    write(repo, "ws/src/new.rs", "fresh\n");
+    git(repo, &["add", "-A"]);
+    git(repo, &["commit", "-q", "-m", "change"]);
+
+    let commit = read(
+        &workspace,
+        ChangeScope::Commit {
+            commit: "HEAD".to_string(),
+        },
+    )
+    .expect("commit");
+    assert_eq!(paths(&commit), ["src/a.rs", "src/new.rs"]);
+    assert_eq!(commit.files[0].after, bytes("two\n"));
+
+    write(repo, "ws/src/a.rs", "three\n");
+    write(repo, "other/b.rs", "three\n");
+    write(repo, "ws/src/untracked.rs", "u\n");
+    git(repo, &["mv", "ws/src/old.rs", "ws/src/moved.rs"]);
+    let tree = read(&workspace, ChangeScope::WorkingTree).expect("working tree");
+    assert_eq!(
+        paths(&tree),
+        ["src/a.rs", "src/moved.rs", "src/untracked.rs"]
+    );
+    assert_eq!(
+        tree.files[1].change,
+        FileDelta::Renamed {
+            from: "src/old.rs".to_string()
+        }
+    );
+
+    git(repo, &["add", "ws/src/a.rs", "other/b.rs"]);
+    let staged = read(&workspace, ChangeScope::Staged).expect("staged");
+    assert_eq!(paths(&staged), ["src/a.rs", "src/moved.rs"]);
 }
 
 #[test]
