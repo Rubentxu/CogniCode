@@ -3221,8 +3221,9 @@ impl CommandExecutor {
     /// CAA-10 / CGH-028 — opt-in Git hooks as thin coordinator clients.
     fn execute_hooks(command: &HooksCommand) -> Result<CommandOutput, Box<dyn std::error::Error>> {
         use cognicode_core::application::change_tracking::hooks as git_hooks;
+        use cognicode_core::infrastructure::git::SystemGit;
         let repo = std::env::current_dir()?;
-        let runner = git_hooks::SystemGit::new();
+        let runner = SystemGit::new();
         match command {
             HooksCommand::Install => {
                 let dir = git_hooks::resolve_hooks_dir(&runner, &repo)?;

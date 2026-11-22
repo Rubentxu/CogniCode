@@ -28,6 +28,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::infrastructure::git::git_command::GitCommand;
+
 use super::envelope::{
     API_VERSION, CapabilityCompleteness, CapabilityGap, Entity, EvidenceExport, Fact, Finding,
     KIND_EVIDENCE_EXPORT, MAX_COLLECTION_SIZE, MEDIA_TYPE_CBOR, ManifestSection, Observation,
@@ -96,9 +98,11 @@ impl WorkspaceInfo {
 }
 
 fn git_rev(root: &Path) -> Option<String> {
-    let out = std::process::Command::new("git")
-        .args(["-C", &root.to_string_lossy(), "rev-parse", "HEAD"])
-        .output()
+    // The ONE hardened constructor: `HEAD` travels behind
+    // `--end-of-options`, so it is data and never an option.
+    let out = GitCommand::new()
+        .in_repo(root)
+        .output_with_operands(&["rev-parse"], &["HEAD"])
         .ok()?;
     if !out.status.success() {
         return None;

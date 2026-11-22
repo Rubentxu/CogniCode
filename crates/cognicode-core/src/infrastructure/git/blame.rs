@@ -1,10 +1,20 @@
 //! Git blame enrichment — attaches `last_author`, `author_email`, and
 //! `codeowners` to symbol nodes based on `git blame` of the symbol's first line.
 //!
-//! Feature-gated behind `ownership`. Uses `git` CLI via std::process::Command.
+//! Feature-gated behind `ownership`. The `git` process is built by the
+//! ONE hardened constructor
+//! ([`super::git_command::GitCommand`]): no shell, the repository's
+//! filesystem monitor off, and the blamed path behind `--` so it is
+//! data and never an option.
+//!
+//! It lives in the infrastructure layer because it IS the adapter: the
+//! application layer reaches the authorship of a line through this
+//! one, never through a process of its own.
 
 use crate::application::ingest::codeowners::CodeOwnersMap;
 use crate::application::ingest::types::ExtractionResult;
+
+use super::git_command::GitCommand;
 
 /// Enrich `result.nodes` with blame authorship and CODEOWNERS data.
 ///
@@ -16,10 +26,9 @@ pub fn enrich_with_blame(
     codeowners: &CodeOwnersMap,
 ) {
     // Check if this is a git repo — git rev-parse will fail if not
-    let is_git_repo = std::process::Command::new("git")
-        .args(["rev-parse", "--is-inside-work-tree"])
-        .current_dir(root)
-        .output()
+    let is_git_repo = GitCommand::new()
+        .in_dir(root)
+        .output(&["rev-parse", "--is-inside-work-tree"])
         .map(|o| o.status.success())
         .unwrap_or(false);
 
@@ -89,18 +98,13 @@ fn git_blame_author(
     rel_path: &str,
     line: u32,
 ) -> Option<(String, String)> {
-    // git blame --line-porcelain gives us author name and email in one shot
-    let output = std::process::Command::new("git")
-        .args([
-            "blame",
-            "--line-porcelain",
-            "-L",
-            &format!("{},{}", line, line),
-            "--",
-            rel_path,
-        ])
-        .current_dir(repo_root)
-        .output()
+    // git blame --line-porcelain gives us author name and email in one shot.
+    // The path is a PATHSPEC: it goes behind `--`, so Git reads it as
+    // data and never as an option.
+    let range = format!("{},{}", line, line);
+    let output = GitCommand::new()
+        .in_dir(repo_root)
+        .output_with_paths(&["blame", "--line-porcelain", "-L", &range], &[rel_path])
         .ok()?;
 
     if !output.status.success() {

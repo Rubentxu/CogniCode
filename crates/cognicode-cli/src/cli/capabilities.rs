@@ -157,11 +157,11 @@ pub(crate) fn resolve_product_assets_root() -> PathBuf {
 /// `git rev-parse HEAD` via subprocess; returns the empty string if
 /// git is missing or the working tree is not a git checkout.
 fn current_source_commit(workspace_root: &Path) -> String {
-    std::process::Command::new("git")
-        .arg("rev-parse")
-        .arg("HEAD")
-        .current_dir(workspace_root)
-        .output()
+    // The ONE hardened constructor. `HEAD` travels behind
+    // `--end-of-options`, so it is data and never an option.
+    cognicode_core::infrastructure::git::GitCommand::new()
+        .in_dir(workspace_root)
+        .output_with_operands(&["rev-parse"], &["HEAD"])
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())

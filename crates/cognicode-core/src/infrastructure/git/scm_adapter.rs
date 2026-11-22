@@ -1,11 +1,12 @@
 //! Git adapter for the neutral SCM ports (CAA-03 / CGH-021).
 //!
-//! Speaks Git through FIXED argv only (`Command::new` + `.arg()`, no
-//! shell, `--end-of-options` wherever a caller string joins argv) and
-//! translates its output into the domain vocabulary of
-//! [`crate::domain::scm`]. The application consumes the ports; it never
-//! sees argv, sha syntax or the `-z` wire formats — those are this
-//! module's whole job.
+//! Speaks Git through the ONE hardened constructor
+//! ([`super::git_command::GitCommand`]): fixed program, no shell,
+//! bounded captures, and every caller string behind
+//! `--end-of-options`. It translates Git's output into the domain
+//! vocabulary of [`crate::domain::scm`]. The application consumes the
+//! ports; it never sees argv, sha syntax or the `-z` wire formats —
+//! those are this module's whole job.
 //!
 //! Exactness rules pinned by the tests:
 //! * HEAD, index, working tree and untracked are four different byte
@@ -25,9 +26,10 @@
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Child;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use super::git_command::GitCommand;
 use crate::domain::scm::{
     BlobRead, ChangeKind, ChangeReader, ChangeSet, ContentDigest, InventoryEntry, PathKey,
     ProviderCapabilities, RevisionHandle, RevisionReader, ScmError, SourceInventory, SourceRef,
@@ -329,21 +331,47 @@ impl GitScmAdapter {
         }
     }
 
-    /// The ONE place argv is built: fixed program + `-C repo` + args,
-    /// no shell, bounded captures. `code` is always available; a
-    /// spawn failure is the named `ProviderFailure`, never a status
-    /// the caller could mistake for "no changes".
+    /// The ONE place argv is built: the hardened constructor builds
+    /// `git -c core.fsmonitor=false -C repo <args>` (no shell, no
+    /// optional locks, and every caller string behind
+    /// `--end-of-options`), and this method only reads the bounded
+    /// capture. `code` is always available; a spawn failure is the
+    /// named `ProviderFailure`, never a status the caller could
+    /// mistake for "no changes".
     fn run(&self, args: &[&str], cap: u64) -> Result<GitRun, ScmError> {
-        let mut child = ReapedChild::new(
-            Command::new(&self.git_program)
-                .arg("-C")
-                .arg(&self.repo_root)
-                .args(args)
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .map_err(|error| failure(format!("cannot spawn git: {error}")))?,
-        );
+        let child = self
+            .git()
+            .spawn(args)
+            .map_err(|error| failure(format!("cannot spawn git: {error}")))?;
+        self.read(child, cap)
+    }
+
+    /// The same read, with the caller's operands (revisions, references)
+    /// behind `--end-of-options`: Git reads them as DATA, so a revision
+    /// that begins with `-` is rejected instead of being applied as an
+    /// option.
+    fn run_with_operands(
+        &self,
+        args: &[&str],
+        operands: &[&str],
+        cap: u64,
+    ) -> Result<GitRun, ScmError> {
+        let child = self
+            .git()
+            .spawn_with_operands(args, operands)
+            .map_err(|error| failure(format!("cannot spawn git: {error}")))?;
+        self.read(child, cap)
+    }
+
+    /// The hardened command for this repository.
+    fn git(&self) -> GitCommand {
+        GitCommand::with_program(self.git_program.clone()).in_repo(&self.repo_root)
+    }
+
+    /// Reads one spawned git: bounded stdout, bounded stderr, the exit
+    /// code.
+    fn read(&self, child: Child, cap: u64) -> Result<GitRun, ScmError> {
+        let mut child = ReapedChild::new(child);
         let stderr_pipe = child
             .child()
             .stderr
@@ -382,16 +410,8 @@ impl GitScmAdapter {
     /// anything that is not a commit (AC #4).
     fn rev_parse_commit(&self, reference: &str) -> Result<String, ScmError> {
         let query = format!("{}^{{commit}}", reference);
-        let run = self.run(
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                "--end-of-options",
-                &query,
-            ],
-            LIST_CAP,
-        )?;
+        let run =
+            self.run_with_operands(&["rev-parse", "--verify", "--quiet"], &[&query], LIST_CAP)?;
         if run.code != 0 {
             return Err(ScmError::ReferenceNotFound {
                 provider: "git".to_string(),
@@ -417,7 +437,11 @@ impl GitScmAdapter {
                 return Ok(Arc::clone(&hit.rows));
             }
         }
-        let run = self.run(&["ls-tree", "-r", "-z", "--full-name", treeish], LIST_CAP)?;
+        let run = self.run_with_operands(
+            &["ls-tree", "-r", "-z", "--full-name"],
+            &[treeish],
+            LIST_CAP,
+        )?;
         if run.code != 0 {
             return Err(ScmError::ContentUnavailable {
                 path: treeish.to_string(),
@@ -516,15 +540,8 @@ impl GitScmAdapter {
             return Ok(Vec::new());
         }
         let mut child = ReapedChild::new(
-            Command::new(&self.git_program)
-                .arg("-C")
-                .arg(&self.repo_root)
-                .arg("cat-file")
-                .arg("--batch")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
+            self.git()
+                .spawn_with_stdin(&["cat-file", "--batch"])
                 .map_err(|error| failure(format!("cannot spawn git cat-file: {error}")))?,
         );
         let mut stdin = child
@@ -671,7 +688,7 @@ impl GitScmAdapter {
     pub fn merge_base(&self, a: &str, b: &str) -> Result<Option<SourceRevision>, ScmError> {
         let sha_a = self.rev_parse_commit(a)?;
         let sha_b = self.rev_parse_commit(b)?;
-        let run = self.run(&["merge-base", &sha_a, &sha_b], LIST_CAP)?;
+        let run = self.run_with_operands(&["merge-base"], &[&sha_a, &sha_b], LIST_CAP)?;
         match run.code {
             0 => {
                 let mb = String::from_utf8_lossy(&run.stdout).trim().to_string();
@@ -701,15 +718,9 @@ impl GitScmAdapter {
     ) -> Result<MergeCandidate, ScmError> {
         let sha_ours = self.rev_parse_commit(ours_ref)?;
         let sha_theirs = self.rev_parse_commit(theirs_ref)?;
-        let run = self.run(
-            &[
-                "merge-tree",
-                "--write-tree",
-                "-z",
-                "--name-only",
-                &sha_ours,
-                &sha_theirs,
-            ],
+        let run = self.run_with_operands(
+            &["merge-tree", "--write-tree", "-z", "--name-only"],
+            &[&sha_ours, &sha_theirs],
             LIST_CAP,
         )?;
         if run.code > 1 {
@@ -757,7 +768,7 @@ impl GitScmAdapter {
         let ours = self.revision_for(&source, &sha_ours)?;
         let base_inventory = self.tracked_inventory(ours.handle())?;
         let head_inventory = self.tracked_inventory(candidate.revision.handle())?;
-        let run = self.run(
+        let run = self.run_with_operands(
             &[
                 "diff",
                 "-z",
@@ -765,9 +776,8 @@ impl GitScmAdapter {
                 FIND_RENAMES,
                 FIND_COPIES,
                 FIND_COPIES_HARDER,
-                &sha_ours,
-                candidate.revision.handle().as_str(),
             ],
+            &[&sha_ours, candidate.revision.handle().as_str()],
             LIST_CAP,
         )?;
         if run.code != 0 {
@@ -805,7 +815,8 @@ impl GitScmAdapter {
     /// "not an ancestor" (false), anything else is a named failure —
     /// a shallow clone with an unknown object never answers quietly.
     fn ancestor_answer(&self, base: &str, head: &str) -> Result<bool, ScmError> {
-        let run = self.run(&["merge-base", "--is-ancestor", base, head], LIST_CAP)?;
+        let run =
+            self.run_with_operands(&["merge-base", "--is-ancestor"], &[base, head], LIST_CAP)?;
         match run.code {
             0 => Ok(true),
             1 => Ok(false),
@@ -831,11 +842,11 @@ impl GitScmAdapter {
             FIND_COPIES_HARDER,
         ];
         args.extend_from_slice(extra);
-        args.push(a);
+        let mut operands: Vec<&str> = vec![a];
         if let Some(b) = b {
-            args.push(b);
+            operands.push(b);
         }
-        let run = self.run(&args, LIST_CAP)?;
+        let run = self.run_with_operands(&args, &operands, LIST_CAP)?;
         if run.code != 0 {
             return Err(failure(format!("git diff failed (code {})", run.code)));
         }
@@ -1034,14 +1045,9 @@ impl WorkingCopyReader for GitScmAdapter {
         self.source_or_refuse(source, "HEAD")?;
         // Unborn HEAD is not an error here: the index is real, and the
         // honest base is the empty tree, named by its own OID.
-        let base_sha = match self.run(
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                "--end-of-options",
-                "HEAD",
-            ],
+        let base_sha = match self.run_with_operands(
+            &["rev-parse", "--verify", "--quiet"],
+            &["HEAD"],
             LIST_CAP,
         ) {
             Ok(run) if run.code == 0 => String::from_utf8_lossy(&run.stdout).trim().to_string(),

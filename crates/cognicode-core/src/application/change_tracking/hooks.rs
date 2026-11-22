@@ -202,49 +202,13 @@ pub fn status(dir: &Path) -> Result<Vec<(HookEvent, SlotState)>, HookError> {
 }
 
 /// Abstraction over `git` so resolution is testable without a binary.
+///
+/// The port lives here, in the application layer; the adapter that
+/// spawns the real `git` lives in the infrastructure layer
+/// (`infrastructure::git::hooks_runner::SystemGit`). The application
+/// asks; the infrastructure answers.
 pub trait CommandRunner {
     fn run(&self, args: &[&str]) -> Result<(i32, String), HookError>;
-}
-
-/// Runs the real `git` binary.
-pub struct SystemGit {
-    program: PathBuf,
-}
-
-impl SystemGit {
-    pub fn new() -> Self {
-        Self {
-            program: PathBuf::from("git"),
-        }
-    }
-
-    pub fn with_program(program: impl Into<PathBuf>) -> Self {
-        Self {
-            program: program.into(),
-        }
-    }
-}
-
-impl Default for SystemGit {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl CommandRunner for SystemGit {
-    fn run(&self, args: &[&str]) -> Result<(i32, String), HookError> {
-        let output = std::process::Command::new(&self.program)
-            .args(args)
-            .output()
-            .map_err(|error| HookError::Io {
-                path: self.program.display().to_string(),
-                reason: error.to_string(),
-            })?;
-        Ok((
-            output.status.code().unwrap_or(-1),
-            String::from_utf8_lossy(&output.stdout).trim().to_string(),
-        ))
-    }
 }
 
 /// Resolves the effective hooks directory for `repo`, honouring
