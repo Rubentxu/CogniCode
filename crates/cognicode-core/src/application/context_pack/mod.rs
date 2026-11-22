@@ -18,6 +18,11 @@ pub mod expansion;
 pub mod measure;
 pub mod policy;
 pub mod ports;
+// What of a pack survives a change: the projection above the symbols. It is
+// gated with the delta it reads, because it decides over the plan of a
+// session and over the seed of a change.
+#[cfg(feature = "evidence-kernel")]
+pub mod projection;
 pub mod render;
 pub mod rerank;
 pub mod selection;
@@ -29,11 +34,14 @@ mod tests;
 #[cfg(all(test, feature = "evidence-kernel"))]
 mod delta_tests;
 
+#[cfg(all(test, feature = "evidence-kernel"))]
+mod projection_tests;
+
 pub use adaptive::{Adaptive, AdaptiveReport};
 #[cfg(feature = "evidence-kernel")]
 pub use delta::{
     ContextDelta, DeltaDecision, DeltaInputs, DeltaItem, DeltaOutcome, DeltaPlan, DeltaReason,
-    DeltaRefusal, HeadDeclaration, HeadEvidence, plan_delta, render_delta,
+    DeltaRefusal, HeadDeclaration, HeadEvidence, plan_delta, render_delta, signature_digest,
 };
 pub use detail::{Representation, Segment};
 pub use expansion::{
@@ -43,6 +51,10 @@ pub use measure::{LexicalV1, MeasureKind, Measured, TokenMeasure, Utf8UpperBound
 pub use policy::{Detail, Expansion, POLICY_VERSION, Purpose, Role, SelectionPolicy, Weights};
 pub use ports::{
     DeclarationReader, DeclarationSpan, NoRelevance, Ranked, Relevance, SnapshotView, SourceReader,
+};
+#[cfg(feature = "evidence-kernel")]
+pub use projection::{
+    ProjectionOutcome, ProjectionReason, ProjectionReport, decide as decide_projection,
 };
 pub use selection::{
     Ambiguity, Candidate, ContextSelection, MAX_CANDIDATES, Reason, SelectionRequest, focus_digest,
