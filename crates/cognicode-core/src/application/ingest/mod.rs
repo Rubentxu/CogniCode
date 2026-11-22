@@ -5,6 +5,11 @@
 //! `IngestController` job orchestrator) were removed with the full
 //! postgres removal (e29-7). The remaining stages are PG-free; the
 //! IngestCommitPort (implemented by ladybug) is the persistence seam.
+//!
+//! The extract, refresh and analyze stages went the same way, for a
+//! different reason: no production path called them, so the pipeline
+//! they belonged to was never wired. What is left is the scan of the
+//! tree and the observation of what it found.
 
 pub mod edge_diff;
 pub mod extractor;
