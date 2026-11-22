@@ -738,11 +738,18 @@ const BEFORE_EXPIRY: &str = "2026-12-30";
 /// The number of production dependencies that surface once the
 /// inventory expires.
 ///
-/// Measured on the 20-entry inventory with the evaluator itself, over
+/// Measured on the 10-entry inventory with the evaluator itself, over
 /// `cognicode-core`'s own source, with the date fixed the day after the
-/// expiry: **67** violations, all of them
-/// `architecture.application_no_infrastructure`, spread over 7 files
-/// (42 distinct `(file, dependency)` pairs, 38 distinct paths).
+/// expiry: **41** violations, all of them
+/// `architecture.application_no_infrastructure`, spread over 6 files
+/// (23 distinct `(file, dependency)` pairs, 20 distinct paths).
+///
+/// On the 20-entry inventory it was **67** violations over 7 files
+/// (42 distinct pairs, 38 distinct paths). The **26** that went away are
+/// the ten CR-06 entries `analysis_service.rs` carried: the service does
+/// not build the graph any more — it asks the port
+/// `application::ports::graph_build::GraphBuild`, and the pipeline that
+/// answers it lives in `infrastructure::graph::project_graph`.
 ///
 /// On the 23-entry inventory it was **125** violations over 9 files
 /// (63 distinct pairs, 55 distinct paths). The **58** that went away are
@@ -774,10 +781,10 @@ const BEFORE_EXPIRY: &str = "2026-12-30";
 ///
 /// The ten entries `analysis_service.rs` carried are gone: the service
 /// names no infrastructure at all now, production or test. The number
-/// below therefore can only go down, and the ceiling stays where it was
-/// until the measurement is taken again with the evaluator — the number
-/// is the evaluator's to say, not this file's to guess.
-const EXPIRED_PRODUCTION_DEPENDENCIES: usize = 67;
+/// below was measured with this very instrument over the base and over
+/// the tree that retired them — 67 and then 41 — and the test prints the
+/// measurement it makes, so the ceiling is never alone.
+const EXPIRED_PRODUCTION_DEPENDENCIES: usize = 41;
 
 /// A registry over the canonical constraints, the CR-06 inventory and a
 /// **fixed** date.
