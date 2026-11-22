@@ -203,8 +203,6 @@ Contratos del instrumento (los que vigilan el instrumento, no el producto):
 
 ## Ratchets
 
-<!--RATCHETS-->
-
 ```
 $ GITHUB_BASE_SHA=092a82776fece22cf89fccbe1bd43930b570ea12 python3 scripts/ci/test_ratchets.py
 file-size ratchet: 9 of 899 sources over 2000 production lines (base 092a82776fec)
