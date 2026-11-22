@@ -140,7 +140,7 @@ pub struct UsageSearch {
 /// One place where an identifier occurs in a file: what the reader of the
 /// file hands to the search, with positions as the reader counts them
 /// (0-based).
-pub(crate) struct Occurrence {
+pub struct Occurrence {
     pub line: u32,
     pub column: u32,
     /// The line of code the identifier is on.
@@ -159,7 +159,7 @@ pub(crate) struct Occurrence {
 /// The source travels with the occurrences because the search cuts the
 /// lines around each one from it: the text the occurrences were found in
 /// is the text the context comes from.
-pub(crate) struct FileOccurrences {
+pub struct FileOccurrences {
     pub source: String,
     pub occurrences: Vec<Occurrence>,
 }

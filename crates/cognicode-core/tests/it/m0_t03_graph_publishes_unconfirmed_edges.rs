@@ -24,6 +24,7 @@ use cognicode_core::domain::traits::{DependencyError, DependencyRepository};
 use cognicode_core::domain::value_objects::DependencyType;
 use cognicode_core::infrastructure::graph::PetGraphStore;
 use cognicode_core::infrastructure::graph::per_file_graph::BuildStatus;
+use cognicode_core::infrastructure::graph::project_graph::ProjectGraphBuilder;
 use std::collections::HashSet;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -195,10 +196,14 @@ fn the_published_relation_count_is_the_one_the_repository_holds() {
     fixture(tmp.path());
 
     let tally = Arc::new(Mutex::new(Tally::default()));
-    let service = AnalysisService::new().with_repository_factory({
-        let tally = tally.clone();
-        move || Box::new(RefusingRepository::new(tally.clone())) as Box<dyn DependencyRepository>
-    });
+    let service = AnalysisService::new().with_graph_build(Arc::new(
+        ProjectGraphBuilder::new().with_repository_factory({
+            let tally = tally.clone();
+            move || {
+                Box::new(RefusingRepository::new(tally.clone())) as Box<dyn DependencyRepository>
+            }
+        }),
+    ));
     service.build_project_graph(tmp.path()).unwrap();
 
     let tally = tally.lock().unwrap();
@@ -237,10 +242,14 @@ fn a_refused_relation_is_published_and_not_swallowed() {
     fixture(tmp.path());
 
     let tally = Arc::new(Mutex::new(Tally::default()));
-    let service = AnalysisService::new().with_repository_factory({
-        let tally = tally.clone();
-        move || Box::new(RefusingRepository::new(tally.clone())) as Box<dyn DependencyRepository>
-    });
+    let service = AnalysisService::new().with_graph_build(Arc::new(
+        ProjectGraphBuilder::new().with_repository_factory({
+            let tally = tally.clone();
+            move || {
+                Box::new(RefusingRepository::new(tally.clone())) as Box<dyn DependencyRepository>
+            }
+        }),
+    ));
     service.build_project_graph(tmp.path()).unwrap();
 
     let refused = tally.lock().unwrap().refused.len();
@@ -334,10 +343,14 @@ fn the_log_publishes_the_same_relation_count_as_the_response() {
     fixture(tmp.path());
 
     let tally = Arc::new(Mutex::new(Tally::default()));
-    let service = AnalysisService::new().with_repository_factory({
-        let tally = tally.clone();
-        move || Box::new(RefusingRepository::new(tally.clone())) as Box<dyn DependencyRepository>
-    });
+    let service = AnalysisService::new().with_graph_build(Arc::new(
+        ProjectGraphBuilder::new().with_repository_factory({
+            let tally = tally.clone();
+            move || {
+                Box::new(RefusingRepository::new(tally.clone())) as Box<dyn DependencyRepository>
+            }
+        }),
+    ));
 
     keep_callsites_enabled();
     let sink = LogSink::default();

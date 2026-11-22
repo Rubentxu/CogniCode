@@ -105,87 +105,27 @@ pub fn exceptions() -> Vec<TemporaryException> {
         // ====================================================================
         // application_no_infrastructure — ST-03 (AnalysisService mega-split)
         // ====================================================================
-        // `analysis_service.rs` used to carry two entries, `infrastructure::graph`
-        // and `infrastructure::parser`, which prefix-matched: every module
-        // that would ever appear under either was already allowed, and the
-        // coupling could grow without the inventory noticing. They are now
-        // the modules and items the file names today, and nothing else.
+        // The ten entries `analysis_service.rs` carried are gone. The file
+        // used to name `infrastructure::graph` (as a group and as four of
+        // its items), `infrastructure::graph::per_file_graph`,
+        // `infrastructure::graph::reuse`, `infrastructure::graph::source_files`,
+        // `infrastructure::graph::pending`, `infrastructure::graph::semantic_layer`
+        // and `infrastructure::parser::TreeSitterParser`: ten tuples that
+        // between them forgave every way the service could reach an
+        // adapter.
         //
-        // The bare path (`infrastructure::graph`) is the spelling of an
-        // import GROUP the evaluator cannot resolve to a leaf; a module path
-        // with a trailing `::` is the same module reached through its items.
-        // `Language` is not here: it is a domain value object and the file
-        // imports it from there.
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::graph",
-            "team:st-03",
-            "ST-03: the import group `infrastructure::graph::{GraphCache, LightweightIndex, PetGraphStore, SymbolLocation}`, which the evaluator reports as the bare module path.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::graph::per_file_graph::",
-            "team:st-03",
-            "ST-03: the per-file graph's own adapter (GlobalSymbolIndex) lives in the infrastructure module; it moves behind the port the service consumes.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::graph::reuse::",
-            "team:st-03",
-            "ST-03: the reuse ledger (ReuseLedger, DeclaredFile, Resolution, resolve) of the per-file graph.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::graph::source_files::",
-            "team:st-03",
-            "ST-03: the source inventory walk of the per-file graph.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::graph::pending::",
-            "team:st-03",
-            "ST-03: pending-reference resolution of the per-file graph.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::graph::semantic_layer::",
-            "team:st-03",
-            "ST-03: the semantic facts reader of the per-file graph.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::graph::SymbolLocation",
-            "team:st-03",
-            "ST-03: graph types behind a port (SymbolLocation).",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::graph::LightweightIndex",
-            "team:st-03",
-            "ST-03: graph types behind a port (LightweightIndex).",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::graph::PerFileGraphCache",
-            "team:st-03",
-            "ST-03: graph types behind a port (PerFileGraphCache).",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::parser::TreeSitterParser",
-            "team:st-03",
-            "ST-03: the parser behind a port (TreeSitterParser).",
-        ),
+        // It names none of them now. The service asks a port
+        // (`application::ports::graph_build::GraphBuild`) and the pipeline
+        // that answers it lives in `infrastructure::graph::project_graph`,
+        // with one implementation for the synchronous route and the
+        // asynchronous one. `SymbolLocation` — the one of the ten that was
+        // not an adapter but a value object — moved to the domain, and
+        // `infrastructure::graph` re-exports it under the name it had.
+        //
+        // What each entry cost is written down in the inventory test,
+        // because a deleted entry with no record of why is
+        // indistinguishable from one deleted by accident.
+        // ====================================================================
         ex(
             "application_no_infrastructure",
             "application/services/refactor_service.rs",
@@ -542,10 +482,22 @@ mod tests {
         // `SkippedFile` (a Cargo file the reader could not use) is now
         // `SkippedCargoFile`, and the text index policy's `SkipReason` (why
         // a corpus does not get an index) is now `IndexRefusal`.
+        // 23 -> 20 -> 10 (ST-03, CGH-203). Ten entries retired, none
+        // added, and the ten are the ones `analysis_service.rs` carried:
+        // the service does not build the graph any more. It asks the
+        // port `application::ports::graph_build::GraphBuild`, and the
+        // pipeline that answers it lives in
+        // `infrastructure::graph::project_graph` with one implementation
+        // for the synchronous route and the asynchronous one.
+        //
+        // The file names no infrastructure at all now, production or
+        // test: the test that needed the parser and the repository moved
+        // to the integration-test tree, where naming an infrastructure is
+        // allowed.
         assert_eq!(
             list.len(),
-            20,
-            "expected exactly 20 entries; if you removed/added a drift \
+            10,
+            "expected exactly 10 entries; if you removed/added a drift \
              without updating this counter, the allowlist is out of sync \
              with the source. Update both the allowlist and this test in \
              the same commit."

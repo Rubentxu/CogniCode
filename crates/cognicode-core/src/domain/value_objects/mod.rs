@@ -25,6 +25,7 @@ pub mod snapshot_key;
 pub mod source_range;
 pub mod symbol_delta;
 pub mod symbol_kind;
+pub mod symbol_location;
 pub mod symbol_search;
 pub mod target_resolution;
 pub mod traversal_direction;
@@ -67,6 +68,7 @@ pub use snapshot_key::{
 pub use source_range::SourceRange;
 pub use symbol_delta::{SymbolCount, SymbolDelta, symbol_delta};
 pub use symbol_kind::SymbolKind;
+pub use symbol_location::SymbolLocation;
 pub use symbol_search::SymbolSearchQuery;
 pub use target_resolution::TargetResolution;
 pub use traversal_direction::TraversalDirection;

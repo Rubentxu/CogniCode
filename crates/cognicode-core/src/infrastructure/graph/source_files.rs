@@ -428,6 +428,31 @@ pub fn measured(path: &Path) -> Result<SourceFile, std::io::Error> {
     measure(path, std::fs::metadata(path))
 }
 
+/// The tree as the walk found it: the files it read and the holes it
+/// declares.
+///
+/// The walk is the owner of "which files are the project", and the
+/// tree is the answer to that question in the vocabulary the
+/// application speaks: the files, and the holes. One walk says both,
+/// and a second walk would be paying twice for the same tree.
+pub fn tree_state(
+    inventory: &SourceInventory,
+) -> crate::application::services::analysis_service::TreeState {
+    crate::application::services::analysis_service::TreeState {
+        files: inventory
+            .source_files()
+            .filter_map(|file| {
+                Some(crate::application::graph_snapshot::TreeFile {
+                    path: file.path.clone(),
+                    language: file.language?,
+                    mtime_millis: file.mtime_millis,
+                })
+            })
+            .collect(),
+        holes: inventory.coverage_holes(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

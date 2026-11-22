@@ -19,6 +19,7 @@ use cognicode_core::domain::aggregates::{CallGraph, Symbol, SymbolId};
 use cognicode_core::domain::traits::{DependencyError, DependencyRepository};
 use cognicode_core::domain::value_objects::DependencyType;
 use cognicode_core::infrastructure::graph::PetGraphStore;
+use cognicode_core::infrastructure::graph::project_graph::ProjectGraphBuilder;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
@@ -128,9 +129,11 @@ fn the_build_offers_its_relations_to_the_injected_repository() {
 
     let offered = Arc::new(Mutex::new(0usize));
     let counter = offered.clone();
-    let service = AnalysisService::new().with_repository_factory(move || {
-        Box::new(CountingRepository::new(counter.clone())) as Box<dyn DependencyRepository>
-    });
+    let service = AnalysisService::new().with_graph_build(Arc::new(
+        ProjectGraphBuilder::new().with_repository_factory(move || {
+            Box::new(CountingRepository::new(counter.clone())) as Box<dyn DependencyRepository>
+        }),
+    ));
 
     service.build_project_graph(tmp.path()).unwrap();
 
@@ -157,9 +160,11 @@ fn the_injected_repository_publishes_the_same_graph_as_the_default_one() {
 
     let offered = Arc::new(Mutex::new(0usize));
     let counter = offered.clone();
-    let injected = AnalysisService::new().with_repository_factory(move || {
-        Box::new(CountingRepository::new(counter.clone())) as Box<dyn DependencyRepository>
-    });
+    let injected = AnalysisService::new().with_graph_build(Arc::new(
+        ProjectGraphBuilder::new().with_repository_factory(move || {
+            Box::new(CountingRepository::new(counter.clone())) as Box<dyn DependencyRepository>
+        }),
+    ));
     injected.build_project_graph(tmp.path()).unwrap();
     let injected_stats = injected.get_graph_stats();
 

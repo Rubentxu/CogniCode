@@ -15,6 +15,8 @@
 //! neither `crate::infrastructure` nor `crate::interface`. Enforced by
 //! `architecture_self_host_e2e` through the canonical constraints.
 
+pub mod graph_build;
+
 use crate::application::error::{AppError, AppResult};
 use crate::domain::aggregates::symbol::Symbol;
 use std::path::{Path, PathBuf};

@@ -323,12 +323,12 @@ mod tests {
 
     #[test]
     fn the_basis_of_a_tree_that_was_read_dates_it_and_names_no_graph() {
-        use crate::application::services::analysis_service::TreeState;
+        use crate::infrastructure::graph::source_files::tree_state;
 
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("main.rs"), "fn main() {}\n").expect("write");
         let inventory = inventory(dir.path());
-        let tree = TreeState::of(&inventory);
+        let tree = tree_state(&inventory);
 
         let basis = tree_basis(dir.path(), &tree.files);
 

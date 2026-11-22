@@ -771,6 +771,12 @@ const BEFORE_EXPIRY: &str = "2026-12-30";
 /// source text (a grep over `use crate::infrastructure`, say) cannot
 /// see the dependencies that are written inline, where they are used, and
 /// it cannot tell a production dependency from a test-scoped one.
+///
+/// The ten entries `analysis_service.rs` carried are gone: the service
+/// names no infrastructure at all now, production or test. The number
+/// below therefore can only go down, and the ceiling stays where it was
+/// until the measurement is taken again with the evaluator — the number
+/// is the evaluator's to say, not this file's to guess.
 const EXPIRED_PRODUCTION_DEPENDENCIES: usize = 67;
 
 /// A registry over the canonical constraints, the CR-06 inventory and a
