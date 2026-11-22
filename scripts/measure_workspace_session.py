@@ -20,9 +20,14 @@ questions:
 
 The verdict of the extraction rule lives here, not in prose: no
 characterization, no extraction. The report this script writes
-(`docs/debts/SEAM-WORKSPACE-SESSION.md`) is the measurement of the day;
-re-run `--write` before trusting it, and `--check` in a lane that must
-not drift.
+(`docs/debts/SEAM-WORKSPACE-SESSION.md`) carries the facts the gate
+compares: the group map, the public methods without a group and the
+READY verdict. It carries neither the SHA of HEAD nor a line count,
+because both drift on their own — the SHA with every commit, the count
+with every added line — and a versioned number that drifts is a number
+that lies. The impact radius and the size of each group are measured
+on demand (the same command without arguments) and are not versioned:
+they move with every consumer.
 
 Usage:
   python3 scripts/measure_workspace_session.py            # report to stdout
@@ -35,7 +40,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -215,16 +219,17 @@ def measure_characterization(
     return count
 
 
-def head_sha() -> str:
-    return subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"],
-        cwd=REPO_ROOT, capture_output=True, text=True, check=True, timeout=30,
-    ).stdout.strip()
+def build_report() -> tuple[str, str, int]:
+    """Returns (gated markdown, measured context, problems).
 
-
-def build_report() -> tuple[str, int]:
-    """Returns (markdown, problems). problems>0 means the measurement
-    cannot be trusted as an extraction basis."""
+    The gated markdown is what the versioned report carries and what
+    `--check` compares: the group map, the public methods without a
+    group and the READY verdict. The context is the impact radius and
+    the size of each group; both drift with any consumer and with any
+    added line, so they are measured on demand instead of versioned.
+    problems>0 means the measurement cannot be trusted as an extraction
+    basis.
+    """
     if not TARGET.is_file():
         print(f"ERROR: no existe {TARGET}", file=sys.stderr)
         sys.exit(2)
@@ -285,21 +290,26 @@ def build_report() -> tuple[str, int]:
         f"# SEAM — WorkspaceSession (medicion, no opinion)",
         "",
         f"- Herramienta: `python3 scripts/measure_workspace_session.py --write`",
-        f"- HEAD medido: `{head_sha()}` — fichero: `{TARGET.relative_to(REPO_ROOT)}` ({total_loc} lineas)",
-        f"- Regions `#[cfg(test)]` inline: {n_inline_tests}; ficheros `tests/` leidos: {len(tests_texts)}",
+        f"- Fichero medido: `{TARGET.relative_to(REPO_ROOT)}`",
+        "- Lo que este gate compara: el mapa de grupos, los metodos publicos",
+        "  sin grupo y la caducidad del veredicto READY. El radio de impacto",
+        "  y el tamano de cada grupo se miden a demanda (el mismo comando sin",
+        "  argumentos) y no se versionan: derivan con cualquier consumidor y",
+        "  con cualquier linea anadida, y un numero versionado que deriva es",
+        "  un numero que miente.",
         "",
         "La regla de extraccion (CGH-010 AC#2): un grupo solo se extrae",
         "cuando este instrumento lo marca READY: cada metodo publico tiene",
         "al menos un punto de caracterizacion y sus ayudantes privados no",
         "estan compartidos con metodos de fuera. Lo demas es opinion.",
         "",
-        "| grupo | metodos | LOC | crates consumidores | puntos de llamada | sin caracterizar | ayudantes compartidos | veredicto |",
-        "|---|---|---|---|---|---|---|---|",
+        "| grupo | metodos | sin caracterizar | ayudantes compartidos | veredicto |",
+        "|---|---|---|---|---|",
     ]
     for r in rows:
         md.append(
-            f"| {r['group']} | {r['methods']} | {r['loc']} | {r['crates']} "
-            f"| {r['sites']} | {', '.join(r['untested']) or '—'} "
+            f"| {r['group']} | {r['methods']} "
+            f"| {', '.join(r['untested']) or '—'} "
             f"| {', '.join(r['shared']) or '—'} "
             f"| {'READY' if r['ready'] else 'NO EXTRAER AUN'} |"
         )
@@ -325,7 +335,24 @@ def build_report() -> tuple[str, int]:
         "  fachada publica con un cambio que ningun test notaria.",
         "",
     ]
-    return "\n".join(md), problems
+    context = [
+        "",
+        "## Radio de impacto (medido hoy; fuera del gate)",
+        "",
+        "| grupo | LOC | crates consumidores | puntos de llamada |",
+        "|---|---|---|---|",
+    ]
+    for r in rows:
+        context.append(
+            f"| {r['group']} | {r['loc']} | {r['crates']} | {r['sites']} |"
+        )
+    context += [
+        "",
+        f"- Regions `#[cfg(test)]` inline: {n_inline_tests}; ficheros `tests/` leidos: {len(tests_texts)}",
+        f"- Fichero medido: {total_loc} lineas.",
+        "",
+    ]
+    return "\n".join(md), "\n".join(context), problems
 
 
 def main() -> int:
@@ -334,7 +361,7 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="falla si el doc no coincide")
     args = ap.parse_args()
 
-    md, problems = build_report()
+    md, context, problems = build_report()
     md = md.rstrip() + "\n"
 
     if args.check:
@@ -342,16 +369,13 @@ def main() -> int:
             print(f"FAIL: falta {DOC}", file=sys.stderr)
             return 1
         current = DOC.read_text(encoding="utf8")
-        # The HEAD line changes with every commit; compare everything else.
-        strip = lambda t: [l for l in t.rstrip().splitlines()
-                           if not l.startswith("- HEAD medido")]
-        if strip(current) != strip(md):
+        if current.rstrip() != md.rstrip():
             print(f"FAIL: {DOC} no coincide con la medicion actual", file=sys.stderr)
             return 1
         if problems:
             print(f"FAIL: la medicion tiene {problems} problema(s)", file=sys.stderr)
             return 1
-        print(f"OK: {DOC} coincide con la medicion ({head_sha()})")
+        print(f"OK: {DOC} coincide con la medicion")
         return 0
 
     if args.write:
@@ -359,6 +383,7 @@ def main() -> int:
         print(f"escrito: {DOC.relative_to(REPO_ROOT)}", file=sys.stderr)
     else:
         print(md)
+        print(context)
     return 1 if problems else 0
 
 
