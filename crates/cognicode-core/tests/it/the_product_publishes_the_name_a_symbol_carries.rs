@@ -42,7 +42,11 @@ fn graph_of(language: Language, file: &str) -> CallGraph {
 /// The names the product publishes as the hot paths of a graph.
 fn published_names(graph: &CallGraph) -> Vec<String> {
     let projection = project_call_graph(graph);
-    let report = GraphInsightsService::analyze(graph, projection.as_ref());
+    let report = GraphInsightsService::analyze(
+        graph,
+        projection.as_ref(),
+        &cognicode_core::infrastructure::graph::analytics::community_detection::LabelPropagationDetection,
+    );
     hot_paths(graph, &report)
         .into_iter()
         .map(|path| path.symbol_id)
@@ -72,7 +76,11 @@ fn the_published_hot_paths_name_the_thing_and_not_the_file_it_lives_in() {
 fn the_suggested_questions_name_the_thing_and_not_the_file_it_lives_in() {
     let graph = graph_of(Language::Hcl, "main.tf");
     let projection = project_call_graph(&graph);
-    let report = GraphInsightsService::analyze(&graph, projection.as_ref());
+    let report = GraphInsightsService::analyze(
+        &graph,
+        projection.as_ref(),
+        &cognicode_core::infrastructure::graph::analytics::community_detection::LabelPropagationDetection,
+    );
 
     let question = report
         .suggested_questions

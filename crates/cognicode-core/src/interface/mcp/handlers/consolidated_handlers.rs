@@ -652,7 +652,9 @@ pub async fn handle_project_insights(
 
     // Analyze with real GraphInsightsService
     let projection = crate::infrastructure::graph::project_call_graph(&graph);
-    let report = GraphInsightsService::analyze(&graph, projection.as_ref());
+    let detection =
+        crate::infrastructure::graph::analytics::community_detection::LabelPropagationDetection;
+    let report = GraphInsightsService::analyze(&graph, projection.as_ref(), &detection);
 
     // Compute entry points and dead code from graph (not in InsightsReport)
     let entries = graph.roots().len();

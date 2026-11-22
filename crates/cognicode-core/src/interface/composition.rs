@@ -26,16 +26,21 @@ use std::sync::Arc;
 use crate::application::services::text_index::TextIndexConfig;
 use crate::application::services::text_index_policy::TextIndexPolicy;
 use crate::application::workspace_session::WorkspaceCapabilities;
+use crate::domain::safety::SafetyGate;
 use crate::domain::traits::code_intelligence::CodeIntelligenceProvider;
 use crate::domain::traits::code_verifier::CodeVerifier;
 use crate::infrastructure::complexity::TreeSitterComplexity;
 use crate::infrastructure::graph::GraphCache;
+use crate::infrastructure::graph::analytics::community_detection::LabelPropagationDetection;
 use crate::infrastructure::graph::project_graph::ProjectGraphBuilder;
+use crate::infrastructure::graph::source_inventory::TreeSourceInventory;
 use crate::infrastructure::lsp::providers::composite::{CompositeProvider, TierPolicy};
 use crate::infrastructure::parser::syntax_analysis::TreeSitterSyntaxAnalysis;
+use crate::infrastructure::refactor::{TreeSitterRefactorParser, TreeSitterRefactorStrategies};
 use crate::infrastructure::scip_loader::load_workspace_scip_index;
 use crate::infrastructure::semantic::{SemanticSearchService, SymbolCodeService};
 use crate::infrastructure::verification::RustVerifier;
+use crate::infrastructure::vfs::VirtualFileSystemEditor;
 
 /// The code-intelligence provider of a workspace.
 ///
@@ -120,6 +125,27 @@ impl Default for crate::application::services::analysis_service::AnalysisService
         crate::application::services::analysis_service::AnalysisService::with_ports(
             Arc::new(ProjectGraphBuilder::new()),
             Arc::new(GraphCache::new()),
+            Arc::new(LabelPropagationDetection),
+        )
+    }
+}
+
+/// The refactor service a deployment gets when nobody names another one.
+///
+/// The adapters are chosen **here**, in the composition root: the
+/// application layer names no infrastructure, and this is the one place
+/// that says which implementation the product ships. The service's own
+/// `new` asks for this one, so a caller that never composes anything
+/// still gets a service that refactors the way the product refactors.
+impl Default for crate::application::services::refactor_service::RefactorService {
+    fn default() -> Self {
+        let safety = Arc::new(SafetyGate::default());
+        crate::application::services::refactor_service::RefactorService::with_ports(
+            Arc::new(TreeSitterRefactorParser),
+            Arc::new(TreeSitterRefactorStrategies::new(safety.clone())),
+            safety,
+            Arc::new(VirtualFileSystemEditor),
+            Arc::new(TreeSourceInventory),
         )
     }
 }

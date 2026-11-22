@@ -96,6 +96,9 @@ pub mod investigation_candidates;
 pub mod investigation_store;
 pub mod plan;
 pub mod ports;
+/// The safety policy of a refactor: what a change may touch, and what
+/// says a change is too big. Pure domain (no I/O).
+pub mod safety;
 /// SCM-neutral source identity and provider ports (CAA-02).
 pub mod scm;
 pub mod services;
