@@ -47,10 +47,18 @@ use cognicode_mcp::exposure::{
 use cognicode_mcp::request_limits::{RequestLimits, enforce};
 
 #[derive(Debug, Parser)]
-#[command(name = "cognicode-mcp-server", version)]
+#[command(
+    name = "cognicode-mcp-server",
+    version,
+    long_about = include_str!("help/long_about.txt")
+)]
 struct Args {
     #[arg(short, long, default_value = ".")]
     cwd: PathBuf,
+    /// Trust the workspace: a language server runs the workspace build, so
+    /// one only starts in a workspace that was confirmed.
+    #[arg(long, default_value_t = false)]
+    trust_workspace: bool,
     /// The address to listen on. Port `0` asks for any free port; the
     /// address actually bound is written to stderr as
     /// `listening on <address>` once the socket is open.
@@ -221,6 +229,22 @@ fn refresh_daemon_index(
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
+
+    // `--trust-workspace` is the statement the process makes about the
+    // workspace it was pointed at: a language server runs the workspace
+    // build, so one only starts when the operator confirmed it. The
+    // environment variable is the single place that says so; the flag
+    // states it for this process.
+    if args.trust_workspace {
+        // SAFETY: called before any threads are spawned
+        unsafe {
+            std::env::set_var(
+                cognicode_core::infrastructure::lsp::trust::TRUST_ENV_VAR,
+                "1",
+            )
+        };
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();

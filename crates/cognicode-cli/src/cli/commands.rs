@@ -3,16 +3,16 @@
 #![allow(clippy::map_flatten)]
 
 use crate::cli::capabilities::{build_capabilities_doc, format_capabilities_text};
+pub use crate::cli::format::{ExportFormat, Format};
 use crate::cli::mermaid_format;
 use crate::cli::progress::progress_line;
 use crate::cli::result::{
     CommandOutput, GraphResult, IndexError, IndexResult, NavigateError, NavigateResult,
 };
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 use cognicode_core::application::analysis_basis;
 use cognicode_core::application::services::{analysis_service::AnalysisService, graph_queries};
 use cognicode_core::domain::services::CallGraphAnalyzer;
-use cognicode_core::domain::traits::code_intelligence::CodeIntelligenceProvider;
 use cognicode_core::domain::value_objects::{published_column, published_line};
 use cognicode_core::infrastructure::graph::{
     GraphStrategy, GraphStrategyFactory, LightweightStrategy, OnDemandStrategy, PerFileStrategy,
@@ -28,11 +28,19 @@ use tracing::info;
 /// CLI arguments for CogniCode
 #[derive(Debug, Parser)]
 #[command(name = "cognicode", version)]
-#[command(about = "Premium LSP server for AI agents with code analysis and refactoring", long_about = None)]
+#[command(
+    about = "Premium LSP server for AI agents with code analysis and refactoring",
+    long_about = include_str!("help/long_about.txt")
+)]
 pub struct Cli {
     /// Enable verbose logging
     #[arg(short, long)]
     pub verbose: bool,
+
+    /// Trust the workspace: a language server runs the workspace build, so
+    /// one only starts in a workspace that was confirmed.
+    #[arg(long)]
+    pub trust_workspace: bool,
 
     /// Output format for structured commands (index, graph, and other
     /// commands that expose a `--format` flag). Sub-commands with their
@@ -45,19 +53,6 @@ pub struct Cli {
     /// The command to execute
     #[command(subcommand)]
     pub command: Option<CliCommand>,
-}
-
-/// T1-5.5 — Output format dispatch.
-///
-/// The bin (cognicode-cli) inspects `CommandOutput` together with this
-/// value to decide text vs JSON. `Text` is the default and preserves
-/// byte-identical output with the pre-T1-5.5 behavior; `Json` emits
-/// the structured `*Result` via `serde_json::to_writer_pretty`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-#[clap(rename_all = "lower")]
-pub enum Format {
-    Text,
-    Json,
 }
 
 /// Available CLI commands
@@ -357,14 +352,6 @@ pub enum ExportAssuranceCommand {
         #[arg(long, value_enum)]
         format: Option<ExportFormat>,
     },
-}
-
-/// Formato del envelope. `cbor` es canónico (lo consume el provider de
-/// pipelinek-assurance); `json` es solo debug / inspeccion humana.
-#[derive(clap::ValueEnum, Clone, Debug, PartialEq, Eq)]
-pub enum ExportFormat {
-    Cbor,
-    Json,
 }
 
 /// E1.W3 — `cognicode evidence <list|search>`.
@@ -1664,16 +1651,19 @@ impl CommandExecutor {
                 // the one the user named.
                 let location = Location::new(file.clone(), line, column);
 
-                let def_location = match provider.get_definition(&location).await {
-                    Ok(Some(def)) => Some(DefinitionLocation {
-                        file: def.file().to_string(),
-                        // The backend answers in the base the product
-                        // publishes, so the data side carries it as it
-                        // is and the presenter does no arithmetic.
-                        line: def.line(),
-                        column: def.column(),
-                    }),
-                    Ok(None) => None,
+                let (def_location, note) = match provider.get_definition_with_note(&location).await
+                {
+                    Ok(answer) => (
+                        answer.value.map(|def| DefinitionLocation {
+                            file: def.file().to_string(),
+                            // The backend answers in the base the product
+                            // publishes, so the data side carries it as it
+                            // is and the presenter does no arithmetic.
+                            line: def.line(),
+                            column: def.column(),
+                        }),
+                        answer.note,
+                    ),
                     Err(e) => {
                         // Decisión T1-5.4: los errores del backend
                         // van a stderr como partial-warning. El
@@ -1698,6 +1688,7 @@ impl CommandExecutor {
                     column,
                     workspace: path.clone(),
                     location: def_location,
+                    note,
                 })
             }
             NavigateCommand::Hover { position, path } => {
@@ -1713,12 +1704,14 @@ impl CommandExecutor {
                 // base: the line travels to the backend as it is.
                 let location = Location::new(file.clone(), line, column);
 
-                let hover_info = match provider.hover(&location).await {
-                    Ok(Some(info)) => Some(HoverResult {
-                        type_info: info.content,
-                        documentation: info.documentation,
-                    }),
-                    Ok(None) => None,
+                let (hover_info, note) = match provider.hover_with_note(&location).await {
+                    Ok(answer) => (
+                        answer.value.map(|info| HoverResult {
+                            type_info: info.content,
+                            documentation: info.documentation,
+                        }),
+                        answer.note,
+                    ),
                     Err(e) => {
                         eprintln!("Error: {}", e);
                         return Err(NavigateError::Backend {
@@ -1738,6 +1731,7 @@ impl CommandExecutor {
                     column,
                     workspace: path.clone(),
                     info: hover_info,
+                    note,
                 })
             }
             NavigateCommand::References {
@@ -1757,11 +1751,11 @@ impl CommandExecutor {
                 // base: the line travels to the backend as it is.
                 let location = Location::new(file.clone(), line, column);
 
-                let refs: Vec<DomainReference> = match provider
-                    .find_references(&location, *include_declaration)
+                let (refs, note): (Vec<DomainReference>, Option<String>) = match provider
+                    .find_references_with_note(&location, *include_declaration)
                     .await
                 {
-                    Ok(refs) => refs,
+                    Ok(answer) => (answer.value, answer.note),
                     Err(e) => {
                         eprintln!("Error: {}", e);
                         return Err(NavigateError::Backend {
@@ -1798,6 +1792,7 @@ impl CommandExecutor {
                     workspace: path.clone(),
                     include_declaration: *include_declaration,
                     references: entries,
+                    note,
                 })
             }
         }
@@ -2841,6 +2836,7 @@ mod w2_uat_tests {
         let good = w2_corpus().join("src/good.rs");
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::Graph {
                 command: GraphCommand::PerFile {
@@ -2866,6 +2862,7 @@ mod w2_uat_tests {
         let broken = w2_corpus().join("src/broken_syntax.rs");
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::Graph {
                 command: GraphCommand::PerFile {
@@ -2889,6 +2886,7 @@ mod w2_uat_tests {
         let missing = w2_corpus().join("src/does_not_exist.rs");
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::Graph {
                 command: GraphCommand::PerFile {
@@ -2945,6 +2943,7 @@ mod f0_1_find_usages_tests {
 
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::FindUsages {
                 symbol: "alpha".to_string(),
@@ -2976,6 +2975,7 @@ mod f0_1_find_usages_tests {
 
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::FindUsages {
                 symbol: "alpha".to_string(),
@@ -3001,6 +3001,7 @@ mod f0_1_find_usages_tests {
     async fn uat_cli_find_usages_invalid_cwd_returns_error() {
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::FindUsages {
                 symbol: "alpha".to_string(),
@@ -3026,6 +3027,7 @@ mod f0_1_find_usages_tests {
         let dir = tempfile::tempdir().expect("create tempdir");
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::FindUsages {
                 symbol: "alpha".to_string(),
@@ -3055,6 +3057,7 @@ mod f0_1_find_usages_tests {
 
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::FindUsages {
                 symbol: "no_existe_este_symbol_en_ningun_lado".to_string(),

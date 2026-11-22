@@ -4,11 +4,11 @@ use crate::domain::traits::code_intelligence::{
     DocumentSymbol, DocumentSymbolKind, HoverInfo, HoverKind, PrepareRename, Reference,
     ReferenceKind, RenameEdits, TextEdit, TypeHierarchy, TypeHierarchyNode,
 };
-use crate::domain::value_objects::{Location, SourceRange};
+use crate::domain::value_objects::{Location, SourceRange, WorkspaceTrust};
 use crate::infrastructure::lsp::process_manager::LspProcessManager;
 use crate::infrastructure::parser::Language;
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Language-server code intelligence.
 ///
@@ -24,10 +24,31 @@ impl LspIntelligenceProvider {
     pub const PROVIDER_ID: &'static str =
         crate::domain::traits::code_intelligence::provider_ids::LSP;
 
+    /// A provider for an untrusted workspace: no language server is started.
     pub fn new(workspace_root: &Path) -> Self {
+        Self::with_trust(workspace_root, WorkspaceTrust::Untrusted)
+    }
+
+    /// A provider whose workspace was confirmed (or not) by the caller.
+    pub fn with_trust(workspace_root: &Path, trust: WorkspaceTrust) -> Self {
         Self {
-            process_manager: LspProcessManager::new(workspace_root),
+            process_manager: LspProcessManager::with_trust(workspace_root, trust),
         }
+    }
+
+    /// Substitutes the binary the server of `language` is spawned from.
+    pub fn set_server_binary(&mut self, language: Language, binary: PathBuf) {
+        self.process_manager.set_server_binary(language, binary);
+    }
+
+    /// Confirms (or not) the workspace this provider serves.
+    pub fn set_trust(&mut self, trust: WorkspaceTrust) {
+        self.process_manager.set_trust(trust);
+    }
+
+    /// Whether the workspace this provider serves may run code.
+    pub fn trust(&self) -> WorkspaceTrust {
+        self.process_manager.trust()
     }
 
     pub fn process_manager(&self) -> &LspProcessManager {

@@ -1,3 +1,4 @@
+use crate::domain::value_objects::WorkspaceTrust;
 use crate::infrastructure::lsp::error::{
     LspProcessError, ProgressCallback, ProgressUpdate, ServerStatus,
 };
@@ -7,7 +8,7 @@ use dashmap::DashMap;
 use lsp_types::ServerCapabilities;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex as StdMutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -59,17 +60,59 @@ pub struct LspProcessManager {
     statuses: RwLock<HashMap<Language, ServerStatus>>,
     opened_documents: DashMap<String, Language>,
     workspace_root: std::path::PathBuf,
+    /// Whether the workspace was confirmed as safe to run code from.
+    ///
+    /// Nobody is trusted by default: a language server runs the workspace
+    /// build, so starting one is an execution and not a read.
+    trust: WorkspaceTrust,
+    /// The binary each language's server is spawned from, when the caller
+    /// overrides the one the product picks for that language.
+    ///
+    /// This is the binary border: a test substitutes a deterministic double
+    /// for the server the workspace would really start.
+    server_binaries: HashMap<Language, PathBuf>,
 }
 
 impl LspProcessManager {
+    /// A manager for an untrusted workspace: no language server is started.
     pub fn new(workspace_root: &Path) -> Self {
+        Self::with_trust(workspace_root, WorkspaceTrust::Untrusted)
+    }
+
+    /// A manager whose workspace was confirmed (or not) by the caller.
+    pub fn with_trust(workspace_root: &Path, trust: WorkspaceTrust) -> Self {
         Self {
             processes: RwLock::new(Vec::new()),
             crash_records: DashMap::new(),
             statuses: RwLock::new(HashMap::new()),
             opened_documents: DashMap::new(),
             workspace_root: workspace_root.to_path_buf(),
+            trust,
+            server_binaries: HashMap::new(),
         }
+    }
+
+    /// Substitutes the binary the server of `language` is spawned from.
+    pub fn set_server_binary(&mut self, language: Language, binary: PathBuf) {
+        self.server_binaries.insert(language, binary);
+    }
+
+    /// Confirms (or not) the workspace this manager serves.
+    pub fn set_trust(&mut self, trust: WorkspaceTrust) {
+        self.trust = trust;
+    }
+
+    /// Whether the workspace may run code.
+    pub fn trust(&self) -> WorkspaceTrust {
+        self.trust
+    }
+
+    /// The binary the server of `language` is spawned from.
+    fn server_binary(&self, language: Language) -> PathBuf {
+        self.server_binaries
+            .get(&language)
+            .cloned()
+            .unwrap_or_else(|| PathBuf::from(language.lsp_server_binary()))
     }
 
     pub async fn wait_for_ready(
@@ -166,6 +209,15 @@ impl LspProcessManager {
         &self,
         language: Language,
     ) -> Result<ServerCapabilities, LspProcessError> {
+        // The one gate that matters: a language server runs the workspace
+        // build, so an unconfirmed workspace does not get one started. The
+        // refusal happens before the spawn, and no process is left behind.
+        if !self.trust.is_trusted() {
+            return Err(LspProcessError::WorkspaceNotTrusted(
+                WorkspaceTrust::REFUSAL,
+            ));
+        }
+
         if self.is_crash_limited(language) {
             let crash_count = self
                 .crash_records
@@ -192,7 +244,12 @@ impl LspProcessManager {
             }
         }
 
-        let mut process = LspProcess::spawn(language, &self.workspace_root).await?;
+        let mut process = LspProcess::spawn(
+            language,
+            &self.workspace_root,
+            &self.server_binary(language),
+        )
+        .await?;
         {
             let mut statuses = self.statuses.write().await;
             statuses.insert(language, ServerStatus::Starting);

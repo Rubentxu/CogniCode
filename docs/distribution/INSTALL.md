@@ -189,11 +189,20 @@ Arguments, as declared by the clap definition in `crates/cognicode-mcp/src/main.
 - `--profile <name>`: the surface announced in `tools/list`. The accepted
   values are `default`, `full` and `legacy`; any other value makes the server
   exit with status 2. This is not the install profile of `cogh install`.
+- `--trust-workspace`: confirm the workspace, so that a language server may
+  start in it. A language server is not a reader: `rust-analyzer` runs the
+  workspace's `build.rs` and its proc-macros, so a read-only tool call would
+  run the code of the repository the server was pointed at. Without this flag
+  no language server is started; `hover`, `go-to-definition` and
+  `find-references` answer from the tree-sitter fallback and say that the
+  language server was not used.
 
 Environment:
 
 - `COGNICODE_TELEMETRY=1` enables metric export; it is off by default and no
   source code is ever sent.
+- `COGNICODE_TRUST_WORKSPACE=1` grants the same trust as `--trust-workspace`,
+  for a client that cannot pass the flag.
 - `RUST_LOG` sets the log filter (the default level is `info`).
 
 Streams: JSON-RPC messages travel on stdout and nothing else may be written

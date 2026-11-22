@@ -1,17 +1,18 @@
 use crate::domain::aggregates::Symbol;
 use crate::domain::traits::code_intelligence::{
     CallHierarchyCall, CodeIntelligenceError, CodeIntelligenceProvider, DocumentSymbol, HoverInfo,
-    PrecisionTier, PrepareRename, ProviderDiagnostic, ProviderOutcome, Reference, RenameEdits,
-    TieredCodeIntelligenceProvider, TieredOutcome, TypeHierarchy,
+    LspAnswer, PrecisionTier, PrepareRename, ProviderDiagnostic, ProviderOutcome, Reference,
+    RenameEdits, TieredCodeIntelligenceProvider, TieredOutcome, TypeHierarchy, lsp_not_used_note,
 };
 use crate::domain::value_objects::Location;
+use crate::domain::value_objects::WorkspaceTrust;
 use crate::infrastructure::graph::LightweightIndex;
 use crate::infrastructure::lsp::error::{LspProcessError, ProgressCallback};
 use crate::infrastructure::lsp::providers::fallback::TreesitterFallbackProvider;
 use crate::infrastructure::lsp::providers::lsp::LspIntelligenceProvider;
 use crate::infrastructure::lsp::providers::scip_provider::ScipIntelligenceProvider;
 use crate::infrastructure::parser::Language;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -371,6 +372,26 @@ impl CompositeProvider {
         Self::with_policy_and_timeout(workspace_root, TierPolicy::all(), 30)
     }
 
+    /// Confirms (or not) the workspace this provider serves.
+    ///
+    /// Nobody is trusted by default: a language server runs the workspace
+    /// build, so a read-only query would run the code of a workspace
+    /// nobody confirmed. With an untrusted workspace the S2 tier refuses
+    /// and the lower tiers answer, saying why.
+    pub fn with_trust(mut self, trust: WorkspaceTrust) -> Self {
+        self.lsp.set_trust(trust);
+        self
+    }
+
+    /// Substitutes the binary the server of `language` is spawned from.
+    ///
+    /// This is the binary border: a test substitutes a deterministic double
+    /// for the server the workspace would really start.
+    pub fn with_server_binary(mut self, language: Language, binary: PathBuf) -> Self {
+        self.lsp.set_server_binary(language, binary);
+        self
+    }
+
     pub fn wait_timeout_secs(&self) -> u64 {
         self.wait_timeout_secs
     }
@@ -510,6 +531,17 @@ impl CompositeProvider {
         file: String,
         fallback_tier: PrecisionTier,
     ) -> Result<(), ProviderDiagnostic> {
+        // An unconfirmed workspace does not get a language server: the
+        // refusal is the reason the answer carries, not a server failure,
+        // so it is named here instead of as an opaque readiness timeout.
+        if !self.lsp.trust().is_trusted() {
+            return Err(Self::diagnostic(
+                PrecisionTier::S2,
+                LspIntelligenceProvider::PROVIDER_ID,
+                ProviderOutcome::Unavailable,
+                WorkspaceTrust::REFUSAL,
+            ));
+        }
         let budget = self
             .policy
             .readiness_budget(self.wait_timeout_secs, fallback_tier);
@@ -1158,6 +1190,78 @@ impl CompositeProvider {
         ChainOutcome {
             outcome: TieredOutcome::Unresolved(diagnostics),
             deepest,
+        }
+    }
+    /// The hover answer with the note that says the language server was not
+    /// used.
+    ///
+    /// The value and the error are the ones the old trait returns; the note
+    /// is what the tiered outcome knows and the old trait cannot say.
+    pub async fn hover_with_note(
+        &self,
+        location: &Location,
+    ) -> Result<LspAnswer<Option<HoverInfo>>, CodeIntelligenceError> {
+        let chain = self.hover_chain(location).await;
+        match chain.outcome {
+            TieredOutcome::Served(tiered) => Ok(LspAnswer::served_with_note(
+                tiered.value,
+                Some(tiered.tier),
+                lsp_not_used_note(&tiered.diagnostics),
+            )),
+            TieredOutcome::Unresolved(diagnostics) => match chain.deepest {
+                DeepestAnswer::Errored(error) => Err(error),
+                DeepestAnswer::Miss => Ok(LspAnswer::served_with_note(
+                    None,
+                    None,
+                    lsp_not_used_note(&diagnostics),
+                )),
+            },
+        }
+    }
+
+    /// The definition answer with the note that says the language server was
+    /// not used.
+    pub async fn get_definition_with_note(
+        &self,
+        location: &Location,
+    ) -> Result<LspAnswer<Option<Location>>, CodeIntelligenceError> {
+        let chain = self.definition_chain(location).await;
+        match chain.outcome {
+            TieredOutcome::Served(tiered) => Ok(LspAnswer::served_with_note(
+                tiered.value,
+                Some(tiered.tier),
+                lsp_not_used_note(&tiered.diagnostics),
+            )),
+            TieredOutcome::Unresolved(diagnostics) => match chain.deepest {
+                DeepestAnswer::Errored(error) => Err(error),
+                DeepestAnswer::Miss => Ok(LspAnswer::served_with_note(
+                    None,
+                    None,
+                    lsp_not_used_note(&diagnostics),
+                )),
+            },
+        }
+    }
+
+    /// The references answer with the note that says the language server was
+    /// not used.
+    pub async fn find_references_with_note(
+        &self,
+        location: &Location,
+        include_declaration: bool,
+    ) -> Result<LspAnswer<Vec<Reference>>, CodeIntelligenceError> {
+        match self
+            .find_references_tiered(location, include_declaration)
+            .await
+        {
+            TieredOutcome::Served(tiered) => Ok(LspAnswer::served_with_note(
+                tiered.value,
+                Some(tiered.tier),
+                lsp_not_used_note(&tiered.diagnostics),
+            )),
+            TieredOutcome::Unresolved(diagnostics) => {
+                Err(Self::exhausted("find_references", &diagnostics))
+            }
         }
     }
 }
@@ -2000,13 +2104,16 @@ mod tests {
         std::fs::write(&file, "fn helper() {}\n").unwrap();
         let location = Location::new(file.to_string_lossy().to_string(), 1, 4);
 
+        // The workspace is confirmed: this test exercises the path where
+        // the server starts and the bound cuts the wait.
         let provider = CompositeProvider::with_policy(
             tmp.path(),
             TierPolicy {
                 fallback_readiness: Duration::from_millis(50),
                 ..TierPolicy::all()
             },
-        );
+        )
+        .with_trust(WorkspaceTrust::Trusted);
         let started = std::time::Instant::now();
         let outcome = provider.get_hierarchy_tiered(&location).await;
         let elapsed = started.elapsed();

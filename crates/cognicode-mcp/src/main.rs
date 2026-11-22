@@ -11,10 +11,19 @@ use std::path::PathBuf;
 use tracing::info;
 
 #[derive(Parser)]
-#[command(name = "cognicode-mcp", version, about = "CogniCode MCP Server")]
+#[command(
+    name = "cognicode-mcp",
+    version,
+    about = "CogniCode MCP Server",
+    long_about = include_str!("help/long_about.txt")
+)]
 struct Args {
     #[arg(short, long, default_value = ".")]
     cwd: PathBuf,
+    /// Trust the workspace: a language server runs the workspace build, so
+    /// one only starts in a workspace that was confirmed.
+    #[arg(long, default_value_t = false)]
+    trust_workspace: bool,
     /// PRF-SEC-02: run in read-only mode. Mutating tools (write_file,
     /// edit_file, reparse_on_edit) are hidden from tools/list and rejected.
     #[arg(long, default_value_t = false)]
@@ -33,6 +42,21 @@ struct Args {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
+
+    // `--trust-workspace` is the statement the process makes about the
+    // workspace it was pointed at: a language server runs the workspace
+    // build, so one only starts when the operator confirmed it. The
+    // environment variable is the single place that says so; the flag
+    // states it for this process.
+    if args.trust_workspace {
+        // SAFETY: called before any threads are spawned
+        unsafe {
+            std::env::set_var(
+                cognicode_core::infrastructure::lsp::trust::TRUST_ENV_VAR,
+                "1",
+            )
+        };
+    }
 
     if !args.cwd.exists() {
         eprintln!("Error: Directory '{}' does not exist", args.cwd.display());
