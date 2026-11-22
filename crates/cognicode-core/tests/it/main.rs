@@ -28,6 +28,7 @@ mod a_usage_search_is_bounded_and_says_what_it_covered;
 mod a_value_receiver_names_a_method_of_its_type;
 mod adaptive_context_pack;
 mod adaptive_pack_evaluation;
+mod adaptive_pack_real_tree;
 mod adaptive_pack_storage;
 mod adaptive_pack_world;
 #[cfg(feature = "persistence")]
