@@ -738,11 +738,19 @@ const BEFORE_EXPIRY: &str = "2026-12-30";
 /// The number of production dependencies that surface once the
 /// inventory expires.
 ///
-/// Measured on the 23-entry inventory with the evaluator itself, over
+/// Measured on the 20-entry inventory with the evaluator itself, over
 /// `cognicode-core`'s own source, with the date fixed the day after the
-/// expiry: **125** violations, all of them
-/// `architecture.application_no_infrastructure`, spread over 9 files
-/// (63 distinct `(file, dependency)` pairs, 55 distinct paths).
+/// expiry: **67** violations, all of them
+/// `architecture.application_no_infrastructure`, spread over 7 files
+/// (42 distinct `(file, dependency)` pairs, 38 distinct paths).
+///
+/// On the 23-entry inventory it was **125** violations over 9 files
+/// (63 distinct pairs, 55 distinct paths). The **58** that went away are
+/// the build report vocabulary — `SkipReason`, `SkippedFile`,
+/// `BuildStatus`, `BuildReport`, `ManifestHole`, the two walk classifiers
+/// and `extract_docstring` — which is enums and structs of `String` that
+/// do no I/O and know nothing about tree-sitter: it moved to the domain,
+/// and `infrastructure` re-exports it under the names it already had.
 ///
 /// Before this measurement it was **161** violations over 14 files
 /// (99 distinct pairs, 83 distinct paths). The **36** that went away are
@@ -763,7 +771,7 @@ const BEFORE_EXPIRY: &str = "2026-12-30";
 /// source text (a grep over `use crate::infrastructure`, say) cannot
 /// see the dependencies that are written inline, where they are used, and
 /// it cannot tell a production dependency from a test-scoped one.
-const EXPIRED_PRODUCTION_DEPENDENCIES: usize = 125;
+const EXPIRED_PRODUCTION_DEPENDENCIES: usize = 67;
 
 /// A registry over the canonical constraints, the CR-06 inventory and a
 /// **fixed** date.

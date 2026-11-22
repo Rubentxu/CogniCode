@@ -1,8 +1,8 @@
 //! Symbol DTO - Data Transfer Objects for symbol information
 
 use crate::domain::aggregates::symbol::Symbol;
+use crate::domain::docstring::extract_docstring;
 use crate::domain::value_objects::{published_column, published_line};
-use crate::infrastructure::semantic::symbol_code::extract_docstring;
 use serde::{Deserialize, Serialize};
 
 /// DTO for symbol information

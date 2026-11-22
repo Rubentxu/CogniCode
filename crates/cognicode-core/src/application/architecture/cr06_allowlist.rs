@@ -111,8 +111,7 @@ pub fn exceptions() -> Vec<TemporaryException> {
         // coupling could grow without the inventory noticing. They are now
         // the modules and items the file names today, and nothing else.
         //
-        // The bare paths (`infrastructure::graph`,
-        // `infrastructure::graph::per_file_graph`) are the spelling of an
+        // The bare path (`infrastructure::graph`) is the spelling of an
         // import GROUP the evaluator cannot resolve to a leaf; a module path
         // with a trailing `::` is the same module reached through its items.
         // `Language` is not here: it is a domain value object and the file
@@ -127,16 +126,9 @@ pub fn exceptions() -> Vec<TemporaryException> {
         ex(
             "application_no_infrastructure",
             "application/services/analysis_service.rs",
-            "infrastructure::graph::per_file_graph",
-            "team:st-03",
-            "ST-03: the import groups `per_file_graph::{..}`, which the evaluator reports as the bare module path.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
             "infrastructure::graph::per_file_graph::",
             "team:st-03",
-            "ST-03: the build report vocabulary (BuildReport, BuildStatus, SkippedFile) and the walk classifiers live in the infrastructure module; they move behind the port the service consumes.",
+            "ST-03: the per-file graph's own adapter (GlobalSymbolIndex) lives in the infrastructure module; it moves behind the port the service consumes.",
         ),
         ex(
             "application_no_infrastructure",
@@ -243,13 +235,6 @@ pub fn exceptions() -> Vec<TemporaryException> {
             "team:st-03",
             "ST-03: CommunityDetector behind a port (relation_candidates).",
         ),
-        ex(
-            "application_no_infrastructure",
-            "application/dto/symbol_dto.rs",
-            "infrastructure::semantic::symbol_code::",
-            "team:st-03",
-            "ST-03: extract_docstring is pure-domain; move into domain::semantic.",
-        ),
         // ====================================================================
         // application_no_infrastructure — ST-04 (HandlerContext refactor)
         // ====================================================================
@@ -273,28 +258,6 @@ pub fn exceptions() -> Vec<TemporaryException> {
             "infrastructure::parser::",
             "team:st-04",
             "ST-04: parser types via port (LanguageConfig).",
-        ),
-        // ====================================================================
-        // application_no_infrastructure — dependencies written INLINE
-        // ====================================================================
-        //
-        // These drifts existed all along and the evaluator could not see
-        // them: it read `use` statements only, and a dependency written
-        // inline (`crate::infrastructure::walk_policy::is_real_file(..)`) is
-        // just as binding as one written in an import. The parser now
-        // reads both spellings, so this inventory is complete instead of
-        // partial.
-        //
-        // The remediation does not change: the ST program moves them
-        // behind ports. What changes is that the guard can now see them,
-        // so a new dependency of the same shape fails the build instead
-        // of waiting to be discovered by a human.
-        ex(
-            "application_no_infrastructure",
-            "application/services/analyze.rs",
-            "infrastructure::graph::per_file_graph::",
-            "team:st-03",
-            "The graph report types (`BuildStatus`, `SkippedFile`, `SkipReason`) live in the infrastructure module. ST-03 splits the analysis service and moves those types behind the port the service consumes.",
         ),
         // ====================================================================
         // application_no_interface — no entries left
@@ -556,10 +519,33 @@ mod tests {
         // `ast_lift.rs` was gated behind the `program-analysis-server`
         // feature, which no crate in the workspace enables, so neither the
         // module nor its 664 lines of tests were ever compiled.
+        //
+        // 23 -> 20. Three entries retired, none added. The build report
+        // vocabulary — `SkipReason`, `SkippedFile`, `BuildStatus`,
+        // `BuildReport`, `ManifestHole` and the two walk classifiers — is
+        // enums and structs of `String` that do no I/O and know nothing
+        // about tree-sitter, so it moved to the domain
+        // (`domain::graph_report`), and `infrastructure::graph::per_file_graph`
+        // re-exports it under the names it already had. `extract_docstring`
+        // — a pure reader of the source text — moved the same way, to
+        // `domain::docstring`. The three entries that forgave those
+        // dependencies are the ones that are gone: the bare
+        // `infrastructure::graph::per_file_graph` group on
+        // `analysis_service.rs`, the `application/services/analyze.rs` one,
+        // and the `application/dto/symbol_dto.rs` one.
+        //
+        // The trailing `infrastructure::graph::per_file_graph::` entry stays:
+        // the file still names `GlobalSymbolIndex`, which IS an adapter.
+        //
+        // The two homonyms of `application` were renamed in the same pass,
+        // because a name that means two things is a trap: the inventory's
+        // `SkippedFile` (a Cargo file the reader could not use) is now
+        // `SkippedCargoFile`, and the text index policy's `SkipReason` (why
+        // a corpus does not get an index) is now `IndexRefusal`.
         assert_eq!(
             list.len(),
-            23,
-            "expected exactly 23 entries; if you removed/added a drift \
+            20,
+            "expected exactly 20 entries; if you removed/added a drift \
              without updating this counter, the allowlist is out of sync \
              with the source. Update both the allowlist and this test in \
              the same commit."

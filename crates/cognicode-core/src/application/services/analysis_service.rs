@@ -50,11 +50,9 @@ pub struct TreeState {
     pub files: Vec<TreeFile>,
     /// The holes the walk declares.
     ///
-    /// The type is the infrastructure's, and it is named here on purpose:
-    /// this is the one place in the application that looks at the tree,
-    /// and the report types live there until the architecture programme
-    /// moves them behind a port.
-    pub holes: Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>,
+    /// The type is the domain's: what the walk could not cover is a fact
+    /// about the coverage, not about the walker.
+    pub holes: Vec<crate::domain::graph_report::SkippedFile>,
 }
 
 impl TreeState {
@@ -147,7 +145,7 @@ pub struct AnalysisService {
     /// until the first successful `build_project_graph` /
     /// `build_project_graph_filtered` / `build_graph_per_file` /
     /// `build_graph_with_strategy` call.
-    last_build_report: Mutex<Option<crate::infrastructure::graph::per_file_graph::BuildReport>>,
+    last_build_report: Mutex<Option<crate::domain::graph_report::BuildReport>>,
     /// What each stage of the last filtered build cost. Taken (cleared)
     /// by whoever publishes the build, so a reading is never attributed
     /// to a build that did not produce it.
@@ -394,8 +392,8 @@ impl AnalysisService {
         path: &Path,
         language: Language,
         identifier: &str,
-    ) -> Result<FileOccurrences, crate::infrastructure::graph::per_file_graph::SkippedFile> {
-        use crate::infrastructure::graph::per_file_graph::{SkipReason, SkippedFile};
+    ) -> Result<FileOccurrences, crate::domain::graph_report::SkippedFile> {
+        use crate::domain::graph_report::{SkipReason, SkippedFile};
 
         let source = std::fs::read_to_string(path).map_err(|error| {
             crate::infrastructure::graph::source_files::unreadable(path, &error)
@@ -455,7 +453,7 @@ impl AnalysisService {
                 .unwrap()
                 .as_ref()
                 .map(|report| &report.status),
-            Some(crate::infrastructure::graph::per_file_graph::BuildStatus::Complete)
+            Some(crate::domain::graph_report::BuildStatus::Complete)
         )
     }
 
@@ -694,12 +692,9 @@ impl AnalysisService {
     pub fn build_graph_per_file_with_report(
         &self,
         project_dir: &Path,
-    ) -> AppResult<crate::infrastructure::graph::per_file_graph::BuildReport> {
+    ) -> AppResult<crate::domain::graph_report::BuildReport> {
+        use crate::domain::graph_report::{BuildReport, BuildStatus, SkippedFile};
         use crate::infrastructure::graph::PerFileGraphCache;
-        use crate::infrastructure::graph::per_file_graph::{
-            BuildReport as PfgBuildReport, BuildStatus as PfgBuildStatus,
-            SkippedFile as PfgSkippedFile,
-        };
 
         let cache = PerFileGraphCache::with_project_dir(project_dir.to_string_lossy().into_owned());
 
@@ -721,7 +716,7 @@ impl AnalysisService {
         // The list is asked of its owner instead of composed here: a route
         // that composes the holes on its own is a second answer waiting to
         // drift apart from the first.
-        let tree_holes: Vec<PfgSkippedFile> = inventory.coverage_holes();
+        let tree_holes: Vec<SkippedFile> = inventory.coverage_holes();
 
         let file_path_refs: Vec<&Path> = file_paths.iter().map(|p| p.as_path()).collect();
         let cache_report = cache.merge_with_report(&file_path_refs);
@@ -730,8 +725,8 @@ impl AnalysisService {
         // failures) with our K0 honest-gap skips. The envelope
         // collapses to Complete only when EVERY list is empty.
         let (graph, mut all_skipped, all_pending, all_rejected) = match cache_report.status {
-            PfgBuildStatus::Complete => (cache_report.graph, Vec::new(), Vec::new(), Vec::new()),
-            PfgBuildStatus::Partial {
+            BuildStatus::Complete => (cache_report.graph, Vec::new(), Vec::new(), Vec::new()),
+            BuildStatus::Partial {
                 skipped,
                 pending,
                 rejected,
@@ -761,15 +756,15 @@ impl AnalysisService {
 
         let final_status =
             if all_skipped.is_empty() && all_pending.is_empty() && all_rejected.is_empty() {
-                PfgBuildStatus::Complete
+                BuildStatus::Complete
             } else {
-                PfgBuildStatus::Partial {
+                BuildStatus::Partial {
                     skipped: all_skipped,
                     pending: all_pending,
                     rejected: all_rejected,
                 }
             };
-        let final_report = PfgBuildReport {
+        let final_report = BuildReport {
             graph,
             status: final_status,
         };
@@ -801,7 +796,7 @@ impl AnalysisService {
         &self,
         project_dir: &Path,
         include_dirs: &[&Path],
-    ) -> AppResult<crate::infrastructure::graph::per_file_graph::BuildReport> {
+    ) -> AppResult<crate::domain::graph_report::BuildReport> {
         use rayon::prelude::*;
 
         // A root that does not exist is not a project with zero files: it
@@ -840,8 +835,7 @@ impl AnalysisService {
         let inventory = crate::infrastructure::graph::source_files::inventory(project_dir);
         let included = |path: &Path| include_dirs.iter().any(|dir| path.starts_with(dir));
 
-        let mut skipped: Vec<crate::infrastructure::graph::per_file_graph::SkippedFile> =
-            Vec::new();
+        let mut skipped: Vec<crate::domain::graph_report::SkippedFile> = Vec::new();
         for entry in inventory.coverage_holes() {
             if included(Path::new(&entry.path)) {
                 skipped.push(entry);
@@ -889,7 +883,7 @@ impl AnalysisService {
         // The skips are collected from the parallel pass, so they live
         // behind a lock.
         let skipped: std::sync::Arc<
-            std::sync::Mutex<Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>>,
+            std::sync::Mutex<Vec<crate::domain::graph_report::SkippedFile>>,
         > = std::sync::Arc::new(std::sync::Mutex::new(skipped));
 
         let results: Vec<_> = files
@@ -907,9 +901,9 @@ impl AnalysisService {
                         Ok(s) => s,
                         Err(e) => {
                             skipped.lock().unwrap().push(
-                                crate::infrastructure::graph::per_file_graph::SkippedFile {
+                                crate::domain::graph_report::SkippedFile {
                                     path: path_for_skip.clone(),
-                                    reason: crate::infrastructure::graph::per_file_graph::classify_io_error(&e),
+                                    reason: crate::domain::graph_report::classify_io_error(&e),
                                 },
                             );
                             return None;
@@ -941,9 +935,9 @@ impl AnalysisService {
                         Ok(facts) => facts,
                         Err(e) => {
                             skipped.lock().unwrap().push(
-                                crate::infrastructure::graph::per_file_graph::SkippedFile {
+                                crate::domain::graph_report::SkippedFile {
                                     path: file_path.clone(),
-                                    reason: crate::infrastructure::graph::per_file_graph::classify_parse_error(&e),
+                                    reason: crate::domain::graph_report::classify_parse_error(&e),
                                 },
                             );
                             return None;
@@ -1158,9 +1152,9 @@ impl AnalysisService {
             guard.clone()
         };
         let status = if skipped_vec.is_empty() && pending.is_empty() && rejected.is_empty() {
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Complete
+            crate::domain::graph_report::BuildStatus::Complete
         } else {
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Partial {
+            crate::domain::graph_report::BuildStatus::Partial {
                 skipped: skipped_vec,
                 pending,
                 rejected,
@@ -1209,7 +1203,7 @@ impl AnalysisService {
                 snapshot_serialize_ms: None,
             });
 
-        Ok(crate::infrastructure::graph::per_file_graph::BuildReport {
+        Ok(crate::domain::graph_report::BuildReport {
             graph: call_graph,
             status,
         })
@@ -1256,7 +1250,7 @@ impl AnalysisService {
                 (
                     GraphCoverageMetrics,
                     CallGraph,
-                    Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>,
+                    Vec<crate::domain::graph_report::SkippedFile>,
                     Vec<crate::domain::value_objects::PendingReference>,
                     Vec<crate::domain::value_objects::RejectedRelation>,
                 ),
@@ -1264,310 +1258,312 @@ impl AnalysisService {
             >,
             tokio::task::JoinError,
         > = tokio::task::spawn_blocking(move || {
-                // Create a minimal service context for building the graph
-                let store = std::sync::Mutex::new((repository_factory)());
-                // H4.2: mismo defecto que `build_project_graph_filtered` — un
-                // `HashMap<String, SymbolId>` no distingue dos homónimos, así que
-                // toda llamada se cableaba contra el que sobrevivió por orden de
-                // recorrido. `GlobalSymbolIndex` guarda el multiconjunto y solo
-                // resuelve cuando una regla lo demuestra.
-                let mut global_index = GlobalSymbolIndex::new();
+            // Create a minimal service context for building the graph
+            let store = std::sync::Mutex::new((repository_factory)());
+            // H4.2: mismo defecto que `build_project_graph_filtered` — un
+            // `HashMap<String, SymbolId>` no distingue dos homónimos, así que
+            // toda llamada se cableaba contra el que sobrevivió por orden de
+            // recorrido. `GlobalSymbolIndex` guarda el multiconjunto y solo
+            // resuelve cuando una regla lo demuestra.
+            let mut global_index = GlobalSymbolIndex::new();
 
-                // Coverage tracking
-                let mut parsed_files: usize = 0;
-                let mut cached_files: usize = 0;
-                let mut unresolved_edges: usize = 0;
+            // Coverage tracking
+            let mut parsed_files: usize = 0;
+            let mut cached_files: usize = 0;
+            let mut unresolved_edges: usize = 0;
 
-                use rayon::prelude::*;
+            use rayon::prelude::*;
 
-                // The files the graph is built from are decided in one
-                // place, so the three routes that build the graph decide
-                // the same thing. This route used to walk on its own, and
-                // that had two consequences: a symlink the walk declined
-                // disappeared in silence —and a route that says `Complete`
-                // over a tree it does not describe is the direction that
-                // costs the most— and the rules of the walk had a second
-                // copy that could drift from the one the inventory owns.
-                let inventory = crate::infrastructure::graph::source_files::inventory(&dir_path);
+            // The files the graph is built from are decided in one
+            // place, so the three routes that build the graph decide
+            // the same thing. This route used to walk on its own, and
+            // that had two consequences: a symlink the walk declined
+            // disappeared in silence —and a route that says `Complete`
+            // over a tree it does not describe is the direction that
+            // costs the most— and the rules of the walk had a second
+            // copy that could drift from the one the inventory owns.
+            let inventory = crate::infrastructure::graph::source_files::inventory(&dir_path);
 
-                // What the walk DECLINED (a symlink it refused to follow)
-                // and what the walk could not DO (a directory it could not
-                // read, an entry it could not measure) are holes in the
-                // coverage, and they travel with the report. The gap of a
-                // language nobody supports yet is a hole too, and the
-                // inventory already knows which files are one.
-                let mut k0_skipped: Vec<crate::infrastructure::graph::per_file_graph::SkippedFile> =
-                    Vec::new();
-                k0_skipped.extend(inventory.coverage_holes());
+            // What the walk DECLINED (a symlink it refused to follow)
+            // and what the walk could not DO (a directory it could not
+            // read, an entry it could not measure) are holes in the
+            // coverage, and they travel with the report. The gap of a
+            // language nobody supports yet is a hole too, and the
+            // inventory already knows which files are one.
+            let mut k0_skipped: Vec<crate::domain::graph_report::SkippedFile> = Vec::new();
+            k0_skipped.extend(inventory.coverage_holes());
 
-                // The denominator of the coverage is the files the graph
-                // was built from: a file no language claims was never a
-                // candidate. A README or a lockfile is a decision, not a
-                // lack.
-                let files: Vec<_> = inventory
-                    .files
-                    .into_iter()
-                    .filter(|file| file.language.is_some())
-                    .map(|file| {
-                        let file_path = file.path.to_string_lossy().into_owned();
-                        let mtime = file.mtime_secs();
-                        let size = file.size;
-                        (file.path, file.language, file_path, mtime, size)
-                    })
-                    .collect();
+            // The denominator of the coverage is the files the graph
+            // was built from: a file no language claims was never a
+            // candidate. A README or a lockfile is a decision, not a
+            // lack.
+            let files: Vec<_> = inventory
+                .files
+                .into_iter()
+                .filter(|file| file.language.is_some())
+                .map(|file| {
+                    let file_path = file.path.to_string_lossy().into_owned();
+                    let mtime = file.mtime_secs();
+                    let size = file.size;
+                    (file.path, file.language, file_path, mtime, size)
+                })
+                .collect();
 
-                let total_files = files.len();
+            let total_files = files.len();
 
-                // A file the walk could not read or parse is a hole in the
-                // file coverage, and it is recorded as one —the mismo
-                // contrato que cumple la ruta sincrona—. Dejarlo caer en
-                // silencio haria que las dos rutas dieran veredictos
-                // distintos sobre el mismo arbol.
-                let dropped: std::sync::Mutex<
-                    Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>,
-                > = std::sync::Mutex::new(Vec::new());
+            // A file the walk could not read or parse is a hole in the
+            // file coverage, and it is recorded as one —the mismo
+            // contrato que cumple la ruta sincrona—. Dejarlo caer en
+            // silencio haria que las dos rutas dieran veredictos
+            // distintos sobre el mismo arbol.
+            let dropped: std::sync::Mutex<Vec<crate::domain::graph_report::SkippedFile>> =
+                std::sync::Mutex::new(Vec::new());
 
-                let results: Vec<_> = files
-                    .into_par_iter()
-                    .filter_map(|(path, language, file_path, mtime, size)| {
-                        let language = language.unwrap();
-                        let path_for_skip = file_path.clone();
-                        let dropped = &dropped;
+            let results: Vec<_> = files
+                .into_par_iter()
+                .filter_map(|(path, language, file_path, mtime, size)| {
+                    let language = language.unwrap();
+                    let path_for_skip = file_path.clone();
+                    let dropped = &dropped;
 
-                        {
-                            // PRF audit H-01: invalidate on mtime
-                            // OR size OR content_hash mismatch.
-                            let source = match std::fs::read_to_string(&path) {
-                                Ok(source) => source,
-                                Err(e) => {
-                                    dropped.lock().unwrap().push(
-                                        crate::infrastructure::graph::per_file_graph::SkippedFile {
-                                            path: path_for_skip.clone(),
-                                            reason: crate::infrastructure::graph::per_file_graph::classify_io_error(&e),
-                                        },
-                                    );
-                                    return None;
-                                }
-                            };
-                            let content_hash = compute_content_hash(&source);
-
-                            if let Some(remembered) =
-                                file_cache.lookup(&file_path, mtime, size, content_hash)
-                            {
-                                return Some((
-                                    file_path,
-                                    mtime,
-                                    size,
-                                    content_hash,
-                                    remembered.facts,
-                                    // Read ahead of this build and not yet
-                                    // counted by any: it counts as parsed here.
-                                    remembered.unfolded,
-                                ));
+                    {
+                        // PRF audit H-01: invalidate on mtime
+                        // OR size OR content_hash mismatch.
+                        let source = match std::fs::read_to_string(&path) {
+                            Ok(source) => source,
+                            Err(e) => {
+                                dropped.lock().unwrap().push(
+                                    crate::domain::graph_report::SkippedFile {
+                                        path: path_for_skip.clone(),
+                                        reason: crate::domain::graph_report::classify_io_error(&e),
+                                    },
+                                );
+                                return None;
                             }
+                        };
+                        let content_hash = compute_content_hash(&source);
 
-                            // Same contract as the sync builder: a file
-                            // whose reader fails is excluded from parsed
-                            // coverage and reported, never silently
-                            // defaulted to empty results.
-                            let facts = match facts_reader(language, &source, &file_path) {
-                                Ok(facts) => facts,
-                                Err(e) => {
-                                    tracing::warn!("reading {} failed: {}", file_path, e);
-                                    dropped.lock().unwrap().push(
-                                        crate::infrastructure::graph::per_file_graph::SkippedFile {
-                                            path: path_for_skip.clone(),
-                                            reason: crate::infrastructure::graph::per_file_graph::classify_parse_error(&e),
-                                        },
-                                    );
-                                    return None;
-                                }
-                            };
-
-                            Some((
+                        if let Some(remembered) =
+                            file_cache.lookup(&file_path, mtime, size, content_hash)
+                        {
+                            return Some((
                                 file_path,
                                 mtime,
                                 size,
                                 content_hash,
-                                Arc::new(facts),
-                                true, // from_cache = false (parsed)
-                            ))
+                                remembered.facts,
+                                // Read ahead of this build and not yet
+                                // counted by any: it counts as parsed here.
+                                remembered.unfolded,
+                            ));
                         }
-                    })
-                    .collect();
 
-                // The fold order must not depend on the order the machine
-                // listed the files in: the index of repeated names keeps
-                // the candidates in the order it received them, so another
-                // order is another answer. The other two routes fold in
-                // `file_path` order, and this one now does the same.
-                let mut results = results;
-                results.sort_by(|a, b| a.0.cmp(&b.0));
+                        // Same contract as the sync builder: a file
+                        // whose reader fails is excluded from parsed
+                        // coverage and reported, never silently
+                        // defaulted to empty results.
+                        let facts = match facts_reader(language, &source, &file_path) {
+                            Ok(facts) => facts,
+                            Err(e) => {
+                                tracing::warn!("reading {} failed: {}", file_path, e);
+                                dropped.lock().unwrap().push(
+                                    crate::domain::graph_report::SkippedFile {
+                                        path: path_for_skip.clone(),
+                                        reason: crate::domain::graph_report::classify_parse_error(
+                                            &e,
+                                        ),
+                                    },
+                                );
+                                return None;
+                            }
+                        };
 
-                let mut all_calls: Vec<crate::domain::value_objects::CallSite> = Vec::new();
-                // What each file declares, for the ledger that decides what the
-                // next build can keep.
-                let mut declared_files: Vec<crate::infrastructure::graph::reuse::DeclaredFile> =
-                    Vec::new();
-                let mut identified_relations: Vec<crate::application::ingest::types::FileRelation> =
-                    Vec::new();
-                let mut pending_references: Vec<crate::domain::value_objects::PendingReference> =
-                    Vec::new();
-
-                for (file_path, mtime, size, content_hash, facts, was_parsed) in results {
-                    if was_parsed {
-                        parsed_files += 1;
-                    } else {
-                        cached_files += 1;
-                    }
-                    // What this file declares, and the identity of each
-                    // declaration: the ledger decides by that identity
-                    // what a change can have altered.
-                    declared_files.push(crate::infrastructure::graph::reuse::DeclaredFile::of(
-                        file_path.clone(),
-                        content_hash,
-                        &facts.symbols,
-                    ));
-                    // PRF audit H-01: cache entries keyed by
-                    // (mtime, size, content_hash). A file the cache already
-                    // held under this identity is not written again.
-                    if was_parsed {
-                        file_cache.remember(
-                            file_path.clone(),
+                        Some((
+                            file_path,
                             mtime,
                             size,
                             content_hash,
-                            facts.clone(),
-                        );
+                            Arc::new(facts),
+                            true, // from_cache = false (parsed)
+                        ))
                     }
+                })
+                .collect();
 
-                    for symbol in &facts.symbols {
-                        let symbol_id = SymbolId::new(symbol.fully_qualified_name());
-                        store
-                            .lock()
-                            .unwrap()
-                            .add_symbol(&symbol_id, symbol)
-                            .map_err(|e| AppError::AnalysisError(e.to_string()))?;
-                        global_index.insert(
-                            symbol_id,
-                            std::path::PathBuf::from(&file_path),
-                            symbol.name(),
-                        );
-                    }
+            // The fold order must not depend on the order the machine
+            // listed the files in: the index of repeated names keeps
+            // the candidates in the order it received them, so another
+            // order is another answer. The other two routes fold in
+            // `file_path` order, and this one now does the same.
+            let mut results = results;
+            results.sort_by(|a, b| a.0.cmp(&b.0));
 
-                    // A relation whose two ends are already identified is
-                    // not looked up by name: the reader that produced it
-                    // already knew both ends.
-                    identified_relations.extend(facts.identified.iter().cloned());
+            let mut all_calls: Vec<crate::domain::value_objects::CallSite> = Vec::new();
+            // What each file declares, for the ledger that decides what the
+            // next build can keep.
+            let mut declared_files: Vec<crate::infrastructure::graph::reuse::DeclaredFile> =
+                Vec::new();
+            let mut identified_relations: Vec<crate::application::ingest::types::FileRelation> =
+                Vec::new();
+            let mut pending_references: Vec<crate::domain::value_objects::PendingReference> =
+                Vec::new();
 
-                    // A reference whose far end is not identified is kept,
-                    // with its origin: the project may still be able to tie
-                    // it to a declaration in another file.
-                    pending_references.extend(facts.pending.iter().cloned());
-
-                    // The calls travel as they were read: the file they are
-                    // written in is what lets the resolver apply the
-                    // scope-aware rules, and the line is what lets a
-                    // refusal be pointed at.
-                    all_calls.extend(facts.calls.iter().cloned());
+            for (file_path, mtime, size, content_hash, facts, was_parsed) in results {
+                if was_parsed {
+                    parsed_files += 1;
+                } else {
+                    cached_files += 1;
                 }
-
-                // The relations whose ends are already identified go in now
-                // that every symbol of every file is in the store. The ones
-                // the repository refuses are kept: a refused relation is a
-                // hole in the graph, and a hole nobody names is
-                // indistinguishable from a relation the code never stated.
-                let mut rejected: Vec<RejectedRelation> = Vec::new();
-                {
-                    let mut guard = store.lock().unwrap();
-                    rejected.extend(attach_relations(
-                        |source, target, kind| guard.add_dependency(source, target, kind),
-                        identified_relations
-                            .iter()
-                            .map(|relation| (relation.caller.clone(), relation.callee.clone(), relation.kind)),
-                    ));
-                }
-
-                // The references the files could not tie to a declaration are
-                // looked up now that every symbol of every file is in the
-                // index: the declaration they name may live in another file
-                // of the project. What the lookup proves becomes a relation;
-                // what it cannot prove stays pending and travels with the
-                // report. This is the same rule the synchronous path
-                // applies, and both must apply it: two paths that answer
-                // differently about the same project are two graphs.
-                let pending_count = pending_references.len();
-                let pending_resolution =
-                    crate::infrastructure::graph::pending::resolve_pending_references(
-                        pending_references,
-                        &global_index,
+                // What this file declares, and the identity of each
+                // declaration: the ledger decides by that identity
+                // what a change can have altered.
+                declared_files.push(crate::infrastructure::graph::reuse::DeclaredFile::of(
+                    file_path.clone(),
+                    content_hash,
+                    &facts.symbols,
+                ));
+                // PRF audit H-01: cache entries keyed by
+                // (mtime, size, content_hash). A file the cache already
+                // held under this identity is not written again.
+                if was_parsed {
+                    file_cache.remember(
+                        file_path.clone(),
+                        mtime,
+                        size,
+                        content_hash,
+                        facts.clone(),
                     );
-                {
-                    let mut guard = store.lock().unwrap();
-                    rejected.extend(attach_relations(
-                        |source, target, kind| guard.add_dependency(source, target, kind),
-                        pending_resolution
-                            .proven
-                            .iter()
-                            .map(|(source_id, target_id, kind)| (source_id.clone(), target_id.clone(), *kind)),
-                    ));
                 }
 
-                // The relationships the resolver looks up by name go through
-                // the ledger: the ones the change cannot have altered are kept
-                // from the last build, and only the rest are looked up again.
-                let resolution = reuse.resolve(
-                    &all_calls,
+                for symbol in &facts.symbols {
+                    let symbol_id = SymbolId::new(symbol.fully_qualified_name());
+                    store
+                        .lock()
+                        .unwrap()
+                        .add_symbol(&symbol_id, symbol)
+                        .map_err(|e| AppError::AnalysisError(e.to_string()))?;
+                    global_index.insert(
+                        symbol_id,
+                        std::path::PathBuf::from(&file_path),
+                        symbol.name(),
+                    );
+                }
+
+                // A relation whose two ends are already identified is
+                // not looked up by name: the reader that produced it
+                // already knew both ends.
+                identified_relations.extend(facts.identified.iter().cloned());
+
+                // A reference whose far end is not identified is kept,
+                // with its origin: the project may still be able to tie
+                // it to a declaration in another file.
+                pending_references.extend(facts.pending.iter().cloned());
+
+                // The calls travel as they were read: the file they are
+                // written in is what lets the resolver apply the
+                // scope-aware rules, and the line is what lets a
+                // refusal be pointed at.
+                all_calls.extend(facts.calls.iter().cloned());
+            }
+
+            // The relations whose ends are already identified go in now
+            // that every symbol of every file is in the store. The ones
+            // the repository refuses are kept: a refused relation is a
+            // hole in the graph, and a hole nobody names is
+            // indistinguishable from a relation the code never stated.
+            let mut rejected: Vec<RejectedRelation> = Vec::new();
+            {
+                let mut guard = store.lock().unwrap();
+                rejected.extend(attach_relations(
+                    |source, target, kind| guard.add_dependency(source, target, kind),
+                    identified_relations.iter().map(|relation| {
+                        (
+                            relation.caller.clone(),
+                            relation.callee.clone(),
+                            relation.kind,
+                        )
+                    }),
+                ));
+            }
+
+            // The references the files could not tie to a declaration are
+            // looked up now that every symbol of every file is in the
+            // index: the declaration they name may live in another file
+            // of the project. What the lookup proves becomes a relation;
+            // what it cannot prove stays pending and travels with the
+            // report. This is the same rule the synchronous path
+            // applies, and both must apply it: two paths that answer
+            // differently about the same project are two graphs.
+            let pending_count = pending_references.len();
+            let pending_resolution =
+                crate::infrastructure::graph::pending::resolve_pending_references(
+                    pending_references,
                     &global_index,
-                    declared_files,
-                    pending_count,
                 );
-                {
-                    let mut guard = store.lock().unwrap();
-                    rejected.extend(attach_relations(
-                        |source, target, kind| guard.add_dependency(source, target, kind),
-                        resolution
-                            .edges
-                            .iter()
-                            .map(|(caller, callee, kind)| (caller.clone(), callee.clone(), *kind)),
-                    ));
-                }
-                unresolved_edges += resolution.unresolved;
+            {
+                let mut guard = store.lock().unwrap();
+                rejected.extend(attach_relations(
+                    |source, target, kind| guard.add_dependency(source, target, kind),
+                    pending_resolution
+                        .proven
+                        .iter()
+                        .map(|(source_id, target_id, kind)| {
+                            (source_id.clone(), target_id.clone(), *kind)
+                        }),
+                ));
+            }
 
-                // The refusals that are holes in what the graph knows travel
-                // with the report: a call whose name the project declares and
-                // cannot tie to one of its declarations is a relation the
-                // graph does not carry, and the consumer has to hear about
-                // it instead of reading a graph that is missing something as
-                // a graph that has nothing.
-                let mut pending = pending_resolution.pending;
-                pending.extend(resolution.pending);
+            // The relationships the resolver looks up by name go through
+            // the ledger: the ones the change cannot have altered are kept
+            // from the last build, and only the rest are looked up again.
+            let resolution =
+                reuse.resolve(&all_calls, &global_index, declared_files, pending_count);
+            {
+                let mut guard = store.lock().unwrap();
+                rejected.extend(attach_relations(
+                    |source, target, kind| guard.add_dependency(source, target, kind),
+                    resolution
+                        .edges
+                        .iter()
+                        .map(|(caller, callee, kind)| (caller.clone(), callee.clone(), *kind)),
+                ));
+            }
+            unresolved_edges += resolution.unresolved;
 
-                let call_graph = store.into_inner().unwrap().get_call_graph();
-                graph_cache.replace(call_graph.clone());
+            // The refusals that are holes in what the graph knows travel
+            // with the report: a call whose name the project declares and
+            // cannot tie to one of its declarations is a relation the
+            // graph does not carry, and the consumer has to hear about
+            // it instead of reading a graph that is missing something as
+            // a graph that has nothing.
+            let mut pending = pending_resolution.pending;
+            pending.extend(resolution.pending);
 
-                // Compute coverage
-                let coverage = GraphCoverageMetrics::new(
-                    total_files,
-                    parsed_files,
-                    cached_files,
-                    unresolved_edges,
-                );
+            let call_graph = store.into_inner().unwrap().get_call_graph();
+            graph_cache.replace(call_graph.clone());
 
-                // The files the walk could not read or parse are part of
-                // the file coverage, and they travel with the report: a
-                // build that dropped a file cannot say it read them all.
-                k0_skipped.extend(dropped.lock().unwrap().iter().cloned());
+            // Compute coverage
+            let coverage = GraphCoverageMetrics::new(
+                total_files,
+                parsed_files,
+                cached_files,
+                unresolved_edges,
+            );
 
-                // And so does what the walk could not do at all: a
-                // directory it could not read is a hole in the coverage,
-                // and a hole that nobody counts is not a hole — it is a
-                // claim of completeness that nothing backs. The inventory
-                // already published them with the declined ones.
+            // The files the walk could not read or parse are part of
+            // the file coverage, and they travel with the report: a
+            // build that dropped a file cannot say it read them all.
+            k0_skipped.extend(dropped.lock().unwrap().iter().cloned());
 
-                Ok((coverage, call_graph, k0_skipped, pending, rejected))
-            })
-            .await;
+            // And so does what the walk could not do at all: a
+            // directory it could not read is a hole in the coverage,
+            // and a hole that nobody counts is not a hole — it is a
+            // claim of completeness that nothing backs. The inventory
+            // already published them with the declined ones.
+
+            Ok((coverage, call_graph, k0_skipped, pending, rejected))
+        })
+        .await;
 
         let (coverage, call_graph, k0_skipped, k0_pending, k0_rejected) = result
             .map_err(|e| AppError::AnalysisError(format!("Task join error: {}", e)))?
@@ -1589,15 +1585,15 @@ impl AnalysisService {
         // no puede decir "complete" sobre una cobertura de relaciones que no
         // midió.
         let status = if k0_skipped.is_empty() && k0_pending.is_empty() && k0_rejected.is_empty() {
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Complete
+            crate::domain::graph_report::BuildStatus::Complete
         } else {
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Partial {
+            crate::domain::graph_report::BuildStatus::Partial {
                 skipped: k0_skipped,
                 pending: k0_pending,
                 rejected: k0_rejected,
             }
         };
-        let report = crate::infrastructure::graph::per_file_graph::BuildReport {
+        let report = crate::domain::graph_report::BuildReport {
             graph: call_graph,
             status,
         };
@@ -1689,13 +1685,11 @@ impl AnalysisService {
     /// (one or more files were dropped — see [`SkippedFile`] for the
     /// per-file reason and the [`SkipReason`] variants).
     ///
-    /// [`BuildReport`]: crate::infrastructure::graph::per_file_graph::BuildReport
-    /// [`BuildStatus`]: crate::infrastructure::graph::per_file_graph::BuildStatus
-    /// [`SkippedFile`]: crate::infrastructure::graph::per_file_graph::SkippedFile
-    /// [`SkipReason`]: crate::infrastructure::graph::per_file_graph::SkipReason
-    pub fn get_last_build_report(
-        &self,
-    ) -> Option<crate::infrastructure::graph::per_file_graph::BuildReport> {
+    /// [`BuildReport`]: crate::domain::graph_report::BuildReport
+    /// [`BuildStatus`]: crate::domain::graph_report::BuildStatus
+    /// [`SkippedFile`]: crate::domain::graph_report::SkippedFile
+    /// [`SkipReason`]: crate::domain::graph_report::SkipReason
+    pub fn get_last_build_report(&self) -> Option<crate::domain::graph_report::BuildReport> {
         self.last_build_report.lock().unwrap().clone()
     }
 
@@ -1704,7 +1698,7 @@ impl AnalysisService {
         &self,
         project_dir: &Path,
         graph: &CallGraph,
-        report: &crate::infrastructure::graph::per_file_graph::BuildReport,
+        report: &crate::domain::graph_report::BuildReport,
     ) {
         let coverage = crate::application::services::analyze::coverage_verdict(
             crate::application::analysis_basis::GraphSource::Built,
@@ -3475,7 +3469,7 @@ def b():
             let report = service
                 .get_last_build_report()
                 .expect("get_last_build_report must return Some after a build");
-            use crate::infrastructure::graph::per_file_graph::BuildStatus;
+            use crate::domain::graph_report::BuildStatus;
             match report.status {
                 BuildStatus::Complete => {
                     // ok.rs is the only source file — every build
@@ -3768,10 +3762,8 @@ def b():
     }
 
     /// Los nombres de fichero de los omitidos de un reporte.
-    fn u15_skipped_names(
-        report: &crate::infrastructure::graph::per_file_graph::BuildReport,
-    ) -> Vec<String> {
-        use crate::infrastructure::graph::per_file_graph::BuildStatus;
+    fn u15_skipped_names(report: &crate::domain::graph_report::BuildReport) -> Vec<String> {
+        use crate::domain::graph_report::BuildStatus;
         match &report.status {
             BuildStatus::Complete => Vec::new(),
             BuildStatus::Partial { skipped, .. } => skipped
