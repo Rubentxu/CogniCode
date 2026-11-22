@@ -336,6 +336,44 @@ impl ChangedFacts {
         Ok(changed)
     }
 
+    /// The changed facts of an explicit list of changed places.
+    ///
+    /// The list is what a change says at symbol granularity: each entry
+    /// names a path and, when the change could be attributed to one
+    /// declaration, the symbol it touched. A place with no symbol stands
+    /// for the whole file.
+    ///
+    /// These are the facts a consumer invalidates reads with, not a second
+    /// invalidation: [`resolve_reads`] still decides what a scope loses.
+    pub fn from_changed_scopes(scopes: impl IntoIterator<Item = ScopedRead>) -> Self {
+        let mut changed = Self::default();
+        for scope in scopes {
+            changed.attribute(Some(scope));
+        }
+        changed
+    }
+
+    /// The paths the change touched, in path order.
+    pub fn paths(&self) -> Vec<&str> {
+        self.by_path.keys().map(String::as_str).collect()
+    }
+
+    /// The symbols the change touched at `path`, in name order.
+    ///
+    /// A path the change touched as a whole is not named here: which
+    /// declarations of it changed is not known.
+    pub fn symbols_at(&self, path: &str) -> Vec<&str> {
+        self.by_path
+            .get(path)
+            .map(|symbols| {
+                symbols
+                    .iter()
+                    .filter_map(|symbol| symbol.as_deref())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     fn attribute(&mut self, read: Option<ScopedRead>) {
         match read {
             Some(read) => {
@@ -348,12 +386,32 @@ impl ChangedFacts {
         }
     }
 
-    fn escalate(&mut self, path: &str) {
+    /// Marks that a change the facts cannot express touched `path`.
+    ///
+    /// An escalated path makes every scope unprovable: the facts do not say
+    /// what changed there, so nothing can be proven to have not changed.
+    pub fn escalate(&mut self, path: &str) {
         self.escalated.insert(path.to_string());
         self.by_path
             .entry(path.to_string())
             .or_default()
             .insert(None);
+    }
+
+    /// Marks that some changed facts could not be attributed to a path.
+    ///
+    /// An unattributed change makes every scope unprovable: no scope can
+    /// name the place it happened in.
+    pub fn mark_unattributed(&mut self, count: usize) {
+        self.unattributed += count;
+    }
+
+    /// Marks that the facts are missing for some path of either revision.
+    ///
+    /// Missing facts make every scope unprovable: what is missing could
+    /// have changed.
+    pub fn mark_incomplete(&mut self) {
+        self.incomplete = true;
     }
 
     /// Whether no fact changed and nothing is unknown about the change.

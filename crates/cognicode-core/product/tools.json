@@ -2033,6 +2033,180 @@
               "null"
             ]
           },
+          "delta": {
+            "default": null,
+            "description": "The context delta of a previous turn: the state the session holds.\nPassed back with the change it is about, the goal answers with only\nwhat changed: the items that still hold are not sent again, the ones\nthat changed travel with the reason of the change, and the ones that\nare gone are named so the session forgets them. The state is the one\nthe previous answer published in `delta.state`, and it holds no\nprompt and no path outside the request's scope.",
+            "properties": {
+              "analyzer": {
+                "description": "The digest of the parser that produced the symbols.",
+                "type": "string"
+              },
+              "anchors": {
+                "description": "The anchors of the request this state was built for.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "focus": {
+                "description": "The digest of the focus that chose the statements of the slices.",
+                "type": "string"
+              },
+              "items": {
+                "description": "The items the session holds, in delivery order.",
+                "items": {
+                  "description": "One item a session holds.\n\nThe state holds identities and digests, never content: it says what the\nsession was given and what it depends on, so the next turn can say what\nchanged without reading what did not change.",
+                  "properties": {
+                    "body_digest": {
+                      "description": "The digest of the body that was delivered.",
+                      "type": "string"
+                    },
+                    "detail": {
+                      "description": "The level the body was delivered at.",
+                      "oneOf": [
+                        {
+                          "const": "signature",
+                          "description": "The declaration header, as written.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "slice",
+                          "description": "The header plus the statements of the body that matter to the request,\neach with its original lines and the elided lines named.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "full",
+                          "description": "Every line of the declaration.",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "file": {
+                      "description": "The file that declares it.",
+                      "type": "string"
+                    },
+                    "focus": {
+                      "description": "The focus that chose the statements of the body, when it chose them.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "description": "The identity of the symbol in the snapshot it was delivered from.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "The declared name: the place the item was read from.",
+                      "type": "string"
+                    },
+                    "policy": {
+                      "description": "The expansion policy that shaped the body, when it shaped it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "range": {
+                      "description": "The lines of the declaration, as they were delivered.",
+                      "properties": {
+                        "end_line": {
+                          "description": "The last line.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "start_line": {
+                          "description": "The first line.",
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "start_line",
+                        "end_line"
+                      ],
+                      "type": "object"
+                    },
+                    "reason": {
+                      "description": "Why the item was in the pack.",
+                      "type": "string"
+                    },
+                    "reason_detail": {
+                      "description": "What the reason refers to, when it refers to something.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "score": {
+                      "description": "The score of the source that proposed it.",
+                      "type": "number"
+                    },
+                    "source_digest": {
+                      "description": "The digest of the file in the snapshot it was delivered from.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "file",
+                    "source_digest",
+                    "body_digest",
+                    "range",
+                    "detail",
+                    "reason",
+                    "score"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "measure": {
+                "description": "The tokenizer the budget was measured with.",
+                "type": "string"
+              },
+              "policy": {
+                "description": "The expansion policy that shaped the bodies.",
+                "type": "string"
+              },
+              "schema": {
+                "description": "The schema this state was written under.",
+                "type": "string"
+              },
+              "session": {
+                "description": "The session that owns this state.",
+                "type": "string"
+              },
+              "snapshot": {
+                "description": "The digest of the snapshot the items were delivered from.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "schema",
+              "session",
+              "anchors",
+              "snapshot",
+              "analyzer",
+              "measure",
+              "policy",
+              "focus",
+              "items"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "delta_session": {
+            "default": null,
+            "description": "The session that owns the delta. It must be the session the state\nwas written for: a delta is never used across sessions.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "detail": {
             "default": null,
             "description": "How much of each symbol an adaptive pack shows: `auto` (by the part\nthe symbol plays), `signature`, `slice` (the header and the\nstatements that matter, with the elided lines named) or `full`.\nNeeds `mode`.",

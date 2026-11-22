@@ -34,6 +34,7 @@ use super::ports::Relevance;
 use super::service::ItemSelection;
 use crate::application::services::graph_queries::hot_paths;
 use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
+use crate::domain::findings::digest::sha256_hex;
 
 /// The most candidates a selection holds.
 pub const MAX_CANDIDATES: usize = 200;
@@ -300,6 +301,25 @@ pub(super) fn intent_terms(intent: &str) -> Vec<String> {
         }
     }
     terms
+}
+
+/// The words a request's bodies are shaped with.
+///
+/// The focus of a request is the part of what the caller said that decides
+/// which statements of a slice are shown. It is published here because the
+/// slices of a pack are shaped with it.
+pub fn focus_terms(intent: Option<&str>) -> Vec<String> {
+    intent.map_or_else(Vec::new, intent_terms)
+}
+
+/// The digest of the focus of a request.
+///
+/// The digest is what a context delta compares between two turns: the words
+/// themselves are not kept anywhere, because they are part of what the
+/// caller said.
+pub fn focus_digest(intent: Option<&str>) -> String {
+    let terms = focus_terms(intent);
+    format!("sha256:{}", sha256_hex(terms.join(" ").as_bytes()))
 }
 
 /// The candidates the intent names, best first.

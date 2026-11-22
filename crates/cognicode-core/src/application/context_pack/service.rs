@@ -230,6 +230,16 @@ pub struct ContextPack {
     pub rendered: String,
 }
 
+/// The files a pack reads while it is built.
+///
+/// A pack reads every file it shows once: the cache keeps the bytes it read
+/// and the reason a file could not be read, so the second item of the same
+/// file costs nothing.
+#[derive(Debug, Default)]
+pub struct SourceCache {
+    files: HashMap<String, Result<String, String>>,
+}
+
 /// The one operation that builds a pack.
 pub struct ContextPackService<'a> {
     /// The frozen snapshot every read is checked against.
@@ -583,6 +593,32 @@ impl ContextPackService<'_> {
             return Err(ContextPackError::StaleContinuation);
         }
         Ok(position)
+    }
+
+    /// The evidence of one candidate over the frozen snapshot, shown at
+    /// `detail`.
+    ///
+    /// The same evidence a pack delivers, for one candidate: its identity,
+    /// the lines of its declaration, the digest of the file it was read
+    /// from and the representation the detail asks for. The files are read
+    /// through `cache`, so a file is read once however many items it holds.
+    pub fn item_at(
+        &self,
+        candidate: &Candidate,
+        detail: Detail,
+        focus: &[String],
+        cache: &mut SourceCache,
+    ) -> Result<PackItem, Omission> {
+        self.evidence(
+            candidate,
+            &mut cache.files,
+            Some(Shown {
+                planned: detail,
+                level: detail,
+                focus,
+                trace: None,
+            }),
+        )
     }
 
     /// The evidence of a candidate, or the reason it is refused.

@@ -127,6 +127,10 @@ mod tests {
             expansion: None,
             max_visits: None,
             time_ms: None,
+            #[cfg(feature = "evidence-kernel")]
+            delta: None,
+            #[cfg(feature = "evidence-kernel")]
+            delta_session: None,
         }
     }
 
