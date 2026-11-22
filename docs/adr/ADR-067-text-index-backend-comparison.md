@@ -90,9 +90,10 @@ los dos se midieran con el mismo ruido.
 Corpus: el árbol de `crates/` del repo, 1471 ficheros / 18.1 MiB en la copia
 medida (el mismo corpus y tamaño que el medido en `text_index_policy.rs`: 1473
 ficheros / 18.1 MiB). Se midió con una copia del árbol fuera del repo, y el
-motivo no fue del bench: **cargo ejecuta un bench con el directorio actual en
-el paquete**, así que un token relativo (`crates`) no existía donde el bench
-lo busca y el corpus salía vacío. El bench ahora resuelve un token que no
+motivo fue del bench, no del corpus: **cargo ejecuta un bench con el
+directorio actual en el paquete**, así que un token relativo (`crates`) no
+existía donde el bench lo busca y el corpus salía vacío. El bench ahora
+resuelve un token que no
 existe en el directorio actual contra la raíz del workspace, y el comando
 documentado (`cargo bench -p cognicode-core --bench text_search -- crates
 docs`) mide el árbol del repo: 1476 ficheros / 18.2 MiB, el mismo conjunto con
