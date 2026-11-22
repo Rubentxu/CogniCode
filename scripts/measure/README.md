@@ -2,6 +2,57 @@
 
 Instrumentos de medición. Ninguno forma parte del core ni del gate.
 
+## El coste de lo que rodea al benchmark
+
+`scenario_cost.py` mide, sobre el mismo corpus que el benchmark de equivalencia
+(`crates/cognicode-core/testdata/mode_equivalence`), lo que este no cronometra:
+las etapas de puerta de cada lenguaje (`corpus-gates`), el delta del guard
+(`guard-delta`), las operaciones de rama y worktree (`worktree`) y lo que
+cuestan los checks alojados y el ciclo de vida de un PR (`pr-checks`).
+
+```sh
+python3 scripts/measure/scenario_cost.py corpus-gates --runs 20
+python3 scripts/measure/scenario_cost.py pr-checks --repo Rubentxu/CogniCode --count 10
+python3 scripts/measure/scenario_cost.py check-publication --repo Rubentxu/CogniCode --count 20
+```
+
+Las etapas de puerta por lenguaje, tal y como las sostiene esta máquina:
+
+| parte | etapas | herramientas |
+| --- | --- | --- |
+| `rust` | fmt, clippy, build, test | `cargo` |
+| `helm` | lint, template | `helm` |
+| `java` | compile | `javac` |
+| `kotlin` | compile | `kotlinc` |
+| `go` | build, vet, test, format | `go`, `gofmt` |
+| `terraform` | format | `terraform` |
+
+Una etapa se define para un lenguaje solo cuando la máquina puede ejecutarla. Un
+formateador de java, un linter de kotlin o un `terraform validate` (que descarga
+el provider) no están en la lista: no se declaran como «herramienta ausente»,
+que es un `not_evaluated` con su motivo, sino que no existen como puerta.
+
+De dónde sale cada número, y por qué el informe lo declara en `wall_time_source`:
+**este repositorio no tiene lane de PipelineK** (laslanes de CI se retiraron en
+`67c474e2`; lo que queda como puerta es el `justfile` y el workflow
+`policy-guard.yml`). El tiempo de pared por etapa sale por tanto de la ruta
+`corpus-gates`, que llama a las mismas herramientas que la puerta usaría, etapa
+por etapa, con `lock_wait_ms` aparte de `compute_ms`, percentiles nearest-rank y
+la carga media antes y después. El brazo `pr-checks` lee duraciones de check
+run desde la API de GitHub: es la duración del check alojado, no un tiempo de
+publicación medido donde una lane publica, y el informe lo dice así.
+
+El brazo `check-publication` mide el tiempo de publicación donde ocurre: el
+trabajo de la lane termina cuando su último paso se completa, y el check se
+publica cuando el alojamiento registra la conclusión del check run. La distancia
+entre ambos instantes es el retardo de publicación, y la duración del check
+alojado se reporta al lado, nunca en su lugar. La resolución de la API es de un
+segundo, así que el retardo se lee cuantizado.
+
+Nada se estima: una ejecución fallida no se dobla como si hubiera pasado (los
+códigos de salida se cuentan al lado de los tiempos), y una herramienta que no
+está da `not_evaluated` con el motivo exacto.
+
 ## Qué enlaces sigue un agente real (TASK-94)
 
 Cada respuesta de `cognicode-mcp` ofrece enlaces (`_links`, con `rel`, `tool` y

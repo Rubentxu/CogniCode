@@ -7,10 +7,20 @@ same corpus (crates/cognicode-core/testdata/mode_equivalence):
 
   corpus-gates   the gate stages that exist for each language of a scenario
                  (compile, lint, format, test), cold and after the edit
+                 A stage is defined for a language only when this host can run
+                 it: java compiles with javac, kotlin compiles with kotlinc, go
+                 builds, vets, tests and checks its format, terraform checks
+                 its format. A gate this host cannot run is absent from the
+                 stage list, never reported as a tool that is missing.
   guard-delta    `cognicode-guard candidate delta` over each scenario's edit
   worktree       git branch and worktree operations, first use and repeat
   pr-checks      what the hosted check and the PR lifecycle cost, read back
                  from the GitHub API for the most recent merged pull requests
+  check-publication
+                 how long the publication of a check took, measured between
+                 the end of the workflow's last step and the instant the
+                 hosting recorded the conclusion, which is where the check is
+                 published and not where its duration is inferred
 
 Disciplines the numbers obey:
   - Every figure is a wall time on one shared host. The report records the
@@ -31,9 +41,13 @@ Disciplines the numbers obey:
 from __future__ import annotations
 
 import argparse
+import functools
+import glob
 import json
 import os
 import platform
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -70,9 +84,46 @@ STAGES: dict[str, list[tuple[str, list[str], str]]] = {
         ("lint", ["helm", "lint", "chart"], "helm"),
         ("template", ["helm", "template", "chart"], "helm"),
     ],
+    "java": [
+        ("compile", ["javac", "-d", "out", "**/*.java"], "javac"),
+    ],
+    "kotlin": [
+        ("compile", ["kotlinc", "src", "-d", "out"], "kotlinc"),
+    ],
+    "go": [
+        ("build", ["go", "build", "./..."], "go"),
+        ("vet", ["go", "vet", "./..."], "go"),
+        ("test", ["go", "test", "./..."], "go"),
+        ("format", ["gofmt", "-l", "."], "gofmt"),
+    ],
+    "terraform": [
+        ("format", ["terraform", "fmt", "-check", "-recursive", "."], "terraform"),
+    ],
 }
-NO_GATE_REASON = "no gate for this language is defined here: {tool} is not installed on this host"
+NO_GATE_REASON = "no gate is defined in this instrument for the {part} part of the corpus; {tool} is its toolchain"
+TOOL_MISSING_REASON = "the tool that runs the {part} gates is not installed on this host: {tool}"
 LANGUAGE_TOOLS = {"java": "javac", "kotlin": "kotlinc", "go": "go", "terraform": "terraform"}
+# Where the wall time of each arm comes from, so a number is never read as
+# something else. This repository has no PipelineK lane: the CI lanes were
+# retired in 67c474e2, so the stage-by-stage route below is the only wall time
+# that exists here, and the hosted check durations are not a publication time.
+WALL_TIME_SOURCE = {
+    "corpus-gates": (
+        "wall time measured stage by stage on this host by the tools a gate would run; "
+        "this repository has no PipelineK lane, so there is no lane timing to read"
+    ),
+    "guard-delta": "wall time of `cognicode-guard candidate delta` on this host",
+    "worktree": "wall time of git branch and worktree operations on this host",
+    "pr-checks": (
+        "durations read back from the GitHub API for hosted check runs; this is the hosted "
+        "check duration, not a publication time measured where a lane publishes"
+    ),
+    "check-publication": (
+        "publication lag between the completion of the workflow's last step and the instant "
+        "the hosting recorded the check's conclusion; both instants are read from the API, "
+        "and the hosted check duration is reported beside it, not in its place"
+    ),
+}
 
 
 # ---- pure core ---------------------------------------------------------
@@ -221,14 +272,19 @@ def edits_json(overlay: Path) -> dict[str, str | None]:
 
 def run_timed(argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> Sample:
     started = time.monotonic()
-    process = subprocess.Popen(
-        argv,
-        cwd=cwd,
-        env={**os.environ, **(env or {})},
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+    try:
+        process = subprocess.Popen(
+            argv,
+            cwd=cwd,
+            env={**os.environ, **(env or {})},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except FileNotFoundError:
+        # A tool that is not there is a failed run with its exit code, never a
+        # crash of the measurement and never a number folded in as if it passed.
+        return Sample((time.monotonic() - started) * 1000.0, 0.0, 127)
     watchdog = threading.Timer(DEADLINE_SECONDS, process.kill)
     watchdog.start()
     try:
@@ -344,12 +400,15 @@ def toolchain_env(repo_root: Path, workdir: Path) -> None:
         shutil.copy2(versions, workdir / ".tool-versions")
 
 
+@functools.lru_cache(maxsize=1)
 def pinned_versions() -> dict[str, str]:
     """`ASDF_<TOOL>_VERSION` for tools the temp directory has no `.tool-versions` for.
 
     A shim resolves the version from the directory it runs in; the corpus copy
     lives in a temp directory where nothing pins helm. Uses the newest
     installed version, so the tool measured is one that exists on this host.
+    The answer is the same for every run of the measurement, so it is resolved
+    once per process.
     """
     pins: dict[str, str] = {}
     if shutil.which("asdf") is None:
@@ -361,10 +420,47 @@ def pinned_versions() -> dict[str, str]:
     return pins
 
 
+def gates_part_for(part: str) -> str:
+    """The part whose gates a corpus part is measured with.
+
+    `cross` edits more than one language, so it is measured with the gates of
+    the language the cross-lane runs first.
+    """
+    return "rust" if part in ("rust", "cross") else part
+
+
+def missing_tool(part: str) -> str | None:
+    """The tool a stage of `part` needs and this host does not have."""
+    for _name, _argv, tool in STAGES[part]:
+        if shutil.which(tool) is None:
+            return tool
+    return None
+
+
+def expand_argv(argv: list[str], cwd: Path) -> list[str]:
+    """Expands the source globs of a stage against the directory it runs in.
+
+    A stage names its sources as a glob so that the corpus can grow a file
+    without the gate list naming it; the glob is resolved when the stage runs,
+    against the copy of the corpus in the temporary directory.
+    """
+    expanded: list[str] = []
+    for arg in argv:
+        if "*" in arg:
+            expanded.extend(sorted(glob.glob(arg, root_dir=cwd, recursive=True)))
+        else:
+            expanded.append(arg)
+    return expanded
+
+
 def gate_run(part: str, workdir: Path, target: Path) -> dict[str, Sample]:
     """Runs every stage of `part`, each timed on its own."""
     env = {"CARGO_TARGET_DIR": str(target), **pinned_versions()}
-    return {name: run_timed(argv, workdir / part, env) for name, argv, _tool in STAGES[part]}
+    cwd = workdir / part
+    return {
+        name: run_timed(expand_argv(argv, cwd), cwd, env)
+        for name, argv, _tool in STAGES[part]
+    }
 
 
 def corpus_gates(repo_root: Path, runs: int, only: set[str] | None) -> list[dict]:
@@ -373,15 +469,15 @@ def corpus_gates(repo_root: Path, runs: int, only: set[str] | None) -> list[dict
     for part, klass, overlay in scenarios(corpus):
         if only and part not in only:
             continue
-        gates_part = "rust" if part in ("rust", "cross") else part
+        gates_part = gates_part_for(part)
         scenario = f"{part}/{klass}"
         if gates_part not in STAGES:
             tool = LANGUAGE_TOOLS.get(part, "its toolchain")
-            report.append({"scenario": scenario, "not_evaluated": NO_GATE_REASON.format(tool=tool)})
+            report.append({"scenario": scenario, "not_evaluated": NO_GATE_REASON.format(part=part, tool=tool)})
             continue
-        tool = STAGES[gates_part][0][2]
-        if shutil.which(tool) is None:
-            report.append({"scenario": scenario, "not_evaluated": NO_GATE_REASON.format(tool=tool)})
+        absent = missing_tool(gates_part)
+        if absent:
+            report.append({"scenario": scenario, "not_evaluated": TOOL_MISSING_REASON.format(part=part, tool=absent)})
             continue
         for state in ("cold", "after_edit"):
             per_stage: dict[str, list[Sample]] = {}
@@ -509,6 +605,71 @@ def gh_json(*args: str) -> object:
     return json.loads(subprocess.run(["gh", "api", *args], capture_output=True, text=True, check=True, timeout=QUICK_SECONDS).stdout)
 
 
+def last_step_completed_at(job: dict) -> str | None:
+    """When the work of a lane ended: the completion of its last step."""
+    steps = [step["completed_at"] for step in job.get("steps", []) if step.get("completed_at")]
+    return max(steps) if steps else None
+
+
+def job_id_of(details_url: str | None) -> str | None:
+    """The workflow job behind a check run, when the check came from one."""
+    if not details_url:
+        return None
+    match = re.search(r"/actions/runs/\d+/job/(\d+)", details_url)
+    return match.group(1) if match else None
+
+
+def publication_lag_ms(ended_at: str, published_at: str) -> float:
+    """Milliseconds between the end of the lane's work and the publication."""
+    return seconds_between(ended_at, published_at) * 1000.0
+
+
+def check_publication(repo: str, count: int) -> dict:
+    """How long the publication of a check took, measured where it happens.
+
+    The hosted check duration is not the publication time. The lane's work
+    ends when its last step completes; the check is published when the hosting
+    records the conclusion of the check run. The lag between those two instants
+    is the publication time, read from the API at both ends. The hosted check
+    duration is reported beside it so that neither is read as the other.
+    """
+    listed = gh_json(f"repos/{repo}/pulls?state=closed&per_page={min(count * 2, 100)}")
+    merged = [p for p in listed if p.get("merged_at")][:count]  # type: ignore[union-attr]
+    lags: list[float] = []
+    checks: list[dict] = []
+    for pull in merged:
+        runs = gh_json(f"repos/{repo}/commits/{pull['head']['sha']}/check-runs")["check_runs"]  # type: ignore[index]
+        for run in runs:
+            job_id = job_id_of(run.get("details_url"))
+            ended = None
+            if job_id:
+                ended = last_step_completed_at(gh_json(f"repos/{repo}/actions/jobs/{job_id}"))  # type: ignore[arg-type]
+            if not job_id or not ended or not run.get("completed_at"):
+                checks.append({
+                    "check": run.get("name"),
+                    "measured": False,
+                    "reason": "the check has no workflow job to compare the publication with",
+                })
+                continue
+            lag = publication_lag_ms(ended, run["completed_at"])
+            lags.append(lag)
+            checks.append({
+                "check": run.get("name"),
+                "measured": True,
+                "lane_work_ended_at": ended,
+                "published_at": run["completed_at"],
+                "publication_lag_ms": lag,
+                "hosted_check_duration_ms": seconds_between(run["started_at"], run["completed_at"]) * 1000.0,
+            })
+    return {
+        "repo": repo,
+        "pull_requests": len(merged),
+        "publication_lag_ms": distribution(lags),
+        "timestamp_resolution": "the API records instants with a one-second resolution",
+        "checks": checks,
+    }
+
+
 def pr_checks(repo: str, count: int) -> dict:
     listed = gh_json(f"repos/{repo}/pulls?state=closed&per_page={min(count * 2, 100)}")
     merged = [p for p in listed if p.get("merged_at")][:count]  # type: ignore[union-attr]
@@ -539,6 +700,9 @@ def main(argv: list[str] | None = None) -> int:
     pr = sub.add_parser("pr-checks")
     pr.add_argument("--repo", required=True)
     pr.add_argument("--count", type=int, default=30)
+    pub = sub.add_parser("check-publication")
+    pub.add_argument("--repo", required=True)
+    pub.add_argument("--count", type=int, default=30)
     args = parser.parse_args(argv)
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -550,10 +714,13 @@ def main(argv: list[str] | None = None) -> int:
         result = guard_delta(repo_root, args.guard_bin.resolve(), args.runs, only)
     elif args.command == "worktree":
         result = worktree_costs(args.source.resolve(), args.runs, args.far)
+    elif args.command == "check-publication":
+        result = check_publication(args.repo, args.count)
     else:
         result = pr_checks(args.repo, args.count)
     json.dump(
-        {"command": " ".join(sys.argv), "host": host(load_before),
+        {"command": shlex.join([sys.executable, *sys.argv]), "host": host(load_before),
+         "wall_time_source": WALL_TIME_SOURCE[args.command],
          "percentiles": "nearest-rank; with fewer than 20 runs the p95 is the maximum", "result": result},
         sys.stdout, indent=2,
     )
