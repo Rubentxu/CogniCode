@@ -71,7 +71,7 @@ pub type FactsReader =
 /// One question — "where is the symbol named this?" — and the locations
 /// that answer it. The index behind it is the adapter's; the answers are
 /// the domain's.
-pub trait SymbolIndex: Send + Sync {
+pub trait SymbolLookup: Send + Sync {
     /// The locations of the symbols named `name`.
     ///
     /// An empty name asks for every symbol of the index.
@@ -177,5 +177,5 @@ pub trait GraphBuild: Send + Sync {
     /// The index is built from the head of the graph and from nothing
     /// else: one filling path, so the answer cannot depend on who
     /// filled it first. The directory bounds what the index can see.
-    fn symbol_index(&self, graph: &CallGraph, directory: &Path) -> Arc<dyn SymbolIndex>;
+    fn symbol_index(&self, graph: &CallGraph, directory: &Path) -> Arc<dyn SymbolLookup>;
 }

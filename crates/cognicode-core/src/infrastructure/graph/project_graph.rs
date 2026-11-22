@@ -31,11 +31,11 @@ use crate::application::error::{AppError, AppResult};
 use crate::application::graph_timings::GraphPhaseTimings;
 use crate::application::ingest::types::{FileFacts, FileRelation};
 use crate::application::ports::graph_build::{
-    FactsReader, GraphBuild, GraphBuildOutcome, RepositoryFactory, SymbolIndex,
+    FactsReader, GraphBuild, GraphBuildOutcome, RepositoryFactory, SymbolLookup,
 };
 use crate::application::services::analysis_service::TreeState;
 use crate::application::services::file_facts_cache::FileFactsCache;
-use crate::application::services::usage_search::{FileOccurrences, Occurrence};
+use crate::application::services::usage_search::FileOccurrences;
 use crate::domain::aggregates::call_graph::SymbolId;
 use crate::domain::aggregates::{CallGraph, Symbol};
 use crate::domain::graph_report::{BuildReport, BuildStatus, SkipReason, SkippedFile};
@@ -574,7 +574,7 @@ impl GraphBuild for ProjectGraphBuilder {
             },
             coverage: Some(coverage),
             timings: Some(timings),
-            reuse: self.reuse.metrics.lock().unwrap().clone(),
+            reuse: *self.reuse.metrics.lock().unwrap(),
         })
     }
 
@@ -753,15 +753,7 @@ impl GraphBuild for ProjectGraphBuilder {
                 path: path.to_string_lossy().into_owned(),
                 reason: SkipReason::Parse(error.to_string()),
             })?;
-        let occurrences = found
-            .into_iter()
-            .map(|occurrence| Occurrence {
-                line: occurrence.line,
-                column: occurrence.column,
-                context: occurrence.context,
-                is_declaration: occurrence.is_declaration,
-            })
-            .collect();
+        let occurrences = found;
         Ok(FileOccurrences {
             source,
             occurrences,
@@ -800,7 +792,7 @@ impl GraphBuild for ProjectGraphBuilder {
     }
 
     /// The index of the symbols of a graph, bounded by a directory.
-    fn symbol_index(&self, graph: &CallGraph, directory: &Path) -> Arc<dyn SymbolIndex> {
+    fn symbol_index(&self, graph: &CallGraph, directory: &Path) -> Arc<dyn SymbolLookup> {
         let mut index = LightweightIndex::new();
         for symbol in graph.symbols() {
             let file = symbol.location().file();
@@ -819,7 +811,7 @@ impl GraphBuild for ProjectGraphBuilder {
 /// The port asks one question and the index answers it; the index behind
 /// the answer is the adapter's, and the locations it hands back are the
 /// domain's.
-impl SymbolIndex for LightweightIndex {
+impl SymbolLookup for LightweightIndex {
     fn lookup(&self, name: &str) -> Vec<SymbolLocation> {
         self.find_symbol(name)
     }

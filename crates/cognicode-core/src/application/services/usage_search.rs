@@ -17,7 +17,7 @@ use crate::application::analysis_basis::Budget;
 use crate::application::error::AppResult;
 use crate::application::services::analysis_service::AnalysisService;
 use crate::application::services::analyze::Coverage;
-use crate::domain::value_objects::{published_column, published_line};
+use crate::domain::value_objects::{IdentifierOccurrence, published_column, published_line};
 use std::time::Instant;
 
 /// The budget the product's own surfaces give the usage search.
@@ -137,23 +137,6 @@ pub struct UsageSearch {
     pub truncation_reason: Option<String>,
 }
 
-/// One place where an identifier occurs in a file: what the reader of the
-/// file hands to the search, with positions as the reader counts them
-/// (0-based).
-pub struct Occurrence {
-    pub line: u32,
-    pub column: u32,
-    /// The line of code the identifier is on.
-    pub context: String,
-    /// Whether this occurrence is the name a declaration declares.
-    ///
-    /// The reader of the file knows it: it is the node the declaration
-    /// writes its name in. The search does not guess it from the text
-    /// around the occurrence —a line that says `fn` is not a
-    /// declaration, and a name that nothing declares is not one either—.
-    pub is_declaration: bool,
-}
-
 /// What reading one file said about an identifier.
 ///
 /// The source travels with the occurrences because the search cuts the
@@ -161,7 +144,7 @@ pub struct Occurrence {
 /// is the text the context comes from.
 pub struct FileOccurrences {
     pub source: String,
-    pub occurrences: Vec<Occurrence>,
+    pub occurrences: Vec<IdentifierOccurrence>,
 }
 
 impl AnalysisService {

@@ -26,24 +26,11 @@ thread_local! {
 }
 
 /// Represents an occurrence of an identifier in source code
-#[derive(Debug, Clone)]
-pub struct IdentifierOccurrence {
-    /// Line number (0-indexed)
-    pub line: u32,
-    /// Column number (0-indexed)
-    pub column: u32,
-    /// Length of the identifier
-    pub length: u32,
-    /// Context (the line of code)
-    pub context: String,
-    /// Whether this occurrence is the name a declaration declares.
-    ///
-    /// The answer is the syntax's, not a guess about the text around it: an
-    /// occurrence is a declaration when it is the node a declaration writes
-    /// its name in. A line that mentions `fn` is not a declaration, and a
-    /// name that nothing declares is not one either.
-    pub is_declaration: bool,
-}
+///
+/// The record itself is a domain value object; the parser only fills it
+/// in. It is re-exported here so the consumers that already spelled it
+/// keep compiling unchanged.
+pub use crate::domain::value_objects::IdentifierOccurrence;
 
 /// The one thing about a `Language` that is genuinely an adapter concern.
 ///

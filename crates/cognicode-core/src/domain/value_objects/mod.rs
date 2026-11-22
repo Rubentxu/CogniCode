@@ -11,6 +11,7 @@ pub mod edge_kind;
 pub mod edge_metadata;
 pub mod file_manifest;
 pub mod file_time;
+pub mod identifier_occurrence;
 pub mod language;
 pub mod lexical_path;
 pub mod location;
@@ -51,6 +52,7 @@ pub use dependency_type::DependencyType;
 pub use edge_kind::EdgeKind;
 pub use edge_metadata::EdgeMetadata;
 pub use file_manifest::{FileEntry, FileManifest};
+pub use identifier_occurrence::IdentifierOccurrence;
 pub use language::{Language, LanguageSymbols, MacroCallShape, NameRule};
 pub use location::{
     Location, PUBLISHED_COLUMN_BASE, PUBLISHED_LINE_BASE, published_column, published_line,

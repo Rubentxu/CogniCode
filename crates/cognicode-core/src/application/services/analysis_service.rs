@@ -22,7 +22,7 @@ use crate::application::graph_snapshot::LoadedGraph;
 pub use crate::application::graph_snapshot::TreeFile;
 use crate::application::ingest::types::FileFacts;
 use crate::application::ports::SharedGraph;
-use crate::application::ports::graph_build::{GraphBuild, SymbolIndex};
+use crate::application::ports::graph_build::{GraphBuild, SymbolLookup};
 use crate::application::services::usage_search::FileOccurrences;
 use crate::application::single_flight::SingleFlight;
 use crate::domain::aggregates::CallGraph;
@@ -85,7 +85,7 @@ pub struct AnalysisService {
     symbol_index: Mutex<
         std::collections::HashMap<
             (PathBuf, Option<crate::domain::value_objects::CheckpointId>),
-            std::sync::Arc<dyn SymbolIndex>,
+            std::sync::Arc<dyn SymbolLookup>,
         >,
     >,
     /// The capability that builds the graph of a tree.
@@ -213,9 +213,10 @@ impl AnalysisService {
         // list is a second place where a new field can be forgotten,
         // and a service that forgets a field is a service that
         // publishes a different answer depending on how it was built.
-        let mut service = Self::default();
-        service.graph_cache = cache;
-        service
+        Self {
+            graph_cache: cache,
+            ..Self::default()
+        }
     }
 
     /// The service that asks `oracle` whether the tree it holds is still
@@ -353,7 +354,7 @@ impl AnalysisService {
     /// changes. A revision that is not the current one is not the index
     /// — the stale entries are dropped — and a miss builds the index
     /// from the graph head, filtered by the canonical directory.
-    pub fn shared_symbol_index(&self, directory: &Path) -> std::sync::Arc<dyn SymbolIndex> {
+    pub fn shared_symbol_index(&self, directory: &Path) -> std::sync::Arc<dyn SymbolLookup> {
         let dir = std::fs::canonicalize(directory).unwrap_or_else(|_| directory.to_path_buf());
         let revision = self.graph_cache.current_id();
         let mut guard = self.symbol_index.lock().unwrap();
@@ -371,7 +372,7 @@ impl AnalysisService {
         arc
     }
 
-    fn ensure_symbol_index_for(&self, directory: &Path) -> std::sync::Arc<dyn SymbolIndex> {
+    fn ensure_symbol_index_for(&self, directory: &Path) -> std::sync::Arc<dyn SymbolLookup> {
         self.shared_symbol_index(directory)
     }
 
