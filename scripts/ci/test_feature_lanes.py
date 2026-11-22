@@ -267,6 +267,20 @@ def test_the_gate_runs_the_lane_it_declares() -> None:
         "--features" in source,
         "scripts/test-gate.sh no enciende features en el paso de tests",
     )
+    check(
+        re.search(r'--features\s+"\$\{FEATURE_LANE_FEATURE_ARGS\}"', source) is not None,
+        "el paso de tests del carril no enciende el inventario de features: la "
+        "declaracion y la corrida pueden no hablar del mismo carril",
+    )
+    check(
+        re.search(r'"\$\{FEATURE_LANE_PKG_ARGS\[@\]\}"', source) is not None,
+        "el paso de tests del carril no selecciona los paquetes declarados",
+    )
+    check(
+        re.search(r"for entry in \$\{FEATURE_LANE_FEATURES\}", source) is not None,
+        "scripts/test-gate.sh no construye el `--features` a partir del "
+        "inventario declarado",
+    )
 
 
 def test_the_gate_compiles_every_feature_in_its_verdict() -> None:
