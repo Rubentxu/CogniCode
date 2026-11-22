@@ -3,43 +3,29 @@
 //! This service delegates basic LSP operations (hover, completion) to external
 //! LSPs like rust-analyzer and pyright, while handling premium CogniCode
 //! operations (impact analysis, cycle detection, complexity) internally.
+//!
+//! ## Why this lives in the test tree
+//!
+//! The proxy is **test support**: it routes the code-intelligence questions
+//! the integration suite asks a real `rust-analyzer`, and no production path
+//! builds it. While it lived under `application/services/`, it was the only
+//! `application -> infrastructure::lsp` dependency in the tree, and the CR-06
+//! inventory had to carry an exception for a service nothing shipped.
+//!
+//! It stays here because the coverage it carries is real: the integration
+//! suite drives it against a real language server, which is the only place
+//! the LSP stack is exercised end to end. What is gone is the claim that it
+//! is part of the product.
 
-use crate::application::services::analysis_service::AnalysisService;
-use crate::domain::traits::code_intelligence::CodeIntelligenceProvider;
-use crate::domain::value_objects::Location;
-use crate::infrastructure::lsp::{LspClient, LspError, LspServerConfig};
+use cognicode_core::application::error::AppError;
+use cognicode_core::application::services::analysis_service::AnalysisService;
+use cognicode_core::domain::traits::code_intelligence::{
+    CodeIntelligenceError, CodeIntelligenceProvider,
+};
+use cognicode_core::domain::value_objects::Location;
+use cognicode_core::infrastructure::lsp::{LspClient, LspError, LspServerConfig};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
-
-/// Operations that can be handled by an external LSP
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExternalLspOperation {
-    Hover,
-    Completion,
-    GoToDefinition,
-    FindReferences,
-}
-
-/// Operations that are CogniCode premium features
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PremiumOperation {
-    AnalyzeImpact,
-    DetectCycles,
-    GetComplexity,
-    SafeRefactor,
-    GetCallHierarchy,
-}
-
-/// Result from an external LSP operation
-#[derive(Debug, Clone)]
-pub struct ExternalLspResult {
-    /// The raw LSP response (JSON)
-    pub response: serde_json::Value,
-    /// Whether the operation succeeded
-    pub success: bool,
-    /// Error message if failed
-    pub error: Option<String>,
-}
 
 /// Service that proxies LSP operations
 pub struct LspProxyService {
@@ -282,10 +268,10 @@ pub enum LspProxyError {
     LspError(#[from] LspError),
 
     #[error("Analysis error: {0}")]
-    AnalysisError(#[from] crate::application::error::AppError),
+    AnalysisError(#[from] AppError),
 
     #[error("Code intelligence error: {0}")]
-    CodeIntelligenceError(#[from] crate::domain::traits::code_intelligence::CodeIntelligenceError),
+    CodeIntelligenceError(#[from] CodeIntelligenceError),
 }
 
 #[cfg(test)]
@@ -465,25 +451,6 @@ mod tests {
             "textDocument/definition"
         ));
         assert!(!LspProxyService::is_premium_operation("find_references"));
-    }
-
-    #[test]
-    fn test_external_lsp_result() {
-        let success_result = ExternalLspResult {
-            response: serde_json::json!({"contents": "hello"}),
-            success: true,
-            error: None,
-        };
-        assert!(success_result.success);
-        assert!(success_result.error.is_none());
-
-        let error_result = ExternalLspResult {
-            response: serde_json::json!({}),
-            success: false,
-            error: Some("LSP not available".to_string()),
-        };
-        assert!(!error_result.success);
-        assert!(error_result.error.is_some());
     }
 
     #[test]

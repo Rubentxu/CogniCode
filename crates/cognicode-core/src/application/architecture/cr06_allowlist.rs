@@ -250,13 +250,6 @@ pub fn exceptions() -> Vec<TemporaryException> {
             "team:st-03",
             "ST-03: extract_docstring is pure-domain; move into domain::semantic.",
         ),
-        ex(
-            "application_no_infrastructure",
-            "application/program_analysis/ast_lift.rs",
-            "infrastructure::parser::",
-            "team:st-03",
-            "ST-03: parser types behind a port (ast_lift).",
-        ),
         // ====================================================================
         // application_no_infrastructure — ST-04 (HandlerContext refactor)
         // ====================================================================
@@ -276,45 +269,10 @@ pub fn exceptions() -> Vec<TemporaryException> {
         ),
         ex(
             "application_no_infrastructure",
-            "application/ingest/extract_stage.rs",
-            "infrastructure::parser::",
-            "team:st-04",
-            "ST-04: parser types via port (LanguageConfig).",
-        ),
-        ex(
-            "application_no_infrastructure",
             "application/ingest/extractor.rs",
             "infrastructure::parser::",
             "team:st-04",
             "ST-04: parser types via port (LanguageConfig).",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/ingest/analyzer.rs",
-            "infrastructure::graph::graph_cache::",
-            "team:st-04",
-            "ST-04: graph-cache via port (GraphCache).",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/ingest/refresh.rs",
-            "infrastructure::graph::graph_cache::",
-            "team:st-04",
-            "ST-04: graph-cache via port (GraphCache).",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/ingest/refresh.rs",
-            "infrastructure::graph::snapshot_provider::",
-            "team:st-04",
-            "ST-04: snapshot-provider via port (SnapshotProvider).",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/lsp_proxy_service.rs",
-            "infrastructure::lsp",
-            "team:st-04",
-            "ST-04: the import group `infrastructure::lsp::{LspClient, LspError, LspServerConfig}`, which the evaluator reports as the bare module path.",
         ),
         // ====================================================================
         // application_no_infrastructure — dependencies written INLINE
@@ -573,10 +531,35 @@ mod tests {
         // test code. The audit that reconciles the inventory with the source
         // is now a test instead of a promise — every entry has to suppress
         // at least one violation, measured by the evaluator itself.
+        //
+        // 29 -> 23. Six entries retired, none added. All six forgave a
+        // dependency of a file that no production path calls, so the
+        // exception was not debt: it was the inventory's way of describing
+        // code that nothing shipped. The five files were the extract stage,
+        // the refresh stage, the analyze stage, the AST lift and the LSP
+        // proxy; the caller search in the five repositories of the workspace
+        // found no production caller for any of them. Four are gone
+        // (`extract_stage.rs`, `refresh.rs`, `analyzer.rs` and `ast_lift.rs`
+        // with its test file), and the fifth — the LSP proxy — moved to the
+        // integration-test tree, where the suite that is the only thing that
+        // exercises it still finds it: a test-scoped dependency is not a
+        // production one, so the entry has nothing left to forgive.
+        //
+        // What each of the four deletions cost is written down here, because
+        // a deleted entry with no record of why is indistinguishable from one
+        // deleted by accident. `extract_stage.rs` carried the language table
+        // that had fallen behind `ALL_LANGUAGES` (30 rows against 31:
+        // Kotlin was missing) without anything noticing, because nothing
+        // ran it. `refresh.rs` and `analyzer.rs` were stages of a pipeline
+        // whose later stages never ran: `analyzer.rs` even hard-coded
+        // `community_count` to zero for a cluster stage that does not exist.
+        // `ast_lift.rs` was gated behind the `program-analysis-server`
+        // feature, which no crate in the workspace enables, so neither the
+        // module nor its 664 lines of tests were ever compiled.
         assert_eq!(
             list.len(),
-            29,
-            "expected exactly 29 entries; if you removed/added a drift \
+            23,
+            "expected exactly 23 entries; if you removed/added a drift \
              without updating this counter, the allowlist is out of sync \
              with the source. Update both the allowlist and this test in \
              the same commit."
