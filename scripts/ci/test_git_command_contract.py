@@ -51,8 +51,20 @@ import comment_scan  # noqa: E402  (the one comment scanner of this repository)
 # The ONE place a `git` process is built.
 CONSTRUCTOR = "crates/cognicode-core/src/infrastructure/git/git_command.rs"
 
-# The crates whose `src/` is production code of this product.
-CRATES = ("cognicode-core", "cognicode-cli", "cognicode-mcp")
+# The crates whose `src/` is production code of this product. Every crate
+# of the workspace is scanned, except the ones declared below: a crate
+# that did not exist when this contract was written must not be able to
+# spawn git outside the constructor.
+CRATES = (
+    "cognicode",
+    "cognicode-core",
+    "cognicode-cli",
+    "cognicode-graph-algos",
+    "cognicode-graph-wasm",
+    "cognicode-ladybug",
+    "cognicode-macros",
+    "cognicode-mcp",
+)
 
 # Crates excluded from the production definition, with the reason.
 EXCLUDED_CRATES = {

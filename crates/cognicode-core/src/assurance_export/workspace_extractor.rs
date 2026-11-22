@@ -99,10 +99,12 @@ impl WorkspaceInfo {
 
 fn git_rev(root: &Path) -> Option<String> {
     // The ONE hardened constructor: `HEAD` travels behind
-    // `--end-of-options`, so it is data and never an option.
+    // `--end-of-options`, so it is data and never an option; `--verify
+    // --quiet` turns a reference that does not resolve into a NAMED
+    // absence instead of an echo of the argument.
     let out = GitCommand::new()
         .in_repo(root)
-        .output_with_operands(&["rev-parse"], &["HEAD"])
+        .output_with_operands(&["rev-parse", "--verify", "--quiet"], &["HEAD"])
         .ok()?;
     if !out.status.success() {
         return None;
