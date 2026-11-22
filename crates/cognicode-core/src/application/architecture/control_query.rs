@@ -261,9 +261,7 @@ pub fn wire_canonical_control_query() -> ControlQueryService {
             .result
             .expect("canonical constraint admission must succeed");
     }
-    let registry = ArchitectureRegistry::new()
-        .with_admission(admission)
-        .with_temporary_exceptions(crate::application::architecture::cr06_allowlist::exceptions());
+    let registry = ArchitectureRegistry::new().with_admission(admission);
     ControlQueryService::new(registry)
 }
 

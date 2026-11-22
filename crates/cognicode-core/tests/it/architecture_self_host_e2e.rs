@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 
 use cognicode_core::application::architecture::{
     ArchitectureDateClock, ArchitectureRegistry, ArchitectureSource, ControlQueryService,
-    SourceFile, canonical_constraints, canonical_promoted_admitter, cr06_allowlist,
+    SourceFile, canonical_constraints, canonical_promoted_admitter,
 };
 use cognicode_core::domain::architecture::{
     Admitter, AdmitterRole, ArchitectureViolation, LayerId,
@@ -168,8 +168,7 @@ fn self_host_evaluator_finds_zero_drift_on_clean_source() {
     // The test is only meaningful if we actually have source files.
     assert!(!source.files.is_empty(), "no source files collected");
 
-    let mut registry =
-        ArchitectureRegistry::new().with_temporary_exceptions(cr06_allowlist::exceptions());
+    let mut registry = ArchitectureRegistry::new();
     let admitter = canonical_promoted_admitter();
     let clock = cognicode_core::application::architecture::admission::SystemArchitectureClock;
     for candidate in canonical_constraints() {
@@ -602,8 +601,7 @@ fn cr06_a_new_module_under_an_allowlisted_subtree_is_still_drift() {
         .source
         .push_str("\nuse crate::infrastructure::graph::brand_new_module::Thing;\n");
 
-    let mut registry =
-        ArchitectureRegistry::new().with_temporary_exceptions(cr06_allowlist::exceptions());
+    let mut registry = ArchitectureRegistry::new();
     let admitter = canonical_promoted_admitter();
     let clock = cognicode_core::application::architecture::admission::SystemArchitectureClock;
     for candidate in canonical_constraints() {
@@ -677,8 +675,7 @@ fn a_production_import_of_the_interface_layer_fails_the_self_host() {
     // every `#[cfg(test)]` scope of the file.
     target.source.insert_str(0, IMPORT);
 
-    let mut registry =
-        ArchitectureRegistry::new().with_temporary_exceptions(cr06_allowlist::exceptions());
+    let mut registry = ArchitectureRegistry::new();
     let admitter = canonical_promoted_admitter();
     let clock = cognicode_core::application::architecture::admission::SystemArchitectureClock;
     for candidate in canonical_constraints() {
@@ -784,14 +781,18 @@ const BEFORE_EXPIRY: &str = "2026-12-30";
 /// below was measured with this very instrument over the base and over
 /// the tree that retired them — 67 and then 41 — and the test prints the
 /// measurement it makes, so the ceiling is never alone.
-const EXPIRED_PRODUCTION_DEPENDENCIES: usize = 41;
+///
+/// The last ten are gone too. The application reaches its adapters
+/// through ports now — the parser and the strategies of a refactor, the
+/// community detection of a graph, the reading of a source file — and
+/// the inventory has nothing left to forgive. The measurement is **0**,
+/// and it was measured with this instrument: the same tree, the same
+/// date, the same evaluator.
+const EXPIRED_PRODUCTION_DEPENDENCIES: usize = 0;
 
-/// A registry over the canonical constraints, the CR-06 inventory and a
-/// **fixed** date.
+/// A registry over the canonical constraints and a **fixed** date.
 fn registry_with_date(date: &'static str) -> ArchitectureRegistry {
-    let mut registry = ArchitectureRegistry::new()
-        .with_temporary_exceptions(cr06_allowlist::exceptions())
-        .with_date_clock(FixedDateClock(date));
+    let mut registry = ArchitectureRegistry::new().with_date_clock(FixedDateClock(date));
     let admitter = canonical_promoted_admitter();
     let clock = cognicode_core::application::architecture::admission::SystemArchitectureClock;
     for candidate in canonical_constraints() {
@@ -877,17 +878,27 @@ fn self_host_expiry_surfaces_the_pinned_number_of_production_dependencies() {
     );
 
     assert!(
-        !violations.is_empty(),
-        "the expired inventory must still surface the drift it forgives; \
-         an empty list means the evaluator stopped working"
+        violations.is_empty(),
+        "the expired inventory surfaces {} production dependencies, and the \
+         inventory has nothing left to forgive: every application dependency \
+         on infrastructure went through a port:\n{}",
+        violations.len(),
+        violations
+            .iter()
+            .map(|v| format!(
+                "  {} @ {} -> {}",
+                v.constraint_id, v.file_path, v.dependency_path
+            ))
+            .collect::<Vec<_>>()
+            .join("\n"),
     );
-    assert!(
-        violations.len() <= EXPIRED_PRODUCTION_DEPENDENCIES,
-        "the expired inventory surfaces {} production dependencies, more \
-         than the {} it is allowed to surface; the debt grew. Retiring \
-         entries lowers this number, adding coupling raises it.",
+    assert_eq!(
         violations.len(),
         EXPIRED_PRODUCTION_DEPENDENCIES,
+        "the expired inventory surfaces {} production dependencies, and the \
+         inventory has nothing left to forgive: every application dependency \
+         on infrastructure went through a port.",
+        violations.len(),
     );
 }
 
@@ -923,43 +934,50 @@ fn self_host_before_the_expiry_keeps_the_current_verdict() {
     );
 }
 
-/// Every exception has to suppress something.
+/// The inventory carries no exception.
 ///
-/// An entry that forgives nothing is a hole in the inventory: it looks
-/// like debt that is under control, it hides a production import of the
-/// same path (the match ignores line numbers), and it inflates the
-/// count the next audit compares against.
+/// The inventory was the freeze-and-track mechanism for the drift the
+/// application layer owed to infrastructure: every exception named one
+/// debt, with an owner and an expiry, and the registry suppressed it
+/// until the expiry passed. The last ten are gone, so the inventory is
+/// gone with them.
 ///
-/// Three entries were in that state — they named a dependency no file
-/// imports any more — and they are gone. This test is what keeps the
-/// next one from entering: the question is asked of the evaluator's own
-/// output, not of a second parser.
+/// The mechanism stays — the registry still knows how to suppress a
+/// violation an exception names — but there is nothing to suppress, and
+/// this test is what says so: an inventory that grew again would hide a
+/// production dependency of the application layer behind a date.
 #[test]
-fn self_host_every_exception_suppresses_at_least_one_violation() {
+fn self_host_the_inventory_carries_no_exception() {
     let Some(source) = self_host_source() else {
         eprintln!("self-host skipped: source tree not found");
         return;
     };
 
-    // With the date after the expiry every entry is expired, so the
-    // evaluation reports every violation the inventory would suppress.
     let registry = registry_with_date(AFTER_EXPIRY);
-    let violations = violations_of(&registry, &source);
-
-    let mut dead: Vec<String> = Vec::new();
-    for entry in cr06_allowlist::exceptions() {
-        if !violations.iter().any(|v| entry.matches(v)) {
-            dead.push(format!(
-                "{} @ {} -> {}",
-                entry.constraint_id, entry.file_path, entry.dependency_path
-            ));
-        }
-    }
     assert!(
-        dead.is_empty(),
-        "these CR-06 entries suppress no violation, so they forgive \
-         nothing and hide the drift they were written for:\n{}",
-        dead.join("\n")
+        registry.temporary_exceptions().is_empty(),
+        "the CR-06 inventory is empty: every application dependency on \
+         infrastructure went through a port. The registry still carries \
+         {:?} exception(s), and each of them hides a production dependency \
+         until its expiry passes.",
+        registry.temporary_exceptions().len(),
+    );
+    let violations = violations_of(&registry, &source);
+    assert!(
+        violations.is_empty(),
+        "the source holds no application dependency on infrastructure, so \
+         the empty inventory forgives nothing that is there:\n{}",
+        violations
+            .iter()
+            .map(|v| format!(
+                "{} @ {}:{} -> {}",
+                v.constraint_id.as_str(),
+                v.file_path,
+                v.line,
+                v.dependency_path
+            ))
+            .collect::<Vec<_>>()
+            .join("\n")
     );
 }
 
@@ -985,11 +1003,11 @@ fn self_host_the_product_query_sees_the_same_number_as_the_self_host() {
         "the product query must report the same number of violations as \
          the self-host over the same source and the same date"
     );
-    assert!(
-        model.violations.len() <= EXPIRED_PRODUCTION_DEPENDENCIES,
-        "the expired inventory surfaces {} production dependencies, more \
-         than the {} it is allowed to surface; the debt grew.",
+    assert_eq!(
         model.violations.len(),
         EXPIRED_PRODUCTION_DEPENDENCIES,
+        "the expired inventory surfaces {} production dependencies, and the \
+         inventory has nothing left to forgive.",
+        model.violations.len(),
     );
 }
