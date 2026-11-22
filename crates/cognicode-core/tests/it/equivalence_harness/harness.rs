@@ -48,7 +48,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cognicode_core::application::fact_bridge::FactBatchBuilder;
-use cognicode_core::application::ingest::extractor::extract_file;
 use cognicode_core::application::services::analysis_service::AnalysisService;
 use cognicode_core::domain::evidence_kernel::SymbolFqn;
 use cognicode_core::domain::evidence_kernel::SymbolKindDetail;
@@ -61,6 +60,7 @@ use cognicode_core::infrastructure::evidence_kernel::in_memory::{
     InMemoryFactStore, InMemorySchemaRegistry,
 };
 use cognicode_core::infrastructure::graph::CallGraphProjection;
+use cognicode_core::infrastructure::ingest::extractor::extract_file;
 use cognicode_core::infrastructure::parser::LanguageConfig;
 use ignore::WalkBuilder;
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};

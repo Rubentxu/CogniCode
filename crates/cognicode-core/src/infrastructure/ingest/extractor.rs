@@ -9,6 +9,11 @@ use std::path::Path;
 use crate::application::ingest::types::{
     ExtractionEdge, ExtractionResult, TargetRef, TypeRefContext,
 };
+
+// The vocabulary of a reading is the application's; the walker publishes
+// it under the names it always published, so the consumers that already
+// spelled them keep compiling unchanged.
+pub use crate::application::ingest::types::{HandlerOutcome, SyntaxFault};
 // Un-gated: the identity grammar is shared by the legacy path and the fact
 // path (E38.1 CP-1), so `SymbolFqn` compiles unconditionally.
 use crate::domain::aggregates::{GraphNode, NodeId};
@@ -22,30 +27,6 @@ use crate::infrastructure::parser::naming;
 use cognicode_graph_algos::algorithms::Statement;
 
 use tree_sitter::{Node, Parser};
-
-/// How a language is read, as callers outside the extractor name it.
-pub(crate) type SourceLanguage = LanguageConfig;
-
-/// The language configuration for a file extension, when one is supported.
-pub(crate) fn language_for_extension(extension: &str) -> Option<&'static SourceLanguage> {
-    LanguageConfig::from_extension(extension)
-}
-
-/// What happened to the reader of the language.
-///
-/// The outcome of the reader is a fact of its own, apart from the result it
-/// produces. A reader that fell over and a reader that had nothing to say
-/// leave the same result behind —one without declarations— and a consumer
-/// that cannot tell them apart reads a failure as a file that says nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HandlerOutcome {
-    /// The language has no reader of its own.
-    Absent,
-    /// The reader ran and finished.
-    Ran,
-    /// The reader fell over; the cause says why.
-    Failed(String),
-}
 
 /// Extract structural information from a source file using a `LanguageConfig`.
 ///
@@ -87,39 +68,6 @@ pub fn extract_file_with_outcome(
 
 /// Where a parsed file stopped being valid syntax.
 ///
-/// Tree-sitter never refuses a file: it recovers around what it cannot
-/// parse and hands back a tree with `ERROR` or `MISSING` nodes, and the
-/// walker then reads whatever declarations survived. A consumer that needs
-/// the reading to be whole must ask for the fault, because the result alone
-/// looks like any other.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct SyntaxFault {
-    /// 1-based line of the first error node.
-    pub line: u32,
-    /// 1-based column of the first error node.
-    pub column: u32,
-    /// What the parser expected and did not find, when it inserted a
-    /// `MISSING` node; `None` for an `ERROR` node, which holds input the
-    /// grammar could not place.
-    pub missing: Option<String>,
-}
-
-impl SyntaxFault {
-    /// A stable, one-line rendering for answers.
-    pub fn describe(&self) -> String {
-        match &self.missing {
-            Some(token) => format!(
-                "syntax error at line {}, column {}: missing `{token}`",
-                self.line, self.column
-            ),
-            None => format!(
-                "syntax error at line {}, column {}: unexpected input",
-                self.line, self.column
-            ),
-        }
-    }
-}
-
 /// Whether a node is damage the grammar reports, not a recovery artifact.
 ///
 /// An `ERROR` node holds input the grammar could not place. A `MISSING` node

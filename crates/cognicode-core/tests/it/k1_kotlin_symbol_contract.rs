@@ -29,10 +29,10 @@
 //! que consume la UAT efímera, para que el contrato y la aceptación
 //! miren el mismo código.
 
-use cognicode_core::application::ingest::extractor::extract_file;
 use cognicode_core::application::services::analysis_service::AnalysisService;
 use cognicode_core::domain::value_objects::{NodeKind, SymbolKind};
 use cognicode_core::infrastructure::graph::per_file_graph::{BuildStatus, SkipReason};
+use cognicode_core::infrastructure::ingest::extractor::extract_file;
 use cognicode_core::infrastructure::parser::language_config::LanguageConfig;
 use cognicode_core::infrastructure::parser::{Language, TreeSitterParser};
 use cognicode_core::infrastructure::semantic::{OutlineNode, SymbolCodeService, build_outline};

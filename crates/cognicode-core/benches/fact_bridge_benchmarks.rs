@@ -31,11 +31,11 @@ mod bridge_benches {
     use criterion::{Criterion, black_box};
 
     use cognicode_core::application::fact_bridge::FactBatchBuilder;
-    use cognicode_core::application::ingest::extractor::extract_file;
     use cognicode_core::domain::evidence_kernel::bootstrap::bootstrap_registry;
     use cognicode_core::domain::evidence_kernel::fact::Fact;
     use cognicode_core::domain::evidence_kernel::ids::SnapshotId;
     use cognicode_core::domain::evidence_kernel::ports::{FactStore, SchemaRegistry};
+    use cognicode_core::infrastructure::ingest::extractor::extract_file;
     // The generic-projection surface is dual-gated (`evidence-kernel` AND
     // `multimodal`, DEAD-1): gate these references so the bench compiles
     // with `evidence-kernel` alone (the two fact-path benches stay valid).

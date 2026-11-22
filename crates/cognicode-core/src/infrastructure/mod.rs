@@ -11,12 +11,14 @@ pub mod complexity;
 #[cfg(feature = "evidence-kernel")]
 pub mod evidence_kernel;
 #[cfg(feature = "multimodal")]
+#[cfg(feature = "multimodal")]
 pub mod extraction;
 pub mod findings;
 pub mod git;
 pub mod github;
 pub mod graph;
 pub mod helm;
+pub mod ingest;
 // M7 — in-memory append-only Intelligence Event Log (reference oracle).
 pub mod intelligence_log;
 pub mod lsp;

@@ -481,7 +481,14 @@ fn semantics(
     let limits = FactsLimits::default();
     let charts = HelmRevisionCharts::from_path();
     let produce = |revision| {
-        produce_revision_facts_rendering(scm, revision, objects.as_ref(), &limits, &charts)
+        produce_revision_facts_rendering(
+            scm,
+            revision,
+            objects.as_ref(),
+            &limits,
+            &charts,
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+        )
     };
     let (base, candidate) = match (produce(base_revision), produce(candidate_revision)) {
         (Ok(base), Ok(candidate)) => (base, candidate),

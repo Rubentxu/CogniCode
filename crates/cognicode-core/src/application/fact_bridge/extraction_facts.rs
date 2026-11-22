@@ -96,13 +96,13 @@ pub fn collect(builder: &mut FactBatchBuilder, result: &ExtractionResult) {
 mod tests {
     use std::path::PathBuf;
 
-    use crate::application::ingest::extractor::extract_file;
     use crate::application::ingest::types::{ExtractionEdge, ExtractionResult, TargetRef};
+    use crate::application::ports::extraction::SourceExtraction;
     use crate::domain::aggregates::{GraphNode, NodeId};
     use crate::domain::evidence_kernel::fact::{FactValue, ProducerKind};
     use crate::domain::evidence_kernel::ids::{EntityId, SnapshotId};
-    use crate::domain::value_objects::{NodeKind, Provenance, SymbolKind};
-    use crate::infrastructure::parser::language_config::RUST_CONFIG;
+    use crate::domain::value_objects::{Language, NodeKind, Provenance, SymbolKind};
+    use crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction;
 
     use super::*;
 
@@ -266,7 +266,7 @@ mod tests {
         assert!(builder.finish().is_empty());
     }
 
-    /// End-to-end over a real `extract_file` run: a Rust source with a use
+    /// End-to-end over a real extraction run: a Rust source with a use
     /// statement, a struct, and calls produces defines/contains/calls facts
     /// with correct `kind=` details.
     #[test]
@@ -281,12 +281,13 @@ pub fn build() -> Widget {
     Widget
 }
 "#;
-        let result = extract_file(
-            &RUST_CONFIG,
+        let reading = TreeSitterSourceExtraction.extract(
+            Language::Rust,
             std::path::Path::new("synthetic.rs"),
             source,
             "hash",
         );
+        let result = reading.result;
         assert!(result.is_ok(), "extraction failed: {:?}", result.error);
 
         let mut builder = FactBatchBuilder::new(SNAPSHOT);

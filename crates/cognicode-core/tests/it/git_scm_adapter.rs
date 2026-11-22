@@ -720,8 +720,14 @@ fn producing_the_facts_of_a_revision_lists_the_tree_once() {
     let adapter = GitScmAdapter::with_git_program(repo.path(), program.to_str().expect("utf-8"));
     let head = adapter.resolve(&source(), "HEAD").expect("HEAD");
 
-    let produced = produce_revision_facts(&adapter, &head, None, &FactsLimits::default())
-        .expect("facts of the revision");
+    let produced = produce_revision_facts(
+        &adapter,
+        &head,
+        None,
+        &FactsLimits::default(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+    )
+    .expect("facts of the revision");
 
     assert_eq!(produced.coverage.parsed_files, 600, "every file is parsed");
     assert_eq!(

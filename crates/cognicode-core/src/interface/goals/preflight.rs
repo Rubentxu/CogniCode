@@ -217,15 +217,22 @@ pub fn preflight(
     });
     let limits = FactsLimits::default();
     let charts = HelmRevisionCharts::from_path();
-    let base_facts =
-        produce_revision_facts_rendering(&overlay, &base, objects.as_ref(), &limits, &charts)
-            .map_err(|error| format!("cannot assemble the facts of the base: {error}"))?;
+    let base_facts = produce_revision_facts_rendering(
+        &overlay,
+        &base,
+        objects.as_ref(),
+        &limits,
+        &charts,
+        &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+    )
+    .map_err(|error| format!("cannot assemble the facts of the base: {error}"))?;
     let candidate_facts = produce_revision_facts_rendering(
         &overlay,
         overlay.candidate(),
         objects.as_ref(),
         &limits,
         &charts,
+        &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .map_err(|error| format!("cannot assemble the facts of the candidate: {error}"))?;
 

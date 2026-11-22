@@ -48,8 +48,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::application::fact_bridge::FactBatchBuilder;
-use crate::application::ingest::extractor::{HandlerOutcome, SyntaxFault, extract_file_checked};
 use crate::application::ingest::independent_syntax::is_independently_well_formed;
+use crate::application::ports::extraction::SourceExtraction;
 use crate::application::revision_snapshots::{
     ExtractionObject, ProducerVersions, RevisionSnapshot,
 };
@@ -66,8 +66,6 @@ use crate::domain::scm::{
 };
 use crate::domain::value_objects::Language;
 
-use crate::application::ingest::extractor::{SourceLanguage, language_for_extension};
-
 use super::helm_templates::{
     ChartFiles, ChartRender, ChartRenderCheck, NoChartRender, below_root, chart_roots,
     is_chart_file, template_chart_root,
@@ -76,6 +74,7 @@ use super::planner::{AffectedWorkPlan, ExecutionDependency, WorkDisposition, Wor
 use super::scm_delta::{
     RevisionFacts, ScmDeltaError, delta_from_change_set, plan_between, snapshot_id_for,
 };
+use crate::application::ingest::types::{HandlerOutcome, SyntaxFault};
 
 /// The version of the fact assembly itself. It is part of every object
 /// key and of the producer identity of every persisted snapshot: a change
@@ -377,9 +376,9 @@ fn is_manifest(path: &PathKey) -> bool {
     MANIFEST_NAMES.contains(&name)
 }
 
-fn language_of(path: &PathKey) -> Option<&'static SourceLanguage> {
+fn language_of(path: &PathKey) -> Option<Language> {
     let extension = Path::new(path.as_str()).extension()?.to_str()?;
-    language_for_extension(extension)
+    Language::from_extension(Some(std::ffi::OsStr::new(extension)))
 }
 
 /// Assembles the facts of `revision`.
@@ -397,8 +396,16 @@ pub fn produce_revision_facts(
     revision: &SourceRevision,
     objects: Option<&FactObjectStore>,
     limits: &FactsLimits,
+    extraction: &dyn SourceExtraction,
 ) -> Result<ProducedRevision, ScmError> {
-    produce_revision_facts_rendering(reader, revision, objects, limits, &NoChartRender)
+    produce_revision_facts_rendering(
+        reader,
+        revision,
+        objects,
+        limits,
+        &NoChartRender,
+        extraction,
+    )
 }
 
 /// [`produce_revision_facts`] with a render check for Helm charts.
@@ -417,6 +424,7 @@ pub fn produce_revision_facts_rendering(
     objects: Option<&FactObjectStore>,
     limits: &FactsLimits,
     charts: &dyn ChartRenderCheck,
+    extraction: &dyn SourceExtraction,
 ) -> Result<ProducedRevision, ScmError> {
     let inventory = reader.inventory(revision)?;
     let snapshot_id = snapshot_id_for(revision);
@@ -428,7 +436,7 @@ pub fn produce_revision_facts_rendering(
     let mut unanalyzed = BTreeSet::new();
     let mut per_file: BTreeMap<PathKey, Vec<Fact>> = BTreeMap::new();
     let mut files: BTreeMap<PathKey, ExtractionObject> = BTreeMap::new();
-    let mut pending: Vec<(&InventoryEntry, &SourceLanguage)> = Vec::new();
+    let mut pending: Vec<(&InventoryEntry, Language)> = Vec::new();
     let roots = chart_roots(inventory.entries().iter().map(|entry| entry.path.as_str()));
     let mut templates: BTreeMap<String, Vec<PathKey>> = BTreeMap::new();
 
@@ -484,7 +492,7 @@ pub fn produce_revision_facts_rendering(
                     path: entry.path.as_str().to_string(),
                 })
             });
-            match extract_one(blob, &entry.path, content, config, limits) {
+            match extract_one(blob, &entry.path, content, *config, extraction, limits) {
                 Ok(facts) => {
                     coverage.parsed_files += 1;
                     let artifact = artifact_of(&facts).unwrap_or_default();
@@ -882,7 +890,8 @@ fn extract_one(
     blob: Result<BlobRead, ScmError>,
     path: &PathKey,
     content_hex: &str,
-    config: &SourceLanguage,
+    language: Language,
+    extraction: &dyn SourceExtraction,
     limits: &FactsLimits,
 ) -> Result<Vec<Fact>, GapReason> {
     let bytes = match blob.map_err(|error| GapReason::Unreadable(error.to_string()))? {
@@ -901,17 +910,17 @@ fn extract_one(
         }
     };
     let source = String::from_utf8(bytes).map_err(|_| GapReason::NotText)?;
-    let (result, outcome, fault) =
-        extract_file_checked(config, Path::new(path.as_str()), &source, content_hex);
-    if let Some(error) = result.error {
+    let reading = extraction.extract(language, Path::new(path.as_str()), &source, content_hex);
+    if let Some(error) = reading.result.error {
         return Err(GapReason::ExtractionFailed(error));
     }
-    if let HandlerOutcome::Failed(cause) = outcome {
+    if let HandlerOutcome::Failed(cause) = reading.outcome {
         return Err(GapReason::ExtractionFailed(cause));
     }
-    if let Some(fault) = fault {
-        return Err(gap_for_fault(config.language, &source, fault));
+    if let Some(fault) = reading.fault {
+        return Err(gap_for_fault(language, &source, fault));
     }
+    let result = reading.result;
     // The snapshot id of a per-file batch is a placeholder: the facts are
     // re-pinned to the revision when they are assembled.
     let mut builder = FactBatchBuilder::new(SnapshotId::new(1));
@@ -1273,6 +1282,16 @@ mod tests {
         SourceRef::new("fake", "demo").expect("source")
     }
 
+    /// The extraction the tests read their files with.
+    ///
+    /// The production seam reads the files through the port; the tests
+    /// wire the real adapter, because the facts they assert on are the
+    /// facts a real tree-sitter walk produces.
+    fn extraction() -> crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    {
+        crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    }
+
     /// A revision name, its parents and its files.
     type RevisionSpec<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, &'a [u8])]);
 
@@ -1303,6 +1322,7 @@ mod tests {
             &revision(fake, name),
             objects,
             &FactsLimits::default(),
+            &extraction(),
         )
         .expect("facts")
     }
@@ -1578,7 +1598,9 @@ mod tests {
 
     #[test]
     fn the_assembly_is_the_union_of_a_one_shot_batch() {
-        use crate::application::ingest::extractor::extract_file;
+        use crate::application::ports::extraction::SourceExtraction;
+        use crate::domain::value_objects::Language;
+        use crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction;
         let fake = two_branches();
         let produced = produce(&fake, "main", None);
 
@@ -1586,13 +1608,13 @@ mod tests {
         for (file, bytes) in [("src/a.rs", ALPHA_V1), ("src/b.rs", BETA)] {
             let text = std::str::from_utf8(bytes).expect("utf8");
             let hash = crate::domain::scm::ContentDigest::from_bytes(bytes);
-            let result = extract_file(
-                language_for_extension("rs").expect("Rust is supported"),
+            let reading = TreeSitterSourceExtraction.extract(
+                Language::Rust,
                 Path::new(file),
                 text,
                 hash.as_hex(),
             );
-            batch.add_extraction(&result);
+            batch.add_extraction(&reading.result);
         }
         let one_shot = RevisionFacts {
             snapshot: produced.facts.snapshot,
@@ -2009,7 +2031,8 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
             max_file_bytes: 8,
         };
         let produced =
-            produce_revision_facts(&fake, &revision(&fake, "main"), None, &tiny).expect("facts");
+            produce_revision_facts(&fake, &revision(&fake, "main"), None, &tiny, &extraction())
+                .expect("facts");
 
         let reasons: Vec<&GapReason> = produced.coverage.gaps.iter().map(|g| &g.reason).collect();
         assert!(
@@ -2511,6 +2534,7 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
             objects,
             &FactsLimits::default(),
             charts,
+            &extraction(),
         )
         .expect("facts")
     }
@@ -2647,9 +2671,7 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
             "the plain YAML of the chart and src/ok.rs are parsed; the templates are not"
         );
         assert!(
-            paths_of(&produced)
-                .iter()
-                .any(|path| *path == "deploy/web/templates/deployment.yaml"),
+            paths_of(&produced).contains(&"deploy/web/templates/deployment.yaml"),
             "static template-reference facts retain their source path"
         );
         assert!(
