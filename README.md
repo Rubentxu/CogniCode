@@ -388,8 +388,10 @@ full in [`SECURITY.md`](SECURITY.md):
 
 - **The analysed repository is data, not instructions.** Files, comments and
   tool results are never treated as commands.
-- **Read-only mode.** Start the server with `--read-only` to hide the mutating
-  tools from `tools/list` and reject them.
+- **Read-only by default.** The server starts read-only: the mutating tools
+  are hidden from `tools/list` and refused when they are called. `--read-only`
+  says what the default already says; start the server with `--allow-write`
+  to let the mutating tools run.
 - **No telemetry by default.** `COGNICODE_TELEMETRY=1` opts in to metric
   export; no source code is sent. `COGNICODE_LINK_TRACE=<file>` opts in to a
   local record of tool calls; it can hold paths and symbol names, so treat the

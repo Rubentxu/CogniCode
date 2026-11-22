@@ -806,7 +806,37 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn test_write_file_overwrites_existing() {
+        async fn test_write_file_overwrites_existing_declaring_the_version() {
+            let temp_dir = tempfile::tempdir().unwrap();
+            let ctx = create_test_context(&temp_dir);
+
+            let file_path = temp_dir.path().join("existing.txt");
+            std::fs::write(&file_path, "original content").unwrap();
+
+            // The write says which version it replaces, so the two can be
+            // compared.
+            let version = crate::domain::findings::sha256_hex(&std::fs::read(&file_path).unwrap());
+
+            let input = WriteFileInput {
+                path: file_path.to_str().unwrap().to_string(),
+                content: "new content".to_string(),
+                create_dirs: Some(false),
+                expected_content_hash: Some(version),
+            };
+
+            let result = handle_write_file(&ctx, input).await;
+            assert!(
+                result.is_ok(),
+                "write_file should succeed for existing file when it declares the version \
+                 it replaces"
+            );
+
+            let content = std::fs::read_to_string(&file_path).unwrap();
+            assert_eq!(content, "new content");
+        }
+
+        #[tokio::test]
+        async fn test_write_file_refuses_an_existing_file_without_a_version() {
             let temp_dir = tempfile::tempdir().unwrap();
             let ctx = create_test_context(&temp_dir);
 
@@ -822,12 +852,12 @@ mod tests {
 
             let result = handle_write_file(&ctx, input).await;
             assert!(
-                result.is_ok(),
-                "write_file should succeed for existing file"
+                result.is_err(),
+                "write_file must not replace a file it does not say which version it replaces"
             );
 
             let content = std::fs::read_to_string(&file_path).unwrap();
-            assert_eq!(content, "new content");
+            assert_eq!(content, "original content");
         }
     }
 

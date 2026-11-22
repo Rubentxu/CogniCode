@@ -70,10 +70,10 @@ answers without computing anything new.
 | `pack`     | which symbols answer this request, with evidence? | —                |
 | `advisories` | which resolved packages does a pinned OSV feed cover? | —          |
 
-`change` is the only goal that writes, so it does not appear in
-`--read-only`; `preflight` lays its edits over a revision in memory and
-writes nothing. Start with `status`: it says what this build offers, what it
-sees in the workspace, and how much of it it could read.
+`change` is the only goal that writes, so it does not appear unless the
+server is started with `--allow-write`; `preflight` lays its edits over a
+revision in memory and writes nothing. Start with `status`: it says what this
+build offers, what it sees in the workspace, and how much of it it could read.
 
 `recipe` runs a **named recipe**: several goals in the order of their
 phases, with the independent ones in parallel and each step memoized by

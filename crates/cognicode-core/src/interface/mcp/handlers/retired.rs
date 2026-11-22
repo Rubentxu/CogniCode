@@ -40,6 +40,22 @@ use crate::interface::mcp::schemas::{
     GraphReducedInput,
 };
 
+/// The names this module still serves, with the authority they hold.
+///
+/// A retired name is served but not advertised, so the catalogue does not
+/// declare it and the surface does not publish it. Both facts are
+/// deliberate: the name stays callable for the callers that still use it,
+/// and it leaves `tools/list` because it computes nothing of its own.
+///
+/// The declaration lives here, next to the aliases it describes, because
+/// this module is what serves them: a name nobody declares is treated as
+/// mutating by the authority oracle, and a computation that writes nothing
+/// must not be refused by a read-only posture.
+pub const RETIRED_ALIASES: &[(&str, &str)] = &[
+    ("graph_analyze", "read"),
+    ("composite_impact_query", "read"),
+];
+
 /// The answer a retired name returns: the payload of the tool that
 /// computed it, plus the provenance of that tool.
 ///

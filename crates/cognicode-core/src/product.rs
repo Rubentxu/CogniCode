@@ -73,6 +73,20 @@ pub const PROFILE_POSTURES: &[(&str, ProfilePosture)] = &[
     ("experimental", ProfilePosture::ReadOnly),
 ];
 
+/// The posture the MCP server starts in when nobody asks for another one.
+///
+/// The server is read-only unless it is started with the write flag. This
+/// is the same table the install profiles are read from, so the posture
+/// the public contract publishes and the posture the server runs in are
+/// the same fact and not two.
+pub const MCP_DEFAULT_POSTURE: ProfilePosture = ProfilePosture::ReadOnly;
+
+/// The flag that lifts the default posture of the MCP server.
+///
+/// The name is published with the posture, because a caller that wants to
+/// write has to know which flag asks for it.
+pub const MCP_WRITE_FLAG: &str = "--allow-write";
+
 impl ProfilePosture {
     /// The posture of a public profile id.
     ///

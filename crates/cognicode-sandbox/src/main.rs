@@ -676,13 +676,9 @@ fn execute_scenario(
                 }
             }
 
-            // Determine spawn mode:
-            // - Container mode is opt-in via SANDBOX_USE_CONTAINER=1
-            //   because the host MCP binary may have a newer glibc than the
-            //   container image (Fedora host + Debian slim containers).
-            //   Container mode is safe for mutation scenarios (temp workspace
-            //   mounted rw) and when the binary is statically linked.
-            // - Host mode is the default and works for all languages.
+            // Container mode is opt-in via SANDBOX_USE_CONTAINER=1: the host
+            // MCP binary may have a newer glibc than the image. Host mode is
+            // the default and works for all languages.
             let force_container = std::env::var("SANDBOX_USE_CONTAINER")
                 .ok()
                 .map(|v| v == "1" || v == "true")
@@ -692,6 +688,10 @@ fn execute_scenario(
                 && scenario.scenario_class != "mutation";
             let read_only = scenario.scenario_class != "mutation";
             let mut extra: Vec<String> = Vec::new();
+            // The MCP server starts read-only; a mutation asks for the writes.
+            if !read_only {
+                extra.push("--allow-write".to_string());
+            }
 
             let spawned: Option<McpServer> = if use_container {
                 let img = container_config.as_ref().unwrap().podman_image();

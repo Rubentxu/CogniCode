@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "cognicode.profiles/v1",
   "type": "object",
-  "required": ["schema_version", "product", "source_commit", "profiles"],
+  "required": ["schema_version", "product", "source_commit", "profiles", "server_defaults"],
   "additionalProperties": false,
   "properties": {
     "schema_version": {"const": "cognicode.profiles/v1"},
@@ -58,6 +58,22 @@
             "then": {"properties": {"components": {"minItems": 1}}}
           }
         ]
+      }
+    },
+    "server_defaults": {
+      "type": "object",
+      "required": ["mcp"],
+      "additionalProperties": false,
+      "properties": {
+        "mcp": {
+          "type": "object",
+          "required": ["mutating", "write_flag"],
+          "additionalProperties": false,
+          "properties": {
+            "mutating": {"type": "boolean"},
+            "write_flag": {"type": "string", "pattern": "^--[a-z0-9-]+$"}
+          }
+        }
       }
     }
   }

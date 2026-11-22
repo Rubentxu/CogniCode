@@ -29,9 +29,13 @@ fn workspace() -> tempfile::TempDir {
 /// structured content carries.
 async fn call(workspace: &Path, arguments: Value) -> (Value, Value) {
     let cache = tempfile::tempdir().expect("cache");
-    let mut session = McpSession::spawn_with_env(workspace, &[("XDG_CACHE_HOME", cache.path())])
-        .await
-        .expect("spawn");
+    let mut session = McpSession::spawn_with_env_and_flags(
+        workspace,
+        &[("XDG_CACHE_HOME", cache.path())],
+        &["--profile", "full"],
+    )
+    .await
+    .expect("spawn");
     let response = session
         .request(
             "tools/call",
@@ -111,9 +115,13 @@ async fn a_homonym_is_named_and_its_id_answers_with_evidence() {
 async fn the_links_of_a_pack_walk_from_the_range_up_to_the_project() {
     let repo = workspace();
     let cache = tempfile::tempdir().expect("cache");
-    let mut session = McpSession::spawn_with_env(repo.path(), &[("XDG_CACHE_HOME", cache.path())])
-        .await
-        .expect("spawn");
+    let mut session = McpSession::spawn_with_env_and_flags(
+        repo.path(),
+        &[("XDG_CACHE_HOME", cache.path())],
+        &["--profile", "full"],
+    )
+    .await
+    .expect("spawn");
 
     let answer = session
         .request(

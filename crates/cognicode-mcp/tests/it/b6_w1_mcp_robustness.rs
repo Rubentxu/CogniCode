@@ -88,6 +88,10 @@ fn spawn_binary(cwd: &Path) -> WithOwnCache<Child> {
     // server's default surface announces the goals that answer before the
     // analysis, and that list neither paginates nor is a tool list.
     cmd.arg("--profile").arg("full");
+    // The walk measures the whole catalogue, and the catalogue holds the
+    // tools that mutate. The writable posture is what publishes them, so
+    // without it the walk loses exactly those.
+    cmd.arg("--allow-write");
     cmd.env("MCP_TRANSPORT", "stdio");
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())

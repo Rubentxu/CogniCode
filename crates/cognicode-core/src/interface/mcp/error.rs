@@ -25,7 +25,19 @@ const RATE_LIMITED_DETAIL: &str = "rate_limit_exceeded";
 /// the handler error, so the two routes cannot drift.
 fn read_only_detail(tool: &str) -> String {
     format!(
-        "read_only_mode: tool `{tool}` mutates workspace state and is disabled; restart the server without --read-only to enable it"
+        "read_only_mode: tool `{tool}` mutates workspace state and is disabled; restart the server with --allow-write to enable it"
+    )
+}
+
+/// What the text channel says when a call names a tool the active surface
+/// does not publish.
+///
+/// The sentence names the surface, because that is what decides: the tool
+/// exists, the server does not offer it, and a caller that wants it has to
+/// ask for a surface that publishes it.
+fn not_announced_detail(tool: &str, profile: &str) -> String {
+    format!(
+        "not_announced: tool `{tool}` is not published by the `{profile}` surface; the server serves only the tools it announces"
     )
 }
 
@@ -68,6 +80,14 @@ pub enum InterfaceError {
     #[error("internal: {}", read_only_detail(.tool))]
     ReadOnly { tool: String },
 
+    /// The active surface does not publish the tool the call names.
+    ///
+    /// The tool may exist and even be mutating: it is not offered, so it is
+    /// not served. The refusal carries the surface that decided, because the
+    /// caller's next question is "which surface publishes it?".
+    #[error("internal: {}", not_announced_detail(.tool, .profile))]
+    NotAnnounced { tool: String, profile: String },
+
     /// The call did not finish inside the budget of its category.
     #[error("internal: {}", TIMEOUT_DETAIL)]
     Timeout,
@@ -101,6 +121,7 @@ pub enum ErrorKind {
     Internal,
     NotConfigured,
     ReadOnly,
+    NotAnnounced,
     Timeout,
     RateLimited,
     Domain,
@@ -120,6 +141,7 @@ impl InterfaceError {
             InterfaceError::Internal(_) => ErrorKind::Internal,
             InterfaceError::NotConfigured(_) => ErrorKind::NotConfigured,
             InterfaceError::ReadOnly { .. } => ErrorKind::ReadOnly,
+            InterfaceError::NotAnnounced { .. } => ErrorKind::NotAnnounced,
             InterfaceError::Timeout => ErrorKind::Timeout,
             InterfaceError::RateLimited => ErrorKind::RateLimited,
             InterfaceError::Domain(_) => ErrorKind::Domain,
@@ -288,6 +310,9 @@ impl From<InterfaceError> for HandlerError {
             }
             InterfaceError::NotConfigured(s) => HandlerError::NotConfigured(s),
             InterfaceError::ReadOnly { tool } => HandlerError::Internal(read_only_detail(&tool)),
+            InterfaceError::NotAnnounced { tool, profile } => {
+                HandlerError::Internal(not_announced_detail(&tool, &profile))
+            }
             InterfaceError::Timeout => HandlerError::Internal(TIMEOUT_DETAIL.to_string()),
             InterfaceError::RateLimited => HandlerError::Internal(RATE_LIMITED_DETAIL.to_string()),
             InterfaceError::Domain(e) => HandlerError::Domain(e),
@@ -392,7 +417,16 @@ mod tests {
             }
             .to_string(),
             "internal: read_only_mode: tool `write_file` mutates workspace state and is \
-             disabled; restart the server without --read-only to enable it"
+             disabled; restart the server with --allow-write to enable it"
+        );
+        assert_eq!(
+            InterfaceError::NotAnnounced {
+                tool: "write_file".to_string(),
+                profile: "default".to_string(),
+            }
+            .to_string(),
+            "internal: not_announced: tool `write_file` is not published by the `default` \
+             surface; the server serves only the tools it announces"
         );
         assert_eq!(
             InterfaceError::NotConfigured("generate_contract requires a persistence layer".into())
@@ -430,6 +464,11 @@ mod tests {
             InterfaceError::RateLimited.kind(),
             InterfaceError::ReadOnly {
                 tool: "t".to_string(),
+            }
+            .kind(),
+            InterfaceError::NotAnnounced {
+                tool: "t".to_string(),
+                profile: "default".to_string(),
             }
             .kind(),
             InterfaceError::NotConfigured("x".to_string()).kind(),

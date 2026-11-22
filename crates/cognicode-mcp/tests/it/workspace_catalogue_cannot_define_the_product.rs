@@ -103,7 +103,7 @@ async fn a_mutating_tool_is_still_offered_when_the_posture_allows_it() {
     let mut session = McpSession::spawn_from_with_flags(
         workspace.path(),
         elsewhere.path(),
-        &["--profile", "full"],
+        &["--profile", "full", "--allow-write"],
     )
     .await
     .expect("spawn the server");
