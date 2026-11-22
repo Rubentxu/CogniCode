@@ -72,6 +72,20 @@ Four arms per mode:
 | `hybrid` | the policy of the mode |
 | `hybrid - proximity` | the policy of the mode with the weight of the proximity set to zero |
 
+## The instrument this measurement does not touch
+
+The measurement does not touch `scripts/measure/context_pack_ab.py`. That
+instrument drives the `pack` goal over a session of the MCP server, and the
+surface cannot express the arms this measurement needs: the goal takes a
+mode, and the mode fixes the weights, so a session can be asked for the
+policy of a mode and not for the name alone, the walk alone or the policy
+without the weight of the proximity. The harness of this report is the
+deterministic equivalent over the same application layer, and it is the one
+that can hold the arms. The other branch that touches that instrument
+(`feat/perf/cgh-106-pack-eval`, revision `82ae91e5`) keeps its own version
+of it, and there is no conflict to integrate: this branch does not change
+it.
+
 ## The numbers
 
 Mean over the six requests of the mode. The recall is the share of the
