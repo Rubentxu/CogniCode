@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
-"""Contrato del carril de features: toda feature declarada tiene que estar en un carril.
+"""The feature lane contract: every declared feature has to be in a lane.
 
-La puerta corría con las features por defecto. El código detrás de una feature
-no default vive detrás de un `cfg`, así que los tres pasos de
-`scripts/test-gate.sh` no lo compilaban ni corrían sus tests: ese código podía
-romperse con la puerta en verde.
+The gate ran with the default features. The code behind a feature that is not
+default lives behind a `cfg`, so the three steps of `scripts/test-gate.sh` did
+not compile it and did not run its tests: that code could break with the gate
+in green.
 
-Este contrato es el que impide que eso vuelva a ser cierto. La declaración de
-los carriles vive en UN fichero, `scripts/feature-lanes.sh`, que el gate carga
-para encender las features y que este contrato lee para saber qué features
-existen. Las dos preguntas que hace son:
+This contract is what stops that from being true again. The declaration of the
+lanes lives in ONE file, `scripts/feature-lanes.sh`, which the gate loads to
+turn the features on and which this contract reads to know which features
+exist. The two questions it asks are:
 
-  1. ¿toda feature que declara un `Cargo.toml` aparece en el carril?
-  2. ¿el gate corre el carril que dice la declaración?
+  1. Does every feature a `Cargo.toml` declares appear in the lane?
+  2. Does the gate run the lane the declaration names?
 
-La primera es la que falla cerrado: una feature declarada y ausente del
-inventario es una feature que nadie mira, y el contrato la nombra.
+The first one is the one that fails closed: a feature that is declared and
+absent from the inventory is a feature nobody looks at, and the contract names
+it.
 
-El contrato no lanza cargo: lee los manifiestos con `tomllib` y el fichero de
-declaración con una expresión regular. La lectura es la parte que decide, y
-cargo es la parte que mide.
+The contract does not run cargo: it reads the manifests with `tomllib` and the
+declaration file with a regular expression. The reading is the part that
+decides, and cargo is the part that measures.
 
 Run:
     python3 scripts/ci/test_feature_lanes.py
@@ -49,7 +50,7 @@ def check(condition: bool, message: str) -> None:
 
 
 # --------------------------------------------------------------------------
-# La lectura: qué declara cada manifiesto, y qué declara el fichero de carriles
+# The reading: what each manifest declares, and what the lane file declares
 # --------------------------------------------------------------------------
 def _manifest(path: Path) -> dict:
     return tomllib.loads(path.read_text(encoding="utf-8"))
@@ -168,7 +169,7 @@ def orphan_features(
 
 
 # --------------------------------------------------------------------------
-# Parte 1: toda feature declarada tiene que estar en un carril
+# Part 1: every declared feature has to be in a lane
 # --------------------------------------------------------------------------
 def test_every_declared_feature_is_in_a_lane() -> None:
     """A feature that no lane turns on is a feature nobody looks at.
@@ -184,12 +185,13 @@ def test_every_declared_feature_is_in_a_lane() -> None:
     orphans = orphan_features(required, covered)
     check(
         not orphans,
-        "estas features las declara un Cargo.toml y ningun carril las enciende: "
+        "a Cargo.toml declares these features and no lane turns them on: "
         f"{orphans}",
     )
     check(
         bool(covered),
-        "el inventario del carril de features esta vacio: el carril no mediria nada",
+        "the inventory of the feature lane is empty: the lane would measure "
+        "nothing",
     )
 
 
@@ -205,14 +207,14 @@ def test_the_inventory_names_features_that_exist() -> None:
     unknown: list[str] = []
     for package, feature in sorted(inventory(declared)):
         if package not in packages:
-            unknown.append(f"{package}:{feature} (el paquete no existe)")
+            unknown.append(f"{package}:{feature} (the package does not exist)")
             continue
         features, _defaults = packages[package]
         if feature not in features:
-            unknown.append(f"{package}:{feature} (la feature no existe)")
+            unknown.append(f"{package}:{feature} (the feature does not exist)")
     check(
         not unknown,
-        "el inventario nombra features que no existen: " f"{unknown}",
+        "the inventory names features that do not exist: " f"{unknown}",
     )
 
 
@@ -228,19 +230,19 @@ def test_the_lane_packages_are_the_packages_of_the_inventory() -> None:
     named = {package for package, _feature in inventory(declared)}
     check(
         selected == named,
-        "los paquetes del carril y los paquetes del inventario no son los mismos: "
-        f"seleccionados={sorted(selected)}, en el inventario={sorted(named)}",
+        "the packages of the lane and the packages of the inventory are not the "
+        f"same: selected={sorted(selected)}, in the inventory={sorted(named)}",
     )
     packages = workspace_packages(REPO_ROOT)
     missing = sorted(package for package in named if package not in packages)
     check(
         not missing,
-        f"el carril selecciona paquetes que no son miembros del workspace: {missing}",
+        f"the lane selects packages that are not members of the workspace: {missing}",
     )
 
 
 # --------------------------------------------------------------------------
-# Parte 2: el gate corre el carril que dice la declaración
+# Part 2: the gate runs the lane the declaration names
 # --------------------------------------------------------------------------
 def test_the_gate_runs_the_lane_it_declares() -> None:
     """The gate loads the declaration and turns on the features it names.
@@ -250,36 +252,36 @@ def test_the_gate_runs_the_lane_it_declares() -> None:
     watching a list nobody runs.
     """
     if not GATE.is_file():
-        check(False, "scripts/test-gate.sh no existe")
+        check(False, "scripts/test-gate.sh does not exist")
         return
     source = GATE.read_text(encoding="utf-8")
     check(
         "scripts/feature-lanes.sh" in source,
-        "scripts/test-gate.sh no carga scripts/feature-lanes.sh: el carril no "
-        "tiene un solo dueno",
+        "scripts/test-gate.sh does not load scripts/feature-lanes.sh: the lane "
+        "has no single owner",
     )
     check(
         PACKAGES_VARIABLE in source and FEATURES_VARIABLE in source,
-        "scripts/test-gate.sh no usa las variables del carril: el gate mide "
-        "una lista que no es la declarada",
+        "scripts/test-gate.sh does not use the variables of the lane: the gate "
+        "measures a list that is not the declared one",
     )
     check(
         "--features" in source,
-        "scripts/test-gate.sh no enciende features en el paso de tests",
+        "scripts/test-gate.sh does not turn features on in the test step",
     )
     check(
         re.search(r'--features\s+"\$\{FEATURE_LANE_FEATURE_ARGS\}"', source) is not None,
-        "el paso de tests del carril no enciende el inventario de features: la "
-        "declaracion y la corrida pueden no hablar del mismo carril",
+        "the test step of the lane does not turn on the inventory of features: "
+        "the declaration and the run may not be talking about the same lane",
     )
     check(
         re.search(r'"\$\{FEATURE_LANE_PKG_ARGS\[@\]\}"', source) is not None,
-        "el paso de tests del carril no selecciona los paquetes declarados",
+        "the test step of the lane does not select the declared packages",
     )
     check(
         re.search(r"for entry in \$\{FEATURE_LANE_FEATURES\}", source) is not None,
-        "scripts/test-gate.sh no construye el `--features` a partir del "
-        "inventario declarado",
+        "scripts/test-gate.sh does not build the `--features` out of the "
+        "declared inventory",
     )
 
 
@@ -291,7 +293,7 @@ def test_the_gate_compiles_every_feature_in_its_verdict() -> None:
     a step that can fail without anyone finding out.
     """
     if not GATE.is_file():
-        check(False, "scripts/test-gate.sh no existe")
+        check(False, "scripts/test-gate.sh does not exist")
         return
     source = GATE.read_text(encoding="utf-8")
     pattern = re.compile(
@@ -299,14 +301,14 @@ def test_the_gate_compiles_every_feature_in_its_verdict() -> None:
     )
     check(
         bool(pattern.search(source)),
-        "scripts/test-gate.sh no corre "
-        "`cargo check --workspace --all-features --all-targets` como un paso "
-        "que cuente en el veredicto",
+        "scripts/test-gate.sh does not run "
+        "`cargo check --workspace --all-features --all-targets` as a step "
+        "that counts in the verdict",
     )
 
 
 # --------------------------------------------------------------------------
-# Parte 3: el contrato falla cerrado
+# Part 3: the contract fails closed
 # --------------------------------------------------------------------------
 def test_the_contract_fails_closed_with_an_orphan_feature() -> None:
     """A feature declared and in no lane has to be reported.
@@ -324,19 +326,19 @@ def test_the_contract_fails_closed_with_an_orphan_feature() -> None:
         )
         (root / "crates" / "alpha" / "Cargo.toml").write_text(
             '[package]\nname = "alpha"\nversion = "0.1.0"\n'
-            '[features]\ndefault = []\nhuerfana = []\n',
+            '[features]\ndefault = []\norphan = []\n',
             encoding="utf-8",
         )
         required = required_features(workspace_packages(root))
-        orphans = orphan_features(required, {("alpha", "otra")})
+        orphans = orphan_features(required, {("alpha", "another")})
         check(
-            orphans == [("alpha", "huerfana")],
-            "una feature huerfana no se reporta: el contrato no falla cerrado",
+            orphans == [("alpha", "orphan")],
+            "an orphan feature is not reported: the contract does not fail closed",
         )
         check(
-            orphan_features(required, {("alpha", "huerfana")}) == [],
-            "una feature cubierta se reporta como huerfana: el contrato no sabe "
-            "lo que cubre",
+            orphan_features(required, {("alpha", "orphan")}) == [],
+            "a covered feature is reported as an orphan: the contract does not "
+            "know what it covers",
         )
 
     declared = declaration(DECLARATION)
@@ -345,7 +347,7 @@ def test_the_contract_fails_closed_with_an_orphan_feature() -> None:
     )
     check(
         not orphans,
-        f"el repositorio tiene features huerfanas: {orphans}",
+        f"the repository has orphan features: {orphans}",
     )
 
 
@@ -359,9 +361,9 @@ def main() -> int:
             print(f"  - {failure}")
         return 1
     print(
-        "PASS — toda feature declarada por un manifiesto esta en el carril, el "
-        "inventario no nombra features que no existen, y el gate corre el carril "
-        "que dice la declaracion"
+        "PASS — every feature declared by a manifest is in the lane, the "
+        "inventory names no feature that does not exist, and the gate runs the "
+        "lane the declaration names"
     )
     return 0
 

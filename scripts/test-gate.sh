@@ -418,7 +418,7 @@ require_a_test_in_the_radius() {
 FEATURE_LANE_PACKAGES=""
 FEATURE_LANE_FEATURES=""
 if ! source "${REPO_ROOT}/scripts/feature-lanes.sh"; then
-  printf 'FAIL: scripts/feature-lanes.sh no se puede leer: el carril de features no tiene dueño\n' >&2
+  printf 'FAIL: scripts/feature-lanes.sh cannot be read: the feature lane has no owner\n' >&2
   overall_rc=1
 fi
 
@@ -439,9 +439,9 @@ for entry in ${FEATURE_LANE_FEATURES}; do
   FEATURE_LANE_FEATURE_COUNT=$((FEATURE_LANE_FEATURE_COUNT + 1))
 done
 
-printf '\n=== carril de features ===\n'
-printf 'paquetes:   %s\n' "${FEATURE_LANE_PACKAGES:-(ninguno)}"
-printf 'features:   %s encendidas\n' "${FEATURE_LANE_FEATURE_COUNT}"
+printf '\n=== feature lane ===\n'
+printf 'packages:   %s\n' "${FEATURE_LANE_PACKAGES:-(none)}"
+printf 'features:   %s turned on\n' "${FEATURE_LANE_FEATURE_COUNT}"
 
 # The lane belongs to the test steps, so it runs when the test steps run:
 # `--mutants` still means "the mutation step, and nothing else".
@@ -452,8 +452,8 @@ if $RUN_UNIT || $RUN_INTEGRATION; then
     run_step "tests (features)" cargo nextest run --profile gate "${FEATURE_LANE_PKG_ARGS[@]}" --features "${FEATURE_LANE_FEATURE_ARGS}" --tests --no-tests=fail
   else
     printf '\n--- tests (features) ---\n'
-    printf 'FAIL: el carril de features no declara ni paquetes ni features\n'
-    printf '      sin carril, el codigo detras de una feature no se mira.\n'
+    printf 'FAIL: the feature lane declares neither packages nor features\n'
+    printf '      without a lane, the code behind a feature is not looked at.\n'
     overall_rc=1
   fi
 fi
