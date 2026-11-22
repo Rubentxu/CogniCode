@@ -470,10 +470,13 @@ impl AnalysisService {
     /// `project_dir` and merges them into a single `CallGraph` stored in
     /// `graph_cache`.
     ///
-    /// Useful when incremental, file-level invalidation is important.
+    /// This is **another rule**, not a second copy of the rule the
+    /// whole-project route applies: the files are read one at a time and
+    /// their graphs are merged, so a file can be re-read without
+    /// re-reading its neighbours. It publishes no timings and no reuse
+    /// metrics, because it does not run the pipeline that measures them.
     ///
-    /// H1.3 (delivery-first-radical, package integration): this is now
-    /// a thin shim over `build_graph_per_file_with_report`. The
+    /// This is a thin shim over `build_graph_per_file_with_report`. The
     /// typed method is the single source of truth; the legacy method
     /// keeps the `AppResult<()>` signature for callers that do not
     /// need the report. `get_last_build_report()` is updated either
@@ -483,13 +486,11 @@ impl AnalysisService {
             .map(|_| ())
     }
 
-    /// Per-file strategy with the H1.1 typed report. Takes its files from
+    /// Per-file strategy with the typed report. Takes its files from
     /// the `SourceInventory` — the same set `build_project_graph` reads,
-    /// with the security blocklist and the perf skips applied once —,
-    /// feeds the `Analyze` set to `PerFileGraphCache::merge_with_report`,
-    /// and records the K0 honest gap (`.kt`/`.kts`) as
-    /// `SkipReason::UnsupportedExtension` so the consumer can see the
-    /// K0 bridge instead of a silent discard.
+    /// with the security blocklist and the perf skips applied once —
+    /// and hands them to the adapter, which merges one graph per file
+    /// and names the files it could not read.
     ///
     /// The returned `BuildReport` is also stored in `last_build_report`
     /// and `graph_cache` is updated with the merged graph. The legacy

@@ -17,7 +17,7 @@
 //!
 //! ## The methods, counted
 //!
-//! Nine, because nine is what the call sites use, measured rather than
+//! Ten, because ten is what the call sites use, measured rather than
 //! mirrored:
 //!
 //! | Method | Who asks |
@@ -27,6 +27,7 @@
 //! | [`GraphBuild::build_symbols_only`] | the symbol-only strategy |
 //! | [`GraphBuild::tree`] | the freshness check and the snapshot manifest |
 //! | [`GraphBuild::source_files`] | the consumer that asks whether a tree has material |
+//! | [`GraphBuild::symbols_in_file`] | the consumer that asks what one file declares |
 //! | [`GraphBuild::occurrences_in_file`] | the usage search |
 //! | [`GraphBuild::read_changed_file`] | the incremental reindex |
 //! | [`GraphBuild::forget_files`] | the incremental reindex |
@@ -34,7 +35,7 @@
 //!
 //! A port with one method per module of the adapter would be a second
 //! copy of the class, and the copy would drift: that is what the two
-//! copies of the pipeline did. These nine are nine questions, not nine
+//! copies of the pipeline did. These ten are ten questions, not ten
 //! modules.
 
 use crate::application::dto::{GraphCoverageMetrics, GraphReuse};
@@ -113,8 +114,14 @@ pub trait GraphBuild: Send + Sync {
 
     /// The per-file graph of the tree, and what the build could not cover.
     ///
-    /// One graph per file, merged into one. Useful when incremental,
-    /// file-level invalidation is what matters.
+    /// One graph per file, merged into one. This is **another rule**, not
+    /// a second copy of the rule [`Self::build`] applies: the files are
+    /// read one at a time and their graphs are merged, so a file can be
+    /// re-read without re-reading its neighbours.
+    ///
+    /// It publishes no timings and no reuse metrics because it does not
+    /// run the pipeline that measures them: the two numbers belong to
+    /// the build that keeps the ledger of what the last build proved.
     fn build_per_file(&self, project_dir: &Path) -> AppResult<GraphBuildOutcome>;
 
     /// The symbols of the tree, without the relations between them.
