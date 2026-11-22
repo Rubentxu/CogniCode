@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// The version of the weights and rules below. A change of any default
 /// weight or rule bumps it, so an answer says which policy produced it.
-pub const POLICY_VERSION: &str = "selection-policy/v1";
+pub const POLICY_VERSION: &str = "selection-policy/v2";
 
 /// What the reader is going to do with the pack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
@@ -165,7 +165,9 @@ impl Role {
 /// The weights of the signals that make up the score of a candidate.
 ///
 /// They are relative: the score is their weighted mean, so only the ratios
-/// matter.
+/// matter, and their sum need not be one. A weight of zero retires its
+/// signal: the value it carries is computed and published, but it does not
+/// decide the order.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Weights {
     /// The name matches the intent (the IDF ranker).
@@ -173,6 +175,9 @@ pub struct Weights {
     /// Personalized PageRank over the local neighbourhood of the seeds.
     pub ppr: f64,
     /// Closeness to a seed in the graph: one over one plus the hops.
+    ///
+    /// Zero in every mode: the signal was measured over real trees and it
+    /// decides nothing.
     pub proximity: f64,
     /// How many symbols depend on it (callers), on a log scale.
     pub impact: f64,
@@ -268,29 +273,57 @@ impl SelectionPolicy {
     /// The diagnose weights, the role bonus and the diversity are the ones a
     /// grid search kept on a fixed corpus and confirmed on families it never
     /// saw: a search of weights, then of the bonus and the diversity over the
-    /// weights it kept, which settle on a plateau. The refactor and
-    /// architecture weights are the declared reading of their purpose
-    /// —impact over who depends on a symbol, PageRank over how central it
-    /// is— and were measured, not searched: the corpus labels one relevant
-    /// set. See `tests/it/adaptive_pack_evaluation.rs` for the numbers.
+    /// weights it kept, which settle on a plateau. Over real trees the
+    /// diagnose policy finds more of the hand-labelled truth than the name
+    /// alone —10 of 14 symbols, and 10 of 19 over a second corpus, against 6
+    /// and 7— while against the walk alone the two corpora differ by one or
+    /// two symbols: what the measurement separates is the hybrid from the
+    /// name alone, not from the walk alone.
+    ///
+    /// The weight of the proximity is zero in every mode: the signal was
+    /// measured over real trees and it decides nothing. It proposes items
+    /// (23 of them in the diagnose pages of that measurement, 38 in the
+    /// refactor ones and 44 in the architecture ones), but it brought no
+    /// symbol of the truth that the other signals did not already bring, and
+    /// with the weight on it cost two of the thirteen truth symbols of the
+    /// refactor mode. The freed weight is not given to another signal: the
+    /// weights are relative, and the ratios between the surviving ones are
+    /// the ones that were measured.
+    ///
+    /// The refactor and architecture weights are the declared reading of
+    /// their purpose —impact over who depends on a symbol, PageRank over how
+    /// central it is— and were measured, not searched: the corpus labels one
+    /// relevant set. The real trees do not sustain a search of them either:
+    /// six labelled requests per mode cannot separate a grid of weights, and
+    /// a grid that wins on four of them does not win on the two it never
+    /// saw. What would sustain it is a corpus of thirty labelled requests
+    /// per mode. Over real trees the refactor policy finds five of the
+    /// thirteen symbols of its mode where the name alone finds eight, and
+    /// the architecture policy three of the twenty-three where either
+    /// signal alone finds four: the deficit is recorded, and the weights
+    /// stay declared until a corpus can settle them. See
+    /// `tests/it/adaptive_pack_evaluation.rs` for the numbers of the
+    /// synthetic corpus and
+    /// `crates/cognicode-core/testdata/pack_weights/REPORT.md` for the
+    /// measurement over real trees.
     pub fn for_mode(mode: Purpose) -> Self {
         let weights = match mode {
             Purpose::Diagnose => Weights {
                 lexical: 0.15,
                 ppr: 0.20,
-                proximity: 0.20,
+                proximity: 0.0,
                 impact: 0.20,
             },
             Purpose::Refactor => Weights {
                 lexical: 0.10,
                 ppr: 0.15,
-                proximity: 0.20,
+                proximity: 0.0,
                 impact: 0.40,
             },
             Purpose::Architecture => Weights {
                 lexical: 0.10,
                 ppr: 0.40,
-                proximity: 0.10,
+                proximity: 0.0,
                 impact: 0.25,
             },
         };
@@ -350,6 +383,19 @@ mod tests {
         assert_ne!(diagnose.weights, refactor.weights);
         assert!(refactor.weights.impact > diagnose.weights.impact);
         assert!(architecture.weights.ppr > diagnose.weights.ppr);
+    }
+
+    #[test]
+    fn the_proximity_is_retired_in_every_mode() {
+        for mode in [Purpose::Diagnose, Purpose::Refactor, Purpose::Architecture] {
+            let policy = SelectionPolicy::for_mode(mode);
+            assert_eq!(
+                policy.weights.proximity,
+                0.0,
+                "the mode {} weighs the proximity",
+                mode.code()
+            );
+        }
     }
 
     #[test]
