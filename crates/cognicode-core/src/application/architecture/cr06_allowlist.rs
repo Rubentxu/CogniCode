@@ -196,13 +196,6 @@ pub fn exceptions() -> Vec<TemporaryException> {
         ),
         ex(
             "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::parser::language_config::",
-            "team:st-03",
-            "ST-03: the language reader configuration (LanguageConfig, HCL_CONFIG) reached inline instead of through a port.",
-        ),
-        ex(
-            "application_no_infrastructure",
             "application/services/refactor_service.rs",
             "infrastructure::graph::",
             "team:st-03",
@@ -340,24 +333,10 @@ pub fn exceptions() -> Vec<TemporaryException> {
         // of waiting to be discovered by a human.
         ex(
             "application_no_infrastructure",
-            "application/services/analysis_service.rs",
-            "infrastructure::walk_policy::",
-            "team:st-02",
-            "PathPolicy is reached inline instead of through the port. ST-02 owns the walk policy seam: the call sites that name `crate::infrastructure::walk_policy::` must go through the port that ST-02 wires.",
-        ),
-        ex(
-            "application_no_infrastructure",
             "application/services/analyze.rs",
             "infrastructure::graph::per_file_graph::",
             "team:st-03",
             "The graph report types (`BuildStatus`, `SkippedFile`, `SkipReason`) live in the infrastructure module. ST-03 splits the analysis service and moves those types behind the port the service consumes.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/refactor_service.rs",
-            "infrastructure::walk_policy::",
-            "team:st-02",
-            "PathPolicy is reached inline instead of through the port. ST-02 owns the walk policy seam: the call sites that name `crate::infrastructure::walk_policy::` must go through the port that ST-02 wires.",
         ),
         // ====================================================================
         // application_no_interface — no entries left
@@ -585,17 +564,19 @@ mod tests {
         // `infrastructure::evidence_kernel` entries, and the
         // `intelligence_log::` one.
         //
-        // The three entries that name a dependency no file imports any more
+        // 32 -> 29 (CGH-199). Three entries retired, none added. The three
+        // were the ones that named a dependency no file imports any more
         // (`analysis_service.rs :: infrastructure::parser::language_config::`,
         // `analysis_service.rs :: infrastructure::walk_policy::` and
-        // `refactor_service.rs :: infrastructure::walk_policy::`) are NOT
-        // among the sixteen: they forgive nothing because the dependency is
-        // gone, not because it is test code. They stay until the audit that
-        // reconciles the inventory with the source retires them.
+        // `refactor_service.rs :: infrastructure::walk_policy::`): they
+        // forgive nothing because the dependency is gone, not because it is
+        // test code. The audit that reconciles the inventory with the source
+        // is now a test instead of a promise — every entry has to suppress
+        // at least one violation, measured by the evaluator itself.
         assert_eq!(
             list.len(),
-            32,
-            "expected exactly 32 entries; if you removed/added a drift \
+            29,
+            "expected exactly 29 entries; if you removed/added a drift \
              without updating this counter, the allowlist is out of sync \
              with the source. Update both the allowlist and this test in \
              the same commit."
@@ -630,6 +611,16 @@ mod tests {
     /// `#[allow(unused_imports)]` is a local decision about one item and
     /// does not hide the rest of the file from the inventory; one exists
     /// in `application/local_ci/mod.rs` and is deliberately left alone.
+    ///
+    /// The check reads the lint **list**, not one spelling: an
+    /// attribute that carries `unused_imports` next to another lint
+    /// (`#![allow(clippy::len_zero, unused_imports)]`) is the same
+    /// blanket. Three modules carried the combined form — the three
+    /// remaining "e30.1 clippy baseline reset" attributes in
+    /// `ingest/extract_stage.rs`, `services/impact_analysis.rs` and
+    /// `services/graph_analytics.rs` — and the `unused_imports` half of
+    /// each one is gone; the clippy half is a separate question and
+    /// stays as it is.
     ///
     /// The check is scoped to `application/` on purpose: `infrastructure/`
     /// legitimately has places where an import is feature-gated, and a
@@ -674,7 +665,7 @@ mod tests {
                 // item-scoped `#[allow(unused_imports)]` is a deliberate,
                 // local decision about one item and does not hide the
                 // rest of the file's imports from the inventory.
-                if t.starts_with("#![allow(unused_imports)]") {
+                if silences_unused_imports(t) {
                     offenders.push(format!("{}:{}: {}", f.display(), i + 1, t));
                 }
             }
@@ -685,6 +676,43 @@ mod tests {
              hides a dead import from the CR-06 inventory:\n{}",
             offenders.join("\n")
         );
+    }
+
+    /// Whether an inner attribute silences `unused_imports`.
+    ///
+    /// The lint may travel alone or next to other lints; either way the
+    /// blanket is the same hole, so the attribute is read as a list of
+    /// lints rather than as one exact string.
+    fn silences_unused_imports(line: &str) -> bool {
+        let Some(rest) = line.trim().strip_prefix("#![allow(") else {
+            return false;
+        };
+        let Some(lints) = rest.strip_suffix(")]") else {
+            return false;
+        };
+        lints
+            .split(',')
+            .map(|lint| lint.trim())
+            .any(|lint| lint == "unused_imports")
+    }
+
+    /// The guard has to see the blanket in every spelling it can take.
+    #[test]
+    fn the_unused_imports_guard_sees_the_combined_attributes() {
+        assert!(silences_unused_imports("#![allow(unused_imports)]"));
+        assert!(silences_unused_imports(
+            "#![allow(clippy::len_zero, unused_imports)]"
+        ));
+        assert!(silences_unused_imports(
+            "#![allow(clippy::for_kv_map, clippy::items_after_test_module, unused_imports)]"
+        ));
+        // An attribute that does not silence this lint is not an offence.
+        assert!(!silences_unused_imports("#![allow(clippy::len_zero)]"));
+        assert!(!silences_unused_imports(
+            "#![allow(clippy::wildcard_in_or_patterns, clippy::needless_borrow)]"
+        ));
+        // An item-scoped attribute is a local decision, not a blanket.
+        assert!(!silences_unused_imports("#[allow(unused_imports)]"));
     }
 
     /// Every entry must point at a real file in the source tree.
