@@ -17,6 +17,20 @@
 #   `pi`. If the config's dictionary changes, sync this file and say so in
 #   the commit message.
 #
+# IDENTITY ALLOWLIST
+#   The addresses allowed to sign are stored here as the SHA-256 digest of
+#   the LOWERCASED address, never in clear: this repository is public and an
+#   address is personal data. The digest is what the guard compares.
+#
+#   A digest of an address is NOT a secret. The space of addresses is small
+#   and enumerable, so anybody can reverse a digest by brute force. The list
+#   keeps the addresses out of the public repository; it is obfuscation, not
+#   a cryptographic control, and it must not be described as one.
+#
+#   To add an address, run:
+#     printf '%s' "$ADDRESS" | tr '[:upper:]' '[:lower:]' \
+#       | openssl dgst -sha256 | awk '{print $NF}'
+#
 # usage: policy-guard.sh <pr-number>   (on a GitHub runner, gh + GITHUB_TOKEN)
 set -euo pipefail
 
@@ -26,7 +40,35 @@ repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY required}"
 # ── The policy, mirrored from the git-control config ────────────────────
 types='feat|fix|docs|refactor|perf|test|build|ci|chore|release|evidence|cert'
 agent_terms='generated with|claude|anthropic|codex|openai|mcode|opencode|zcode|copilot|gemini|aider|cody'
-allowed_emails='^(ilargia\.c\.g@gmail\.com|haizea\.cabrera\.g@gmail\.com|pabloformacion13@gmail\.com|rubentxu74@gmail\.com|socketstuido@gmail\.com|nomeacuerdodelputocorreo@gmail\.com|rubentxudev@gmail\.com|rdcabrerag@eservicios\.indra\.es|Rubentxu@users\.noreply\.github\.com|noreply@github\.com)$'
+
+# The digests of the addresses allowed to sign, one per line.
+allowed_email_hashes='c853101b9f176a22fae8b872330ee9ee779aeb50d9b618943949d90ee6146b8f
+f099d455df0089853cdcd21f73ea32eda69799999ced82abe92e0c030a2166e5
+34756f5e857841ed7887f0dc6b43b52b0ec236b9308bf4ea6d87d2de2126e2b0
+5c64949dbfc0342b075f2498dfacd073e80fdf0a577fabf429d42f71dc5e7398
+7a2f8017980d621969cce60c729276c33bc5ff774274f7d14bc14def3553d025
+c6ab26d0f9779ea796971a3606463f60089fa360bd4896b0c06e4a0c34c148e8
+4b7a7ed2d3cefe264666df456e8be8ca19457382e06314adb353cd59590c6187
+17b05e3e232d62104c57b6adddf39c295605560ed0e537a563489967cba08fa9
+6a5049f6f6eacb1d3ebd30a9c8df5e53134fb59f6a3dbb1ae7acbc8f2d4814ae
+3c205d8fc749f72977b9331e3179773c315bb1f4860c366de2abe9ec9337730b'
+
+# The list may also arrive from the environment — a repository variable, for
+# instance — so changing it does not need an edit of this file. The workflow
+# does not set it: the built-in list is the one the gate uses, and a runner
+# that lost it would deny every commit instead of failing open.
+allowed_email_hashes="${POLICY_GUARD_ALLOWED_EMAIL_HASHES:-$allowed_email_hashes}"
+
+# The digest of an address. It is lowercased first, so the comparison stays
+# case-insensitive exactly as the anchored regex it replaces was.
+email_digest() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | openssl dgst -sha256 | awk '{print $NF}'
+}
+
+# True when the address is one of the allowed ones.
+email_allowed() {
+  grep -Fxq "$(email_digest "$1")" <<<"$allowed_email_hashes"
+}
 
 violations=0
 say() { printf '%s\n' "$*" >&2; violations=$((violations + 1)); }
@@ -71,10 +113,10 @@ while IFS=$'\t' read -r sha msg aemail cemail; do
   if ! printf '%s' "$head_line" | grep -qE "^($types)(\([^)]+\))?!?: .+"; then
     say "DENY GCTL-CONV: commit ${sha:0:8} header is not conventional: $head_line"
   fi
-  if ! printf '%s' "$aemail" | grep -iqE "$allowed_emails"; then
+  if ! email_allowed "$aemail"; then
     say "DENY GCTL-ID: commit ${sha:0:8} author email is not in the allowlist: $aemail"
   fi
-  if ! printf '%s' "$cemail" | grep -iqE "$allowed_emails"; then
+  if ! email_allowed "$cemail"; then
     say "DENY GCTL-ID: commit ${sha:0:8} committer email is not in the allowlist: $cemail"
   fi
 done < <(gh api "repos/$repo/pulls/$pr/commits" --paginate \
