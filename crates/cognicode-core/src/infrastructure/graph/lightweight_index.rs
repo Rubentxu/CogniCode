@@ -4,11 +4,9 @@
 //! to their locations without storing graph edges. It's optimized for quick
 //! lookups like "find all definitions of symbol X" or "find all symbols in file Y".
 
-use crate::domain::value_objects::SymbolKind;
 use crate::infrastructure::graph::per_file_graph::SkippedFile;
 use crate::infrastructure::graph::source_files;
 use crate::infrastructure::parser::{Language, TreeSitterParser};
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -330,6 +328,7 @@ impl Default for LightweightIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::value_objects::SymbolKind;
 
     #[test]
     fn test_lightweight_index_empty() {

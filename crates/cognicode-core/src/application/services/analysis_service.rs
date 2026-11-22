@@ -777,28 +777,12 @@ impl AnalysisService {
     }
 
     /// Extracts symbols from a file
+    ///
+    /// The file is opened and parsed by the builder, which is where the
+    /// parser lives; what comes back is the domain's vocabulary, mapped
+    /// to the shape this method publishes.
     pub fn get_file_symbols(&self, path: &Path) -> AppResult<Vec<SymbolDto>> {
-        // Read the source file
-        let source = std::fs::read_to_string(path).map_err(|e| {
-            AppError::InvalidParameter(format!("Failed to read file {}: {}", path.display(), e))
-        })?;
-
-        // Detect language from file extension
-        let language = Language::from_extension(path.extension()).ok_or_else(|| {
-            AppError::InvalidParameter(format!("Unsupported file type: {}", path.display()))
-        })?;
-
-        // Create parser for the detected language (uses thread-local cache)
-        let parser = TreeSitterParser::with_cache(language)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to create parser: {}", e)))?;
-
-        // Parse the file and extract symbols
-        let file_path = path.to_str().unwrap_or("unknown");
-        let symbols = parser
-            .find_all_symbols_with_path(&source, file_path)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to parse symbols: {}", e)))?;
-
-        // Convert to DTOs
+        let symbols = self.graph_build.symbols_in_file(path)?;
         Ok(symbols.iter().map(SymbolDto::from_symbol).collect())
     }
 

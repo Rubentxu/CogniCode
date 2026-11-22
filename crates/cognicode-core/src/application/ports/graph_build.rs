@@ -43,7 +43,7 @@ use crate::application::graph_timings::GraphPhaseTimings;
 use crate::application::ingest::types::FileFacts;
 use crate::application::services::analysis_service::TreeState;
 use crate::application::services::usage_search::FileOccurrences;
-use crate::domain::aggregates::CallGraph;
+use crate::domain::aggregates::{CallGraph, Symbol};
 use crate::domain::graph_report::{BuildReport, SkippedFile};
 use crate::domain::traits::{DependencyRepository, ParseError};
 use crate::domain::value_objects::{Language, SymbolLocation};
@@ -136,6 +136,13 @@ pub trait GraphBuild: Send + Sync {
     /// Nothing is measured and no hole is reported; a route that must
     /// publish coverage asks [`Self::tree`].
     fn source_files(&self, project_dir: &Path) -> Vec<PathBuf>;
+
+    /// The symbols one file declares.
+    ///
+    /// The file is opened and parsed by the adapter; what goes back is
+    /// the domain's own vocabulary, and the caller maps it to whatever
+    /// shape it publishes.
+    fn symbols_in_file(&self, path: &Path) -> AppResult<Vec<Symbol>>;
 
     /// Where an identifier occurs in one file of the tree.
     ///

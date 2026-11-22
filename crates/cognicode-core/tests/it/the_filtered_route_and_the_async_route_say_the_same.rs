@@ -214,8 +214,9 @@ async fn the_two_routes_report_the_same_symbols() {
     );
     assert_eq!(
         filtered, asynchronous,
-        "the filtered route and the async route reported different symbols \
-         for the same tree: {filtered:?} vs {asynchronous:?}"
+        "the {} route and the {} route reported different symbols \
+         for the same tree: {filtered:?} vs {asynchronous:?}",
+        answers[0].name, answers[1].name
     );
 }
 
@@ -238,8 +239,9 @@ async fn the_two_routes_report_the_same_relations() {
     );
     assert_eq!(
         filtered, asynchronous,
-        "the filtered route and the async route reported different relations \
-         for the same tree: {filtered:?} vs {asynchronous:?}"
+        "the {} route and the {} route reported different relations \
+         for the same tree: {filtered:?} vs {asynchronous:?}",
+        answers[0].name, answers[1].name
     );
 }
 
@@ -257,7 +259,8 @@ async fn the_two_routes_report_the_same_coverage() {
 
     assert_eq!(
         filtered, asynchronous,
-        "the filtered route and the async route reported different coverage \
-         for the same tree: {filtered:?} vs {asynchronous:?}"
+        "the {} route and the {} route reported different coverage \
+         for the same tree: {filtered:?} vs {asynchronous:?}",
+        answers[0].name, answers[1].name
     );
 }

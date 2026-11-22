@@ -691,6 +691,30 @@ impl GraphBuild for ProjectGraphBuilder {
         source_files::real_files(project_dir).collect()
     }
 
+    /// The symbols one file declares.
+    fn symbols_in_file(&self, path: &Path) -> AppResult<Vec<Symbol>> {
+        // Read the source file
+        let source = std::fs::read_to_string(path).map_err(|e| {
+            AppError::InvalidParameter(format!("Failed to read file {}: {}", path.display(), e))
+        })?;
+
+        // Detect language from file extension
+        let language = crate::domain::value_objects::Language::from_extension(path.extension())
+            .ok_or_else(|| {
+                AppError::InvalidParameter(format!("Unsupported file type: {}", path.display()))
+            })?;
+
+        // Create parser for the detected language (uses thread-local cache)
+        let parser = TreeSitterParser::with_cache(language)
+            .map_err(|e| AppError::AnalysisError(format!("Failed to create parser: {}", e)))?;
+
+        // Parse the file and extract symbols
+        let file_path = path.to_str().unwrap_or("unknown");
+        parser
+            .find_all_symbols_with_path(&source, file_path)
+            .map_err(|e| AppError::AnalysisError(format!("Failed to parse symbols: {}", e)))
+    }
+
     /// Where an identifier occurs in one file of the tree.
     fn occurrences_in_file(
         &self,

@@ -840,6 +840,35 @@ fn self_host_expiry_surfaces_the_pinned_number_of_production_dependencies() {
     let registry = registry_with_date(AFTER_EXPIRY);
     let violations = violations_of(&registry, &source);
 
+    // The measurement, published: the number of violations and the
+    // shape it is made of. An audit reads this line, not the constant
+    // alone: the constant is the ceiling, and the ceiling is only
+    // believable when the measurement that produced it is next to it.
+    let pairs: std::collections::HashSet<(String, String)> = violations
+        .iter()
+        .map(|violation| {
+            (
+                violation.file_path.clone(),
+                violation.dependency_path.clone(),
+            )
+        })
+        .collect();
+    let paths: std::collections::HashSet<String> = violations
+        .iter()
+        .map(|violation| violation.dependency_path.clone())
+        .collect();
+    let files: std::collections::HashSet<String> = violations
+        .iter()
+        .map(|violation| violation.file_path.clone())
+        .collect();
+    println!(
+        "EXPIRED PRODUCTION DEPENDENCIES: violations={} pairs={} paths={} files={}",
+        violations.len(),
+        pairs.len(),
+        paths.len(),
+        files.len()
+    );
+
     assert!(
         !violations.is_empty(),
         "the expired inventory must still surface the drift it forgives; \
