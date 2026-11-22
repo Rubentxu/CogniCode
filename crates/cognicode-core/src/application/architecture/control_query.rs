@@ -494,7 +494,7 @@ mod tests {
     use crate::application::architecture::admission::ArchitectureAdmissionService;
     use crate::domain::architecture::{
         Admitter, AdmitterRole, ArchitectureConstraintId, ConstraintCandidate, LayerDependencyRule,
-        LayerId,
+        LayerId, RuleScope,
     };
 
     fn promoted_admitter() -> Admitter {
@@ -510,6 +510,7 @@ mod tests {
             kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Infrastructure],
+                scope: RuleScope::All,
                 rationale: "domain must not reach infrastructure".into(),
             }),
             adr_ref: None,

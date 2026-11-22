@@ -43,6 +43,16 @@
 //! is data — a fixture, a diagnostic message, a test oracle. Reading
 //! those as code would report drifts that do not exist, so string
 //! contents are blanked before the scan.
+//!
+//! ## Why the scope is tracked
+//!
+//! Code that only compiles under `cfg(test)` does not ship, and a
+//! rule that guards the architecture of the code that ships has
+//! nothing to say about it. The parser therefore stamps every
+//! dependency with the scope it lives in (see [`DependencyScope`]),
+//! and it is the only place in the repository that answers "is this
+//! line test code?": every consumer reads the same answer instead of
+//! re-deriving it.
 
 use std::fmt;
 
@@ -51,6 +61,27 @@ use serde::{Deserialize, Serialize};
 // ============================================================================
 // Types
 // ============================================================================
+
+/// The scope a named dependency lives in.
+///
+/// A dependency written inside a `#[cfg(test)]` scope is **test**
+/// code: it is not compiled into the production build, and a rule that
+/// guards the architecture of the code that ships has nothing to say
+/// about it. A dependency written anywhere else is **production** code.
+///
+/// The scope is computed here, in the parser, because the parser is the
+/// only place in the repository that answers "is this line test
+/// code?". Every consumer — the evaluator, the rules, the inventory —
+/// reads the same answer instead of re-deriving it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DependencyScope {
+    /// The dependency ships: it is compiled into the production build.
+    #[default]
+    Production,
+    /// The dependency only exists under `cfg(test)`.
+    Test,
+}
 
 /// A dependency named by a source file.
 ///
@@ -75,6 +106,9 @@ pub struct DependencyPath {
     /// evaluator can resolve the *source* layer without re-deriving
     /// it from `file_path`.
     pub module_path: Option<String>,
+    /// Whether the dependency is production code or test code. See
+    /// [`DependencyScope`].
+    pub scope: DependencyScope,
 }
 
 /// Errors raised by the parser.
@@ -122,6 +156,25 @@ pub type UseStatementError = DependencyPathError;
 ///
 /// Both spellings are reported: a `use` statement, and a path written
 /// inline in an expression.
+///
+/// ## The scope of every dependency
+///
+/// Each dependency carries the [`DependencyScope`] it lives in: test
+/// code or production code. The scope is decided by the item the
+/// dependency is written in, and an item is test code when a
+/// `#[cfg(test)]` attribute gates it — directly (`cfg(test)`), or
+/// through `cfg(all(test, ...))`. The attribute gates the item it
+/// annotates and nothing else, so a `#[cfg(test)]` on a module makes
+/// the whole module test code, and a `#[cfg(test)]` on a single
+/// statement makes only that statement test code.
+///
+/// A statement that opens a block keeps its scope until the braces
+/// balance: the `#[cfg(test)] mod tests { … }` shape and the
+/// `#[cfg(test)] fn helper() { … }` shape are the same rule.
+///
+/// This is the only place in the repository that answers "is this line
+/// test code?", so the evaluator, the rules and the inventory cannot
+/// disagree about it.
 pub fn parse_dependency_paths(
     source: &str,
     file_path: impl Into<String>,
@@ -133,6 +186,7 @@ pub fn parse_dependency_paths(
     let mut out = Vec::new();
     let mut in_block_comment = false;
     let mut in_string = false;
+    let mut scopes = ScopeTracker::default();
     for (idx, raw_line) in source.lines().enumerate() {
         let line_no = (idx + 1) as u32;
         // Strings first: a `//` or `/*` inside a string literal is
@@ -141,19 +195,29 @@ pub fn parse_dependency_paths(
         // desynchronise the scanner for the rest of the file.
         let line = blank_string_literals(raw_line, &mut in_string);
         let line = strip_comments(&line, &mut in_block_comment);
-        if line.trim().is_empty() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
             continue;
         }
+        // An attribute is not an item: it gates the item that follows
+        // it and names no dependency of its own.
+        if let Some(attribute) = parse_attribute(trimmed) {
+            scopes.note_attribute(attribute);
+            continue;
+        }
+        let scope = scopes.scope_of_item();
         if let Some(path) = parse_use_line(line) {
             out.push(DependencyPath {
                 path,
                 file_path: file_path.clone(),
                 line: line_no,
                 module_path: None,
+                scope,
             });
             // A `use` statement names its dependency once. The inline
             // scan below would otherwise count the same dependency a
             // second time.
+            scopes.advance(trimmed);
             continue;
         }
         for path in parse_inline_paths(line) {
@@ -162,10 +226,196 @@ pub fn parse_dependency_paths(
                 file_path: file_path.clone(),
                 line: line_no,
                 module_path: None,
+                scope,
             });
         }
+        scopes.advance(trimmed);
     }
     Ok(out)
+}
+
+// ============================================================================
+// Scope
+// ============================================================================
+
+/// An attribute that gates the item it is written on.
+#[derive(Debug, Clone, Copy)]
+enum Attribute<'a> {
+    /// `#[…]` — gates the item that follows it.
+    Item(&'a str),
+    /// `#![…]` — gates the whole file.
+    File(&'a str),
+}
+
+/// The attribute a line carries, if it carries one.
+fn parse_attribute(trimmed: &str) -> Option<Attribute<'_>> {
+    if let Some(body) = trimmed.strip_prefix("#![") {
+        return body.strip_suffix(']').map(Attribute::File);
+    }
+    let body = trimmed.strip_prefix("#[")?;
+    body.strip_suffix(']').map(Attribute::Item)
+}
+
+/// Tracks the `#[cfg(test)]` scopes of a file while it is scanned.
+///
+/// The scope of a line is the scope of the **item** the line belongs
+/// to. `#[cfg(test)]` gates the item that follows it — a module, a
+/// function or a single statement — and that item is test code. The
+/// scope of an item that opens a block lasts until its braces
+/// balance; the scope of an item that does not lasts one line.
+///
+/// The tracker records the brace depth at which each scope opened, so
+/// a scope closes on its own when the depth returns to that level.
+#[derive(Debug, Default)]
+struct ScopeTracker {
+    /// Brace depth of the file so far.
+    depth: i32,
+    /// The base depth of every open test scope.
+    open: Vec<i32>,
+    /// Whether the item that comes next is gated on `cfg(test)`.
+    pending_test: bool,
+    /// Whether the whole file is gated on `cfg(test)`.
+    whole_file: bool,
+}
+
+impl ScopeTracker {
+    /// Read an attribute: it may gate the item that follows it.
+    fn note_attribute(&mut self, attribute: Attribute<'_>) {
+        let gated_on_test = match attribute {
+            Attribute::File(body) => {
+                self.whole_file |= gates_on_test(body);
+                return;
+            }
+            Attribute::Item(body) => gates_on_test(body),
+        };
+        // Attributes stack: `#[cfg(test)]` followed by
+        // `#[cfg(feature = "…")]` still gates the item on the test
+        // profile, so a pending gate survives the attributes stacked on
+        // top of it.
+        self.pending_test |= gated_on_test;
+    }
+
+    /// The scope of the item that starts on this line.
+    fn scope_of_item(&mut self) -> DependencyScope {
+        if self.whole_file {
+            return DependencyScope::Test;
+        }
+        if self.pending_test {
+            self.pending_test = false;
+            // The item the attribute gates is test code. If it opens a
+            // block, the scope lasts until the braces balance; if it
+            // does not, `advance` closes it on the same line.
+            self.open.push(self.depth);
+            return DependencyScope::Test;
+        }
+        if self.open.iter().any(|base| *base < self.depth) {
+            DependencyScope::Test
+        } else {
+            DependencyScope::Production
+        }
+    }
+
+    /// Account for the braces of the line the item is written on, and
+    /// close the scopes they close.
+    fn advance(&mut self, line: &str) {
+        self.depth += count_braces(line);
+        self.open.retain(|base| *base < self.depth);
+    }
+}
+
+/// Whether an attribute gates its item on the test profile.
+///
+/// `cfg(test)` gates the item on the test profile. `cfg(all(test, …))`
+/// does too: every predicate has to hold, and one of them is the test
+/// profile. `cfg(any(test, …))` does not: the item also compiles
+/// without the test profile, so it ships. `cfg(not(test))` is the
+/// opposite of a test gate, and `cfg_attr(…)` names no predicate at
+/// all.
+fn gates_on_test(body: &str) -> bool {
+    let body = body.trim();
+    let Some(predicate) = body
+        .strip_prefix("cfg(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    else {
+        return false;
+    };
+    let predicate = predicate.trim();
+    if predicate == "test" {
+        return true;
+    }
+    let Some(all) = predicate
+        .strip_prefix("all(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    else {
+        return false;
+    };
+    let parts = split_top_level(all);
+    parts.iter().any(|part| part.trim() == "test")
+        && !parts.iter().any(|part| part.trim().starts_with("not("))
+}
+
+/// The comma-separated parts of a predicate, the commas inside a
+/// nested predicate left alone.
+fn split_top_level(text: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let mut depth = 0i32;
+    for ch in text.chars() {
+        match ch {
+            '(' => {
+                depth += 1;
+                current.push(ch);
+            }
+            ')' => {
+                depth -= 1;
+                current.push(ch);
+            }
+            ',' if depth == 0 => {
+                parts.push(current.trim().to_string());
+                current = String::new();
+            }
+            _ => current.push(ch),
+        }
+    }
+    let last = current.trim();
+    if !last.is_empty() {
+        parts.push(last.to_string());
+    }
+    parts
+}
+
+/// The net brace delta of a line.
+///
+/// The parser blanks the contents of string literals before it counts,
+/// so a brace inside a string is already gone. A brace inside a
+/// character literal is not: `'{'` is data, not an opening brace. A
+/// lifetime (`'static`) is not a character literal, and it must not
+/// swallow the rest of the line.
+fn count_braces(line: &str) -> i32 {
+    let chars: Vec<char> = line.chars().collect();
+    let mut delta = 0i32;
+    let mut i = 0usize;
+    while i < chars.len() {
+        match chars[i] {
+            '\'' => {
+                if i + 2 < chars.len() && chars[i + 2] == '\'' {
+                    i += 3;
+                    continue;
+                }
+                i += 1;
+            }
+            '{' => {
+                delta += 1;
+                i += 1;
+            }
+            '}' => {
+                delta -= 1;
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    delta
 }
 
 /// The former name of [`parse_dependency_paths`].
@@ -405,6 +655,7 @@ mod tests {
                 file_path: "src/x.rs".into(),
                 line: 1,
                 module_path: None,
+                scope: DependencyScope::Production,
             }]
         );
     }
@@ -515,5 +766,185 @@ mod tests {
         let src = "let a = mycrate::infrastructure::x();\n";
         let out = parse_dependency_paths(src, "src/x.rs").unwrap();
         assert!(out.is_empty());
+    }
+
+    // --- The scope of a dependency ---------------------------------------
+
+    /// The dependency written inside a `#[cfg(test)]` module is test
+    /// code; the one written above it is production code.
+    #[test]
+    fn a_dependency_inside_a_cfg_test_module_is_test_scoped() {
+        let src = concat!(
+            "use crate::infrastructure::db::Pool;\n",
+            "#[cfg(test)]\n",
+            "mod tests {\n",
+            "    use crate::infrastructure::verification::RustVerifier;\n",
+            "}\n",
+        );
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].path, "infrastructure::db::Pool");
+        assert_eq!(out[0].scope, DependencyScope::Production);
+        assert_eq!(out[1].path, "infrastructure::verification::RustVerifier");
+        assert_eq!(out[1].scope, DependencyScope::Test);
+    }
+
+    /// A `#[cfg(test)]` gates the item it annotates, not the rest of
+    /// the file: the code that follows the module is production code
+    /// again.
+    #[test]
+    fn a_cfg_test_module_does_not_gate_the_code_that_follows_it() {
+        let src = concat!(
+            "#[cfg(test)]\n",
+            "mod tests {\n",
+            "    use crate::infrastructure::verification::RustVerifier;\n",
+            "}\n",
+            "use crate::infrastructure::db::Pool;\n",
+        );
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].scope, DependencyScope::Test);
+        assert_eq!(out[1].path, "infrastructure::db::Pool");
+        assert_eq!(out[1].scope, DependencyScope::Production);
+    }
+
+    /// A `#[cfg(test)]` on a function gates the body of that
+    /// function: the import inside it is test code even though the
+    /// file has no test module at all.
+    #[test]
+    fn a_dependency_inside_a_cfg_test_function_is_test_scoped() {
+        let src = concat!(
+            "#[cfg(test)]\n",
+            "pub(crate) fn new() {\n",
+            "    use crate::interface::mcp::security::InputValidator;\n",
+            "}\n",
+        );
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].path, "interface::mcp::security::InputValidator");
+        assert_eq!(out[0].scope, DependencyScope::Test);
+    }
+
+    /// Attributes stack: `#[cfg(test)]` followed by another attribute
+    /// still gates the item on the test profile.
+    #[test]
+    fn stacked_attributes_keep_the_test_scope() {
+        let src = concat!(
+            "#[cfg(test)]\n",
+            "#[cfg(feature = \"evidence-kernel\")]\n",
+            "mod tests {\n",
+            "    use crate::infrastructure::evidence_kernel::InMemoryFactStore;\n",
+            "}\n",
+        );
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].scope, DependencyScope::Test);
+    }
+
+    /// `cfg(all(test, …))` is a test gate: every predicate has to hold,
+    /// and one of them is the test profile.
+    #[test]
+    fn cfg_all_with_test_is_a_test_scope() {
+        let src = concat!(
+            "#[cfg(all(test, feature = \"evidence-kernel\"))]\n",
+            "mod tests {\n",
+            "    use crate::infrastructure::evidence_kernel::InMemoryFactStore;\n",
+            "}\n",
+        );
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].scope, DependencyScope::Test);
+    }
+
+    /// `cfg(any(test, …))` is not a test gate: the item also compiles
+    /// without the test profile, so it ships.
+    #[test]
+    fn cfg_any_with_test_is_not_a_test_scope() {
+        let src = concat!(
+            "#[cfg(any(test, feature = \"evidence-kernel\"))]\n",
+            "mod tests {\n",
+            "    use crate::infrastructure::evidence_kernel::InMemoryFactStore;\n",
+            "}\n",
+        );
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].scope, DependencyScope::Production);
+    }
+
+    /// A `#[cfg(test)]` on a single statement gates that statement and
+    /// nothing else.
+    #[test]
+    fn a_cfg_test_statement_is_test_scoped_and_ends_with_its_line() {
+        let src = concat!(
+            "fn build() {\n",
+            "    #[cfg(test)]\n",
+            "    let store = crate::infrastructure::evidence_kernel::InMemoryFactStore::new();\n",
+            "    let other = crate::infrastructure::db::Pool::new();\n",
+            "}\n",
+        );
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].scope, DependencyScope::Test);
+        assert_eq!(out[1].scope, DependencyScope::Production);
+    }
+
+    /// A statement split over several lines keeps the scope of the
+    /// line it starts on.
+    #[test]
+    fn a_multi_line_statement_keeps_the_scope_of_its_first_line() {
+        let src = concat!(
+            "#[cfg(test)]\n",
+            "mod tests {\n",
+            "    use crate::infrastructure::verification::{\n",
+            "        RustVerifier,\n",
+            "    };\n",
+            "}\n",
+        );
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].path, "infrastructure::verification");
+        assert_eq!(out[0].scope, DependencyScope::Test);
+    }
+
+    /// A path written inline, split over several lines, is read the
+    /// same way and carries the same scope.
+    #[test]
+    fn an_inline_path_split_over_several_lines_carries_its_scope() {
+        let src = concat!(
+            "#[cfg(test)]\n",
+            "fn build() {\n",
+            "    let store = crate::infrastructure::evidence_kernel::\n",
+            "        InMemoryFactStore::new();\n",
+            "}\n",
+        );
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].path, "infrastructure::evidence_kernel");
+        assert_eq!(out[0].scope, DependencyScope::Test);
+    }
+
+    /// A `#![cfg(test)]` gates the whole file.
+    #[test]
+    fn a_file_level_cfg_test_gates_every_dependency() {
+        let src = concat!("#![cfg(test)]\n", "use crate::infrastructure::db::Pool;\n",);
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].scope, DependencyScope::Test);
+    }
+
+    /// A brace inside a character literal is data, not a block: a
+    /// `#[cfg(test)]` scope opened before it is still open after it.
+    #[test]
+    fn a_brace_inside_a_character_literal_does_not_open_a_block() {
+        let src = concat!(
+            "#[cfg(test)]\n",
+            "mod tests {\n",
+            "    let brace = '{';\n",
+            "    use crate::infrastructure::verification::RustVerifier;\n",
+            "}\n",
+        );
+        let out = parse_dependency_paths(src, "src/x.rs").unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].scope, DependencyScope::Test);
     }
 }

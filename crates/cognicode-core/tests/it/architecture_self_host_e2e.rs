@@ -226,7 +226,7 @@ fn self_host_evaluator_finds_real_drift_in_synthetic_fixture() {
     // evaluator is doing real work, not running on trivial fixtures.
     use cognicode_core::domain::architecture::{
         Admitter, AdmitterRole, ArchitectureConstraintId, ArchitectureConstraintKind,
-        LayerDependencyRule, LayerId,
+        LayerDependencyRule, LayerId, RuleScope,
     };
 
     let candidate = cognicode_core::domain::architecture::ConstraintCandidate {
@@ -234,6 +234,7 @@ fn self_host_evaluator_finds_real_drift_in_synthetic_fixture() {
         kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
             from_layer: LayerId::Domain,
             forbidden_targets: vec![LayerId::Infrastructure],
+            scope: RuleScope::All,
             rationale: "test".into(),
         }),
         adr_ref: Some("ADR-046".into()),
@@ -629,5 +630,82 @@ fn cr06_a_new_module_under_an_allowlisted_subtree_is_still_drift() {
         reported,
         vec![format!("{FILE} -> {NEW_COUPLING}")],
         "an import of a module that is not in the allowlist must be reported, and it must be the only thing reported"
+    );
+}
+
+/// A **production** import of the interface layer in
+/// `workspace_session.rs` makes the self-host fail.
+///
+/// This is the case that was not detected before 2026-10-01. The
+/// allowlist carried an entry for `interface::` in that file, and
+/// `TemporaryException::matches` ignores line numbers: one entry
+/// forgave every occurrence of the path in the file, so the
+/// `#[cfg(test)]` import it was written for was enough to make a
+/// production import of the same path disappear. Measured then:
+/// reintroducing `use crate::interface::mcp::security::InputValidator;`
+/// at the top of the file left the self-host green.
+///
+/// The exception is gone and the evaluator tells production code from
+/// test code, so the production import is a drift: the self-host
+/// reports it and the build fails.
+///
+/// The import is planted in the measured copy of the tree, never in the
+/// file on disk: a source file that carries it would leave the
+/// self-host red for every run that follows.
+#[test]
+fn a_production_import_of_the_interface_layer_fails_the_self_host() {
+    const FILE: &str = "application/workspace_session.rs";
+    const IMPORT: &str = "use crate::interface::mcp::security::InputValidator;\n";
+    const IMPORTED: &str = "interface::mcp::security::InputValidator";
+
+    let Some(crate_root) = locate_crate_root() else {
+        eprintln!("self-host skipped: CARGO_MANIFEST_DIR not set");
+        return;
+    };
+    let Some(mut source) = build_self_host_source(&crate_root) else {
+        eprintln!("self-host skipped: source tree not found");
+        return;
+    };
+    let target = source
+        .files
+        .iter_mut()
+        .find(|f| f.file_path == FILE)
+        .expect("the file the allowlist named must be in the measured tree");
+    // The import goes at the top of the file: production code, outside
+    // every `#[cfg(test)]` scope of the file.
+    target.source.insert_str(0, IMPORT);
+
+    let mut registry =
+        ArchitectureRegistry::new().with_temporary_exceptions(cr06_allowlist::exceptions());
+    let admitter = canonical_promoted_admitter();
+    let clock = cognicode_core::application::architecture::admission::SystemArchitectureClock;
+    for candidate in canonical_constraints() {
+        assert!(
+            registry
+                .admission
+                .admit(candidate, &admitter, &clock)
+                .result
+                .is_ok()
+        );
+    }
+
+    let mut reported: Vec<String> = Vec::new();
+    for constraint in registry.admission.admitted() {
+        let report = registry
+            .evaluate(constraint, &source)
+            .expect("self-host evaluation must succeed");
+        reported.extend(
+            report
+                .violations
+                .iter()
+                .map(|v| format!("{} -> {}", v.file_path, v.dependency_path)),
+        );
+    }
+    assert_eq!(
+        reported,
+        vec![format!("{FILE} -> {IMPORTED}")],
+        "a production import of the interface layer must be reported as \
+         drift: the allowlist no longer forgives the file, and the rule \
+         examines production code"
     );
 }
