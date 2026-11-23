@@ -362,6 +362,7 @@ Solo `cogh`, `cognicode` y `cognicode-mcp` se publican como assets de release. C
 | `cognicode-release` | `cognicode-cli` | no (herramienta de release) |
 | `cognicode-mcp-server` | `cognicode-mcp` | no (`src/server.rs`) |
 | `mcp-client` | `cognicode-mcp` | no (cliente de test) |
+| `dump_output_contracts` | `cognicode-mcp` | no (deriva los contratos publicados de las herramientas) |
 | `sandbox-orchestrator` | `cognicode-sandbox` | no (ejecutor de escenarios) |
 | `cognicode-control-plane`, `explorer-api`, `explorer-mcp` | [Rubentxu/cognicode-explorer](https://github.com/Rubentxu/cognicode-explorer) | no (Explorer, ver [traspaso](docs/distribution/EXPLORER_HANDOFF.md)) |
 
