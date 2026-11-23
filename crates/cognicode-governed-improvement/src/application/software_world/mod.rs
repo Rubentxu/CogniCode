@@ -60,19 +60,16 @@
 //! The feature gate `evidence-kernel` is required because [`SnapshotId`](crate::domain::kernel_ids::SnapshotId)
 //! lives behind that gate.
 
-#[cfg(feature = "evidence-kernel")]
 pub mod diff;
-#[cfg(feature = "evidence-kernel")]
 pub mod fork;
-#[cfg(feature = "evidence-kernel")]
 pub mod world;
 
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "diff_tests.rs"]
 mod diff_tests;
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "fork_tests.rs"]
 mod fork_tests;
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "world_tests.rs"]
 mod world_tests;
