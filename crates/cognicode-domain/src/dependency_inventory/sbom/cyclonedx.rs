@@ -13,7 +13,7 @@ use super::model::{
     ComponentScope, ParsedSbom, SbomComponent, SbomDiagnostic, SbomDiagnosticKind, SbomError,
     SbomLimits, SbomStage, SbomSubject,
 };
-use crate::domain::dependency_inventory::purl::parse_purl;
+use crate::dependency_inventory::purl::parse_purl;
 
 /// The CycloneDX versions this reader covers, as the document writes them.
 const SPEC_VERSIONS: [&str; 6] = ["1.2", "1.3", "1.4", "1.5", "1.6", "1.7"];

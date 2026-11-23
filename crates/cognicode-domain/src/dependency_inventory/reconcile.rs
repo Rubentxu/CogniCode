@@ -20,7 +20,7 @@ use super::purl::cargo_purl;
 use super::source::PackageSource;
 use super::units::{SourceFile, UnitInput, directory_of};
 use super::version_req::{RequirementMatch, requirement_matches};
-use crate::domain::scm::ContentDigest;
+use crate::scm::ContentDigest;
 
 /// A workspace member with the declarations it makes.
 struct Member {

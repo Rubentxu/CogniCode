@@ -15,12 +15,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::model::{
     ComponentFacts, ComponentScope, ParsedSbom, SbomClaim, SbomComponent, SbomStage,
 };
-use crate::domain::dependency_inventory::declared::DependencyKind;
-use crate::domain::dependency_inventory::model::{
+use crate::dependency_inventory::declared::DependencyKind;
+use crate::dependency_inventory::model::{
     CoverageStatus, DependencyLayer, LayerStatus, ResolvedPackage, WorkspaceInventory,
 };
-use crate::domain::dependency_inventory::purl::{ParsedPurl, PurlOrigin, parse_purl, purl_origin};
-use crate::domain::dependency_inventory::source::PackageSource;
+use crate::dependency_inventory::purl::{ParsedPurl, PurlOrigin, parse_purl, purl_origin};
+use crate::dependency_inventory::source::PackageSource;
 
 /// The most unmatched components listed individually; the total is always
 /// given.

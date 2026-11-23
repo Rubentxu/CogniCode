@@ -145,8 +145,8 @@ pub fn diff_packages(base: &[ResolvedPackage], head: &[ResolvedPackage]) -> Inve
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::dependency_inventory::reconcile::inventory_unit;
-    use crate::domain::dependency_inventory::units::{SourceFile, UnitInput};
+    use crate::dependency_inventory::reconcile::inventory_unit;
+    use crate::dependency_inventory::units::{SourceFile, UnitInput};
 
     const MANIFEST: &str =
         "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nserde = \"1\"\n";
