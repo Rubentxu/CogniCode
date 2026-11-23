@@ -93,7 +93,12 @@ pub(super) fn scope_of(input: &PackInput) -> Result<Option<ChangeScope>, String>
         }
         return Ok(None);
     };
-    if !input.symbols.is_empty() || input.intent.is_some() {
+    // A delta answers the change of a session: the anchors it carries are
+    // the ones the state was written for, not the seed of the pack.
+    let named_by_the_caller = !input.symbols.is_empty() || input.intent.is_some();
+    #[cfg(feature = "evidence-kernel")]
+    let named_by_the_caller = named_by_the_caller && input.delta.is_none();
+    if named_by_the_caller {
         return Err(
             "a pack of a change takes its seed from the change: do not pass `symbols` or \
              `intent` with `change_scope`."
@@ -102,7 +107,6 @@ pub(super) fn scope_of(input: &PackInput) -> Result<Option<ChangeScope>, String>
     }
     ChangeScope::parse(scope, input.base.as_deref(), input.head.as_deref()).map(Some)
 }
-
 /// Reads the change of `scope` from the repository at `workspace`.
 pub(super) fn read_change(workspace: &Path, scope: &ChangeScope) -> Result<ChangeBytes, String> {
     GitChangeSource::new(workspace)?.read(scope)
