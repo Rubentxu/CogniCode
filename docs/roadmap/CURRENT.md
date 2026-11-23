@@ -5,7 +5,7 @@
 > de estado: donde este documento y el ROADMAP diverjan, manda el ROADMAP y
 > este snapshot se considera obsoleto hasta su próxima regeneración.
 >
-> **Snapshot**: 2026-11-22, sobre `092a82776fece22cf89fccbe1bd43930b570ea12` (el corte v0.107.0 entrega el context pack —el goal `pack` elige
+> **Snapshot**: 2026-11-23, sobre `67c1ddc0f232ae6399a47abf6837be0d67c513e1` (el corte v0.107.0 entrega el context pack —el goal `pack` elige
 > los símbolos que una tarea necesita y publica por qué los eligió, con su
 > presupuesto y la cobertura que de verdad midió—, los goals que leen el
 > árbol sin red —el inventario de dependencias del lockfile, la correlación
