@@ -31,6 +31,7 @@ pub mod target_resolution;
 pub mod traversal_direction;
 pub mod walk_filter;
 pub mod workspace_id;
+pub mod workspace_trust;
 
 // Multimodal (brain-federation) — Space domain value objects.
 // Gated behind the `multimodal` Cargo feature so the default build
@@ -74,6 +75,7 @@ pub use target_resolution::TargetResolution;
 pub use traversal_direction::TraversalDirection;
 pub use walk_filter::{WalkDecision, WalkFilter};
 pub use workspace_id::{WorkspaceId, WorkspaceIdError};
+pub use workspace_trust::WorkspaceTrust;
 
 // Multimodal re-exports — Space + SpaceId live in `value_objects::space`
 // (with `SpaceId` re-exported at the top-level for ergonomic

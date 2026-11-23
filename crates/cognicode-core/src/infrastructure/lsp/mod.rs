@@ -6,6 +6,7 @@ pub mod process_manager;
 pub mod protocol;
 pub mod providers;
 pub mod tool_checker;
+pub mod trust;
 
 pub use client::{LspClient, LspError, LspServerConfig};
 pub use error::{LspProcessError, ProgressCallback, ProgressUpdate, ServerStatus};
@@ -17,3 +18,4 @@ pub use protocol::{
 };
 pub use providers::CompositeProvider;
 pub use tool_checker::{ToolAvailabilityChecker, ToolStatus};
+pub use trust::{TRUST_ENV_VAR, trust_from_environment};

@@ -8,6 +8,7 @@ pub mod doctor;
 pub(crate) mod find_usages_text;
 /// Los enlaces del sobre, como órdenes que la terminal entiende.
 pub mod follow_ups;
+pub mod format;
 /// La línea de órdenes de los goals: el árbol, el parseo y la ejecución.
 pub mod goal_command;
 pub mod goals_clap;

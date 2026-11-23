@@ -69,6 +69,10 @@ async fn test_rust_analyzer_hover() {
     use cognicode_core::application::services::analysis_service::AnalysisService;
     use cognicode_core::interface::composition::code_intelligence_provider;
 
+    use cognicode_core::application::services::lsp_proxy_service::LspProxyService;
+    use cognicode_core::domain::value_objects::WorkspaceTrust;
+    use cognicode_core::interface::composition::code_intelligence_provider_with_trust;
+
     // Create a temporary Rust project
     let temp_dir = TempDir::new().expect("Failed to create temp dir");
     let project_dir = temp_dir.path().to_path_buf();
@@ -107,7 +111,12 @@ fn main() {
     let mut service = LspProxyService::new(Arc::new(AnalysisService::new()));
 
     // Enable proxy mode with the composite provider the interface composed
-    service.enable_proxy_mode_with_provider(Arc::new(code_intelligence_provider(&project_dir)));
+    // The workspace is confirmed: these tests exercise the language server,
+    // and a language server only runs in a confirmed workspace.
+    service.enable_proxy_mode_with_provider(Arc::new(code_intelligence_provider_with_trust(
+        &project_dir,
+        WorkspaceTrust::Trusted,
+    )));
 
     // Define LSP params for hover on "greet" function definition (line 0, character 7)
     // This is 0-indexed as per LSP protocol
@@ -159,6 +168,10 @@ async fn test_rust_analyzer_goto_definition() {
     use cognicode_core::application::services::analysis_service::AnalysisService;
     use cognicode_core::interface::composition::code_intelligence_provider;
 
+    use cognicode_core::application::services::lsp_proxy_service::LspProxyService;
+    use cognicode_core::domain::value_objects::WorkspaceTrust;
+    use cognicode_core::interface::composition::code_intelligence_provider_with_trust;
+
     // Create a temporary Rust project
     let temp_dir = TempDir::new().expect("Failed to create temp dir");
     let project_dir = temp_dir.path().to_path_buf();
@@ -196,7 +209,12 @@ fn main() {
 
     // Create the LSP proxy service
     let mut service = LspProxyService::new(Arc::new(AnalysisService::new()));
-    service.enable_proxy_mode_with_provider(Arc::new(code_intelligence_provider(&project_dir)));
+    // The workspace is confirmed: these tests exercise the language server,
+    // and a language server only runs in a confirmed workspace.
+    service.enable_proxy_mode_with_provider(Arc::new(code_intelligence_provider_with_trust(
+        &project_dir,
+        WorkspaceTrust::Trusted,
+    )));
 
     // Request goto-definition on the call to calculate (line 5, character 17)
     // Should return the definition at line 0

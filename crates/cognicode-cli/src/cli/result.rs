@@ -873,6 +873,8 @@ pub enum NavigateResult {
         column: u32,
         workspace: String,
         location: Option<DefinitionLocation>,
+        /// Why the language server was not used, when it was not.
+        note: Option<String>,
     },
     /// `cognicode navigate hover <file>:<line>:<col>`.
     /// `info: Some` cuando el LSP devolvió `HoverInfo`; `None` cuando
@@ -885,6 +887,8 @@ pub enum NavigateResult {
         column: u32,
         workspace: String,
         info: Option<HoverResult>,
+        /// Why the language server was not used, when it was not.
+        note: Option<String>,
     },
     /// `cognicode navigate references <file>:<line>:<col>`.
     /// Vec vacía ⇒ "No references found for {file}:{line}"; no
@@ -897,6 +901,8 @@ pub enum NavigateResult {
         workspace: String,
         include_declaration: bool,
         references: Vec<ReferenceEntry>,
+        /// Why the language server was not used, when it was not.
+        note: Option<String>,
     },
 }
 
