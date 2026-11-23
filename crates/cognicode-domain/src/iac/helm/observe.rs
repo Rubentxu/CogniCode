@@ -17,8 +17,8 @@ use std::collections::BTreeMap;
 
 use super::analysis::{ChartAnalysis, CheckVerdict, RenderCoverage};
 use super::checks::{HelmCheck, HelmFinding};
-use crate::domain::findings::GroundingRef;
-use crate::domain::findings::semantic_model::{
+use crate::findings::GroundingRef;
+use crate::findings::semantic_model::{
     ObservedUnit, SourceLanguage, StructuralFact, StructuralFamily, StructuralObservation,
 };
 

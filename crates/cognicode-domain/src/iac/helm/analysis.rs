@@ -385,9 +385,9 @@ fn caveats(before: &ChartAnalysis, after: &ChartAnalysis) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::iac::helm::manifest::RenderedDocument;
-    use crate::domain::iac::helm::render::NoRenderer;
-    use crate::domain::iac::helm::template::TemplateModel;
+    use crate::iac::helm::manifest::RenderedDocument;
+    use crate::iac::helm::render::NoRenderer;
+    use crate::iac::helm::template::TemplateModel;
     use serde_json::json;
     use std::path::PathBuf;
 
