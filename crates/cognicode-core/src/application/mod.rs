@@ -32,10 +32,6 @@ pub mod error;
 pub mod evidence_backend;
 #[cfg(feature = "evidence-cli-ladybug")]
 pub mod evidence_rows;
-// e69 WU1 — EvidenceBundle data types (application-layer; derived; not canonical).
-// Gated by `evidence-kernel` because it consumes e66/e68 gated types.
-#[cfg(feature = "evidence-kernel")]
-pub mod evidence_bundle;
 // e69 WU3 — PolicyGate (application-layer; the only authority that
 // turns an EvidenceBundle into a structured decision).
 #[cfg(feature = "evidence-kernel")]
@@ -69,22 +65,11 @@ pub mod graph_timings;
 // have to read the content of every file to find out.
 pub mod freshness;
 pub mod ports;
-// e69 WU3 — PolicyGate (application-layer; the only authority that
-// turns an EvidenceBundle into a structured decision). Gated by
-// `evidence-kernel` because it consumes gated types from
-// `evidence_bundle`.
-#[cfg(feature = "evidence-kernel")]
-pub mod policy_gate;
 // M7 — recording causal slices into the Intelligence Event Log (application
 // helper; the log itself is pure domain).
 pub mod ingest;
 pub mod intelligence_log;
 pub mod investigation_service;
-// e70 WU1+WU2 — Local CI vertical orchestration (in-memory WorkExecutor,
-// planner → executor → bundle → gate → LocalVerticalReport). Gated by
-// `evidence-kernel` because it consumes e68/e69 gated types.
-#[cfg(feature = "evidence-kernel")]
-pub mod local_ci;
 // e71 WU1 — SoftwareWorld foundation (M9). Lineage + isolation metadata,
 // not a second truth store. Reuses canonical SnapshotId; never mirrors
 // Facts. WU2 will add fork(); WU3 will compose with e68 SemanticFactDelta.
@@ -98,8 +83,6 @@ pub(crate) mod single_flight;
 // MCP's: the CLI, the MCP and the SDK publish the same facts about the
 // same work.
 pub mod reparse_cost;
-#[cfg(feature = "evidence-kernel")]
-pub mod software_world;
 pub mod workspace_session;
 // Fronteras de caracter en texto UTF-8: la unica via por la que el producto
 // recorta texto sin partir un caracter multibyte.
