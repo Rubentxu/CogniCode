@@ -7,7 +7,8 @@
 //! * **declared**: what a manifest asks for (requirement, kind, target,
 //!   features);
 //! * **resolved**: what the lockfile pins (version, source, checksum);
-//! * **observed**: what the source code imports (not collected here);
+//! * **observed**: what the source code imports (collected from the sources
+//!   of the revision, and crossed with the declared layer per member);
 //! * **distributed**: what a built artifact actually ships (not collected
 //!   here: it needs the artifact or its SBOM, which a repository revision
 //!   does not hold).
@@ -20,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 use super::declared::{DeclaredDependency, DependencyKind};
+use super::observed::ObservedMember;
 use super::source::PackageSource;
 
 /// The four layers a dependency can be observed in.
@@ -180,13 +182,28 @@ pub enum DiscrepancyKind {
     DanglingLockEdge,
     /// A manifest or lockfile could not be parsed.
     UnreadableFile,
+    /// A member declares a dependency no source file of the member imports.
+    DeclaredNotObserved,
+    /// A source file of a member imports a package no declaration of the
+    /// member names.
+    ObservedNotDeclared,
 }
 
 impl DiscrepancyKind {
     /// Whether this kind proves the lockfile is out of date (as opposed to
     /// saying the check could not be completed).
+    ///
+    /// A disagreement of the observed layer proves nothing about the
+    /// lockfile: what the source imports and what a manifest asks for can
+    /// disagree while the lockfile is perfectly in date.
     pub fn proves_stale(self) -> bool {
-        !matches!(self, Self::RequirementUnverifiable | Self::UnreadableFile)
+        !matches!(
+            self,
+            Self::RequirementUnverifiable
+                | Self::UnreadableFile
+                | Self::DeclaredNotObserved
+                | Self::ObservedNotDeclared
+        )
     }
 }
 
@@ -240,6 +257,12 @@ pub struct WorkspaceInventory {
     pub unresolved_declarations: Vec<DeclaredUse>,
     /// The state of the four layers.
     pub layers: Vec<LayerStatus>,
+    /// The external packages the sources of each member import, when the
+    /// observed layer was collected. An import is not a package of the
+    /// artifact: it says the code names the crate, not that the build
+    /// ships it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub observed: Vec<ObservedMember>,
     /// A digest of the resolved packages and their edges: equal digests mean
     /// equal resolved graphs, whatever the revision handles.
     pub resolved_digest: String,

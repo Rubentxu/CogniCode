@@ -20,12 +20,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::application::artifact_sbom::{DistributionAnswer, DistributionQuery, distribute};
 use crate::domain::dependency_inventory::ecosystem::{self, EcosystemAdapter, EcosystemCoverage};
+use crate::domain::dependency_inventory::observed::apply as apply_observed_layer;
 use crate::domain::dependency_inventory::sbom::SbomLimits;
 use crate::domain::dependency_inventory::{
     DependentsReport, Discrepancy, DiscrepancyKind, InventoryDelta, LockFreshness, SourceFile,
     WorkspaceInventory, dependents_of, diff_inventories, diff_packages,
 };
 use crate::domain::scm::{BlobRead, PathKey, RevisionReader, ScmError, SourceRef, SourceRevision};
+
+mod observed;
 
 /// How much of a repository the reader is willing to read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -322,14 +325,51 @@ fn account_for_skipped(
     }
 }
 
+/// The root of a unit, as the answer writes it: the repository root is
+/// `.`, and the paths of the tree are relative to it.
+fn normalise_root(root: &str) -> &str {
+    if root == "." { "" } else { root }
+}
+
+/// The observed layer of every unit of the answer.
+///
+/// The facts are read once per revision and assigned to the unit and the
+/// member each source file belongs to: the deepest unit root wins, and
+/// inside the unit the deepest member directory wins. The layer is then
+/// crossed with the declared one by the domain, which owns what a
+/// disagreement means.
+fn fill_observed_layers(units: &mut [WorkspaceInventory], observed: &observed::ObservedRevision) {
+    let roots: Vec<String> = units
+        .iter()
+        .map(|unit| normalise_root(&unit.root).to_string())
+        .collect();
+    for unit in units.iter_mut() {
+        // The sources this inventory reads are the Rust ones, and the
+        // ecosystem that declares Rust packages is Cargo: a unit of another
+        // ecosystem has no source this collection read, and its layer says
+        // so instead of claiming a coverage nobody measured.
+        if unit.ecosystem != "cargo" {
+            continue;
+        }
+        let facts = observed::facts_for_unit(unit, &roots, observed);
+        apply_observed_layer(unit, &facts);
+    }
+}
+
 fn collect(
     reader: &dyn RevisionReader,
     source: &SourceRef,
     reference: &str,
     limits: &InventoryLimits,
+    with_observed: bool,
 ) -> Result<Collected, ScmError> {
     let revision = reader.resolve(source, reference)?;
     let read = read_ecosystem_files(reader, &revision, limits)?;
+    let observed = if with_observed {
+        observed::collect(reader, &revision, limits)?
+    } else {
+        observed::ObservedRevision::default()
+    };
     let mut units: Vec<WorkspaceInventory> = Vec::new();
     for adapter in ecosystem::adapters() {
         let owned: Vec<SourceFile> = read
@@ -344,6 +384,7 @@ fn collect(
             units.push(inventory);
         }
     }
+    fill_observed_layers(&mut units, &observed);
     units.sort_by(|a, b| {
         (a.ecosystem.as_str(), a.root.as_str()).cmp(&(b.ecosystem.as_str(), b.root.as_str()))
     });
@@ -425,11 +466,11 @@ pub fn answer(
     query: &InventoryQuery,
     limits: &InventoryLimits,
 ) -> Result<DependencyInventoryAnswer, ScmError> {
-    let head = collect(reader, source, &query.revision, limits)?;
+    let head = collect(reader, source, &query.revision, limits, true)?;
     let base = query
         .base
         .as_deref()
-        .map(|reference| collect(reader, source, reference, limits))
+        .map(|reference| collect(reader, source, reference, limits, false))
         .transpose()?;
     let keep = |unit: &WorkspaceInventory| {
         query
