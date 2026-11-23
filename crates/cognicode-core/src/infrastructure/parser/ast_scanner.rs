@@ -59,7 +59,7 @@ impl TreeSitterAstScanner {
     }
 }
 
-impl AstScanner for TreeSitterAstScanner {
+impl<'t> AstScanner<tree_sitter::Tree, tree_sitter::Node<'t>> for TreeSitterAstScanner {
     fn scan<'a>(
         &self,
         root: &'a tree_sitter::Tree,
@@ -80,13 +80,13 @@ impl AstScanner for TreeSitterAstScanner {
         Ok(results)
     }
 
-    fn get_node_text(&self, node: &tree_sitter::Node, source: &str) -> String {
+    fn get_node_text(&self, node: &tree_sitter::Node<'t>, source: &str) -> String {
         node.utf8_text(source.as_bytes())
             .unwrap_or_default()
             .to_string()
     }
 
-    fn node_to_range(&self, node: &tree_sitter::Node) -> SourceRange {
+    fn node_to_range(&self, node: &tree_sitter::Node<'t>) -> SourceRange {
         self.node_to_range_impl(node)
     }
 }

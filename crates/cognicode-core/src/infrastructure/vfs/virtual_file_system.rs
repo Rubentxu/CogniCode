@@ -200,7 +200,7 @@ impl VirtualFileSystem {
     }
 }
 
-impl FileSystem for VirtualFileSystem {
+impl FileSystem<Url> for VirtualFileSystem {
     fn get_content(&self, url: &Url) -> Option<Arc<str>> {
         self.get_content(url)
     }

@@ -32,9 +32,14 @@ pub enum ParseError {
 pub type ParseResult<T> = Result<T, ParseError>;
 
 /// Trait for code parsers that extract symbols and AST information from source code.
-pub trait Parser: Send + Sync {
+///
+/// The syntax tree is the parser's own type: the domain names the shape
+/// of a parse, never the grammar that produced it. The default tree is
+/// the empty one, so a parser that does not hand out a tree keeps the
+/// published shape of the trait.
+pub trait Parser<Tree = ()>: Send + Sync {
     /// Parses the given source code and returns a parse result containing the AST.
-    fn parse(&self, source: &str) -> ParseResult<ParsedTree>;
+    fn parse(&self, source: &str) -> ParseResult<ParsedTree<Tree>>;
 
     /// Finds all function definitions in the source code.
     fn find_function_definitions(&self, source: &str) -> ParseResult<Vec<Symbol>>;
@@ -47,26 +52,31 @@ pub trait Parser: Send + Sync {
 }
 
 /// Trait for AST traversal and navigation.
-pub trait AstScanner: Send + Sync {
+///
+/// The tree and the node are the scanner's own types: the domain names
+/// the shape of a traversal, never the grammar that produced it. The
+/// defaults are the empty ones, so the published shape of the trait
+/// survives for a scanner that walks no tree.
+pub trait AstScanner<Tree = (), Node = ()>: Send + Sync {
     /// Traverses the AST starting from a node and applies the visitor pattern.
     fn scan<'a>(
         &self,
-        root: &'a tree_sitter::Tree,
+        root: &'a Tree,
         source: &str,
     ) -> ParseResult<Vec<ScannedNode<'a>>>;
 
     /// Finds all nodes of a specific type in the AST.
     fn find_nodes_by_type<'a>(
         &self,
-        root: &'a tree_sitter::Tree,
+        root: &'a Tree,
         node_type: &str,
     ) -> ParseResult<Vec<ScannedNode<'a>>>;
 
     /// Gets the source text for a node.
-    fn get_node_text(&self, node: &tree_sitter::Node, source: &str) -> String;
+    fn get_node_text(&self, node: &Node, source: &str) -> String;
 
-    /// Converts a tree-sitter node to a SourceRange.
-    fn node_to_range(&self, node: &tree_sitter::Node) -> SourceRange;
+    /// Converts a node to a SourceRange.
+    fn node_to_range(&self, node: &Node) -> SourceRange;
 }
 
 /// Represents a scanned node from the AST.
@@ -111,10 +121,13 @@ impl<'a> ScannedNode<'a> {
 }
 
 /// Result of a successful parse operation, containing the syntax tree and source.
+///
+/// The tree belongs to the parser that produced it: `Tree` is the
+/// parser's own type, so the domain never names a grammar.
 #[derive(Debug, Clone)]
-pub struct ParsedTree {
+pub struct ParsedTree<Tree = ()> {
     /// The parsed syntax tree
-    pub tree: tree_sitter::Tree,
+    pub tree: Tree,
     /// The original source code
     pub source: String,
 }
@@ -125,25 +138,14 @@ mod tests {
     use crate::domain::aggregates::Symbol;
     use crate::domain::value_objects::{Location, SymbolKind};
 
-    struct MockParser {
-        dummy_tree: tree_sitter::Tree,
-    }
-
-    impl MockParser {
-        fn new() -> Self {
-            let mut parser = tree_sitter::Parser::new();
-            let language: tree_sitter::Language = tree_sitter_rust::LANGUAGE.into();
-            parser.set_language(&language).unwrap();
-            let source = "fn dummy() {}";
-            let tree = parser.parse(source, None).unwrap();
-            Self { dummy_tree: tree }
-        }
-    }
+    /// A parser that hands out no tree: the port is exercised through the
+    /// symbols it finds, and the tree stays the parser's own business.
+    struct MockParser;
 
     impl Parser for MockParser {
         fn parse(&self, source: &str) -> ParseResult<ParsedTree> {
             Ok(ParsedTree {
-                tree: self.dummy_tree.clone(),
+                tree: (),
                 source: source.to_string(),
             })
         }
@@ -173,7 +175,7 @@ mod tests {
 
     #[test]
     fn test_mock_parse_tree() {
-        let mock = MockParser::new();
+        let mock = MockParser;
         let source = "fn test() {}";
         let result = mock.parse(source);
         assert!(result.is_ok());
@@ -183,7 +185,7 @@ mod tests {
 
     #[test]
     fn test_mock_find_symbols() {
-        let mock = MockParser::new();
+        let mock = MockParser;
         let result = mock.find_all_symbols("fn test() {}");
         assert!(result.is_ok());
         let symbols = result.unwrap();
@@ -194,7 +196,7 @@ mod tests {
 
     #[test]
     fn test_mock_find_relationships() {
-        let mock = MockParser::new();
+        let mock = MockParser;
         let result = mock.find_function_definitions("fn test() {}");
         assert!(result.is_ok());
         let symbols = result.unwrap();

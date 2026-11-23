@@ -1,7 +1,7 @@
 //! FileSystem trait - Interface for virtual file system implementations
 
-use lsp_types::Url;
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -34,7 +34,13 @@ pub struct TextEdit {
 }
 
 /// Trait for virtual file system implementations that manage in-memory file contents.
-pub trait FileSystem: Send + Sync {
+///
+/// The key that names a file belongs to the adapter: the domain names the
+/// shape of a file system, never the URL type of the protocol that
+/// happens to address it. The default key is the empty one, so the
+/// published shape of the trait survives for a file system that names
+/// no file.
+pub trait FileSystem<Url: Eq + Hash + Clone = ()>: Send + Sync {
     /// Gets the content of a file by its URL.
     fn get_content(&self, url: &Url) -> Option<Arc<str>>;
 
@@ -60,11 +66,10 @@ pub trait FileSystem: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lsp_types::Url;
     use std::collections::HashMap;
 
     struct MockFileSystem {
-        files: HashMap<Url, String>,
+        files: HashMap<String, String>,
     }
 
     impl MockFileSystem {
@@ -75,16 +80,16 @@ mod tests {
         }
     }
 
-    impl FileSystem for MockFileSystem {
-        fn get_content(&self, url: &Url) -> Option<Arc<str>> {
+    impl FileSystem<String> for MockFileSystem {
+        fn get_content(&self, url: &String) -> Option<Arc<str>> {
             self.files.get(url).map(|s| Arc::from(s.as_str()))
         }
 
-        fn set_content(&mut self, url: Url, content: String) {
+        fn set_content(&mut self, url: String, content: String) {
             self.files.insert(url, content);
         }
 
-        fn apply_edits(&mut self, edits: HashMap<Url, Vec<TextEdit>>) -> VfsResult<()> {
+        fn apply_edits(&mut self, edits: HashMap<String, Vec<TextEdit>>) -> VfsResult<()> {
             for (url, text_edits) in edits {
                 if let Some(content) = self.files.get_mut(&url) {
                     let mut chars: Vec<char> = content.chars().collect();
@@ -102,15 +107,15 @@ mod tests {
             Ok(())
         }
 
-        fn remove(&mut self, url: &Url) -> bool {
+        fn remove(&mut self, url: &String) -> bool {
             self.files.remove(url).is_some()
         }
 
-        fn exists(&self, url: &Url) -> bool {
+        fn exists(&self, url: &String) -> bool {
             self.files.contains_key(url)
         }
 
-        fn get_all_urls(&self) -> Vec<Url> {
+        fn get_all_urls(&self) -> Vec<String> {
             self.files.keys().cloned().collect()
         }
 
@@ -122,7 +127,7 @@ mod tests {
     #[test]
     fn test_mock_read_file() {
         let mut fs = MockFileSystem::new();
-        let url = Url::parse("file:///test.rs").unwrap();
+        let url = "file:///test.rs".to_string();
         fs.set_content(url.clone(), "fn main() {}".to_string());
 
         let content = fs.get_content(&url);
@@ -133,7 +138,7 @@ mod tests {
     #[test]
     fn test_mock_read_missing() {
         let fs = MockFileSystem::new();
-        let url = Url::parse("file:///missing.rs").unwrap();
+        let url = "file:///missing.rs".to_string();
 
         let content = fs.get_content(&url);
         assert!(content.is_none());
@@ -142,7 +147,7 @@ mod tests {
     #[test]
     fn test_mock_write() {
         let mut fs = MockFileSystem::new();
-        let url = Url::parse("file:///test.rs").unwrap();
+        let url = "file:///test.rs".to_string();
 
         fs.set_content(url.clone(), "original".to_string());
         assert!(fs.exists(&url));
@@ -156,8 +161,8 @@ mod tests {
     #[test]
     fn test_mock_exists() {
         let mut fs = MockFileSystem::new();
-        let url1 = Url::parse("file:///exists.rs").unwrap();
-        let url2 = Url::parse("file:///not_exists.rs").unwrap();
+        let url1 = "file:///exists.rs".to_string();
+        let url2 = "file:///not_exists.rs".to_string();
 
         fs.set_content(url1.clone(), "content".to_string());
 
