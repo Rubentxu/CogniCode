@@ -64,7 +64,7 @@ pub mod plan;
 pub mod regime;
 pub mod report;
 
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "shadow_evaluation_tests.rs"]
 mod shadow_evaluation_tests;
 
