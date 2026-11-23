@@ -101,8 +101,8 @@ pub fn dependents_of(inventory: &WorkspaceInventory, query: &str) -> Option<Depe
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::dependency_inventory::reconcile::inventory_unit;
-    use crate::domain::dependency_inventory::units::{SourceFile, UnitInput};
+    use crate::dependency_inventory::reconcile::inventory_unit;
+    use crate::dependency_inventory::units::{SourceFile, UnitInput};
 
     const LOCK: &str = r#"version = 3
 
