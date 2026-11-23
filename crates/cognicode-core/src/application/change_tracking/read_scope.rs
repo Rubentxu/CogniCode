@@ -1001,7 +1001,7 @@ mod tests {
 
     // ----- over the real revision producer ------------------------------
 
-    use super::super::revision_facts::{FactsLimits, produce_revision_facts};
+    use super::super::revision_facts::{FactsLimits, produce_revision_facts_with_extraction};
     use crate::domain::scm::fake::FakeSource;
     use crate::domain::scm::ports::RevisionReader;
     use crate::domain::scm::{ChangeReader, ProviderCapabilities, SourceRef, SourceRevision};
@@ -1028,7 +1028,7 @@ mod tests {
         let source = SourceRef::new("fake", "demo").expect("source");
         let produce = |name: &str| {
             let revision: SourceRevision = fake.resolve(&source, name).expect("revision");
-            produce_revision_facts(
+            produce_revision_facts_with_extraction(
                 &fake,
                 &revision,
                 None,

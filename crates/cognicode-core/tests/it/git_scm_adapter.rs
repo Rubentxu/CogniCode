@@ -733,7 +733,7 @@ fn reading_many_chunks_of_one_revision_lists_the_tree_once() {
 #[test]
 fn producing_the_facts_of_a_revision_lists_the_tree_once() {
     use cognicode_core::application::change_tracking::revision_facts::{
-        FactsLimits, produce_revision_facts,
+        FactsLimits, produce_revision_facts_with_extraction,
     };
     let repo = repo_of_rust_files(600);
     let tools = tempfile::tempdir().expect("tools dir");
@@ -741,7 +741,7 @@ fn producing_the_facts_of_a_revision_lists_the_tree_once() {
     let adapter = GitScmAdapter::with_git_program(repo.path(), program.to_str().expect("utf-8"));
     let head = adapter.resolve(&source(), "HEAD").expect("HEAD");
 
-    let produced = produce_revision_facts(
+    let produced = produce_revision_facts_with_extraction(
         &adapter,
         &head,
         None,

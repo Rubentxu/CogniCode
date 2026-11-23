@@ -51,7 +51,7 @@ use super::detector_runs::{
 use super::helm_templates::ChartRenderCheck;
 use super::revision_facts::{
     FactObjectStore, FactsLimits, ProducedRevision, dependencies_on,
-    produce_revision_facts_rendering,
+    produce_revision_facts_rendering_with_extraction,
 };
 use super::scm_delta::{ScmDeltaError, delta_from_change_set, plan_between};
 use crate::application::ports::extraction::SourceExtraction;
@@ -211,7 +211,7 @@ impl<'a, S: RevisionReader + ChangeReader> BenchContext<'a, S> {
     ) -> Result<Self, BenchError> {
         let base_revision = source.resolve(source_ref, base_ref)?;
         let head_revision = source.resolve(source_ref, head_ref)?;
-        let base = produce_revision_facts_rendering(
+        let base = produce_revision_facts_rendering_with_extraction(
             source,
             &base_revision,
             None,
@@ -249,7 +249,7 @@ fn primed_store<S: RevisionReader + ChangeReader>(
 ) -> Result<(tempfile::TempDir, FactObjectStore), BenchError> {
     let dir = tempfile::tempdir().map_err(|error| BenchError::Scratch(error.to_string()))?;
     let store = FactObjectStore::new(dir.path());
-    produce_revision_facts_rendering(
+    produce_revision_facts_rendering_with_extraction(
         ctx.source,
         &ctx.base_revision,
         Some(&store),
@@ -274,7 +274,7 @@ pub fn run_pipeline_once<S: RevisionReader + ChangeReader>(
         .transpose()?;
     let started = Instant::now();
 
-    let head = produce_revision_facts_rendering(
+    let head = produce_revision_facts_rendering_with_extraction(
         ctx.source,
         &ctx.head_revision,
         primed.as_ref().map(|(_, store)| store),
