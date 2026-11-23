@@ -29,6 +29,12 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+// The hole a manifest leaves is a fact about the coverage, not about the
+// reader of the manifest: it is published inside the build report's skip
+// reason, so it lives with the rest of that vocabulary and this module
+// re-exports it under the name it already had.
+pub use crate::domain::graph_report::ManifestHole;
+
 /// What the manifests of a project declare, read once each.
 ///
 /// The answer is asked once per call and the manifests do not change while
@@ -133,39 +139,6 @@ impl Manifests {
     /// apart is what this project calls a hole in the hole.
     pub fn holes(&self) -> &[(PathBuf, ManifestHole)] {
         &self.holes
-    }
-}
-
-/// Why a manifest could not be judged.
-///
-/// A manifest that cannot be read and a manifest whose text is not a
-/// manifest are two different failures, and the coverage says which: the
-/// first one is a file that could not be read, the second one is a file that
-/// was read and is not what it says to be.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ManifestHole {
-    /// The manifest could not be read.
-    Unreadable(String),
-    /// The manifest was read, but its text is not a manifest.
-    Unparseable(String),
-}
-
-impl ManifestHole {
-    /// The sentence that says what happened, naming the package.
-    ///
-    /// The package is named here because the manifest that could not be read
-    /// is the only thing that says which package it belongs to, and a
-    /// coverage that counts a hole without naming what is missing is a
-    /// count the reader cannot act on.
-    pub fn detail(&self, package: &str) -> String {
-        match self {
-            ManifestHole::Unreadable(reason) => {
-                format!("the manifest of the package `{package}` could not be read: {reason}")
-            }
-            ManifestHole::Unparseable(reason) => {
-                format!("the manifest of the package `{package}` is not a manifest: {reason}")
-            }
-        }
     }
 }
 

@@ -67,8 +67,13 @@ pub struct CorpusMeasurement {
 }
 
 /// Why a corpus does not get an index.
+///
+/// This is not the graph's skip reason: that one says why a file was left
+/// out of the graph, and it is published inside the build report. This one
+/// says why the policy refused to build an index for a corpus that could
+/// have had one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SkipReason {
+pub enum IndexRefusal {
     /// The corpus is smaller than `min_corpus_bytes`: reading it whole is
     /// cheaper than indexing it.
     BelowThreshold {
@@ -90,12 +95,12 @@ pub enum SkipReason {
     },
 }
 
-impl SkipReason {
+impl IndexRefusal {
     /// The reason in one sentence, for the log and for tests that assert on
     /// the honesty of the refusal.
     pub fn message(&self) -> String {
         match self {
-            SkipReason::BelowThreshold {
+            IndexRefusal::BelowThreshold {
                 measured_bytes,
                 min_corpus_bytes,
             } => format!(
@@ -103,7 +108,7 @@ impl SkipReason {
                  {min_corpus_bytes}-byte index threshold: a full read is \
                  cheaper than a cold index",
             ),
-            SkipReason::OverBudget {
+            IndexRefusal::OverBudget {
                 measured_bytes,
                 projected_heap_bytes,
                 budget_bytes,
@@ -121,7 +126,7 @@ pub enum TextIndexDecision {
     /// Build the index for this corpus, with this configuration.
     Enabled(TextIndexConfig),
     /// Do not build it, and say why.
-    Skipped(SkipReason),
+    Skipped(IndexRefusal),
 }
 
 /// The umbral and budget rule, as data.
@@ -186,14 +191,14 @@ impl TextIndexPolicy {
     /// The pure decision: threshold first, then budget.
     pub fn decide(&self, measurement: CorpusMeasurement) -> TextIndexDecision {
         if measurement.bytes < self.min_corpus_bytes {
-            return TextIndexDecision::Skipped(SkipReason::BelowThreshold {
+            return TextIndexDecision::Skipped(IndexRefusal::BelowThreshold {
                 measured_bytes: measurement.bytes,
                 min_corpus_bytes: self.min_corpus_bytes,
             });
         }
         let projected = self.projected_heap_bytes(measurement.bytes);
         if projected > self.max_projected_heap_bytes {
-            return TextIndexDecision::Skipped(SkipReason::OverBudget {
+            return TextIndexDecision::Skipped(IndexRefusal::OverBudget {
                 measured_bytes: measurement.bytes,
                 projected_heap_bytes: projected,
                 budget_bytes: self.max_projected_heap_bytes,
@@ -261,7 +266,7 @@ mod tests {
         assert!(measurement.bytes < policy.min_corpus_bytes);
         match policy.decide(measurement) {
             TextIndexDecision::Skipped(reason) => {
-                assert!(matches!(reason, SkipReason::BelowThreshold { .. }));
+                assert!(matches!(reason, IndexRefusal::BelowThreshold { .. }));
                 assert!(
                     reason.message().contains("below"),
                     "the refusal says why: {}",
@@ -300,7 +305,7 @@ mod tests {
         assert!(projected > policy.max_projected_heap_bytes);
         match policy.decide(measurement) {
             TextIndexDecision::Skipped(
-                reason @ SkipReason::OverBudget {
+                reason @ IndexRefusal::OverBudget {
                     measured_bytes,
                     projected_heap_bytes,
                     budget_bytes,
@@ -331,7 +336,7 @@ mod tests {
         };
         assert!(matches!(
             policy.decide(measurement),
-            TextIndexDecision::Skipped(SkipReason::BelowThreshold { .. })
+            TextIndexDecision::Skipped(IndexRefusal::BelowThreshold { .. })
         ));
     }
 

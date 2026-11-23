@@ -70,7 +70,7 @@ pub fn no_material_outcome(path: &std::path::Path) -> AnalysisOutcome<AnalysisVa
 #[derive(Debug, Clone, Default)]
 pub struct CoverageFacts {
     /// The files the walk could not process, with the reason.
-    pub skipped: Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>,
+    pub skipped: Vec<crate::domain::graph_report::SkippedFile>,
     /// The references that could not be tied to a declaration.
     pub pending: Vec<crate::domain::value_objects::PendingReference>,
     /// The relations the repository refused.
@@ -84,10 +84,10 @@ impl CoverageFacts {
     }
 
     /// The facts a build report states.
-    fn from_report(report: &crate::infrastructure::graph::per_file_graph::BuildReport) -> Self {
+    fn from_report(report: &crate::domain::graph_report::BuildReport) -> Self {
         match &report.status {
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Complete => Self::default(),
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Partial {
+            crate::domain::graph_report::BuildStatus::Complete => Self::default(),
+            crate::domain::graph_report::BuildStatus::Partial {
                 skipped,
                 pending,
                 rejected,
@@ -167,8 +167,8 @@ impl Coverage {
 ///   was nothing in it.
 pub fn coverage_verdict(
     source: GraphSource,
-    report: Option<&crate::infrastructure::graph::per_file_graph::BuildReport>,
-    holes: &[crate::infrastructure::graph::per_file_graph::SkippedFile],
+    report: Option<&crate::domain::graph_report::BuildReport>,
+    holes: &[crate::domain::graph_report::SkippedFile],
     holds_material: bool,
 ) -> Coverage {
     let facts = if source != GraphSource::Built {
@@ -209,13 +209,10 @@ pub fn coverage_verdict(
 /// named here, by the owner of the coverage's vocabulary, and the
 /// search that stops asks for it instead of writing the reason in a
 /// vocabulary of its own.
-pub fn budget_hole(
-    path: String,
-    reason: String,
-) -> crate::infrastructure::graph::per_file_graph::SkippedFile {
-    crate::infrastructure::graph::per_file_graph::SkippedFile {
+pub fn budget_hole(path: String, reason: String) -> crate::domain::graph_report::SkippedFile {
+    crate::domain::graph_report::SkippedFile {
         path,
-        reason: crate::infrastructure::graph::per_file_graph::SkipReason::Budget(reason),
+        reason: crate::domain::graph_report::SkipReason::Budget(reason),
     }
 }
 
@@ -230,7 +227,7 @@ pub fn budget_hole(
 /// that reads the tree cannot say `Complete` over a hole the graph would
 /// have named.
 pub fn scan_coverage(
-    holes: Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>,
+    holes: Vec<crate::domain::graph_report::SkippedFile>,
     holds_material: bool,
 ) -> Coverage {
     let facts = CoverageFacts {
@@ -260,36 +257,26 @@ pub fn read_coverage(unread: &[crate::application::dto::UnreadEntry]) -> Coverag
     // how the rest of the file spells it.
     let holes = unread
         .iter()
-        .map(
-            |entry| crate::infrastructure::graph::per_file_graph::SkippedFile {
-                path: entry.path.clone(),
-                reason: match entry.kind {
-                    UnreadKind::Read => {
-                        crate::infrastructure::graph::per_file_graph::SkipReason::Read(
-                            entry.detail.clone(),
-                        )
-                    }
-                    UnreadKind::Walk => {
-                        crate::infrastructure::graph::per_file_graph::SkipReason::Walk(
-                            entry.detail.clone(),
-                        )
-                    }
-                    UnreadKind::Symlink => {
-                        crate::infrastructure::graph::per_file_graph::SkipReason::Symlink {
-                            target: entry.detail.clone(),
-                        }
-                    }
-                    // The text of a bound is already a sentence about the
-                    // answer, so it is published as it is: a prefix would
-                    // say the walk failed when it was stopped.
-                    UnreadKind::Budget => {
-                        crate::infrastructure::graph::per_file_graph::SkipReason::Budget(
-                            entry.detail.clone(),
-                        )
-                    }
+        .map(|entry| crate::domain::graph_report::SkippedFile {
+            path: entry.path.clone(),
+            reason: match entry.kind {
+                UnreadKind::Read => {
+                    crate::domain::graph_report::SkipReason::Read(entry.detail.clone())
+                }
+                UnreadKind::Walk => {
+                    crate::domain::graph_report::SkipReason::Walk(entry.detail.clone())
+                }
+                UnreadKind::Symlink => crate::domain::graph_report::SkipReason::Symlink {
+                    target: entry.detail.clone(),
                 },
+                // The text of a bound is already a sentence about the
+                // answer, so it is published as it is: a prefix would
+                // say the walk failed when it was stopped.
+                UnreadKind::Budget => {
+                    crate::domain::graph_report::SkipReason::Budget(entry.detail.clone())
+                }
             },
-        )
+        })
         .collect();
     scan_coverage(holes, true)
 }
@@ -581,18 +568,18 @@ impl ServiceAnalyzer {
     fn partial_coverage(
         &self,
     ) -> Option<(
-        Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>,
+        Vec<crate::domain::graph_report::SkippedFile>,
         Vec<crate::domain::value_objects::PendingReference>,
         Vec<crate::domain::value_objects::RejectedRelation>,
     )> {
         let report = self.service.get_last_build_report()?;
         match report.status {
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Partial {
+            crate::domain::graph_report::BuildStatus::Partial {
                 skipped,
                 pending,
                 rejected,
             } => Some((skipped, pending, rejected)),
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Complete => {
+            crate::domain::graph_report::BuildStatus::Complete => {
                 Some((Vec::new(), Vec::new(), Vec::new()))
             }
         }
@@ -606,7 +593,7 @@ impl ServiceAnalyzer {
 /// Un consumidor que lee los gaps sabe así cuál falta, y no sólo que falta
 /// algo.
 fn coverage_gaps(
-    skipped: &[crate::infrastructure::graph::per_file_graph::SkippedFile],
+    skipped: &[crate::domain::graph_report::SkippedFile],
     pending: &[crate::domain::value_objects::PendingReference],
     rejected: &[crate::domain::value_objects::RejectedRelation],
 ) -> Vec<AnalysisError> {
@@ -641,35 +628,31 @@ fn coverage_gaps(
 /// `pub(crate)` porque la proyección que publica la cobertura lo usa
 /// también: el motivo que se publica tiene que ser el mismo en las dos
 /// superficies, y dos textos para un motivo son dos verdades.
-pub(crate) fn skip_reason_text(
-    reason: &crate::infrastructure::graph::per_file_graph::SkipReason,
-) -> String {
+pub(crate) fn skip_reason_text(reason: &crate::domain::graph_report::SkipReason) -> String {
     match reason {
-        crate::infrastructure::graph::per_file_graph::SkipReason::Read(d) => {
+        crate::domain::graph_report::SkipReason::Read(d) => {
             format!("read error: {d}")
         }
-        crate::infrastructure::graph::per_file_graph::SkipReason::Parse(d) => {
+        crate::domain::graph_report::SkipReason::Parse(d) => {
             format!("parse error: {d}")
         }
-        crate::infrastructure::graph::per_file_graph::SkipReason::UnsupportedExtension(d) => {
+        crate::domain::graph_report::SkipReason::UnsupportedExtension(d) => {
             format!("unsupported extension: {d}")
         }
-        crate::infrastructure::graph::per_file_graph::SkipReason::Symlink { target } => {
+        crate::domain::graph_report::SkipReason::Symlink { target } => {
             format!("symlink to {target}, not followed")
         }
-        crate::infrastructure::graph::per_file_graph::SkipReason::Walk(d) => {
+        crate::domain::graph_report::SkipReason::Walk(d) => {
             format!("walk error: {d}")
         }
         // The budget's text is already a sentence about the answer, so
         // it is published as it is: a prefix would say the same thing
         // twice.
-        crate::infrastructure::graph::per_file_graph::SkipReason::Budget(d) => d.clone(),
+        crate::domain::graph_report::SkipReason::Budget(d) => d.clone(),
         // The manifest's own text already says what happened and names the
         // package: a prefix would say the same thing twice.
-        crate::infrastructure::graph::per_file_graph::SkipReason::Manifest { package, hole } => {
-            hole.detail(package)
-        }
-        crate::infrastructure::graph::per_file_graph::SkipReason::Other(d) => {
+        crate::domain::graph_report::SkipReason::Manifest { package, hole } => hole.detail(package),
+        crate::domain::graph_report::SkipReason::Other(d) => {
             format!("other: {d}")
         }
     }
