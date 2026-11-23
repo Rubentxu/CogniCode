@@ -141,7 +141,10 @@ impl Default for TextIndexPolicy {
 impl TextIndexPolicy {
     /// Measures what a content search would read under `root`: the same walk
     /// configuration the search itself builds (hidden and ignored files are
-    /// not in the corpus because the search never goes near them). Walk
+    /// not in the corpus because the search never goes near them). The
+    /// application layer cannot name the walk owner in `infrastructure`, so
+    /// this repeats the search's configuration; a test compares the two
+    /// entry sets so they cannot drift apart unnoticed. Walk
     /// errors end the count at what was seen — a corpus that cannot be
     /// measured whole is refused by its measurement, not assumed small.
     pub fn measure(root: &Path) -> CorpusMeasurement {
@@ -339,6 +342,60 @@ mod tests {
              not as corpus — the same walk a search builds"
         );
         assert_eq!(measurement.bytes, 4096);
+    }
+
+    #[test]
+    fn the_measured_corpus_is_the_set_a_content_search_reads() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        fs::create_dir_all(root.join("src/deep")).expect("dir");
+        fs::create_dir_all(root.join(".hidden_dir")).expect("dir");
+        fs::create_dir_all(root.join("skipped_dir")).expect("dir");
+        for rel in [
+            "top.txt",
+            "src/a.rs",
+            "src/deep/b.txt",
+            ".hidden_file",
+            ".hidden_dir/c.txt",
+            "ignored.txt",
+            "skipped_dir/d.txt",
+        ] {
+            fs::write(root.join(rel), "needle_marker\n").expect("file");
+        }
+        // No `.git` here: the ignore rules must apply anyway.
+        fs::write(root.join(".gitignore"), "ignored.txt\nskipped_dir/\n").expect("ignore");
+
+        let measurement = TextIndexPolicy::measure(root);
+
+        let service = crate::application::services::file_operations::FileOperationsService::new(
+            root.to_string_lossy().to_string(),
+            Arc::new(OpenPolicy),
+            Arc::new(crate::infrastructure::verification::RustVerifier::new()),
+            Arc::new(
+                crate::infrastructure::parser::syntax_analysis::TreeSitterSyntaxAnalysis::new(),
+            ),
+        );
+        let mut request = crate::application::dto::SearchContentRequest::new("needle_marker");
+        request.max_results = Some(1000);
+        let result = service.search_content(request).expect("search");
+
+        assert_eq!(
+            measurement.files, result.files_scanned,
+            "the corpus is exactly the files the search scanned"
+        );
+        let mut matched: Vec<String> = result
+            .matches
+            .iter()
+            .map(|m| m.file.replace('\\', "/"))
+            .collect();
+        matched.sort();
+        matched.dedup();
+        assert_eq!(
+            matched.len(),
+            3,
+            "top.txt, src/a.rs, src/deep/b.txt: {matched:?}"
+        );
+        assert_eq!(measurement.files, 3);
     }
 
     #[test]

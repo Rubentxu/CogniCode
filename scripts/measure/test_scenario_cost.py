@@ -15,9 +15,17 @@ sys.modules[SPEC.name] = scenario_cost
 SPEC.loader.exec_module(scenario_cost)
 
 
+GIT_DEADLINE_SECONDS = 120
+
+
 def git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", *args], cwd=repo, check=True, text=True, capture_output=True
+        ["git", *args],
+        cwd=repo,
+        check=True,
+        text=True,
+        capture_output=True,
+        timeout=GIT_DEADLINE_SECONDS,
     ).stdout.strip()
 
 

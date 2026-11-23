@@ -81,7 +81,12 @@ pub struct ArchitectureSource {
 pub struct EvaluationReport {
     /// The architecture observations the evaluator emitted.
     pub violations: Vec<ArchitectureViolation>,
-    /// How many `use` statements were considered.
+    /// How many dependency statements were considered.
+    ///
+    /// A statement is every dependency the parser found in the source,
+    /// production and test alike: the count says how much of the source
+    /// the evaluator read, not how much of it the rule examined. The
+    /// scope of the rule decides which of them it looked at.
     pub statements_examined: u32,
     /// How many of them matched the constraint's forbidden surface.
     /// Equals `violations.len()` for the three rule families of e77.
@@ -177,6 +182,13 @@ impl ArchitectureEvaluator {
         statements
             .iter()
             .filter(|stmt| {
+                // The rule decides which scopes it examines. A rule that
+                // examines everything sees what it always saw; a rule
+                // that asks for production only ignores the dependencies
+                // that live inside `#[cfg(test)]`.
+                if !rule.scope.examines(stmt.scope) {
+                    return false;
+                }
                 let from_layer = layer_of(stmt);
                 if from_layer != rule.from_layer {
                     return false;
@@ -296,7 +308,9 @@ impl ArchitectureConstraintKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::architecture::{Admitter, AdmitterRole, ArchitectureConstraintId, LayerId};
+    use crate::domain::architecture::{
+        Admitter, AdmitterRole, ArchitectureConstraintId, LayerId, RuleScope,
+    };
 
     fn admitted_constraint(rule: ArchitectureConstraintKind) -> ArchitectureConstraint {
         ArchitectureConstraint {
@@ -318,6 +332,7 @@ mod tests {
             LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Infrastructure],
+                scope: RuleScope::All,
                 rationale: "test".into(),
             },
         ));
@@ -335,6 +350,7 @@ mod tests {
             LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Infrastructure],
+                scope: RuleScope::All,
                 rationale: "domain must not depend on infrastructure".into(),
             },
         ));
@@ -364,6 +380,7 @@ mod tests {
             LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Infrastructure],
+                scope: RuleScope::All,
                 rationale: "test".into(),
             },
         ));
@@ -445,6 +462,7 @@ mod tests {
             LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Infrastructure],
+                scope: RuleScope::All,
                 rationale: "test".into(),
             },
         ));
@@ -474,5 +492,86 @@ mod tests {
             dbg.contains("violations:"),
             "report must have a `violations` field: {dbg}"
         );
+    }
+
+    /// A rule that examines everything sees the dependency inside the
+    /// test scope: that is what a rule that does not ask for a narrower
+    /// scope has always seen.
+    #[test]
+    fn a_rule_that_examines_everything_sees_the_test_scoped_dependency() {
+        let constraint = admitted_constraint(ArchitectureConstraintKind::LayerDependency(
+            LayerDependencyRule {
+                from_layer: LayerId::Application,
+                forbidden_targets: vec![LayerId::Infrastructure],
+                scope: RuleScope::All,
+                rationale: "test".into(),
+            },
+        ));
+        let source = ArchitectureSource {
+            files: vec![SourceFile {
+                file_path: "src/application/foo.rs".into(),
+                module_path: Some("application::foo".into()),
+                source: concat!(
+                    "#[cfg(test)]\n",
+                    "mod tests {\n",
+                    "    use crate::infrastructure::db::Pool;\n",
+                    "}\n",
+                )
+                .into(),
+            }],
+        };
+        let report = ArchitectureEvaluator::new()
+            .evaluate(&constraint, &source)
+            .unwrap();
+        assert_eq!(report.violations.len(), 1);
+        assert_eq!(
+            report.violations[0].dependency_path,
+            "infrastructure::db::Pool"
+        );
+    }
+
+    /// A rule that asks for production only does not see the
+    /// dependency that lives inside the test scope — and still sees
+    /// the one that ships.
+    #[test]
+    fn a_production_only_rule_ignores_the_test_scoped_dependency() {
+        let constraint = admitted_constraint(ArchitectureConstraintKind::LayerDependency(
+            LayerDependencyRule {
+                from_layer: LayerId::Application,
+                forbidden_targets: vec![LayerId::Infrastructure],
+                scope: RuleScope::ProductionOnly,
+                rationale: "test".into(),
+            },
+        ));
+        let source = ArchitectureSource {
+            files: vec![SourceFile {
+                file_path: "src/application/foo.rs".into(),
+                module_path: Some("application::foo".into()),
+                source: concat!(
+                    "use crate::infrastructure::db::Pool;\n",
+                    "#[cfg(test)]\n",
+                    "mod tests {\n",
+                    "    use crate::infrastructure::verification::RustVerifier;\n",
+                    "}\n",
+                )
+                .into(),
+            }],
+        };
+        let report = ArchitectureEvaluator::new()
+            .evaluate(&constraint, &source)
+            .unwrap();
+        assert_eq!(
+            report.violations.len(),
+            1,
+            "only the production dependency is drift: {:?}",
+            report.violations
+        );
+        assert_eq!(
+            report.violations[0].dependency_path,
+            "infrastructure::db::Pool"
+        );
+        // The scope narrows what the rule examines, not what the
+        // evaluator read.
+        assert_eq!(report.statements_examined, 2);
     }
 }

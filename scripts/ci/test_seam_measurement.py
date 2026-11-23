@@ -56,3 +56,27 @@ def test_measurement_reproduces_the_doc():
         f"la medicion y el informe han divergido:\n{proc.stderr.strip()}\n"
         f"Regenera con: python3 {TOOL.relative_to(REPO_ROOT)} --write"
     )
+
+
+def test_the_report_carries_neither_a_head_sha_nor_a_line_count():
+    """El informe versionado no lleva el SHA de HEAD ni el numero de
+    lineas: el primero deriva en cada commit y el segundo con cada
+    linea anadida, y un dato que deriva es un dato que no puede gatesar
+    nada. El contrato compara el mapa de grupos, los metodos publicos
+    sin grupo y el veredicto READY, que si derivan cuando el seam
+    deriva."""
+    doc = DOC.read_text(encoding="utf8")
+    sha = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"],
+        cwd=REPO_ROOT, capture_output=True, text=True, timeout=60,
+    ).stdout.strip()
+    assert sha, "no se pudo leer el SHA de HEAD"
+    assert sha not in doc, (
+        f"el informe lleva el SHA de HEAD ({sha}): deriva en cada commit"
+    )
+    target = REPO_ROOT / "crates/cognicode-core/src/application/workspace_session.rs"
+    lines = len(target.read_text(encoding="utf8").splitlines())
+    assert f"{lines} lineas" not in doc, (
+        f"el informe lleva el numero de lineas ({lines}): deriva con cada "
+        "linea anadida al fichero medido"
+    )

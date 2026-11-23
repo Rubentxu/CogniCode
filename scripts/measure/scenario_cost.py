@@ -245,7 +245,11 @@ def git_identity(repo: Path) -> tuple[str, str]:
     values = []
     for key in ("user.name", "user.email"):
         result = subprocess.run(
-            ["git", "config", "--get", key], cwd=repo, capture_output=True, text=True
+            ["git", "config", "--get", key],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            timeout=QUICK_SECONDS,
         )
         value = result.stdout.strip()
         if result.returncode != 0 or not value:
