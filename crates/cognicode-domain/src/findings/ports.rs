@@ -218,10 +218,7 @@ mod tests {
             ])
             .unwrap();
         assert_eq!(bindings.id(0), Some(EvidenceId::new(1)));
-        assert_eq!(
-            bindings.fact(0),
-            Some(crate::kernel_ids::FactId::new(7))
-        );
+        assert_eq!(bindings.fact(0), Some(crate::kernel_ids::FactId::new(7)));
         assert_eq!(
             bindings.id(1),
             None,
