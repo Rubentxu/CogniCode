@@ -9,7 +9,12 @@ pub mod assurance_export;
 // the published crate still spells, kept alive so that publishing the
 // new core breaks nobody (CGH-209).
 pub mod compat;
-pub mod domain;
+// The domain layer is a crate of its own: `cognicode-domain` holds the
+// vocabulary and the ports, with no grammar and no protocol attached.
+// The core re-exports it under the path it always had, so every
+// consumer that spells `cognicode_core::domain::…` keeps compiling
+// unchanged.
+pub use cognicode_domain as domain;
 // B4.W5 — Composite impact query for agents (evidence, not verdict).
 pub mod impact;
 pub mod incremental;

@@ -212,6 +212,10 @@ uuid = { workspace = true, features = ["v4", "serde"] }
 sha2 = { workspace = true }
 
 [dev-dependencies]
+# The domain crate compiles as a dependency of the tests, not with
+# `cfg(test)`: the fixtures the core's own tests use live behind the
+# domain's `test-support` gate, and this is what opens it for them.
+cognicode-domain = { workspace = true, features = ["test-support"] }
 tokio-test.workspace = true
 serial_test.workspace = true
 tempfile.workspace = true

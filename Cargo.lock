@@ -538,9 +538,11 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "toml 0.8.23",
  "uuid",
 ]
 
