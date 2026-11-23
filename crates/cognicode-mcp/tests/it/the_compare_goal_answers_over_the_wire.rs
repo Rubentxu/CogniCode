@@ -119,11 +119,14 @@ async fn a_comparison_answers_with_its_evidence_and_nothing_else_on_stdout() {
     //
     // - `structure.function_definition` read the function that was renamed,
     //   so its work is affected and must run again;
-    // - `structure.type_definition` and `infrastructure.unprotected_s3_bucket`
-    //   read nothing the rename removed, but the planner is conservative about
-    //   a fact added since the base: no prior read-set contained it, so it
-    //   cannot prove the detector would not have read it, and both are
-    //   unknown.
+    // - `structure.type_definition` reads the definitions of a type, and the
+    //   trusted boundary of that detector names the type kinds, so the
+    //   renamed function is proven outside its projection and its work is
+    //   unaffected;
+    // - `infrastructure.unprotected_s3_bucket` records no boundary at all, so
+    //   it cannot be proven that the added definition is outside it, and
+    //   `configuration.unused_helm_value` — which reads the chart values of
+    //   the tree and writes a read-set too — cannot either.
     assert_eq!(answer["impact_status"], "evaluated");
     assert_eq!(
         answer["work_reuse_status"], "partial",
@@ -132,7 +135,7 @@ async fn a_comparison_answers_with_its_evidence_and_nothing_else_on_stdout() {
     );
     assert_eq!(answer["work_reuse"]["affected"], 1);
     assert_eq!(answer["work_reuse"]["unknown"], 2);
-    assert_eq!(answer["work_reuse"]["unaffected"], 0);
+    assert_eq!(answer["work_reuse"]["unaffected"], 1);
     let verdicts: Vec<(&str, &str)> = answer["work_reuse"]["works"]
         .as_array()
         .expect("one verdict per detector that wrote a read-set")
@@ -147,9 +150,10 @@ async fn a_comparison_answers_with_its_evidence_and_nothing_else_on_stdout() {
     assert_eq!(
         verdicts,
         [
+            ("configuration.unused_helm_value", "unknown"),
             ("infrastructure.unprotected_s3_bucket", "unknown"),
             ("structure.function_definition", "affected"),
-            ("structure.type_definition", "unknown"),
+            ("structure.type_definition", "unaffected"),
         ],
         "{answer}"
     );
@@ -158,19 +162,24 @@ async fn a_comparison_answers_with_its_evidence_and_nothing_else_on_stdout() {
     let heads = answer["head_findings"]
         .as_array()
         .expect("one per detector");
-    assert_eq!(heads.len(), 3, "{answer}");
+    assert_eq!(heads.len(), 4, "{answer}");
     assert_eq!(heads[0]["detector"], "structure.function_definition");
     assert_eq!(heads[0]["reuse"], "rerun", "{answer}");
     assert_eq!(heads[0]["findings"][0]["file"], "src.rs");
     assert_eq!(heads[1]["detector"], "structure.type_definition");
-    assert_ne!(
+    assert_eq!(
         heads[1]["reuse"], "reused",
-        "a definition was added that the type detector could not have read: {answer}"
+        "the renamed function is a function, and the type detector reads types: {answer}"
     );
     assert_eq!(heads[2]["detector"], "infrastructure.unprotected_s3_bucket");
     assert_ne!(
         heads[2]["reuse"], "reused",
         "a fact was added that the bucket detector could not have read: {answer}"
+    );
+    assert_eq!(heads[3]["detector"], "configuration.unused_helm_value");
+    assert_ne!(
+        heads[3]["reuse"], "reused",
+        "a fact was added that the Helm detector could not have read: {answer}"
     );
     // What the answer says it persisted is on disk, in the cache the server
     // was given and nowhere else.
