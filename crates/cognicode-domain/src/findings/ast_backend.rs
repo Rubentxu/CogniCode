@@ -162,9 +162,9 @@ impl DetectorBackend for AstBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::findings::DetectorAuthority;
-    use crate::domain::findings::admission::{AdmissionSource, DetectorAdmission, ExecutionPermit};
-    use crate::domain::findings::detector_ir::{DetectorId, DetectorIr, FindingKind};
+    use crate::findings::DetectorAuthority;
+    use crate::findings::admission::{AdmissionSource, DetectorAdmission, ExecutionPermit};
+    use crate::findings::detector_ir::{DetectorId, DetectorIr, FindingKind};
 
     fn admitted_md5() -> ExecutionPermit {
         let ir = DetectorIr {

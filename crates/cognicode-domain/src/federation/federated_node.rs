@@ -13,9 +13,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::aggregates::generic_graph::GraphNode;
-use crate::domain::federation::federated_node_id::FederatedNodeId;
-use crate::domain::value_objects::SpaceId;
+use crate::aggregates::generic_graph::GraphNode;
+use crate::federation::federated_node_id::FederatedNodeId;
+use crate::value_objects::SpaceId;
 
 /// A `GraphNode` paired with the space it belongs to.
 ///
@@ -64,13 +64,13 @@ impl fmt::Display for FederatedNode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::generic_graph::GraphNode;
-    use crate::domain::value_objects::node_kind::NodeKind;
+    use crate::aggregates::generic_graph::GraphNode;
+    use crate::value_objects::node_kind::NodeKind;
 
     fn make_node(id: &str) -> GraphNode {
         GraphNode::builder(
             id,
-            NodeKind::Symbol(crate::domain::value_objects::SymbolKind::Function),
+            NodeKind::Symbol(crate::value_objects::SymbolKind::Function),
         )
         .label("foo")
         .build()

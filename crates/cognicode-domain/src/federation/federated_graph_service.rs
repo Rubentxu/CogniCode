@@ -21,13 +21,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::domain::aggregates::generic_graph::{GraphEdge, NodeId};
-use crate::domain::federation::federated_node::FederatedNode;
-use crate::domain::federation::federated_node_id::FederatedNodeId;
-use crate::domain::ports::graph_error::GraphResult;
-use crate::domain::ports::graph_repository::{GraphRepository, SearchPage};
-use crate::domain::value_objects::SpaceId;
-use crate::domain::value_objects::node_kind::NodeKind;
+use crate::aggregates::generic_graph::{GraphEdge, NodeId};
+use crate::federation::federated_node::FederatedNode;
+use crate::federation::federated_node_id::FederatedNodeId;
+use crate::ports::graph_error::GraphResult;
+use crate::ports::graph_repository::{GraphRepository, SearchPage};
+use crate::value_objects::SpaceId;
+use crate::value_objects::node_kind::NodeKind;
 use async_trait::async_trait;
 
 /// One page of a federated search. Same shape as
@@ -298,9 +298,9 @@ fn parse_federated_cursor(cursor: Option<&str>) -> (Option<SpaceId>, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::generic_graph::GraphNode;
-    use crate::domain::value_objects::SymbolKind;
-    use crate::domain::value_objects::node_kind::NodeKind;
+    use crate::aggregates::generic_graph::GraphNode;
+    use crate::value_objects::SymbolKind;
+    use crate::value_objects::node_kind::NodeKind;
 
     use std::collections::HashMap;
 
@@ -373,7 +373,7 @@ mod tests {
         async fn edges_by_kind(
             &self,
             _node: &NodeId,
-            _kinds: &[crate::domain::value_objects::edge_kind::EdgeKind],
+            _kinds: &[crate::value_objects::edge_kind::EdgeKind],
         ) -> GraphResult<Vec<GraphEdge>> {
             Ok(Vec::new())
         }

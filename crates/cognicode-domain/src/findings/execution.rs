@@ -53,8 +53,8 @@ use super::outcome::{DetectorDiagnostic, DetectorOutcome, ProducedEvidence};
 use super::ports::{EvidenceError, EvidenceSink};
 use super::scope::AnalysisScope;
 use super::verifier::{FindingVerifier, VerificationError};
-use crate::domain::execution::{ActorRef, CorrelationId, ExecutionContext, ExecutionContextError};
-use crate::domain::kernel_ids::{EventId, ExecutionId};
+use crate::execution::{ActorRef, CorrelationId, ExecutionContext, ExecutionContextError};
+use crate::kernel_ids::{EventId, ExecutionId};
 
 /// The shared input envelope handed to a backend.
 ///
@@ -628,14 +628,14 @@ impl std::error::Error for ExecutionError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::findings::SubjectPattern;
-    use crate::domain::findings::admission::{AdmissionSource, DetectorAdmission};
-    use crate::domain::findings::ast_backend::AstBackend;
-    use crate::domain::findings::detector_ir::{DetectorId, DetectorIr, DetectorStep, FindingKind};
-    use crate::domain::findings::outcome::{
+    use crate::findings::SubjectPattern;
+    use crate::findings::admission::{AdmissionSource, DetectorAdmission};
+    use crate::findings::ast_backend::AstBackend;
+    use crate::findings::detector_ir::{DetectorId, DetectorIr, DetectorStep, FindingKind};
+    use crate::findings::outcome::{
         DetectorMatch, DetectorOutcome, EvidenceKind, ProducedEvidence,
     };
-    use crate::domain::kernel_ids::EvidenceId;
+    use crate::kernel_ids::EvidenceId;
 
     /// The execution request every executor test uses.
     fn test_request(id: u64) -> ExecutionRequest {
@@ -647,15 +647,15 @@ mod tests {
         ExecutionRequest::new(
             ExecutionId::new(id),
             scope,
-            crate::domain::execution::ActorRef::detector("test.detector"),
-            crate::domain::execution::CorrelationId::new("test-correlation").unwrap(),
+            crate::execution::ActorRef::detector("test.detector"),
+            crate::execution::CorrelationId::new("test-correlation").unwrap(),
         )
     }
 
     fn scope() -> AnalysisScope {
         AnalysisScope::new(
-            crate::domain::value_objects::WorkspaceId::try_new("ws").unwrap(),
-            crate::domain::kernel_ids::SnapshotId::new(1),
+            crate::value_objects::WorkspaceId::try_new("ws").unwrap(),
+            crate::kernel_ids::SnapshotId::new(1),
         )
     }
 
@@ -823,8 +823,8 @@ mod tests {
         let executor = DetectorExecutor::new(&registry);
         let mut sink = CountingSink::default();
         let unpinned = AnalysisScope::new(
-            crate::domain::value_objects::WorkspaceId::try_new("ws").unwrap(),
-            crate::domain::kernel_ids::SnapshotId::NONE,
+            crate::value_objects::WorkspaceId::try_new("ws").unwrap(),
+            crate::kernel_ids::SnapshotId::NONE,
         );
         let err = executor
             .execute(
@@ -850,7 +850,7 @@ mod tests {
     /// wrong snapshot.
     #[test]
     fn an_input_scope_that_disagrees_with_the_execution_is_refused() {
-        use crate::domain::kernel_ids::SnapshotId;
+        use crate::kernel_ids::SnapshotId;
 
         let mut registry = BackendRegistry::new();
         registry.register(Box::new(AstBackend));
@@ -863,7 +863,7 @@ mod tests {
         let executor = DetectorExecutor::new(&registry);
         let mut sink = CountingSink::default();
         let elsewhere = AnalysisScope::new(
-            crate::domain::value_objects::WorkspaceId::try_new("ws").unwrap(),
+            crate::value_objects::WorkspaceId::try_new("ws").unwrap(),
             SnapshotId::new(2),
         );
         let err = executor

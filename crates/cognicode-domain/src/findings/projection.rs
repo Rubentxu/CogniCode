@@ -28,8 +28,8 @@
 //!   separate, externally-constrained concern. This projection is an
 //!   *internal* ADT used by CogniCode's own read-side code paths.
 
-use crate::domain::findings::{CausalStep, EvidenceClass, Finding};
-use crate::domain::kernel_ids::{EntityId, EvidenceId, FactId, SnapshotId};
+use crate::findings::{CausalStep, EvidenceClass, Finding};
+use crate::kernel_ids::{EntityId, EvidenceId, FactId, SnapshotId};
 
 /// The total read-side projection of one verified finding.
 ///
@@ -48,9 +48,9 @@ pub enum FindingProjection {
         snapshot_id: SnapshotId,
         /// Detector that produced the finding, with the authority it
         /// held at execution time.
-        detector: crate::domain::findings::DetectorExecutionRef,
+        detector: crate::findings::DetectorExecutionRef,
         /// Severity as the kernel reported it (Critical/Warning/Info).
-        severity: crate::domain::findings::FindingSeverity,
+        severity: crate::findings::FindingSeverity,
         /// Evidence handles, each bound to `snapshot_id`.
         evidence: Vec<TypedEvidenceHandle>,
         /// Grounded causal chain, in order.
@@ -63,7 +63,7 @@ pub enum FindingProjection {
     /// may surface it but never promote it to a `Block`.
     Advisory {
         snapshot_id: SnapshotId,
-        detector: crate::domain::findings::DetectorExecutionRef,
+        detector: crate::findings::DetectorExecutionRef,
         /// Evidence handles, each bound to `snapshot_id`. May be empty
         /// for purely heuristic findings.
         evidence: Vec<TypedEvidenceHandle>,
@@ -73,7 +73,7 @@ pub enum FindingProjection {
     /// (gaps) are returned so the consumer can render them.
     Inconclusive {
         snapshot_id: SnapshotId,
-        detector: crate::domain::findings::DetectorExecutionRef,
+        detector: crate::findings::DetectorExecutionRef,
         /// Non-empty: a single gap collapses to itself.
         gaps: Vec<Gap>,
     },
@@ -153,14 +153,14 @@ pub struct TypedEvidenceHandle {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CauseProjection {
     Grounded {
-        kind: crate::domain::findings::CausalStepKind,
+        kind: crate::findings::CausalStepKind,
         subject: Option<EntityId>,
         fact: Option<FactId>,
         evidence: Option<EvidenceId>,
         detail: String,
     },
     Ungrounded {
-        kind: crate::domain::findings::CausalStepKind,
+        kind: crate::findings::CausalStepKind,
         subject: Option<EntityId>,
         detail: String,
     },
