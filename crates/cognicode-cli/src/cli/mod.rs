@@ -1,9 +1,11 @@
 //! CLI Interface - Command-line interface implementation
 
+pub mod advisory_feed;
 pub mod analyzer;
 pub mod capabilities;
 pub mod commands;
 pub mod doctor;
+pub(crate) mod find_usages_text;
 /// Los enlaces del sobre, como órdenes que la terminal entiende.
 pub mod follow_ups;
 /// La línea de órdenes de los goals: el árbol, el parseo y la ejecución.
