@@ -320,19 +320,6 @@ fn target_layer_of(path: &str) -> LayerId {
     LayerId::from_module_path(first)
 }
 
-impl ArchitectureConstraintKind {
-    /// Human-readable rationale for the rule. Used by the violation
-    /// DTO so downstream consumers do not need to re-derive it.
-    fn rationale(&self) -> &str {
-        match self {
-            Self::LayerDependency(rule) => &rule.rationale,
-            Self::ScopedLayerDependency(rule) => &rule.rationale,
-            Self::ForbiddenDependency(rule) => &rule.rationale,
-            Self::NamespaceBoundary(rule) => &rule.rationale,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

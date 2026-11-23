@@ -55,7 +55,10 @@ pub const CANDIDATE_LEDGER_SCHEMA: &str = "cognicode.investigation-candidates/v1
 pub const CANDIDATE_ARTIFACT_KIND: &str = "investigation_candidates";
 
 /// Reserved prefix for one session's candidate ledger artifact ID.
-pub(crate) const CANDIDATE_ARTIFACT_ID_PREFIX: &str = "candidates:";
+///
+/// The application layer names the artifact it stores, so the prefix is
+/// part of the vocabulary and not a private detail of this module.
+pub const CANDIDATE_ARTIFACT_ID_PREFIX: &str = "candidates:";
 
 /// How many candidates one ledger holds.
 pub const MAX_CANDIDATES: usize = 64;

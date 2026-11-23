@@ -33,15 +33,24 @@ thread_local! {
 /// keep compiling unchanged.
 pub use crate::domain::value_objects::IdentifierOccurrence;
 
-/// The one thing about a `Language` that is genuinely an adapter concern.
+/// The grammar that parses a language.
 ///
-/// An inherent impl may live in any module of the defining crate, so the
-/// domain enum in `domain::value_objects::language` keeps the method syntax
-/// every call site already used while the match over compiled `tree_sitter_*`
+/// The domain names the language; the grammar that parses it belongs to
+/// the adapter, and this trait is how the adapter lends its grammar to
+/// the vocabulary of the domain. The match over compiled `tree_sitter_*`
 /// grammars stays down here, next to the crates that provide them.
-impl Language {
+///
+/// It cannot be an inherent method of [`Language`]: the enum lives in the
+/// domain crate, and an inherent impl for a type of another crate is not
+/// allowed.
+pub trait TsLanguage {
+    /// The tree-sitter language that parses this language.
+    fn to_ts_language(self) -> tree_sitter::Language;
+}
+
+impl TsLanguage for Language {
     /// Returns the tree-sitter Language for this language
-    pub fn to_ts_language(self) -> tree_sitter::Language {
+    fn to_ts_language(self) -> tree_sitter::Language {
         match self {
             Language::Python => tree_sitter_python::LANGUAGE.into(),
             Language::Rust => tree_sitter_rust::LANGUAGE.into(),

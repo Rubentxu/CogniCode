@@ -5,9 +5,11 @@
 
 use std::sync::{Arc, Mutex};
 
-use super::conformance::{
-    ForgeFixture, ForgeHarness, ProvisionedForge, Shared, clause, run_forge_conformance,
-};
+use super::conformance::{ForgeFixture, ForgeHarness, ProvisionedForge, Shared};
+// The suite and its clauses are what the tests below run; the harness
+// above is what the application layer runs the suite with.
+#[cfg(test)]
+use super::conformance::{clause, run_forge_conformance};
 use super::fake::FakeForgeHarness;
 use super::{
     CheckPublisher, CheckReport, ForgeCapabilities, ForgeError, HeadOrigin, MergeBase,
@@ -15,14 +17,14 @@ use super::{
 };
 use crate::scm::SourceRef;
 
-pub(crate) const BOTH: ForgeCapabilities = ForgeCapabilities {
+pub const BOTH: ForgeCapabilities = ForgeCapabilities {
     merge_base: true,
     merge_candidate: true,
 };
 
 /// One way a forge can break the contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Flaw {
+pub enum Flaw {
     /// Keeps answering with the first head it saw: it ignores pushes.
     FrozenHead,
     /// Reports a base tip that is not the base's.
@@ -150,9 +152,11 @@ impl CheckPublisher for Flawed {
 }
 
 /// Builds the in-memory forge, broken by `flaw` when there is one.
-pub(crate) struct FlawedHarness {
-    pub(crate) capabilities: ForgeCapabilities,
-    pub(crate) flaw: Flaw,
+pub struct FlawedHarness {
+    /// The capabilities the broken forge declares.
+    pub capabilities: ForgeCapabilities,
+    /// The one clause the broken forge breaks.
+    pub flaw: Flaw,
 }
 
 impl ForgeHarness for FlawedHarness {
@@ -178,10 +182,12 @@ impl ForgeHarness for FlawedHarness {
     }
 }
 
+#[cfg(test)]
 const NEITHER: ForgeCapabilities = ForgeCapabilities::NONE;
 
 /// Each flaw, the clause the suite must report for it and the
 /// capabilities the forge declares while it misbehaves.
+#[cfg(test)]
 const CONTROLS: &[(Flaw, &str, ForgeCapabilities)] = &[
     (Flaw::FrozenHead, clause::PR_HEAD_MOVES, BOTH),
     (Flaw::WrongBaseTip, clause::PR_FACTS, BOTH),
