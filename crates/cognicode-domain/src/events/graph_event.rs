@@ -4,7 +4,7 @@
 //! and are used to incrementally update the graph instead of
 //! rebuilding it from scratch.
 
-use crate::domain::value_objects::{DependencyType, Location, SymbolKind};
+use crate::value_objects::{DependencyType, Location, SymbolKind};
 use serde::{Deserialize, Serialize};
 
 /// Events that represent changes to symbols in the call graph
@@ -187,7 +187,7 @@ impl GraphDiffCalculator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::value_objects::Location;
+    use crate::value_objects::Location;
 
     #[test]
     fn test_diff_calculator_added_symbol() {
