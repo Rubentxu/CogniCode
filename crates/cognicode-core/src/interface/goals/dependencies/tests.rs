@@ -146,6 +146,10 @@ fn sbom_text(extra: Option<serde_json::Value>) -> String {
             "component": {"type": "application", "bom-ref": "app", "name": "app", "version": "0.1.0"},
         },
         "components": components,
+        "dependencies": [
+            {"ref": "app", "dependsOn": ["serde"]},
+            {"ref": "serde", "dependsOn": []},
+        ],
     })
     .to_string()
 }
