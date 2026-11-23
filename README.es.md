@@ -220,6 +220,7 @@ cognicode index symbol-code <archivo> <línea> <col>
 cognicode graph full [--rebuild] [ruta]
 cognicode graph hot-paths [-n 10] [ruta]
 cognicode graph trace-path <desde> <hasta> [ruta]
+cognicode graph query <pregunta> [ruta]
 cognicode graph mermaid [ruta] [--format svg|txt]
 cognicode graph complexity [ruta]
 cognicode graph impact <símbolo> [ruta]

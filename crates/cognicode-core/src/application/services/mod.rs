@@ -26,6 +26,8 @@ pub mod graph_analytics;
 pub mod graph_insights;
 pub mod graph_operators;
 pub mod graph_queries;
+// La pregunta en palabras al grafo, contestada una vez.
+pub mod graph_query;
 pub mod impact_analysis;
 pub mod impact_of;
 pub mod lsp_proxy_service;
