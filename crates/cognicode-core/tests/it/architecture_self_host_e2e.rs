@@ -227,7 +227,7 @@ fn self_host_evaluator_finds_real_drift_in_synthetic_fixture() {
     // evaluator is doing real work, not running on trivial fixtures.
     use cognicode_core::domain::architecture::{
         Admitter, AdmitterRole, ArchitectureConstraintId, ArchitectureConstraintKind,
-        LayerDependencyRule, LayerId, RuleScope,
+        LayerDependencyRule, LayerId,
     };
 
     let candidate = cognicode_core::domain::architecture::ConstraintCandidate {
@@ -235,7 +235,6 @@ fn self_host_evaluator_finds_real_drift_in_synthetic_fixture() {
         kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
             from_layer: LayerId::Domain,
             forbidden_targets: vec![LayerId::Infrastructure],
-            scope: RuleScope::All,
             rationale: "test".into(),
         }),
         adr_ref: Some("ADR-046".into()),
