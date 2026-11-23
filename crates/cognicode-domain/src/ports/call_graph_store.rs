@@ -25,8 +25,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use crate::domain::aggregates::CallGraph;
-use crate::domain::value_objects::{RevisionId, WorkspaceId};
+use crate::aggregates::CallGraph;
+use crate::value_objects::{RevisionId, WorkspaceId};
 
 /// Port for the canonical call-graph WS round-trip.
 #[async_trait]
