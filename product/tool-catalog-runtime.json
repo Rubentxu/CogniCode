@@ -9028,7 +9028,8 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.107.0",
+        "work_budget_ms": 50000
       }
     }
   },
@@ -9507,7 +9508,9 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.107.0",
+        "work_budget_files": 50000,
+        "work_budget_ms": 10000
       }
     }
   },

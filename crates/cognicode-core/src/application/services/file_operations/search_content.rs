@@ -1,8 +1,47 @@
 //! Deterministic content search and its revision-bound continuation.
 
 use super::*;
+use crate::application::analysis_basis::Budget;
 use crate::application::services::indexed_search::stamp_of;
 use crate::domain::findings::digest::DigestStream;
+use std::time::Duration;
+
+/// The budget the product's own surfaces give the content search.
+///
+/// One number for the two of them: the CLI and the MCP answer the same
+/// question about the same tree, and two numbers would be two answers to
+/// the same question. The bound has two sides and the walk answers to
+/// both: ten seconds is the time the search may take, and fifty
+/// thousand files is the number of files it may read. Which of the two
+/// stops a walk first depends on the corpus and on the machine: the time
+/// side stops a walk over a big tree, and the file side stops a walk
+/// over a tree of many small files.
+///
+/// **The numbers are the sibling tool's.** The usage search declares the
+/// same bound for the same family of work — a walk over the corpus
+/// (`application/services/usage_search.rs`): the content search is that
+/// walk with a question over the content of the tree, and one job with
+/// two numbers is two answers to the same question. Taking them is a
+/// consistency fix, not an invention.
+///
+/// **The open policy question** is what corpus CogniCode commits to
+/// serve, in files and in bytes: this bound is the answer that question
+/// has today. Changing it is a one-line act, and the number is a promise
+/// to the consumer — it is published in the answer and in the catalogue,
+/// so the two can never disagree about it.
+pub const SEARCH_CONTENT_BUDGET: Budget = Budget {
+    max_elapsed: Some(Duration::from_secs(10)),
+    max_entities: Some(50_000),
+};
+
+/// The longest the search's work may take.
+///
+/// The window of the dispatch is derived from this number, so the window
+/// and the work read the same one: the work answers within its bound,
+/// and the window covers the bound.
+pub fn worst_case() -> Duration {
+    SEARCH_CONTENT_BUDGET.max_elapsed.unwrap_or_default()
+}
 
 /// The identity of the tree, from its metadata.
 ///
@@ -130,12 +169,35 @@ impl FileOperationsService {
 
         let mut entries = Vec::new();
         let mut walk_errors = Vec::new();
+        // Whether the bound stopped the walk, and the words that name the
+        // side that stopped it. A walk that was stopped did not read the
+        // whole tree, and the answer must not publish it as one.
+        let mut cut: Option<String> = None;
         for result in walker.build() {
-            if bound.as_ref().is_some_and(|bound| bound.reached()) {
+            if let Some(bound) = &bound
+                && bound.time_reached()
+            {
+                cut = Some(bound.detail().to_string());
                 break;
             }
             match result {
-                Ok(entry) => entries.push(entry),
+                Ok(entry) => {
+                    // The walk answers to the file side of the bound too:
+                    // the files it lists are the entities the work
+                    // touches, and the walk stops when there are no more
+                    // of them to list. The file that would be the next one
+                    // is the one that is left out.
+                    if let Some(bound) = &bound
+                        && entry.file_type().is_some_and(|kind| kind.is_file())
+                    {
+                        if bound.entities_reached() {
+                            cut = Some(bound.detail().to_string());
+                            break;
+                        }
+                        bound.count_entity();
+                    }
+                    entries.push(entry)
+                }
                 Err(error) => walk_errors.push(error),
             }
         }
@@ -246,9 +308,14 @@ impl FileOperationsService {
             // and the answer says that it stopped. A walk that reads the
             // whole tree of a big repository is the one part of this work
             // that nothing else bounds.
+            //
+            // Only the time side stops the reading: the file side stopped
+            // the walk that listed the entries, and the entries it left
+            // are the ones this loop reads.
             if let Some(bound) = &bound
-                && bound.reached()
+                && bound.time_reached()
             {
+                cut.get_or_insert_with(|| bound.detail().to_string());
                 break;
             }
 
@@ -308,9 +375,12 @@ impl FileOperationsService {
         }
 
         if let Some(bound) = &bound
-            && bound.reached()
+            && bound.time_reached()
         {
-            unread.push(budget_cut(bound.detail()));
+            cut.get_or_insert_with(|| bound.detail().to_string());
+        }
+        if let Some(reason) = &cut {
+            unread.push(budget_cut(reason));
         }
         matches.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
         let end = start.saturating_add(max_results);

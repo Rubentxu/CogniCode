@@ -10377,7 +10377,8 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.107.0",
+        "work_budget_ms": 50000
       },
       "intent_tags": [
         "Verify"
@@ -10929,7 +10930,9 @@
         "requires_persistence": false,
         "stability": "stable",
         "tool_version": "0.107.0",
-        "latency_basis": "measured 2026-11-14 over this repository (3 057 files read): the walk of the tree takes 645 ms; the ceiling is 1 000 ms to cover a slower machine"
+        "latency_basis": "measured 2026-11-14 over this repository (3 057 files read): the walk of the tree takes 645 ms; the ceiling is 1 000 ms to cover a slower machine",
+        "work_budget_files": 50000,
+        "work_budget_ms": 10000
       },
       "intent_tags": [
         "Locate",
