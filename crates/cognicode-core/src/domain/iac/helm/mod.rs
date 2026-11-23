@@ -27,14 +27,14 @@
 //!
 //! Pure domain: no I/O.
 
-mod analysis;
-mod chart;
-mod checks;
-mod manifest;
-mod observe;
-mod render;
-mod template;
-mod values;
+pub mod analysis;
+pub mod chart;
+pub mod checks;
+pub mod manifest;
+pub mod observe;
+pub mod render;
+pub mod template;
+pub mod values;
 
 pub use analysis::{
     ChartAnalysis, ChartCheckResult, ChartDelta, CheckVerdict, ComparedDelta, ManifestFactChange,

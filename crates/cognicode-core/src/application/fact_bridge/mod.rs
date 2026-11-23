@@ -52,6 +52,7 @@ pub mod entity_table;
 pub mod extraction_facts;
 pub mod lsp_facts;
 pub mod production_grounding;
+pub mod tree_sitter_facts;
 
 use crate::domain::evidence_kernel::relation::RelationKind;
 

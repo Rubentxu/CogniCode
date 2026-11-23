@@ -51,7 +51,7 @@ use std::sync::Arc;
 
 /// The retrieval of the candidates and their verification, with the budget
 /// that bounds them.
-mod retrieval;
+pub mod retrieval;
 mod search_content;
 
 /// The digest of the content the destination holds, if it holds any.

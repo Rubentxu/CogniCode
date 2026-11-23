@@ -94,7 +94,9 @@ pub struct ArchitectureReadModel {
 /// Canonical kind name for a constraint kind (projected, not derived at runtime).
 fn kind_name(kind: &ArchitectureConstraintKind) -> String {
     match kind {
-        ArchitectureConstraintKind::LayerDependency(_) => "layer_dependency".into(),
+        ArchitectureConstraintKind::LayerDependency(_) | ArchitectureConstraintKind::ScopedLayerDependency(_) => {
+            "layer_dependency".into()
+        }
         ArchitectureConstraintKind::ForbiddenDependency(_) => "forbidden_dependency".into(),
         ArchitectureConstraintKind::NamespaceBoundary(_) => "namespace_boundary".into(),
     }
@@ -492,7 +494,7 @@ mod tests {
     use crate::application::architecture::admission::ArchitectureAdmissionService;
     use crate::domain::architecture::{
         Admitter, AdmitterRole, ArchitectureConstraintId, ConstraintCandidate, LayerDependencyRule,
-        LayerId, RuleScope,
+        LayerId,
     };
 
     fn promoted_admitter() -> Admitter {
@@ -508,7 +510,6 @@ mod tests {
             kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Infrastructure],
-                scope: RuleScope::All,
                 rationale: "domain must not reach infrastructure".into(),
             }),
             adr_ref: None,

@@ -2,15 +2,15 @@
 //!
 //! Domain services that encapsulate business logic.
 
-mod call_graph_analyzer;
-mod complexity;
-mod confidence_rules;
+pub mod call_graph_analyzer;
+pub mod complexity;
+pub mod confidence_rules;
 #[cfg(feature = "multimodal")]
-mod corroboration;
-mod cycle_detector;
-mod edge_attachment;
-mod target_resolution;
-mod test_conventions;
+pub mod corroboration;
+pub mod cycle_detector;
+pub mod edge_attachment;
+pub mod target_resolution;
+pub mod test_conventions;
 
 pub use call_graph_analyzer::{
     CallGraphAnalyzer, CallGraphComplexityReport, EntryPointAnalysis, HotPath, LeafFunctionAnalysis,

@@ -25,15 +25,15 @@
 //! and ports answer with named [`ScmError`](crate::domain::scm::ScmError) variants instead
 //! of invented data.
 
-mod changeset;
+pub mod changeset;
 #[cfg(any(test, feature = "test-support"))]
 pub mod conformance;
-mod error;
+pub mod error;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
-mod identity;
-mod inventory;
-mod overlay;
+pub mod identity;
+pub mod inventory;
+pub mod overlay;
 pub mod ports;
 
 pub use changeset::{Change, ChangeKind, ChangeSet};

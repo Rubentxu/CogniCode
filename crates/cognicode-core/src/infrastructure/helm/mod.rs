@@ -10,11 +10,11 @@
 /// for analysis.
 pub const RELEASE_NAME: &str = "release";
 
-mod chart_reader;
-mod helm_cli;
-mod rendered_stream;
+pub mod chart_reader;
+pub mod helm_cli;
+pub mod rendered_stream;
 #[cfg(feature = "evidence-kernel")]
-mod revision_chart;
+pub mod revision_chart;
 
 pub use chart_reader::{ChartReadError, read_chart, read_values_file};
 pub use helm_cli::HelmCli;
