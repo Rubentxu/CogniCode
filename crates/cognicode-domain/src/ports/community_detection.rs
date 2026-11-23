@@ -5,8 +5,8 @@
 //! that cross a community boundary, and gets the domain's vocabulary
 //! back. It never names the algorithm.
 
-use crate::domain::aggregates::CallGraph;
-use crate::domain::value_objects::{CommunityResult, SurprisingConnection};
+use crate::aggregates::CallGraph;
+use crate::value_objects::{CommunityResult, SurprisingConnection};
 
 /// Finds the communities of a call graph and the edges that cross them.
 ///

@@ -5,7 +5,7 @@
 //! can reason about, without knowing which parser or which rule table
 //! answered.
 
-use crate::domain::metrics::MetricsOutcome;
+use crate::metrics::MetricsOutcome;
 
 /// Measures the native metrics of one source file.
 pub trait SourceMetrics: Send + Sync {

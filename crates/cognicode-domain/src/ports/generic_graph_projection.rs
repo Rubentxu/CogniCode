@@ -22,10 +22,10 @@
 
 use async_trait::async_trait;
 
-use crate::domain::aggregates::{GraphEdge, GraphNode};
-use crate::domain::evidence_kernel::ids::SnapshotId;
-use crate::domain::evidence_kernel::ports::KernelError;
-use crate::domain::value_objects::WorkspaceId;
+use crate::aggregates::{GraphEdge, GraphNode};
+use crate::evidence_kernel::ids::SnapshotId;
+use crate::evidence_kernel::ports::KernelError;
+use crate::value_objects::WorkspaceId;
 
 /// The output of a generic graph projection: existing graph-model values
 /// only, no kernel types (FactStore-ignorance contract).

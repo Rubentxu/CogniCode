@@ -31,7 +31,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasherDefault, Hasher};
 
-use crate::domain::value_objects::DependencyType;
+use crate::value_objects::DependencyType;
 
 /// Which edges a traversal follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
