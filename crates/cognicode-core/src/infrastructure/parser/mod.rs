@@ -16,7 +16,7 @@ pub use ansible_handler::interpret_ansible;
 pub use ast_scanner::TreeSitterAstScanner;
 pub use language_config::LanguageConfig;
 pub use terraform_handler::interpret_terraform;
-pub use tree_sitter_parser::{IdentifierOccurrence, TreeSitterParser};
+pub use tree_sitter_parser::{IdentifierOccurrence, TreeSitterParser, TsLanguage};
 
 // `Language` is a domain value object; this is a re-export of the one
 // definition in `domain::value_objects`, not a second enum. The adapters

@@ -22,8 +22,12 @@ pub mod target;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod conformance;
-#[cfg(test)]
-pub(crate) mod conformance_tests;
+/// The harness that drives the conformance suite.
+///
+/// The application layer runs the suite against its own adapters, so the
+/// harness is public under the same gate as the suite it drives.
+#[cfg(any(test, feature = "test-support"))]
+pub mod conformance_tests;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
 

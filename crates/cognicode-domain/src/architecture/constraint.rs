@@ -293,6 +293,17 @@ impl ArchitectureConstraintKind {
             Self::ForbiddenDependency(_) | Self::NamespaceBoundary(_) => None,
         }
     }
+
+    /// Human-readable rationale for the rule. Used by the violation
+    /// DTO so downstream consumers do not need to re-derive it.
+    pub fn rationale(&self) -> &str {
+        match self {
+            Self::LayerDependency(rule) => &rule.rationale,
+            Self::ScopedLayerDependency(rule) => &rule.rationale,
+            Self::ForbiddenDependency(rule) => &rule.rationale,
+            Self::NamespaceBoundary(rule) => &rule.rationale,
+        }
+    }
 }
 
 // ============================================================================
@@ -377,7 +388,7 @@ pub enum AdmitterRole {
 impl Admitter {
     /// The only admitter roles that may turn a candidate into a
     /// constraint. `Other` is rejected by the admission flow
-    /// ([`ArchitectureAdmissionService::admit`](crate::application::architecture::admission::ArchitectureAdmissionService::admit))
+    /// (`ArchitectureAdmissionService::admit`, in the application layer)
     /// and produces ZERO findings.
     pub fn may_admit(&self) -> bool {
         matches!(
