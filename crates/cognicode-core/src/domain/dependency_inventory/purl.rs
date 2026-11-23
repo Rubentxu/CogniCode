@@ -1,11 +1,14 @@
-//! Package URL (PURL) identity for Cargo packages.
+//! Package URL (PURL) identity for the packages of an ecosystem.
 //!
-//! A PURL names a package: `pkg:cargo/serde@1.0.200`. It is an identity and
-//! nothing else. It is not a digest of the bytes that were built and it is
-//! not provenance: two artifacts with the same PURL can differ, and the same
-//! source can be published under several names. The inventory therefore
-//! carries the PURL next to the origin and the lockfile checksum and never
-//! in place of them.
+//! A PURL names a package: `pkg:cargo/serde@1.0.200`, `pkg:npm/is-number@7.0.0`.
+//! It is an identity and nothing else. It is not a digest of the bytes that
+//! were built and it is not provenance: two artifacts with the same PURL can
+//! differ, and the same source can be published under several names. The
+//! inventory therefore carries the PURL next to the origin and the lockfile
+//! checksum and never in place of them.
+//!
+//! The type of the PURL is the type of the ecosystem: a package of npm is
+//! never a `pkg:cargo`, and a package of Cargo is never a `pkg:npm`.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -13,7 +16,13 @@ use std::collections::BTreeMap;
 use super::source::PackageSource;
 
 /// The PURL type of Cargo packages.
-const TYPE: &str = "cargo";
+const CARGO_TYPE: &str = "cargo";
+
+/// The PURL type of npm packages.
+const NPM_TYPE: &str = "npm";
+
+/// The registry npm publishes to by default.
+const NPM_DEFAULT_REGISTRY: &str = "https://registry.npmjs.org/";
 
 /// Percent-encodes everything outside the unreserved set plus `/` and `:`,
 /// the characters a PURL component or qualifier value keeps verbatim here.
@@ -46,7 +55,11 @@ fn encode(text: &str, keep: &[char]) -> String {
 ///   provenance it does not have.
 /// * A source in a grammar this crate does not read has no PURL either.
 pub fn cargo_purl(name: &str, version: &str, source: &PackageSource) -> Option<String> {
-    let base = format!("pkg:{TYPE}/{}@{}", encode(name, &[]), encode(version, &[]));
+    let base = format!(
+        "pkg:{CARGO_TYPE}/{}@{}",
+        encode(name, &[]),
+        encode(version, &[])
+    );
     match source {
         PackageSource::Registry { .. } if source.is_default_registry() => Some(base),
         PackageSource::Registry { url } => Some(format!(
@@ -59,6 +72,52 @@ pub fn cargo_purl(name: &str, version: &str, source: &PackageSource) -> Option<S
         )),
         PackageSource::Path | PackageSource::Unknown { .. } => None,
     }
+}
+
+/// The PURL of one resolved npm package, when its source has a distributable
+/// identity.
+///
+/// * A package from the default registry is `pkg:npm/<name>@<version>`, and a
+///   scoped package keeps its scope as a namespace:
+///   `pkg:npm/%40scope/name@version`.
+/// * A package from another registry adds `repository_url=<registry url>`.
+/// * A package from a Git repository adds `vcs_url=git+<url>@<commit>`.
+/// * A local package has no PURL: its identity is a location in a tree, not
+///   a published name.
+pub fn npm_purl(name: &str, version: &str, source: &PackageSource) -> Option<String> {
+    let (namespace, plain) = match name.split_once('/') {
+        Some((scope, rest)) if scope.starts_with('@') => (Some(scope), rest),
+        _ => (None, name),
+    };
+    let mut identity = format!("pkg:{NPM_TYPE}/");
+    if let Some(scope) = namespace {
+        identity.push_str(&encode(scope, &[]));
+        identity.push('/');
+    }
+    identity.push_str(&encode(plain, &[]));
+    identity.push('@');
+    identity.push_str(&encode(version, &[]));
+    match source {
+        PackageSource::Registry { url } if url.starts_with(NPM_DEFAULT_REGISTRY) => Some(identity),
+        PackageSource::Registry { url } => Some(format!(
+            "{identity}?repository_url={}",
+            encode(&registry_of(url), &['/', ':'])
+        )),
+        PackageSource::Git { url, commit, .. } => Some(format!(
+            "{identity}?vcs_url={}",
+            encode(&format!("git+{url}@{commit}"), &['/', ':'])
+        )),
+        PackageSource::Path | PackageSource::Unknown { .. } => None,
+    }
+}
+
+/// The registry a resolved tarball URL belongs to.
+fn registry_of(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_string();
+    };
+    let host = rest.split('/').next().unwrap_or(rest);
+    format!("{scheme}://{host}/")
 }
 
 /// The registry index URL without the lockfile's protocol prefix.
@@ -278,6 +337,44 @@ mod tests {
             raw: "weird+scheme".to_string(),
         };
         assert_eq!(cargo_purl("odd", "0.1.0", &unknown), None);
+    }
+
+    #[test]
+    fn an_npm_package_carries_the_npm_type_and_not_the_cargo_one() {
+        let source = PackageSource::Registry {
+            url: "https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz".to_string(),
+        };
+        assert_eq!(
+            npm_purl("is-number", "7.0.0", &source).as_deref(),
+            Some("pkg:npm/is-number@7.0.0")
+        );
+    }
+
+    #[test]
+    fn a_scoped_npm_package_keeps_its_scope_as_a_namespace() {
+        let source = PackageSource::Registry {
+            url: "https://registry.npmjs.org/@fixture/a/-/a-1.0.0.tgz".to_string(),
+        };
+        assert_eq!(
+            npm_purl("@fixture/a", "1.0.0", &source).as_deref(),
+            Some("pkg:npm/%40fixture/a@1.0.0")
+        );
+    }
+
+    #[test]
+    fn an_npm_package_of_another_registry_names_it_as_a_qualifier() {
+        let source = PackageSource::Registry {
+            url: "https://registry.example.test/pkg/-/pkg-1.0.0.tgz".to_string(),
+        };
+        assert_eq!(
+            npm_purl("pkg", "1.0.0", &source).as_deref(),
+            Some("pkg:npm/pkg@1.0.0?repository_url=https://registry.example.test/")
+        );
+    }
+
+    #[test]
+    fn a_local_npm_package_has_no_purl() {
+        assert_eq!(npm_purl("@fixture/a", "1.0.0", &PackageSource::Path), None);
     }
 
     #[test]

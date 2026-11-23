@@ -175,7 +175,6 @@ fn origin_matches(origin: &DeclaredOrigin, source: &PackageSource) -> bool {
             )
     )
 }
-
 fn resolve_declaration(
     declaration: &DeclaredDependency,
     candidates: &[usize],
@@ -662,6 +661,7 @@ pub fn inventory_unit(unit: &UnitInput) -> WorkspaceInventory {
         lock_unreadable,
     );
     WorkspaceInventory {
+        ecosystem: "cargo".to_string(),
         root: display_root(&unit.root),
         lockfile: unit.lock.as_ref().map(anchor),
         lock_format_version: lock.as_ref().and_then(|lock| lock.format_version),

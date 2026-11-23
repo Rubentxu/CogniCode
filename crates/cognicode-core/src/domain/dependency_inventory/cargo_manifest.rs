@@ -330,22 +330,7 @@ fn declare(
 
 /// `base/relative` with `.` and `..` resolved; `None` when the result would
 /// leave the repository root.
-pub fn join_normalised(base: &str, relative: &str) -> Option<String> {
-    let mut parts: Vec<&str> = base
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-        .collect();
-    for part in relative.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            other => parts.push(other),
-        }
-    }
-    Some(parts.join("/"))
-}
+pub use super::units::join_normalised;
 
 #[cfg(test)]
 mod tests {

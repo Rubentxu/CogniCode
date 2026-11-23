@@ -1,0 +1,15 @@
+{
+  "name": "npm-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "dependencies": {
+    "is-number": "^7.0.0",
+    "@sindresorhus/is": "^8.1.0"
+  },
+  "devDependencies": {
+    "is-odd": "^3.0.1"
+  }
+}

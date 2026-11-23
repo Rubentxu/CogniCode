@@ -52,6 +52,12 @@ pub enum DeclaredOrigin {
         /// `branch`, `tag` or `rev` as `branch:main`, `tag:v1` or `rev:abc`.
         reference: Option<String>,
     },
+    /// A spec this reader does not interpret: the declaration is kept as it
+    /// was written, and nothing is resolved from it.
+    Unknown {
+        /// The spec as the manifest wrote it.
+        raw: String,
+    },
 }
 
 /// One dependency declaration of one manifest.
