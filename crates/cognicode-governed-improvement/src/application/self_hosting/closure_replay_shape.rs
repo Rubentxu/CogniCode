@@ -17,8 +17,6 @@
 //! the public shape is sufficient for a follow-up cycle to extend
 //! without a breaking change.
 
-#![cfg(feature = "evidence-kernel")]
-
 use crate::application::self_hosting::platform_equivalence::{
     HistoricalReplay, PlatformKind, PlatformObservation,
 };

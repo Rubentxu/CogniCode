@@ -11,8 +11,6 @@
 //! observation is genuinely divergent, the verdict is `Divergent`
 //! and the offending platforms are listed.
 
-#![cfg(feature = "evidence-kernel")]
-
 use crate::application::self_hosting::platform_equivalence::{
     DefaultNormaliser, Equivalence, HistoricalReplay, PlatformKind, PlatformObservation,
     compare_platforms,

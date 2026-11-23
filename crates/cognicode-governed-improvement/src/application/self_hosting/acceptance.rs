@@ -19,9 +19,14 @@
 //! These tests are gated by `#[cfg(feature = "evidence-kernel")]`
 //! (self_hosting is feature-gated).
 
-#![cfg(feature = "evidence-kernel")]
-
 use crate::application::self_hosting::baseline::{BaselineDigest, BaselineFile, compute_baseline};
+
+/// The core's own source: this test measures CogniCode over
+/// CogniCode, and the core is what it evaluates. The crate that
+/// hosts the loop is a sibling of the core in the workspace.
+fn core_src_root() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cognicode-core/src")
+}
 
 /// Walk a directory recursively, returning `(canonical_path, bytes)`
 /// pairs for every regular file found. Symlinks are NOT followed
@@ -69,7 +74,7 @@ fn walk_dir_for_acceptance(root: &std::path::Path) -> Vec<BaselineFile> {
 
 #[test]
 fn acceptance_cognicode_core_baseline_is_deterministic() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = core_src_root();
     let files = walk_dir_for_acceptance(&root);
     assert!(
         files.len() >= 100,
@@ -93,7 +98,7 @@ fn acceptance_cognicode_core_baseline_is_deterministic() {
 
 #[test]
 fn acceptance_baseline_changes_when_a_real_file_changes() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = core_src_root();
     let mut files = walk_dir_for_acceptance(&root);
     assert!(!files.is_empty());
     let baseline_v1: BaselineDigest = compute_baseline(&files).expect("baseline v1");
@@ -112,7 +117,7 @@ fn acceptance_baseline_changes_when_a_real_file_changes() {
 
 #[test]
 fn acceptance_baseline_changes_when_a_real_file_is_added() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = core_src_root();
     let mut files = walk_dir_for_acceptance(&root);
     let baseline_v1: BaselineDigest = compute_baseline(&files).expect("baseline v1");
     files.push(BaselineFile {
@@ -126,7 +131,7 @@ fn acceptance_baseline_changes_when_a_real_file_is_added() {
 
 #[test]
 fn acceptance_baseline_per_file_digests_are_sha256_hex() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = core_src_root();
     let files = walk_dir_for_acceptance(&root);
     let baseline = compute_baseline(&files).expect("baseline");
     // Spot-check 5 files.
