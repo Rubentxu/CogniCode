@@ -92,7 +92,6 @@ def test_sandbox_recipes_do_not_export_a_variable_nobody_reads() -> None:
 
 
 EXPLORER_SCRIPTS = REPO_ROOT / "scripts/explorer"
-VITE_CONFIG = REPO_ROOT / "apps/explorer-ui/vite.config.ts"
 
 
 def test_the_real_stack_scripts_left_with_the_in_tree_explorer() -> None:
@@ -115,10 +114,6 @@ def test_justfile_no_longer_builds_the_in_tree_explorer() -> None:
         if re.search(r"cognicode-runtime|explorer-api", line)
     ]
     assert not offenders, f"justfile still names the decommissioned crates: {offenders}"
-
-
-def test_vite_config_does_not_cite_a_compose_file_that_no_longer_exists() -> None:
-    assert "docker-compose" not in _read(VITE_CONFIG)
 
 
 TOOLCHAIN = REPO_ROOT / "rust-toolchain.toml"

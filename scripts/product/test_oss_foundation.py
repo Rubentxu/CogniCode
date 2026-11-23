@@ -150,10 +150,6 @@ def test_package_json_declares_the_same_license() -> None:
         f"package.json license is {package_json.get('license')!r}"
     )
 
-    # The nested wasm package already declared it in CP0; it must not drift.
-    nested = json.loads(read("apps/explorer-ui/src/wasm/cognicode_diagram_wasm/package.json"))
-    assert nested.get("license") == LICENSE_EXPRESSION, "nested wasm package.json drifted from the license of record"
-
 
 # --- Scenario 3: community files exist and are non-trivial -------------------
 

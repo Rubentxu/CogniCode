@@ -92,12 +92,11 @@ def _write(path: Path, text: str = "x\n") -> None:
 def _fixture(root: Path) -> None:
     """A repository shaped like the real one: crates, a tracked file to edit,
     and a `.gitignore` that hides the SBOMs and the mutation report."""
-    _write(root / ".gitignore", "*.cdx.json\n/mutants.out/\n/mutants.out.old/\n__pycache__/\n/apps/explorer-ui/dist/\n")
+    _write(root / ".gitignore", "*.cdx.json\n/mutants.out/\n/mutants.out.old/\n__pycache__/\n")
     _write(root / "crates/cognicode-cli/src/lib.rs", "pub fn a() {}\n")
     _write(root / "crates/cognicode-cli/Cargo.toml", "[package]\nname = \"cli\"\n")
     _write(root / "scratch/keep.txt")
     _write(root / "scripts/ci/check.py", "print('ok')\n")
-    _write(root / "apps/explorer-ui/package.json", '{"name": "explorer-ui"}\n')
     _git(root, "init", "-q", "-b", "main")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "chore: base")
@@ -199,33 +198,6 @@ def test_python_bytecode_is_not_residue() -> None:
 def test_the_allowance_is_for_the_report_and_not_for_a_lookalike() -> None:
     rc, out = _after_a_suite(lambda root: _write(root / "crates/mutants.out/stray.txt"))
     check(rc == 1, f"only the report at the root is allowed, not any path with its name; rc={rc}\n{out}")
-
-
-def test_the_frontend_build_of_the_gate_is_not_residue() -> None:
-    """The gate's bundle-budget step builds the frontend before it measures it.
-
-    That build lands in `apps/explorer-ui/dist/`, inside the tree: it is the
-    harness writing its own output, like `target/`, and not residue. Without
-    the allowance the gate would turn red because of its own step (CGH-164).
-    """
-
-    def suite(root: Path) -> None:
-        _write(root / "apps/explorer-ui/dist/index.html")
-        _write(root / "apps/explorer-ui/dist/assets/index-abc123.js")
-
-    rc, out = _after_a_suite(suite)
-    check(
-        rc == 0,
-        f"the frontend build of the gate's own bundle-budget step is not residue; rc={rc}\n{out}",
-    )
-
-
-def test_the_allowance_for_the_frontend_build_is_for_that_path() -> None:
-    rc, out = _after_a_suite(lambda root: _write(root / "crates/explorer-ui/dist/stray.js"))
-    check(
-        rc == 1,
-        f"only the frontend build of explorer-ui is allowed, not any path with its name; rc={rc}\n{out}",
-    )
 
 
 def test_a_witness_that_cannot_tell_fails_closed() -> None:

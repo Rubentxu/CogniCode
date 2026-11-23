@@ -580,10 +580,6 @@ EXEMPTIONS: tuple[tuple[str, str], ...] = (
         "sandbox/fixtures/kotlin/Unicode.kt",
         "unicode fixture whose characters are the subject of the test",
     ),
-    (
-        "apps/explorer-ui/src/components/MermaidRenderer.test.tsx",
-        "mermaid diagram whose node labels are not Latin",
-    ),
 )
 
 # The frozen expedition is expected to hold exactly this much contamination.

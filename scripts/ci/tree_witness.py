@@ -50,11 +50,6 @@ ALLOWED_ROOT_PREFIXES: tuple[tuple[str, str], ...] = (
     ("mutants.out/", "report of the gate's mutation step (cargo-mutants writes it in the cwd)"),
     ("mutants.out.old/", "the previous report, which cargo-mutants renames on the next run"),
     ("target/", "build output; the build directory is where compilation is allowed to write"),
-    (
-        "apps/explorer-ui/dist/",
-        "the frontend build of the gate's own bundle-budget step, which measures the "
-        "bundle it has just built; the same kind of harness output as `target/` (CGH-164)",
-    ),
 )
 
 # A path component that is tooling state wherever it appears.
