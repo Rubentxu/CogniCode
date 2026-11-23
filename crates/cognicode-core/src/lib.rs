@@ -19,7 +19,7 @@ pub mod interface;
 // implementación de la frontera, debajo de la capa de interfaz para
 // que el MCP y el pipeline de refactor pidan el mismo juicio
 // (TASK-219).
-pub mod paths;
+pub(crate) mod paths;
 pub mod product;
 // B5 — Safe refactoring & authorized changes (v0.101.15).
 //   B5.W1: `refactor::plan` (id, workspace_identity, basis,
