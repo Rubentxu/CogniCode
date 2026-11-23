@@ -17,7 +17,7 @@ pub use reconcile::inventory_unit;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::domain::dependency_inventory::units::{
+use crate::dependency_inventory::units::{
     SourceFile, UnitInput, directory_of, file_name, glob_selects, relative,
 };
 

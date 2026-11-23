@@ -9,9 +9,9 @@
 
 use serde_json::{Value, json};
 
-use crate::domain::findings::digest::sha256_hex;
-use crate::domain::vex::model::{VexProposal, VexStatus};
-use crate::domain::vex::openvex::{product_of, timestamp_of};
+use crate::findings::digest::sha256_hex;
+use crate::vex::model::{VexProposal, VexStatus};
+use crate::vex::openvex::{product_of, timestamp_of};
 
 /// The CycloneDX justification of a search that finished and found no path.
 ///

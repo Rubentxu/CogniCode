@@ -18,7 +18,7 @@ use super::model::{
     SbomLimits, SbomStage, SbomSubject,
 };
 use super::read::{Diagnostics, bounded, ignored_sections, is_sha256, load, non_empty};
-use crate::domain::dependency_inventory::purl::parse_purl;
+use crate::dependency_inventory::purl::parse_purl;
 
 /// The SPDX versions this reader covers, as the document writes them.
 const SPEC_VERSIONS: [&str; 2] = ["SPDX-2.2", "SPDX-2.3"];

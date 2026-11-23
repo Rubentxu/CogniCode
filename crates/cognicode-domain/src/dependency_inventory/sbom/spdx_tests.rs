@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::dependency_inventory::units::{SourceFile, UnitInput};
-use crate::domain::dependency_inventory::{WorkspaceInventory, inventory_unit};
+use crate::dependency_inventory::units::{SourceFile, UnitInput};
+use crate::dependency_inventory::{WorkspaceInventory, inventory_unit};
 use serde_json::{Value, json};
 
 const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";

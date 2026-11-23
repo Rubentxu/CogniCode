@@ -13,8 +13,8 @@
 //!   silent fallback: the caller says what it does with an edge whose
 //!   score it does not know (E38.1 loud-fallback rule).
 
-use crate::domain::services::{ConfidenceRules, ExtractionContext};
-use crate::domain::value_objects::Provenance;
+use crate::services::{ConfidenceRules, ExtractionContext};
+use crate::value_objects::Provenance;
 
 /// The `score=<f64>` provenance-detail convention.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

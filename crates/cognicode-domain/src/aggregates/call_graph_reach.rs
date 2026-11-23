@@ -62,8 +62,8 @@ impl CallGraph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::Symbol;
-    use crate::domain::value_objects::{DependencyType, Location, SymbolKind};
+    use crate::aggregates::Symbol;
+    use crate::value_objects::{DependencyType, Location, SymbolKind};
 
     /// Diamonds, a long detour, a cycle through the target and a symbol
     /// that does not reach it.
