@@ -37,31 +37,28 @@
 //! network, or any graph store. It does not "re-run" the trial; it
 //! just inspects the snapshot ids and the trial envelope.
 
-#[cfg(feature = "evidence-kernel")]
 pub mod authorization;
-#[cfg(feature = "evidence-kernel")]
 pub mod evaluation;
-#[cfg(feature = "evidence-kernel")]
 pub mod permit;
 
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "evaluation_tests.rs"]
 mod evaluation_tests;
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "permit_tests.rs"]
 mod permit_tests;
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "pipeline_tests.rs"]
 mod pipeline_tests;
 
 // e80a WU0 — authority-gap characterization (asserts the pre-e80a hole).
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "authority_characterization_tests.rs"]
 mod authority_characterization_tests;
 
 // e80a — shared fixtures + the WU7 adversarial authority suite.
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 mod authority_test_support;
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "authority_tests.rs"]
 mod authority_tests;
