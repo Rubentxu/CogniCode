@@ -5,14 +5,19 @@
 //! (e29-7). What remains is the PG-free workspace resolver used by the
 //! explorer's `WorkspaceService` and the runtime's ingest wiring.
 //!
-//! This module does not derive workspace identities any more. It used to
+//! This module does not derive workspace identities of its own. It used to
 //! carry a second derivation — `workspace_id_for_path`, the `DefaultHasher`
 //! of the path *as written* — next to `graph_cache::workspace_key`, the
 //! hash of the *canonical* path: two criteria for one question, and the
 //! same project opened through a symlink got two identities here and one
-//! there. The only consumer was the explorer facade retired with TASK-177,
-//! so the second derivation went with it. `workspace_key` is the one owner
-//! of the workspace's name.
+//! there. The duplicate derivation is gone; `workspace_key` is the one
+//! owner of the workspace's name.
+//!
+//! The published name `workspace_id_for_path` still answers, and it
+//! answers with the canonical derivation: a consumer that asks for the
+//! identity of a workspace gets the same identity the core gives it,
+//! which is what the published name meant. Restoring the old body would
+//! have restored the divergence the chain closed.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -27,6 +32,23 @@ impl std::fmt::Debug for dyn WorkspaceResolver {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "WorkspaceResolver(..)")
     }
+}
+
+/// The identity of the workspace at `root_path`.
+///
+/// This is the published function, with the canonical derivation: the
+/// identity of a workspace is
+/// [`workspace_key`](crate::application::graph_cache::workspace_key) —
+/// the hash of the canonical path — so the same project reached by two
+/// routes is one workspace, and a consumer that asks here agrees with
+/// the core's cache.
+///
+/// The published body hashed the path *as written*, which gave the same
+/// project two identities. That derivation is retired (see the module
+/// doc); the published name keeps answering, with the one derivation
+/// there is.
+pub fn workspace_id_for_path(root_path: &std::path::Path) -> String {
+    crate::application::graph_cache::workspace_key(root_path)
 }
 
 /// A simple in-memory workspace resolver (for tests / standalone mode).

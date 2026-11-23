@@ -24,7 +24,7 @@ pub mod codeowners;
 #[cfg(feature = "ownership")]
 pub use codeowners::CodeOwnersMap;
 
-pub use controller::{StaticWorkspaceResolver, WorkspaceResolver};
+pub use controller::{StaticWorkspaceResolver, WorkspaceResolver, workspace_id_for_path};
 pub mod controller;
 pub use observation::Observation;
 pub use scan::{
