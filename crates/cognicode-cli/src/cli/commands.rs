@@ -3262,3 +3262,25 @@ fn hook_verdict(
         _ => Verdict::Pass,
     }
 }
+
+#[cfg(test)]
+mod on_demand_help_contract {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn graph_on_demand_help_says_it_is_a_call_path_route() {
+        let mut cmd = Cli::command();
+        let graph = cmd.find_subcommand_mut("graph").expect("graph command");
+        let on_demand = graph
+            .find_subcommand_mut("on-demand")
+            .expect("on-demand command");
+        let help = on_demand.render_long_help().to_string();
+        let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat.contains("call-path subgraph"), "{flat}");
+        assert!(
+            flat.contains("no inheritance or construction relations"),
+            "{flat}"
+        );
+    }
+}
