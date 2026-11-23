@@ -31,14 +31,16 @@ use cognicode_core::infrastructure::graph::project_call_graph;
 use crate::source_scan::{declares_word, source_of};
 
 /// The walk that owns the question of the shortest path.
-const OWNER: &str = "crates/cognicode-core/src/domain/aggregates/call_graph.rs";
+const OWNER: &str = "crates/cognicode-domain/src/aggregates/call_graph.rs";
 
 /// The live consumers of the question, and the name each of them reaches
 /// the owner by.
 ///
-/// The first is the service the CLI and the MCP ask; the second is the
-/// change pack, which asks the aggregate for the paths between the
-/// symbols a change touches.
+/// The first is the service the CLI and the MCP ask, one source at a time.
+/// The second is the change pack, which asks the aggregate for the paths
+/// between the symbols a change touches through the reverse-cone walk:
+/// one breadth-first pass over the reverse edges answers, for every source
+/// at once, the question `find_path_with_max_depth` answers one at a time.
 const CONSUMERS: [(&str, &str); 2] = [
     (
         "crates/cognicode-core/src/application/services/graph_queries.rs",
@@ -46,7 +48,7 @@ const CONSUMERS: [(&str, &str); 2] = [
     ),
     (
         "crates/cognicode-core/src/application/context_pack/change/select.rs",
-        "find_path",
+        "find_reaching_paths",
     ),
 ];
 

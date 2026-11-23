@@ -88,7 +88,7 @@ fn good_archive() -> Vec<u8> {
     ])
 }
 
-fn fetch(fake: &Fake, dir: &Path, at: i64) -> Result<StoredSnapshot, SnapshotError> {
+fn fetch(fake: &Fake, dir: &Path, at: i64) -> Result<StoredSnapshot, AdvisorySnapshotError> {
     let request = SnapshotRequest::new("crates.io").unwrap();
     fetch_snapshot(fake, &request, dir, at, &FeedLimits::default())
 }
@@ -124,7 +124,7 @@ fn an_ecosystem_that_is_not_a_plain_name_builds_no_request() {
         assert!(
             matches!(
                 SnapshotRequest::new(bad),
-                Err(SnapshotError::InvalidEcosystem(_))
+                Err(AdvisorySnapshotError::InvalidEcosystem(_))
             ),
             "{bad:?}"
         );
@@ -220,6 +220,6 @@ fn an_oversized_feed_is_refused_not_truncated() {
 
     assert!(matches!(
         feed_from_archive(&good_archive(), &limits),
-        Err(SnapshotError::Archive(_))
+        Err(AdvisorySnapshotError::Archive(_))
     ));
 }

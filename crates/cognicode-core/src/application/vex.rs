@@ -31,10 +31,10 @@ use std::path::PathBuf;
 use crate::application::advisory_correlation::{
     AdvisoryAnswer, AdvisoryQuery, FeedSupply, correlate_inventory, evaluate_feed,
 };
-use crate::application::ports::extraction::SourceExtraction;
 use crate::application::dependency_inventory::{
     InventoryLimits, InventoryQuery, answer as inventory,
 };
+use crate::application::ports::extraction::SourceExtraction;
 use crate::domain::advisory_matching::{AdvisoryHit, PackageResult, PackageState};
 use crate::domain::dependency_inventory::declared::{DeclaredOrigin, DependencyKind};
 use crate::domain::dependency_inventory::{ResolvedPackage, WorkspaceInventory};
@@ -514,7 +514,14 @@ pub fn answer(
         path: query.path.clone(),
         distribution: None,
     };
-    let packages = inventory(reader, source, &inventory_query, inventory_limits, None, extraction)?;
+    let packages = inventory(
+        reader,
+        source,
+        &inventory_query,
+        inventory_limits,
+        None,
+        extraction,
+    )?;
     let advisory_query = AdvisoryQuery {
         revision: query.revision.clone(),
         path: query.path.clone(),

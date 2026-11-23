@@ -48,6 +48,10 @@ fn document() -> Value {
             "scope": "required",
             "hashes": [{"alg": "SHA-256", "content": SUM}],
         }],
+        "dependencies": [
+            {"ref": "app", "dependsOn": ["serde"]},
+            {"ref": "serde", "dependsOn": []},
+        ],
     })
 }
 

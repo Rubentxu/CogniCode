@@ -18,11 +18,11 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-use crate::application::ports::extraction::SourceExtraction;
 use crate::application::dependency_inventory::{
     DependencyInventoryAnswer, InventoryLimits, InventoryQuery, RevisionAnchor, SourceCoverage,
     answer as inventory,
 };
+use crate::application::ports::extraction::SourceExtraction;
 use crate::domain::advisory_matching::{
     Absence, AdvisoryReason, CRATES_IO, FeedError, FeedLimits, PackageResult, PackageState,
     ParsedFeed, RejectedRecord, Subject, correlate, parse_feed,
@@ -512,7 +512,14 @@ pub fn answer(
         path: query.path.clone(),
         distribution: None,
     };
-    let packages = inventory(reader, source, &inventory_query, inventory_limits, None, extraction)?;
+    let packages = inventory(
+        reader,
+        source,
+        &inventory_query,
+        inventory_limits,
+        None,
+        extraction,
+    )?;
     Ok(correlate_inventory(
         &packages,
         evaluate_feed(query, feed_limits),

@@ -288,6 +288,13 @@ pub fn list_tool_capabilities(tool_name: &str) -> Option<ToolCapabilities> {
             precision: "n/a",
         },
 
+        // The proposal walks the call graph of the tree: what it can read is
+        // what the graph was built from, and the graph is tree-sitter AST.
+        "vex" => ToolCapabilities {
+            langs: tree_sitter_langs(),
+            precision: "AST",
+        },
+
         "find" | "inspect" | "trace" | "impact" | "overview" | "audit" | "change" => {
             ToolCapabilities {
                 langs: tree_sitter_langs(),
@@ -412,6 +419,7 @@ pub fn stable_tool_names_with_capabilities() -> &'static [&'static str] {
         "dependencies",
         "pack",
         "advisories",
+        "vex",
     ]
 }
 

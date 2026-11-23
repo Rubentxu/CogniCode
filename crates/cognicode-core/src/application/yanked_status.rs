@@ -19,10 +19,10 @@ use crate::application::advisory_correlation::{
     AdvisoryAnswer, AdvisoryQuery, FeedFreshness, FeedStatus, FeedSupply, correlate_inventory,
     evaluate_feed, freshness_at, status_of,
 };
-use crate::application::ports::extraction::SourceExtraction;
 use crate::application::dependency_inventory::{
     InventoryLimits, InventoryQuery, answer as inventory,
 };
+use crate::application::ports::extraction::SourceExtraction;
 use crate::domain::advisory_matching::FeedLimits;
 use crate::domain::dependency_inventory::WorkspaceInventory;
 use crate::domain::registry_index::{EntryState, ParsedIndex, parse_index};

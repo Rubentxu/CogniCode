@@ -562,7 +562,8 @@ pub fn answer(
 #[cfg(test)]
 mod tests {
     /// The adapter the tests read the sources with.
-    fn extraction() -> crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction {
+    fn extraction() -> crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    {
         crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
     }
 
@@ -694,7 +695,15 @@ mod tests {
             ..InventoryLimits::default()
         };
 
-        let answer = answer(&reader, &source(), &query("head"), &limits, None, &extraction()).expect("answer");
+        let answer = answer(
+            &reader,
+            &source(),
+            &query("head"),
+            &limits,
+            None,
+            &extraction(),
+        )
+        .expect("answer");
 
         assert!(!answer.coverage.complete);
         assert_eq!(answer.coverage.skipped[0].path, "Cargo.lock");
@@ -718,9 +727,15 @@ mod tests {
             ..query("head")
         };
 
-        let answer =
-            answer(&reader, &source(), &ask, &InventoryLimits::default(), None, &extraction())
-                .expect("answer");
+        let answer = answer(
+            &reader,
+            &source(),
+            &ask,
+            &InventoryLimits::default(),
+            None,
+            &extraction(),
+        )
+        .expect("answer");
 
         let comparison = answer.comparison.expect("comparison");
         assert_eq!(comparison.base.revision, "rev-base");
@@ -743,9 +758,15 @@ mod tests {
             ..query("head")
         };
 
-        let answer =
-            answer(&reader, &source(), &ask, &InventoryLimits::default(), None, &extraction())
-                .expect("answer");
+        let answer = answer(
+            &reader,
+            &source(),
+            &ask,
+            &InventoryLimits::default(),
+            None,
+            &extraction(),
+        )
+        .expect("answer");
 
         let unit = &answer.comparison.expect("comparison").units[0];
         assert_eq!(unit.change, UnitChange::Added);
@@ -759,9 +780,15 @@ mod tests {
             dependents: Some("serde".into()),
             ..query("head")
         };
-        let known =
-            answer(&reader, &source(), &ask, &InventoryLimits::default(), None, &extraction())
-                .expect("answer");
+        let known = answer(
+            &reader,
+            &source(),
+            &ask,
+            &InventoryLimits::default(),
+            None,
+            &extraction(),
+        )
+        .expect("answer");
         let unknown = answer(
             &reader,
             &source(),

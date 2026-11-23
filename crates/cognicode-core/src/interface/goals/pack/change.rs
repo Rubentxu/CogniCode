@@ -19,10 +19,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::application::context_pack::Reason;
 use crate::application::context_pack::change::base::{
     BaseSnapshot, BaseSnapshotInfo, DeletedSymbol, select_base,
 };
-use crate::application::context_pack::Reason;
 use crate::application::context_pack::change::input::{
     ChangeBytes, ChangeScope, ChangeSource, MAX_CHANGED_FILES,
 };

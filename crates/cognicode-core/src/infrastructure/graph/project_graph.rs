@@ -468,7 +468,9 @@ impl GraphBuild for ProjectGraphBuilder {
             pending_resolution
                 .proven
                 .iter()
-                .map(|(source_id, target_id, weight)| (source_id.clone(), target_id.clone(), *weight)),
+                .map(|(source_id, target_id, weight)| {
+                    (source_id.clone(), target_id.clone(), *weight)
+                }),
         ));
 
         // The relationships the resolver looks up by name go through the

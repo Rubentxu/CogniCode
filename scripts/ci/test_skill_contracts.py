@@ -157,7 +157,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-COMMANDS_RS = REPO_ROOT / "crates" / "cognicode-cli" / "src" / "cli" / "commands.rs"
+CLI_DIR = REPO_ROOT / "crates" / "cognicode-cli" / "src" / "cli"
+COMMANDS_RS = CLI_DIR / "commands.rs"
 RELEASE_CONTRACT_RS = (
     REPO_ROOT / "crates" / "cognicode-cli" / "src" / "cmd" / "release_contract.rs"
 )
@@ -185,6 +186,22 @@ def published_skill_ids() -> set[str]:
 
 def skill_files() -> list[Path]:
     return sorted(SKILLS_DIR.glob("*/SKILL.md"))
+
+
+def signatures_source() -> str:
+    """La fuente de las firmas clap: todo el modulo `cli`.
+
+    La superficie de la CLI vive en `src/cli/`, no en un unico fichero:
+    `GraphCommand` se fue a `graph_cmd.rs`. Leer el modulo entero hace al
+    contrato inmune a ese reordenamiento; un enum movido sigue viéndose.
+    """
+    files = sorted(CLI_DIR.glob("*.rs"))
+    if not files:
+        raise AssertionError(
+            f"no hay ficheros en {CLI_DIR.relative_to(REPO_ROOT)}: el contrato "
+            "no puede leer las firmas y pasaria por verde sin mirar nada"
+        )
+    return "\n".join(path.read_text(encoding="utf-8") for path in files)
 
 
 # Enums de clap que describen la superficie de la CLI. `CliCommand` cuelga de la
@@ -226,7 +243,7 @@ def _enum_body(source: str, enum_name: str) -> str:
     match = re.search(r"pub enum %s\b" % re.escape(enum_name), source)
     if match is None:
         raise AssertionError(
-            f"no se encontro `pub enum {enum_name}` en {COMMANDS_RS.name}: el "
+            f"no se encontro `pub enum {enum_name}` en el modulo cli: el "
             "contrato no puede leer las firmas y pasaria por verde sin mirar nada"
         )
     start = source.index("{", match.start())
@@ -494,7 +511,7 @@ def check_invocation(
 
 
 def audit_invocations(specs: dict[str, dict[str, dict]], files: list[Path]) -> list[str]:
-    flags = cli_root_flags(COMMANDS_RS.read_text(encoding="utf-8"))
+    flags = cli_root_flags(signatures_source())
     problems: list[str] = []
     for path in files:
         text = path.read_text(encoding="utf-8")
@@ -642,22 +659,22 @@ ROOT_FLAGS: set[str] | None = None
 def _specs() -> dict[str, dict[str, dict]]:
     global SPECS
     if SPECS is None:
-        SPECS = parse_specs(COMMANDS_RS.read_text(encoding="utf-8"))
+        SPECS = parse_specs(signatures_source())
     return SPECS
 
 
 def _root_flags() -> set[str]:
     global ROOT_FLAGS
     if ROOT_FLAGS is None:
-        ROOT_FLAGS = cli_root_flags(COMMANDS_RS.read_text(encoding="utf-8"))
+        ROOT_FLAGS = cli_root_flags(signatures_source())
     return ROOT_FLAGS
 
 
 def test_the_clap_source_the_contract_parses_exists() -> None:
     """Un fichero movido debe fallar aqui, con su ruta, y no como once errores de E/S."""
-    assert COMMANDS_RS.is_file(), (
-        f"el contrato lee las firmas de {COMMANDS_RS.relative_to(REPO_ROOT)} y ese "
-        "fichero no existe: si se movio, actualiza COMMANDS_RS"
+    assert CLI_DIR.is_dir() and any(CLI_DIR.glob("*.rs")), (
+        f"el contrato lee las firmas de {CLI_DIR.relative_to(REPO_ROOT)} y ese "
+        "directorio no existe o esta vacio: si se movio, actualiza CLI_DIR"
     )
 
 

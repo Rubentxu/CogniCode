@@ -40,7 +40,7 @@ const MAX_ECOSYSTEM_CHARS: usize = 64;
 
 /// Why a snapshot could not be refreshed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SnapshotError {
+pub enum AdvisorySnapshotError {
     /// The ecosystem name is not a plain name.
     InvalidEcosystem(String),
     /// The transport could not obtain the archive.
@@ -53,7 +53,7 @@ pub enum SnapshotError {
     Store(String),
 }
 
-impl std::fmt::Display for SnapshotError {
+impl std::fmt::Display for AdvisorySnapshotError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::InvalidEcosystem(why) => write!(f, "invalid ecosystem: {why}"),
@@ -65,7 +65,7 @@ impl std::fmt::Display for SnapshotError {
     }
 }
 
-impl std::error::Error for SnapshotError {}
+impl std::error::Error for AdvisorySnapshotError {}
 
 /// The request that leaves the machine, as a value.
 ///
@@ -85,7 +85,7 @@ impl SnapshotRequest {
     /// The name must be 1 to 64 ASCII letters, digits, `.`, `-` or `_`, and
     /// must not start with `.`, so it is both safe in a URL path and in a
     /// file name.
-    pub fn new(ecosystem: &str) -> Result<Self, SnapshotError> {
+    pub fn new(ecosystem: &str) -> Result<Self, AdvisorySnapshotError> {
         let plain = !ecosystem.is_empty()
             && ecosystem.len() <= MAX_ECOSYSTEM_CHARS
             && !ecosystem.starts_with('.')
@@ -93,7 +93,7 @@ impl SnapshotRequest {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
         if !plain {
-            return Err(SnapshotError::InvalidEcosystem(format!(
+            return Err(AdvisorySnapshotError::InvalidEcosystem(format!(
                 "`{}` is not 1 to {MAX_ECOSYSTEM_CHARS} of letters, digits, `.`, `-`, `_`",
                 ecosystem
                     .chars()
@@ -187,10 +187,11 @@ pub fn digest_of(bytes: &[u8]) -> String {
 pub fn feed_from_archive(
     archive_bytes: &[u8],
     limits: &FeedLimits,
-) -> Result<(Vec<u8>, usize), SnapshotError> {
-    let feed = archive::assemble_feed(archive_bytes, limits).map_err(SnapshotError::Archive)?;
+) -> Result<(Vec<u8>, usize), AdvisorySnapshotError> {
+    let feed =
+        archive::assemble_feed(archive_bytes, limits).map_err(AdvisorySnapshotError::Archive)?;
     let parsed = parse_feed(&feed.bytes, limits).map_err(|error| {
-        SnapshotError::Feed(match error {
+        AdvisorySnapshotError::Feed(match error {
             FeedError::TooLarge { bytes, limit } => {
                 format!("{bytes} bytes exceed the limit of {limit}")
             }
@@ -200,7 +201,7 @@ pub fn feed_from_archive(
         })
     })?;
     if parsed.records_seen == 0 || !parsed.rejected.is_empty() {
-        return Err(SnapshotError::Feed(format!(
+        return Err(AdvisorySnapshotError::Feed(format!(
             "{} record(s) read, {} rejected: a partial feed is not stored",
             parsed.records_seen,
             parsed.rejected.len()
@@ -222,17 +223,21 @@ pub fn fetch_snapshot(
     directory: &Path,
     retrieved_at_unix: i64,
     limits: &FeedLimits,
-) -> Result<StoredSnapshot, SnapshotError> {
-    let archive = transport.get(request).map_err(SnapshotError::Transport)?;
+) -> Result<StoredSnapshot, AdvisorySnapshotError> {
+    let archive = transport
+        .get(request)
+        .map_err(AdvisorySnapshotError::Transport)?;
     if archive.len() > MAX_ARCHIVE_BYTES {
-        return Err(SnapshotError::Transport(format!(
+        return Err(AdvisorySnapshotError::Transport(format!(
             "the archive has {} bytes, above the limit of {MAX_ARCHIVE_BYTES}",
             archive.len()
         )));
     }
     let (feed, records) = feed_from_archive(&archive, limits)?;
     let retrieved_at = chrono::DateTime::from_timestamp(retrieved_at_unix, 0)
-        .ok_or_else(|| SnapshotError::Store("the retrieval time is out of range".to_string()))?
+        .ok_or_else(|| {
+            AdvisorySnapshotError::Store("the retrieval time is out of range".to_string())
+        })?
         .to_rfc3339();
     let meta = SnapshotMeta {
         ecosystem: request.ecosystem().to_string(),
@@ -244,7 +249,7 @@ pub fn fetch_snapshot(
         retrieved_at,
     };
     let meta_bytes = serde_json::to_vec_pretty(&meta)
-        .map_err(|error| SnapshotError::Store(error.to_string()))?;
+        .map_err(|error| AdvisorySnapshotError::Store(error.to_string()))?;
     let paths = SnapshotPaths::in_directory(directory, request.ecosystem());
     store(&paths, &feed, &meta, &meta_bytes)?;
     Ok(StoredSnapshot { paths, meta })
@@ -255,15 +260,17 @@ fn store(
     feed: &[u8],
     meta: &SnapshotMeta,
     meta_bytes: &[u8],
-) -> Result<(), SnapshotError> {
-    let fail = |what: &str, error: std::io::Error| SnapshotError::Store(format!("{what}: {error}"));
+) -> Result<(), AdvisorySnapshotError> {
+    let fail = |what: &str, error: std::io::Error| {
+        AdvisorySnapshotError::Store(format!("{what}: {error}"))
+    };
     let directory = paths.feed.parent().unwrap_or_else(|| Path::new("."));
     let mut feed_tmp = tempfile::NamedTempFile::new_in(directory).map_err(|e| fail("temp", e))?;
     feed_tmp.write_all(feed).map_err(|e| fail("write", e))?;
     feed_tmp.as_file().sync_all().map_err(|e| fail("sync", e))?;
     let written = fs::read(feed_tmp.path()).map_err(|e| fail("re-read", e))?;
     if digest_of(&written) != meta.digest {
-        return Err(SnapshotError::Store(
+        return Err(AdvisorySnapshotError::Store(
             "the written file does not match its digest".to_string(),
         ));
     }

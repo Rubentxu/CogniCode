@@ -13,9 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::dependency_inventory::declared::{
-    DeclaredDependency, DeclaredOrigin, DependencyKind,
-};
+use crate::dependency_inventory::declared::{DeclaredDependency, DeclaredOrigin, DependencyKind};
 use crate::dependency_inventory::model::{
     CoverageStatus, DeclaredUse, DependencyLayer, Discrepancy, DiscrepancyKind, FileAnchor,
     Integrity, LayerStatus, LockFreshness, MemberSummary, MultipleVersions, ResolvedPackage,
@@ -25,9 +23,7 @@ use crate::dependency_inventory::npm::lock::{NpmLock, NpmLockEntry};
 use crate::dependency_inventory::npm::manifest::{NpmDeclaration, NpmManifest};
 use crate::dependency_inventory::purl::npm_purl;
 use crate::dependency_inventory::source::PackageSource;
-use crate::dependency_inventory::units::{
-    SourceFile, UnitInput, directory_of, join_normalised,
-};
+use crate::dependency_inventory::units::{SourceFile, UnitInput, directory_of, join_normalised};
 use crate::dependency_inventory::version_req::{RequirementMatch, npm_requirement_matches};
 use crate::scm::ContentDigest;
 

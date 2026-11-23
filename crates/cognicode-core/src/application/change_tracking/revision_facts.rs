@@ -549,7 +549,15 @@ pub fn produce_revision_facts_judging(
                     path: entry.path.as_str().to_string(),
                 })
             });
-            match extract_one(blob, &entry.path, content, *config, extraction, limits, syntax) {
+            match extract_one(
+                blob,
+                &entry.path,
+                content,
+                *config,
+                extraction,
+                limits,
+                syntax,
+            ) {
                 Ok(facts) => {
                     coverage.parsed_files += 1;
                     let artifact = artifact_of(&facts).unwrap_or_default();

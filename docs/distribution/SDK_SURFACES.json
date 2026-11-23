@@ -20,7 +20,8 @@
         "testdata/per_file_equivalence/",
         "testdata/per_file_partial_corpus/",
         "testdata/query_index_equivalence/",
-        "testdata/silent_errors_corpus/"
+        "testdata/silent_errors_corpus/",
+        "testdata/pack_eval/"
       ],
       "packaged_test_paths_reason": "Unit tests inside src/ read these corpora through CARGO_MANIFEST_DIR; the other fixture directories and tests/ are not read by src/ and are excluded."
     },
@@ -70,6 +71,14 @@
     "cognicode": {
       "class": "internal",
       "summary": "Workspace facade; already marked `publish = false`."
+    },
+    "cognicode-domain": {
+      "class": "internal",
+      "summary": "Domain vocabulary and ports extracted from the core (CGH-195); already marked `publish = false`: its build script reaches the core's by path, so the published surface stays `cognicode_core::domain` until the packaging unit lands."
+    },
+    "cognicode-governed-improvement": {
+      "class": "internal",
+      "summary": "The governed-improvement loop, outside the core; already marked `publish = false`."
     }
   }
 }

@@ -20,8 +20,8 @@ pub mod github;
 pub mod graph;
 pub mod helm;
 // The readers of the languages the JVM compiles.
-pub mod jvm;
 pub mod ingest;
+pub mod jvm;
 // M7 — in-memory append-only Intelligence Event Log (reference oracle).
 pub mod intelligence_log;
 pub mod lsp;
