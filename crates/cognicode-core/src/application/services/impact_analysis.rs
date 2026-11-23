@@ -36,15 +36,13 @@
 //! `CallGraphProjection` (Dijkstra, SCC, connected components, etc.)
 //! from a single, well-typed entry point.
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
-#![allow(clippy::wildcard_in_or_patterns, unused_imports)]
+#![allow(clippy::wildcard_in_or_patterns)]
 
 use crate::application::dto::{
     ClusterResultDto, ExplainResultDto, PathResultDto, SubgraphResultDto,
 };
-use crate::domain::aggregates::CallGraph;
 use crate::domain::aggregates::call_graph::SymbolId;
 use crate::domain::ports::call_graph_projection::{CallGraphProjectionPort, SubgraphDirection};
-use cognicode_graph_algos::GraphBuilder;
 
 /// Application service for graph-aware impact analysis.
 ///
@@ -277,7 +275,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use crate::domain::aggregates::Symbol;
+    use crate::domain::aggregates::{CallGraph, Symbol};
     use crate::domain::services::ExtractionContext;
     use crate::domain::value_objects::{DependencyType, Location, SymbolKind};
 

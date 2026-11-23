@@ -12,8 +12,16 @@
 //! ```
 //!
 //! Pure orchestration (no I/O). Persistence adapters wrap this type.
+//!
+//! The registry does not read the system clock: the civil date that
+//! decides whether a temporary exception is still alive comes from the
+//! [`ArchitectureDateClock`] port, so the verdict of an inventory is
+//! reproducible and a caller can look at a date the wall clock has not
+//! reached yet.
 
-use crate::application::architecture::admission::ArchitectureAdmissionService;
+use crate::application::architecture::admission::{
+    ArchitectureAdmissionService, ArchitectureDateClock, SystemArchitectureDateClock,
+};
 use crate::application::architecture::evaluator::{
     ArchitectureEvaluator, ArchitectureEvaluatorError, ArchitectureSource, EvaluationReport,
 };
@@ -58,6 +66,13 @@ pub struct ArchitectureRegistry {
     /// Time-bounded exceptions that suppress specific drift findings.
     /// See [`TemporaryException`] for the contract.
     temporary_exceptions: Vec<TemporaryException>,
+    /// Where the registry reads the civil date from.
+    ///
+    /// The registry never reads the system clock itself: the date that
+    /// decides whether an exception is still alive comes from this
+    /// port, so a caller can fix it and see the same verdict every
+    /// time.
+    date_clock: Box<dyn ArchitectureDateClock>,
 }
 
 impl Default for ArchitectureRegistry {
@@ -67,11 +82,20 @@ impl Default for ArchitectureRegistry {
 }
 
 impl ArchitectureRegistry {
+    /// A registry with the canonical rules' default wiring: an empty
+    /// admission set, no exceptions, and the **system** date clock.
+    ///
+    /// The system clock is the production default, not the only
+    /// possibility: [`ArchitectureRegistry::with_date_clock`] installs
+    /// a fixed date instead, which is what makes the verdict of an
+    /// inventory reproducible and what lets a caller look at a future
+    /// date (an expiry that has passed) before it arrives.
     pub fn new() -> Self {
         Self {
             admission: ArchitectureAdmissionService::new(),
             evaluator: ArchitectureEvaluator::new(),
             temporary_exceptions: Vec::new(),
+            date_clock: Box::new(SystemArchitectureDateClock),
         }
     }
 
@@ -87,6 +111,18 @@ impl ArchitectureRegistry {
     /// replacing any that were previously installed.
     pub fn with_temporary_exceptions(mut self, exceptions: Vec<TemporaryException>) -> Self {
         self.temporary_exceptions = exceptions;
+        self
+    }
+
+    /// Builder: install the clock the registry reads the civil date
+    /// from.
+    ///
+    /// The date decides which temporary exceptions are still alive, so
+    /// a caller that fixes it gets a reproducible verdict: the same
+    /// inventory, the same source and the same date always yield the
+    /// same violations.
+    pub fn with_date_clock(mut self, clock: impl ArchitectureDateClock + 'static) -> Self {
+        self.date_clock = Box::new(clock);
         self
     }
 
@@ -122,9 +158,10 @@ impl ArchitectureRegistry {
             },
             admission_evidence: None,
         };
+        let today = self.date_clock.today_iso();
         self.evaluator
             .evaluate(&constraint, source)
-            .map(|r| self.filter_exceptions(r))
+            .map(|r| self.filter_exceptions(r, &today))
             .map_err(Into::into)
     }
 
@@ -134,9 +171,10 @@ impl ArchitectureRegistry {
         constraint: &ArchitectureConstraint,
         source: &ArchitectureSource,
     ) -> Result<EvaluationReport, ArchitectureEvaluatorError> {
+        let today = self.date_clock.today_iso();
         self.evaluator
             .evaluate(constraint, source)
-            .map(|r| self.filter_exceptions(r))
+            .map(|r| self.filter_exceptions(r, &today))
     }
 
     /// Whether the candidate id is in the admission set.
@@ -155,47 +193,25 @@ impl ArchitectureRegistry {
     /// louder than a passing build: the same violation that was
     /// suppressed yesterday will be emitted today if the exception's
     /// expiry has passed.
-    fn filter_exceptions(&self, mut report: EvaluationReport) -> EvaluationReport {
+    ///
+    /// `today` is the civil date (ISO-8601 `YYYY-MM-DD`) the expiry
+    /// is compared against. It comes from the registry's date clock,
+    /// never from the system clock here: the filter is a pure
+    /// function of the report, the date and the inventory.
+    fn filter_exceptions(&self, mut report: EvaluationReport, today: &str) -> EvaluationReport {
         if self.temporary_exceptions.is_empty() {
             return report;
         }
-        let today = today_iso_date();
         let active: Vec<&TemporaryException> = self
             .temporary_exceptions
             .iter()
-            .filter(|ex| !ex.is_expired(&today))
+            .filter(|ex| !ex.is_expired(today))
             .collect();
         report
             .violations
             .retain(|v: &ArchitectureViolation| !active.iter().any(|ex| ex.matches(v)));
         report
     }
-}
-
-/// Today's date in ISO-8601 `YYYY-MM-DD` form, computed from the
-/// system clock (`std::time::SystemTime`). Returns the empty string
-/// when the system clock is before the UNIX epoch (treated as "1970"
-/// for expiry comparison purposes — i.e. effectively every exception
-/// is expired, which is the safest default).
-fn today_iso_date() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    // Civil-from-days algorithm (Howard Hinnant). Days since 1970-01-01 → (Y, M, D).
-    let days = (secs / 86_400) as i64;
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = (yoe as i64) + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    let y = if m <= 2 { y + 1 } else { y };
-    format!("{:04}-{:02}-{:02}", y, m, d)
 }
 
 #[cfg(test)]

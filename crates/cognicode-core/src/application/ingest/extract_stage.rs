@@ -7,9 +7,7 @@
 //! - `extract_streaming()`: rayon workers send results through a bounded
 //!   tokio mpsc channel. Backpressure prevents OOM on large projects.
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
-#![allow(clippy::len_zero, unused_imports)]
-
-use std::path::Path;
+#![allow(clippy::len_zero)]
 
 use tokio::sync::mpsc;
 
