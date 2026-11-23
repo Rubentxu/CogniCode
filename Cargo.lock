@@ -523,6 +523,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cognicode-governed-improvement"
+version = "0.107.0"
+dependencies = [
+ "cognicode-core",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "cognicode-graph-algos"
 version = "0.107.0"
 dependencies = [

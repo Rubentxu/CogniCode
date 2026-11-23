@@ -1,0 +1,25 @@
+[package]
+name = "cognicode-governed-improvement"
+description = "The governed-improvement loop, outside cognicode-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+keywords = ["code-analysis", "governance", "evidence", "agents"]
+categories = ["development-tools"]
+readme = "README.md"
+
+[dependencies]
+# The canonical vocabulary the loop composes: the evidence kernel, the
+# kernel identifiers, the domain value objects. The loop reads facts and
+# derives proposals; it owns none of them.
+cognicode-core = { workspace = true, features = ["evidence-kernel"] }
+serde = { workspace = true, features = ["derive"] }
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

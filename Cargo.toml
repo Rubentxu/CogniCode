@@ -15,6 +15,25 @@ members = [
     # cognicode-quality → docs/parked-crates/cognicode-quality/
     # cognicode-rule-test-harness → docs/parked-crates/cognicode-rule-test-harness/
     "crates/cognicode-ladybug",
+    # The governed-improvement loop (decision-004). A workspace member
+    # so the workspace lanes can build and test it, and NOT a default
+    # member: the default build of the product does not compile it.
+    "crates/cognicode-governed-improvement",
+]
+
+# The default build is the product's build. The governed-improvement
+# loop is deliberately outside it (decision-004): the loop is not part
+# of what the product ships.
+default-members = [
+    "crates/cognicode",
+    "crates/cognicode-core",
+    "crates/cognicode-mcp",
+    "crates/cognicode-cli",
+    "crates/cognicode-sandbox",
+    "crates/cognicode-graph-algos",
+    "crates/cognicode-graph-wasm",
+    "crates/cognicode-macros",
+    "crates/cognicode-ladybug",
 ]
 exclude = [
     "crates/spike-ladybug",
