@@ -8,7 +8,7 @@
 //! [`Containment::Unknown`], never "not affected".
 
 use super::record::{AdvisoryRange, AffectedEntry, RangeEvent, RangeKind};
-use crate::domain::dependency_inventory::version_req::{Version, parse_version};
+use crate::dependency_inventory::version_req::{Version, parse_version};
 
 /// What an entry says about a version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
