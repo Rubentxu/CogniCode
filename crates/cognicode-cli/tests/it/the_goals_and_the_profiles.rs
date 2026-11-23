@@ -97,12 +97,12 @@ fn the_default_profile_fits_in_six_kilobytes() {
     );
 }
 
-/// El registro declara los trece goals, cada uno con su declaración entera.
+/// El registro declara los goals, cada uno con su declaración entera.
 ///
 /// Un goal a medias es una promesa a medias: sin dueño no hay a quién
 /// preguntarle, y sin fase no se sabe si el perfil por defecto lo publica.
 #[test]
-fn the_registry_declares_the_seventeen_goals() {
+fn the_registry_declares_the_eighteen_goals() {
     let names: Vec<&str> = goals::registry().iter().map(|goal| goal.name).collect();
 
     assert_eq!(
@@ -124,9 +124,10 @@ fn the_registry_declares_the_seventeen_goals() {
             "preflight",
             "dependencies",
             "pack",
-            "advisories"
+            "advisories",
+            "vex"
         ],
-        "the registry declares the seventeen goals"
+        "the registry declares the eighteen goals"
     );
 
     for goal in goals::registry() {
