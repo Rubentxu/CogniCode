@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use super::catalog::{SemanticModelCatalog, SourceLanguage, Weakness};
 use super::rule::{AnalysisReach, taint_detector};
 use super::structural::StructuralFamily;
-use crate::domain::findings::{BackendRegistry, DetectorIr, EvidenceClass, FindingGate, RiskLevel};
+use crate::findings::{BackendRegistry, DetectorIr, EvidenceClass, FindingGate, RiskLevel};
 
 /// Version of the pack: its detectors, catalog tables and limits. Bump it when
 /// any of them changes what a result means.
@@ -532,7 +532,7 @@ fn helm_limits(family: SecurityFamily) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::findings::AstBackend;
+    use crate::findings::AstBackend;
 
     fn registry_with_ast_only() -> BackendRegistry {
         let mut registry = BackendRegistry::new();

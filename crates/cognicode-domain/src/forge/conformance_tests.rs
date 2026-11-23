@@ -13,7 +13,7 @@ use super::{
     CheckPublisher, CheckReport, ForgeCapabilities, ForgeError, HeadOrigin, MergeBase,
     MergePreview, PublishedCheck, PullRequestId, PullRequestState, ReviewReader,
 };
-use crate::domain::scm::SourceRef;
+use crate::scm::SourceRef;
 
 pub(crate) const BOTH: ForgeCapabilities = ForgeCapabilities {
     merge_base: true,

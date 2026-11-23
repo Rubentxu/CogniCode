@@ -10,7 +10,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use crate::domain::scm::{RevisionHandle, SourceRef};
+use crate::scm::{RevisionHandle, SourceRef};
 
 use super::conformance::{ForgeFixture, ForgeHarness, ForgeScenario, ProvisionedForge, Shared};
 use super::error::ForgeError;
