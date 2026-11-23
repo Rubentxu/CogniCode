@@ -162,6 +162,7 @@ fn gap_of(reader: &CompilerSyntaxReader, tracked: &str, source: &str) -> (GapRea
         None,
         &FactsLimits::default(),
         &NoChartRender,
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
         reader,
     )
     .expect("the facts of the revision");

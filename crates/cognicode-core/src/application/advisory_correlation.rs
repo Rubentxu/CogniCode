@@ -18,6 +18,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+use crate::application::ports::extraction::SourceExtraction;
 use crate::application::dependency_inventory::{
     DependencyInventoryAnswer, InventoryLimits, InventoryQuery, RevisionAnchor, SourceCoverage,
     answer as inventory,
@@ -502,6 +503,7 @@ pub fn answer(
     query: &AdvisoryQuery,
     inventory_limits: &InventoryLimits,
     feed_limits: &FeedLimits,
+    extraction: &dyn SourceExtraction,
 ) -> Result<AdvisoryAnswer, ScmError> {
     let inventory_query = InventoryQuery {
         revision: query.revision.clone(),
@@ -510,7 +512,7 @@ pub fn answer(
         path: query.path.clone(),
         distribution: None,
     };
-    let packages = inventory(reader, source, &inventory_query, inventory_limits, None)?;
+    let packages = inventory(reader, source, &inventory_query, inventory_limits, None, extraction)?;
     Ok(correlate_inventory(
         &packages,
         evaluate_feed(query, feed_limits),

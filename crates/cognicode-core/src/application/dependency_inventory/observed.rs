@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::application::dependency_inventory::InventoryLimits;
-use crate::application::ingest::extractor::{extract_file, language_for_extension};
+use crate::application::ports::extraction::SourceExtraction;
 use crate::application::ingest::types::TargetRef;
 use crate::domain::dependency_inventory::model::WorkspaceInventory;
 use crate::domain::dependency_inventory::observed::{
@@ -54,13 +54,19 @@ pub struct ObservedRevision {
 /// know is not a source this reader reads, and the extension is not a list
 /// of its own.
 fn is_observed_source(path: &str) -> bool {
-    let Some(extension) = Path::new(path)
+    language_of(path) == Some(Language::Rust)
+}
+
+/// The language a path is written in, as the registry of languages says.
+///
+/// The registry is the authority: a file the registry does not know is
+/// not a source this reader reads, and the extension is not a list of
+/// its own.
+fn language_of(path: &str) -> Option<Language> {
+    Path::new(path)
         .extension()
         .and_then(|extension| extension.to_str())
-    else {
-        return false;
-    };
-    language_for_extension(extension).is_some_and(|config| config.language == Language::Rust)
+        .and_then(|extension| Language::from_extension(Some(std::ffi::OsStr::new(extension))))
 }
 
 /// The external packages one source file imports.
@@ -69,19 +75,15 @@ fn is_observed_source(path: &str) -> bool {
 /// them with; the crate each name is about is the head of the path, and the
 /// paths that name no crate —the project's own modules and the standard
 /// library— name no package.
-fn packages_of(path: &str, bytes: &[u8]) -> Vec<String> {
-    let Some(config) = Path::new(path)
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .and_then(language_for_extension)
-    else {
+fn packages_of(extraction: &dyn SourceExtraction, path: &str, bytes: &[u8]) -> Vec<String> {
+    let Some(language) = language_of(path) else {
         return Vec::new();
     };
     let source = String::from_utf8_lossy(bytes);
     let digest = ContentDigest::from_bytes(bytes).as_hex().to_string();
-    let result = extract_file(config, Path::new(path), &source, &digest);
+    let reading = extraction.extract(language, Path::new(path), &source, &digest);
     let mut packages: BTreeSet<String> = BTreeSet::new();
-    for edge in &result.edges {
+    for edge in &reading.result.edges {
         if edge.kind != "dependency.imports" {
             continue;
         }
@@ -103,6 +105,7 @@ pub fn collect(
     reader: &dyn RevisionReader,
     revision: &SourceRevision,
     limits: &InventoryLimits,
+    extraction: &dyn SourceExtraction,
 ) -> Result<ObservedRevision, ScmError> {
     let inventory = reader.inventory(revision)?;
     let wanted: Vec<PathKey> = inventory
@@ -125,7 +128,7 @@ pub fn collect(
         match answer {
             Ok(BlobRead::Bytes(bytes)) => files.push(FileImports {
                 file: path.as_str().to_string(),
-                packages: packages_of(path.as_str(), &bytes),
+                packages: packages_of(extraction, path.as_str(), &bytes),
             }),
             Ok(BlobRead::TooLarge { bytes }) => skipped.push(ObservedSkip {
                 file: path.as_str().to_string(),
@@ -229,11 +232,16 @@ pub fn facts_for_unit(
 mod tests {
     use super::*;
 
+    /// The adapter the tests read the sources with.
+    fn extraction() -> crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction {
+        crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    }
+
     /// The imports the extractor publishes for one Rust source.
     fn extracted(source: &str) -> Vec<String> {
-        let config = language_for_extension("rs").expect("the registry knows Rust");
-        let result = extract_file(config, Path::new("src/lib.rs"), source, "hash");
+        let result = extraction().extract(Language::Rust, Path::new("src/lib.rs"), source, "hash");
         result
+            .result
             .edges
             .iter()
             .filter(|edge| edge.kind == "dependency.imports")
@@ -246,7 +254,7 @@ mod tests {
 
     /// The packages the observed layer reads out of one Rust source.
     fn packages(source: &str) -> Vec<String> {
-        packages_of("src/lib.rs", source.as_bytes())
+        packages_of(&extraction(), "src/lib.rs", source.as_bytes())
     }
 
     #[test]

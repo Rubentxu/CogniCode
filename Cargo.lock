@@ -527,6 +527,7 @@ dependencies = [
 name = "cognicode-governed-improvement"
 version = "0.107.0"
 dependencies = [
+ "chrono",
  "cognicode-core",
  "serde",
  "serde_json",

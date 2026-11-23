@@ -31,6 +31,7 @@ use std::path::PathBuf;
 use crate::application::advisory_correlation::{
     AdvisoryAnswer, AdvisoryQuery, FeedSupply, correlate_inventory, evaluate_feed,
 };
+use crate::application::ports::extraction::SourceExtraction;
 use crate::application::dependency_inventory::{
     InventoryLimits, InventoryQuery, answer as inventory,
 };
@@ -504,6 +505,7 @@ pub fn answer(
     feed_limits: &crate::domain::advisory_matching::FeedLimits,
     projection: &dyn CallGraphProjectionPort,
     coverage: &GraphCoverage,
+    extraction: &dyn SourceExtraction,
 ) -> Result<VexAnswer, ScmError> {
     let inventory_query = InventoryQuery {
         revision: query.revision.clone(),
@@ -512,7 +514,7 @@ pub fn answer(
         path: query.path.clone(),
         distribution: None,
     };
-    let packages = inventory(reader, source, &inventory_query, inventory_limits)?;
+    let packages = inventory(reader, source, &inventory_query, inventory_limits, None, extraction)?;
     let advisory_query = AdvisoryQuery {
         revision: query.revision.clone(),
         path: query.path.clone(),
