@@ -28,7 +28,7 @@ import re
 from pathlib import Path
 
 # The declaration. Domain vocabulary, free of any tree-sitter reference.
-LANGUAGE_ENUM_REL = "crates/cognicode-core/src/domain/value_objects/language.rs"
+LANGUAGE_ENUM_REL = "crates/cognicode-domain/src/value_objects/language.rs"
 
 # The mapping from variant to compiled grammar. Infrastructure, because the
 # grammars are crates only that layer links.
