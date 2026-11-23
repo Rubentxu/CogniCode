@@ -5,7 +5,7 @@
 //!
 //! This module owns **what an API means** for taint analysis. It does not own
 //! **how taint flows**: reachability stays in the M5 engine behind
-//! [`M5DataflowBackend`](crate::application::findings::M5DataflowBackend), and
+//! the application layer's `M5DataflowBackend`, and
 //! the rule is an ordinary [`DetectorIr`](super::DetectorIr) that goes through
 //! the unchanged admission, planning and verification path. There is no second
 //! IR, rule engine or policy syntax here.
