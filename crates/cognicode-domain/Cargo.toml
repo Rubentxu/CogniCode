@@ -1,0 +1,62 @@
+[package]
+name = "cognicode-domain"
+description = "The domain layer of CogniCode: the vocabulary and the ports, with no grammar and no protocol"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license = "MIT OR Apache-2.0"
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+documentation = "https://docs.rs/cognicode-domain"
+keywords = ["code-analysis", "static-analysis", "domain", "ai-agents"]
+categories = ["development-tools"]
+readme = "README.md"
+
+[features]
+# The features of `cognicode-core` are the features of this crate: the
+# domain carries the same gated vocabulary, and the core forwards them.
+# The default is the same as the core's default.
+default = ["persistence", "evidence-kernel"]
+persistence = []
+multimodal = []
+ownership = []
+evidence-kernel = []
+program-analysis-server = []
+contract-store = []
+test-support = []
+evidence-cli-ladybug = []
+
+[dependencies]
+# Pure graph algorithms: the descriptors of the domain build on them.
+cognicode-graph-algos.workspace = true
+
+# Async ports
+async-trait.workspace = true
+
+# Serialization
+serde.workspace = true
+schemars.workspace = true
+serde_json.workspace = true
+bincode = { workspace = true, features = ["serde"] }
+
+# Digests
+sha2.workspace = true
+hex.workspace = true
+
+# Error handling
+thiserror.workspace = true
+
+# Graphs
+petgraph.workspace = true
+
+# Time
+chrono.workspace = true
+time.workspace = true
+
+# Identifiers
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+# The async tests of the domain run on the current-thread runtime.
+tokio = { workspace = true, features = ["macros", "rt"] }
