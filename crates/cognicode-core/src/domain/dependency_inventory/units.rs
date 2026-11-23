@@ -1,9 +1,13 @@
 //! Which manifests and lockfile belong together.
 //!
-//! A repository can hold several Cargo workspaces and standalone packages. A
-//! unit is what one `Cargo.lock` describes: a workspace root with its
-//! members, or a package that is its own root. Planning is a pure function of
-//! the paths and bytes it is given; the caller decides which files to read.
+//! A repository can hold several workspaces and standalone packages, of more
+//! than one ecosystem. A unit is what one lockfile describes: a workspace
+//! root with its members, or a package that is its own root. Planning is a
+//! pure function of the paths and bytes it is given; the caller decides which
+//! files to read, and each ecosystem decides which files are its own.
+//!
+//! The helpers here are shared by the ecosystems: the glob a workspace uses
+//! to select its members and the normalisation of a path inside the tree.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,7 +30,8 @@ pub struct UnitInput {
     /// The unit root directory, relative to the repository; empty for the
     /// repository root.
     pub root: String,
-    /// The `Cargo.lock` at the unit root, if the revision tracks one.
+    /// The lockfile at the unit root, if the revision tracks one: the
+    /// `Cargo.lock` of a Cargo unit, the `package-lock.json` of an npm one.
     pub lock: Option<SourceFile>,
     /// The root manifest and the member manifests, sorted by path.
     pub manifests: Vec<SourceFile>,
@@ -37,15 +42,36 @@ pub fn directory_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(directory, _)| directory)
 }
 
-fn file_name(path: &str) -> &str {
+/// The file name of a repository-relative path.
+pub(crate) fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
+}
+
+/// `base/relative` with `.` and `..` resolved; `None` when the result would
+/// leave the repository root.
+pub fn join_normalised(base: &str, relative: &str) -> Option<String> {
+    let mut parts: Vec<&str> = base
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    for part in relative.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            other => parts.push(other),
+        }
+    }
+    Some(parts.join("/"))
 }
 
 fn under(root: &str, directory: &str) -> bool {
     root.is_empty() || directory == root || directory.starts_with(&format!("{root}/"))
 }
 
-fn relative<'a>(root: &str, directory: &'a str) -> &'a str {
+/// A path relative to the root of a workspace.
+pub(crate) fn relative<'a>(root: &str, directory: &'a str) -> &'a str {
     if root.is_empty() {
         directory
     } else {
@@ -89,7 +115,7 @@ fn path_matches(pattern: &[&str], path: &[&str]) -> bool {
 
 /// Whether a workspace `members`/`exclude` glob selects `directory` (both
 /// relative to the workspace root). Supports `*`, `?` and `**`.
-fn glob_selects(pattern: &str, directory: &str) -> bool {
+pub(crate) fn glob_selects(pattern: &str, directory: &str) -> bool {
     let pattern: Vec<&str> = pattern
         .trim_start_matches("./")
         .split('/')

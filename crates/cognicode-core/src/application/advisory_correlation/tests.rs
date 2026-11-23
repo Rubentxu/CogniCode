@@ -35,6 +35,7 @@ fn inventory_answer(with_lock: bool) -> DependencyInventoryAnswer {
             complete: true,
         },
         ecosystems: vec!["cargo".into()],
+        ecosystem_coverage: Vec::new(),
         units: vec![unit],
         dependents: None,
         comparison: None,
