@@ -6,18 +6,11 @@
 //! module as its module moves.
 
 pub use cognicode_core::application::{
-    change_tracking,
-    historical_replay,
-    self_hosting,
-    shadow_evaluation,
-    evidence_bundle,
-    policy_gate,
-    local_ci,
-    software_world,
-    portable_execution,
-    change_proposal,
-    promotion_authority,
+    change_proposal, change_tracking, evidence_bundle, local_ci, policy_gate, portable_execution,
+    promotion_authority, self_hosting, software_world,
 };
 
 pub mod ai;
 pub mod governed_improvement;
+pub mod historical_replay;
+pub mod shadow_evaluation;
