@@ -128,8 +128,8 @@ impl TreeSitterParser {
     }
 }
 
-impl Parser for TreeSitterParser {
-    fn parse(&self, source: &str) -> ParseResult<ParsedTree> {
+impl Parser<tree_sitter::Tree> for TreeSitterParser {
+    fn parse(&self, source: &str) -> ParseResult<ParsedTree<tree_sitter::Tree>> {
         let tree = self.parse_tree(source)?;
         Ok(ParsedTree {
             tree,
