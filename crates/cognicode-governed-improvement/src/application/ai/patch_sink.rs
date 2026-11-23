@@ -67,7 +67,7 @@ impl PatchArtifactSink for InMemoryPatchArtifactSink {
     }
 }
 
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::domain::ai::patch::{

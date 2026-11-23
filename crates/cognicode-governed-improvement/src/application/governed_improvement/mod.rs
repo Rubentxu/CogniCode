@@ -76,7 +76,7 @@ pub mod binding;
 pub mod permit;
 pub mod policy;
 
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "governed_improvement_tests.rs"]
 mod governed_improvement_tests;
 

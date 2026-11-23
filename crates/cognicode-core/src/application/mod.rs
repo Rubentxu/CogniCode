@@ -16,12 +16,6 @@ pub mod yanked_status;
 // itself, under an explicit authorisation and an isolation-capable
 // backend. Nothing here runs unless the operator asked for it.
 pub mod dependency_inventory_native;
-// M11 (AI Foundation, cycle e79) — read-only AI support.
-// Provides `FakeLlmPort` (deterministic in-memory adapter),
-// `SemanticMiner`, and `FindingCritic`. No canonical writes;
-// no authority minting; no patch application. Authority is the
-// e77 admission surface's job, not this module's.
-pub mod ai;
 // e68 WU2 — affected-work planner over WU1 FactDelta + e66 ReadSet.
 #[cfg(feature = "evidence-kernel")]
 pub mod change_tracking;
@@ -138,10 +132,6 @@ pub mod historical_replay;
 // Measurement and diagnosis only; composes e81 and grants no authority.
 #[cfg(feature = "evidence-kernel")]
 pub mod shadow_evaluation;
-// e83 — governed self-improvement path (M13 13.5/13.6). Composes e81/e82
-// historical replay, e82.1/e73 promotion lineage and e80a external authority.
-#[cfg(feature = "evidence-kernel")]
-pub mod governed_improvement;
 // e72 WU1 — ChangeProposal (M9). Intent-only, no authority. Creation !=
 // authority. Author class (Human/Plugin/LlmAgent) is recorded for e73's
 // adversarial gate; the proposal itself does not grant apply power.
