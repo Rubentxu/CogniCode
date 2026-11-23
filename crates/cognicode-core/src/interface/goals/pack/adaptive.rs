@@ -117,6 +117,7 @@ mod tests {
             symbols: vec!["x".to_string()],
             intent: None,
             max_tokens: None,
+            max_response_bytes: None,
             tokenizer: None,
             continuation_token: None,
             change_scope: None,

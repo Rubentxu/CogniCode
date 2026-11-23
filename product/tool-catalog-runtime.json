@@ -1792,6 +1792,15 @@
             "null"
           ]
         },
+        "max_response_bytes": {
+          "default": null,
+          "description": "Maximum bytes of the complete serialized structured answer. Defaults\nto 131072. A pack that cannot fit is refused with the size it measured;\nthe answer is never shrunk to fit a cap the selection was not asked to\nmeet.",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "max_tokens": {
           "default": null,
           "description": "The most tokens the rendered text may hold, under the measure the\nanswer names. Defaults to 2000.",
