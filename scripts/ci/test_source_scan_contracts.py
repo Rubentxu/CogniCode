@@ -548,7 +548,7 @@ TEXT_SUFFIXES = frozenset(
 # is the thing this guard exists to stop.
 EXEMPTIONS: tuple[tuple[str, str], ...] = (
     (
-        "crates/cognicode-core/src/application/portable_execution/paths.rs",
+        "crates/cognicode-governed-improvement/src/application/portable_execution/paths.rs",
         "test fixture with a non-ASCII path",
     ),
     (
