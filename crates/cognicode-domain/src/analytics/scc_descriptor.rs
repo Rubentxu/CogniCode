@@ -1,4 +1,4 @@
-//! Weakly Connected Components (WCC) descriptor for the analytics registry.
+//! Strongly Connected Components (SCC) descriptor for the analytics registry.
 //!
 //! Part of E28.4 Analytics Registry Cohort 1 — PR2 Cohort-1 Core.
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
@@ -6,42 +6,42 @@
 
 use std::sync::LazyLock;
 
-use crate::domain::aggregates::CallGraph;
-use crate::domain::analytics::{
+use crate::aggregates::CallGraph;
+use crate::analytics::{
     AlgorithmDescriptor, AlgorithmExecute, AlgorithmId, AlgorithmIdentity, AlgorithmParams,
     AlgorithmVersion, AnalyticsError, AnalyticsMode, ComplexityClass, DeterminismKind, Fixture,
     FixtureGraph, Maturity, OutputField, OutputSchema, OutputType, ProjectionAssumption, RunOutput,
 };
-use crate::domain::plan::limits::PlanLimits;
-use crate::domain::ports::call_graph_projection::CallGraphProjectionPort;
+use crate::plan::limits::PlanLimits;
+use crate::ports::call_graph_projection::CallGraphProjectionPort;
 use cognicode_graph_algos::GraphBuilder;
 
 // =============================================================================
-// WCC output schema
+// SCC output schema
 // =============================================================================
 
-static WCC_SCHEMA: LazyLock<OutputSchema> = LazyLock::new(|| OutputSchema {
+static SCC_SCHEMA: LazyLock<OutputSchema> = LazyLock::new(|| OutputSchema {
     fields: vec![
         OutputField {
             name: "node_id",
             type_: OutputType::NodeId,
         },
         OutputField {
-            name: "component_id",
+            name: "scc_id",
             type_: OutputType::Count,
         },
         OutputField {
-            name: "total_components",
+            name: "total_sccs",
             type_: OutputType::Count,
         },
     ],
 });
 
 // =============================================================================
-// WCC limits
+// SCC limits
 // =============================================================================
 
-static WCC_LIMITS: LazyLock<PlanLimits> = LazyLock::new(|| PlanLimits {
+static SCC_LIMITS: LazyLock<PlanLimits> = LazyLock::new(|| PlanLimits {
     time_ms: Some(30000),
     cancellation: None,
     max_depth: None,
@@ -54,90 +54,90 @@ static WCC_LIMITS: LazyLock<PlanLimits> = LazyLock::new(|| PlanLimits {
 });
 
 // =============================================================================
-// WCC complexity
+// SCC complexity
 // =============================================================================
 
-static WCC_COMPLEXITY: LazyLock<ComplexityClass> = LazyLock::new(|| ComplexityClass {
+static SCC_COMPLEXITY: LazyLock<ComplexityClass> = LazyLock::new(|| ComplexityClass {
     time: "O(V + E)",
     space: "O(V)",
-    notes: "Union-find with path compression",
+    notes: "Tarjan's algorithm, single DFS pass",
 });
 
 // =============================================================================
-// WCC conformance fixtures
+// SCC conformance fixtures
 // =============================================================================
 
-static WCC_FIXTURES: LazyLock<Vec<Fixture>> = LazyLock::new(|| {
+static SCC_FIXTURES: LazyLock<Vec<Fixture>> = LazyLock::new(|| {
     vec![
-        // Single node: one component
+        // 3-node cycle: A→B→C→A — all in one SCC
         Fixture {
-            name: "single node one component",
+            name: "3-node cycle single SCC",
             graph: FixtureGraph {
-                nodes: vec!["A"],
-                edges: vec![],
+                nodes: vec!["A", "B", "C"],
+                edges: vec![("A", "B"), ("B", "C"), ("C", "A")],
             },
             expected: serde_json::json!({
-                "type": "single_node",
-                "expectation": "one_component"
+                "type": "single_scc",
+                "expectation": "all_nodes_same_scc"
             }),
         },
-        // Two disconnected nodes: two components
+        // DAG: each node is its own SCC
         Fixture {
-            name: "disconnected nodes two components",
-            graph: FixtureGraph {
-                nodes: vec!["A", "B"],
-                edges: vec![],
-            },
-            expected: serde_json::json!({
-                "type": "disconnected",
-                "expectation": "two_components"
-            }),
-        },
-        // Chain A→B→C: all in one WCC (ignores direction)
-        Fixture {
-            name: "chain one component",
+            name: "DAG singleton SCCs",
             graph: FixtureGraph {
                 nodes: vec!["A", "B", "C"],
                 edges: vec![("A", "B"), ("B", "C")],
             },
             expected: serde_json::json!({
-                "type": "chain",
-                "expectation": "one_component"
+                "type": "dag",
+                "expectation": "each_node_own_scc"
             }),
         },
-        // Two cycles disconnected: two components
+        // Two disconnected cycles
         Fixture {
-            name: "two cycles two components",
+            name: "two cycles two SCCs",
             graph: FixtureGraph {
                 nodes: vec!["A", "B", "C", "D"],
                 edges: vec![("A", "B"), ("B", "A"), ("C", "D"), ("D", "C")],
             },
             expected: serde_json::json!({
-                "type": "two_cycles_disconnected",
-                "expectation": "two_components"
+                "type": "two_cycles",
+                "expectation": "two_sccs"
+            }),
+        },
+        // Empty graph
+        Fixture {
+            name: "empty graph",
+            graph: FixtureGraph {
+                nodes: vec![],
+                edges: vec![],
+            },
+            expected: serde_json::json!({
+                "type": "empty",
+                "expectation": "empty_result"
             }),
         },
     ]
 });
 
 // =============================================================================
-// WCC identity
+// SCC identity
 // =============================================================================
 
-static WCC_IDENTITY: LazyLock<AlgorithmIdentity> = LazyLock::new(|| AlgorithmIdentity {
-    id: AlgorithmId::from_static("wcc"),
+static SCC_IDENTITY: LazyLock<AlgorithmIdentity> = LazyLock::new(|| AlgorithmIdentity {
+    id: AlgorithmId::from_static("scc"),
     version: AlgorithmVersion::v1(),
     maturity: Maturity::Stable,
     cohort: 1,
 });
 
 // =============================================================================
-// WCC params (no params)
+// SCC params (no params)
 // =============================================================================
 
-pub struct WccParams;
+pub struct SccParams;
 
-impl AlgorithmParams for WccParams {
+impl AlgorithmParams for SccParams {
     fn param_names(&self) -> Vec<&'static str> {
         vec![]
     }
@@ -146,35 +146,35 @@ impl AlgorithmParams for WccParams {
         if params.is_null() || params.as_object().is_some_and(|o| o.is_empty()) {
             Ok(())
         } else {
-            Err("WCC algorithm accepts no parameters".into())
+            Err("SCC algorithm accepts no parameters".into())
         }
     }
 }
 
 // =============================================================================
-// WCC descriptor
+// SCC descriptor
 // =============================================================================
 
-/// Weakly Connected Components descriptor using union-find.
+/// Strongly Connected Components descriptor using Tarjan's algorithm.
 ///
-/// Wraps `cognicode_graph_algos::cluster_components::cluster_components`:
-/// - Directed: NO (treats graph as undirected for connectivity)
+/// Wraps `cognicode_graph_algos::condensation::condensation`:
+/// - Deterministic: post-order DFS, alphabetic within each SCC
+/// - Directed: yes
 /// - Weighted: no
 /// - Heterogeneous: no
-/// - Determinism: deterministic (component IDs assigned by discovery order)
-pub struct WccDescriptor;
+pub struct SccDescriptor;
 
-impl AlgorithmDescriptor for WccDescriptor {
+impl AlgorithmDescriptor for SccDescriptor {
     fn identity(&self) -> &AlgorithmIdentity {
-        &WCC_IDENTITY
+        &SCC_IDENTITY
     }
 
     fn params(&self) -> &dyn AlgorithmParams {
-        &WccParams
+        &SccParams
     }
 
     fn output_schema(&self) -> &OutputSchema {
-        &WCC_SCHEMA
+        &SCC_SCHEMA
     }
 
     fn supported_modes(&self) -> &[AnalyticsMode] {
@@ -187,24 +187,23 @@ impl AlgorithmDescriptor for WccDescriptor {
     }
 
     fn complexity(&self) -> &ComplexityClass {
-        &WCC_COMPLEXITY
+        &SCC_COMPLEXITY
     }
 
     fn limits(&self) -> &PlanLimits {
-        &WCC_LIMITS
+        &SCC_LIMITS
     }
 
     fn conformance_fixtures(&self) -> &[Fixture] {
-        &WCC_FIXTURES
+        &SCC_FIXTURES
     }
 
     fn determinism(&self) -> DeterminismKind {
-        // Component IDs depend on traversal order — but for same graph, same result.
         DeterminismKind::Deterministic
     }
 
     fn directed(&self) -> bool {
-        false
+        true
     }
 
     fn weighted(&self) -> bool {
@@ -216,42 +215,22 @@ impl AlgorithmDescriptor for WccDescriptor {
     }
 
     fn projection_assumption(&self) -> &ProjectionAssumption {
-        // WCC ignores edge direction — uses both in and out neighbors
-        &ProjectionAssumption::Undirected
+        &ProjectionAssumption::CallGraphOutgoing
     }
 }
 
 #[async_trait::async_trait]
-impl AlgorithmExecute for WccDescriptor {
+impl AlgorithmExecute for SccDescriptor {
     async fn execute(
         &self,
         _params: &serde_json::Value,
         _limits: &PlanLimits,
         projection: &dyn CallGraphProjectionPort,
     ) -> Result<RunOutput, AnalyticsError> {
-        let (in_neighbors, _) = projection.build_adjacency();
+        let out_neighbors = projection.build_out_neighbors();
         let n = projection.node_count();
 
-        // Build undirected adjacency for WCC: union of in and out neighbors
-        let mut undirected: Vec<Vec<usize>> = vec![Vec::new(); n];
-        for (i, neighbors) in in_neighbors.iter().enumerate() {
-            for &j in neighbors {
-                if i < n && j < n {
-                    undirected[i].push(j);
-                }
-            }
-        }
-        // Also add out neighbors to make it undirected
-        let out_neighbors = projection.build_out_neighbors();
-        for (i, neighbors) in out_neighbors.iter().enumerate() {
-            for &j in neighbors {
-                if i < n && j < n && !undirected[i].contains(&j) {
-                    undirected[i].push(j);
-                }
-            }
-        }
-
-        let raw = cognicode_graph_algos::cluster_components(&undirected, &undirected, n);
+        let raw = cognicode_graph_algos::condensation(&out_neighbors, n);
 
         // Map component indices back to SymbolIds
         let components: Vec<Vec<String>> = raw
@@ -269,6 +248,6 @@ impl AlgorithmExecute for WccDescriptor {
             })
             .collect();
 
-        Ok(RunOutput::Wcc(serde_json::to_value(components).unwrap()))
+        Ok(RunOutput::Scc(serde_json::to_value(components).unwrap()))
     }
 }

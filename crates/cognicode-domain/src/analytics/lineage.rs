@@ -9,8 +9,8 @@ use std::fmt;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::domain::analytics::descriptor::{AlgorithmId, AnalyticsError, AnalyticsMode};
-use crate::domain::value_objects::{RevisionId, WorkspaceId};
+use crate::analytics::descriptor::{AlgorithmId, AnalyticsError, AnalyticsMode};
+use crate::value_objects::{RevisionId, WorkspaceId};
 
 // ============================================================================
 // RunStatus
@@ -229,7 +229,7 @@ pub trait RunLineageStore: Send + Sync + 'static {
         &self,
         algorithm_id: &AlgorithmId,
         version: &str,
-        limits: &crate::domain::plan::limits::PlanLimits,
+        limits: &crate::plan::limits::PlanLimits,
     ) -> Result<(), AnalyticsError>;
 
     /// Get descriptor limits for an algorithm version.
@@ -237,7 +237,7 @@ pub trait RunLineageStore: Send + Sync + 'static {
         &self,
         algorithm_id: &AlgorithmId,
         version: &str,
-    ) -> Result<Option<crate::domain::plan::limits::PlanLimits>, AnalyticsError>;
+    ) -> Result<Option<crate::plan::limits::PlanLimits>, AnalyticsError>;
 }
 
 /// Filter criteria for lineage queries.
@@ -265,7 +265,7 @@ pub struct RunLineageFilter {
 pub struct InMemoryLineageStore {
     records: std::sync::RwLock<Vec<RunLineage>>,
     limits: std::sync::RwLock<
-        std::collections::HashMap<(AlgorithmId, String), crate::domain::plan::limits::PlanLimits>,
+        std::collections::HashMap<(AlgorithmId, String), crate::plan::limits::PlanLimits>,
     >,
 }
 
@@ -333,7 +333,7 @@ impl RunLineageStore for InMemoryLineageStore {
         &self,
         algorithm_id: &AlgorithmId,
         version: &str,
-        limits: &crate::domain::plan::limits::PlanLimits,
+        limits: &crate::plan::limits::PlanLimits,
     ) -> Result<(), AnalyticsError> {
         let key = (algorithm_id.clone(), version.to_string());
         self.limits.write().unwrap().insert(key, limits.clone());
@@ -344,7 +344,7 @@ impl RunLineageStore for InMemoryLineageStore {
         &self,
         algorithm_id: &AlgorithmId,
         version: &str,
-    ) -> Result<Option<crate::domain::plan::limits::PlanLimits>, AnalyticsError> {
+    ) -> Result<Option<crate::plan::limits::PlanLimits>, AnalyticsError> {
         let key = (algorithm_id.clone(), version.to_string());
         Ok(self.limits.read().unwrap().get(&key).cloned())
     }
@@ -357,7 +357,7 @@ impl RunLineageStore for InMemoryLineageStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::value_objects::WorkspaceId;
+    use crate::value_objects::WorkspaceId;
 
     fn dummy_workspace() -> WorkspaceId {
         WorkspaceId::try_new("test-workspace").expect("valid workspace id")
