@@ -13,12 +13,12 @@
 //!   policy side implements; this module only guarantees the evidence it
 //!   receives and the revision a result is published on.
 
-mod error;
+pub mod error;
 pub mod grant;
-mod identity;
-mod ports;
-mod report;
-mod target;
+pub mod identity;
+pub mod ports;
+pub mod report;
+pub mod target;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod conformance;

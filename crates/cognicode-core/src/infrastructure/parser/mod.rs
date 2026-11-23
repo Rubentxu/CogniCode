@@ -1,6 +1,6 @@
 //! Parser module - Tree-sitter based parsing
 
-mod ast_scanner;
+pub mod ast_scanner;
 pub mod constructions;
 pub mod language_config;
 pub mod macro_calls;
@@ -9,7 +9,7 @@ pub mod supertype;
 pub mod syntax_analysis;
 pub mod test_markers;
 pub mod tree;
-mod tree_sitter_parser;
+pub mod tree_sitter_parser;
 pub mod type_ref_walkers;
 
 pub use ansible_handler::interpret_ansible;

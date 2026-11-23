@@ -38,6 +38,16 @@ use crate::domain::evidence_kernel::ports::{FactStore, KernelError};
 use crate::domain::kernel_ids::FactId;
 use crate::domain::value_objects::{Language, WorkspaceId};
 
+/// The published grounding seam.
+///
+/// The seam that takes its reader as a port is
+/// [`ingest_rust_facts_with_extraction`]. This one is the published
+/// shape: the same seam, with the core's own extractor supplied for it.
+/// It lives in the compatibility seam because the extractor is an
+/// infrastructure adapter and the application layer must not depend on
+/// infrastructure (see [`crate::compat`]).
+pub use crate::compat::production_grounding::ingest_rust_facts;
+
 /// Receipt returned by [`ingest_rust_facts`].
 ///
 /// Carries enough information for downstream consumers (WU2 detectors, WU3
@@ -78,7 +88,11 @@ pub enum ProductionGroundingError {
 ///
 /// `FactStore::commit(...).await` propagates to the caller. The caller owns
 /// async execution. There is no sync wrapper around the async call.
-pub async fn ingest_rust_facts(
+///
+/// This is the seam that takes its reader as a port. The published seam,
+/// which read the source with the core's own extractor, is
+/// [`ingest_rust_facts`].
+pub async fn ingest_rust_facts_with_extraction(
     fact_store: &dyn FactStore,
     extraction: &dyn SourceExtraction,
     ws: &WorkspaceId,
@@ -188,7 +202,7 @@ mod tests {
         let snap = SnapshotId::new(1);
         let (path, source, hash) = load_fixture();
 
-        let receipt = ingest_rust_facts(
+        let receipt = ingest_rust_facts_with_extraction(
             &*store,
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
@@ -231,7 +245,7 @@ mod tests {
         let snap = SnapshotId::new(1);
         let (path, source, hash) = load_fixture();
 
-        ingest_rust_facts(
+        ingest_rust_facts_with_extraction(
             &*store,
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
@@ -277,7 +291,7 @@ mod tests {
         let store_a = fresh_store();
         let store_b = fresh_store();
 
-        let receipt_a = ingest_rust_facts(
+        let receipt_a = ingest_rust_facts_with_extraction(
             &*store_a,
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
@@ -288,7 +302,7 @@ mod tests {
         )
         .await
         .expect("ingest A succeeds");
-        let receipt_b = ingest_rust_facts(
+        let receipt_b = ingest_rust_facts_with_extraction(
             &*store_b,
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
@@ -317,7 +331,7 @@ mod tests {
         let snap = SnapshotId::new(1);
         let (path, source, hash) = load_fixture();
 
-        let receipt = ingest_rust_facts(
+        let receipt = ingest_rust_facts_with_extraction(
             &*store,
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
@@ -355,7 +369,7 @@ mod tests {
         let snap2 = SnapshotId::new(2);
         let (path, source, hash) = load_fixture();
 
-        let receipt1 = ingest_rust_facts(
+        let receipt1 = ingest_rust_facts_with_extraction(
             &*store,
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,

@@ -49,13 +49,13 @@
 //!
 //! Pure domain: no I/O.
 
-mod assessment;
-mod catalog;
-mod classify;
-mod jvm;
-mod pack;
-mod rule;
-mod structural;
+pub mod assessment;
+pub mod catalog;
+pub mod classify;
+pub mod jvm;
+pub mod pack;
+pub mod rule;
+pub mod structural;
 
 pub use assessment::{Assessment, PrecisionRecall, SastVerdict, assess};
 pub use catalog::{

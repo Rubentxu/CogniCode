@@ -991,7 +991,7 @@ pub mod overview;
 pub mod pack;
 pub mod preflight;
 pub mod recipe;
-mod revision_support;
+pub mod revision_support;
 pub mod security;
 pub mod status;
 pub mod trace;

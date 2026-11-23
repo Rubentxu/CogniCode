@@ -260,6 +260,7 @@ fn rule_body_valid(candidate: &ConstraintCandidate) -> bool {
     use crate::domain::architecture::ArchitectureConstraintKind;
     match &candidate.kind {
         ArchitectureConstraintKind::LayerDependency(rule) => !rule.forbidden_targets.is_empty(),
+        ArchitectureConstraintKind::ScopedLayerDependency(rule) => !rule.forbidden_targets.is_empty(),
         ArchitectureConstraintKind::ForbiddenDependency(rule) => !rule.forbidden_paths.is_empty(),
         ArchitectureConstraintKind::NamespaceBoundary(rule) => {
             !rule.caller_namespace.is_empty() && !rule.forbidden_targets.is_empty()
@@ -272,7 +273,7 @@ mod tests {
     use super::*;
     use crate::domain::architecture::{
         AdmitterRole, ArchitectureConstraintId, ArchitectureConstraintKind,
-        ForbiddenDependencyRule, LayerDependencyRule, LayerId, RuleScope,
+        ForbiddenDependencyRule, LayerDependencyRule, LayerId,
     };
 
     fn candidate_layer(id: &str) -> ConstraintCandidate {
@@ -281,7 +282,6 @@ mod tests {
             kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Infrastructure],
-                scope: RuleScope::All,
                 rationale: "domain must not depend on infrastructure".into(),
             }),
             adr_ref: Some("ADR-046".into()),
@@ -352,7 +352,6 @@ mod tests {
             kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![], // empty -> invalid
-                scope: RuleScope::All,
                 rationale: "test".into(),
             }),
             adr_ref: None,

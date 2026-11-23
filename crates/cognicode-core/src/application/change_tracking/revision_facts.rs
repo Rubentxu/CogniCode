@@ -85,6 +85,16 @@ use super::scm_delta::{
     RevisionFacts, ScmDeltaError, delta_from_change_set, plan_between, snapshot_id_for,
 };
 
+/// The published producers of the facts of a revision.
+///
+/// The producer that takes its reader as a port is
+/// [`produce_revision_facts_with_extraction`]. These two are the
+/// published shape: the same producers, with the core's own extractor
+/// supplied for them. They live in the compatibility seam because the
+/// extractor is an infrastructure adapter and the application layer
+/// must not depend on infrastructure (see [`crate::compat`]).
+pub use crate::compat::revision_facts::{produce_revision_facts, produce_revision_facts_rendering};
+
 /// The version of the fact assembly itself. It is part of every object
 /// key and of the producer identity of every persisted snapshot: a change
 /// to how facts are assembled must bump it, and nothing written before

@@ -35,7 +35,7 @@ use crate::domain::ai::request::{InvestigationRequest, RequestProvenance, ToolCa
 use crate::domain::ai::response::{LlmResponse, ResponseOutput};
 use crate::domain::architecture::{
     ArchitectureConstraintId, ArchitectureConstraintKind, ConstraintCandidate, LayerDependencyRule,
-    LayerId, RuleScope,
+    LayerId,
 };
 use crate::domain::naming::NamespacedName;
 
@@ -229,7 +229,6 @@ pub fn candidate_for_layer_dependency(
         kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
             from_layer,
             forbidden_targets,
-            scope: RuleScope::All,
             rationale: "mined by semantic-miner-v1".into(),
         }),
         adr_ref,

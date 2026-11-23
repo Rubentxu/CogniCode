@@ -155,8 +155,36 @@ impl RuleScope {
 }
 
 /// Rule 1 — a layer must not depend on a forbidden other layer.
+///
+/// The published shape of this rule: three fields, no scope. A consumer
+/// that builds it with a struct literal keeps compiling, and its verdict
+/// is the verdict it always had — a rule that says nothing about the
+/// scope sees everything ([`RuleScope::All`]).
+///
+/// The rule that narrows its scope is
+/// [`ScopedLayerDependencyRule`], carried by
+/// [`ArchitectureConstraintKind::ScopedLayerDependency`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LayerDependencyRule {
+    /// The layer the rule protects (the "source").
+    pub from_layer: LayerId,
+    /// The layers the rule forbids reaching (the "forbidden targets").
+    pub forbidden_targets: Vec<LayerId>,
+    /// Human-readable explanation (e.g. "domain must not depend on
+    /// infrastructure"). Not used by the evaluator; included for human
+    /// consumers and for the EvidenceBundle.
+    pub rationale: String,
+}
+
+/// Rule 1 with a scope: the rule that examines production code only.
+///
+/// A dependency that only compiles under `#[cfg(test)]` is not part of
+/// the architecture the rule guards, and reporting it would report a
+/// drift that does not exist. This is the rule the canonical
+/// constraints use; the published [`LayerDependencyRule`] is the same
+/// rule without the scope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScopedLayerDependencyRule {
     /// The layer the rule protects (the "source").
     pub from_layer: LayerId,
     /// The layers the rule forbids reaching (the "forbidden targets").
@@ -172,6 +200,18 @@ pub struct LayerDependencyRule {
     /// infrastructure"). Not used by the evaluator; included for human
     /// consumers and for the EvidenceBundle.
     pub rationale: String,
+}
+
+impl ScopedLayerDependencyRule {
+    /// The published rule this one is: the same rule, with the scope
+    /// it was published without.
+    pub fn without_scope(&self) -> LayerDependencyRule {
+        LayerDependencyRule {
+            from_layer: self.from_layer,
+            forbidden_targets: self.forbidden_targets.clone(),
+            rationale: self.rationale.clone(),
+        }
+    }
 }
 
 /// Rule 2 — a layer must not import a given module path or crate name.
@@ -204,7 +244,20 @@ pub struct NamespaceBoundaryRule {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ArchitectureConstraintKind {
     /// Rule 1 — `architecture.layer_dependency`.
+    ///
+    /// The published rule: it examines every dependency, as it always
+    /// did.
     LayerDependency(LayerDependencyRule),
+    /// Rule 1 with a scope — `architecture.layer_dependency`.
+    ///
+    /// The same rule, narrowed to the scopes it names. It is a
+    /// **separate variant** and not a field of
+    /// [`LayerDependencyRule`] because a published struct cannot grow a
+    /// field: every consumer that builds it with a struct literal would
+    /// stop compiling. A consumer that wants a narrow scope uses this
+    /// variant; a consumer that does not keeps the published one, and
+    /// keeps the verdict it had.
+    ScopedLayerDependency(ScopedLayerDependencyRule),
     /// Rule 2 — `architecture.forbidden_dependency`.
     ForbiddenDependency(ForbiddenDependencyRule),
     /// Rule 3 — `architecture.namespace_boundary`.
@@ -217,9 +270,31 @@ impl ArchitectureConstraintKind {
     /// kind cannot drift.
     pub fn finding_kind(&self) -> &'static str {
         match self {
-            Self::LayerDependency(_) => "architecture.layer_dependency",
+            Self::LayerDependency(_) | Self::ScopedLayerDependency(_) => {
+                "architecture.layer_dependency"
+            }
             Self::ForbiddenDependency(_) => "architecture.forbidden_dependency",
             Self::NamespaceBoundary(_) => "architecture.namespace_boundary",
+        }
+    }
+
+    /// The layer rule this kind carries, with the scope it examines.
+    ///
+    /// The published rule examines everything, so it answers
+    /// [`RuleScope::All`]; the scoped rule answers its own scope.
+    pub fn layer_rule(&self) -> Option<(&LayerId, &[LayerId], RuleScope)> {
+        match self {
+            Self::LayerDependency(rule) => Some((
+                &rule.from_layer,
+                &rule.forbidden_targets,
+                RuleScope::All,
+            )),
+            Self::ScopedLayerDependency(rule) => Some((
+                &rule.from_layer,
+                &rule.forbidden_targets,
+                rule.scope,
+            )),
+            Self::ForbiddenDependency(_) | Self::NamespaceBoundary(_) => None,
         }
     }
 }
