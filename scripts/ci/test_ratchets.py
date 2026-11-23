@@ -483,6 +483,12 @@ APPROVED_PRODUCTION_ENTRIES: set[tuple[str, str]] = {
     # Approved by the maintainer (Rubentxu) on 2026-11-13, when asked to
     # confirm or refuse these pairs. Refusing would have meant keeping the two
     # broad entries, which is the hole the task closes.
+    #
+    # The `lsp_proxy_service.rs` pair that used to close this list is gone:
+    # the service moved to the integration-test tree, where the suite that is
+    # the only thing that exercises it still finds it. A test-scoped
+    # dependency is not production debt, and an approval that names a file
+    # that is no longer in `src/` authorises nothing.
     ("application/services/analysis_service.rs", "infrastructure::graph::per_file_graph"),
     ("application/services/analysis_service.rs", "infrastructure::graph::per_file_graph::"),
     ("application/services/analysis_service.rs", "infrastructure::graph::reuse::"),
@@ -494,10 +500,6 @@ APPROVED_PRODUCTION_ENTRIES: set[tuple[str, str]] = {
     ("application/services/analysis_service.rs", "infrastructure::graph::PerFileGraphCache"),
     ("application/services/analysis_service.rs", "infrastructure::parser::TreeSitterParser"),
     ("application/services/analysis_service.rs", "infrastructure::parser::language_config::"),
-    (
-        "application/services/lsp_proxy_service.rs",
-        "infrastructure::lsp::providers::composite::CompositeProvider",
-    ),
 }
 
 # An inventory entry is a call to the local `ex(...)` helper that opens on its

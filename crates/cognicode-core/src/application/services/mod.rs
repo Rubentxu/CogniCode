@@ -30,7 +30,6 @@ pub mod graph_queries;
 pub mod graph_query;
 pub mod impact_analysis;
 pub mod impact_of;
-pub mod lsp_proxy_service;
 // El glob que nombra quien llama, y los caminos que selecciona.
 pub(crate) mod path_glob;
 pub mod refactor_service;

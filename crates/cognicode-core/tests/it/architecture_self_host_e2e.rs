@@ -738,11 +738,19 @@ const BEFORE_EXPIRY: &str = "2026-12-30";
 /// The number of production dependencies that surface once the
 /// inventory expires.
 ///
-/// Measured on the 29-entry inventory with the evaluator itself, over
+/// Measured on the 23-entry inventory with the evaluator itself, over
 /// `cognicode-core`'s own source, with the date fixed the day after the
-/// expiry: **161** violations, all of them
-/// `architecture.application_no_infrastructure`, spread over 14 files
-/// (99 distinct `(file, dependency)` pairs, 83 distinct paths).
+/// expiry: **125** violations, all of them
+/// `architecture.application_no_infrastructure`, spread over 9 files
+/// (63 distinct `(file, dependency)` pairs, 55 distinct paths).
+///
+/// Before this measurement it was **161** violations over 14 files
+/// (99 distinct pairs, 83 distinct paths). The **36** that went away are
+/// the production dependencies of the five files that no production path
+/// called: the extract stage, the refresh stage, the analyze stage, the
+/// AST lift and the LSP proxy. Four of them are deleted; the fifth (the
+/// LSP proxy) moved to the integration-test tree, and a test-scoped
+/// dependency is not a production one.
 ///
 /// The number may only go **down**: every entry that is retired takes
 /// one or more of these dependencies with it, and a rise means new debt
@@ -753,10 +761,9 @@ const BEFORE_EXPIRY: &str = "2026-12-30";
 /// the measurement is the evaluator's, and the evaluator is the owner
 /// of the question "is this a dependency?". A count taken from the
 /// source text (a grep over `use crate::infrastructure`, say) cannot
-/// see the dependencies that are written inline, where they are used —
-/// 131 of the 161 are exactly those — and it cannot tell a production
-/// dependency from a test-scoped one.
-const EXPIRED_PRODUCTION_DEPENDENCIES: usize = 161;
+/// see the dependencies that are written inline, where they are used, and
+/// it cannot tell a production dependency from a test-scoped one.
+const EXPIRED_PRODUCTION_DEPENDENCIES: usize = 125;
 
 /// A registry over the canonical constraints, the CR-06 inventory and a
 /// **fixed** date.

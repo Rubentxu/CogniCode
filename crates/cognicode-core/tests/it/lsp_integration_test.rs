@@ -5,6 +5,10 @@
 //! Known limitation: `definition` and `references` through pyright are not
 //! verified. `LspProxyService` owns a concrete `CompositeProvider` with no port
 //! to substitute, so there is no deterministic way to exercise that path.
+//!
+//! The proxy itself is a sibling module of this one (`lsp_proxy_service`):
+//! no production path builds it, so it lives in the test tree with the suite
+//! that is the only thing that exercises it.
 
 use std::sync::Arc;
 use tempfile::TempDir;
@@ -61,8 +65,8 @@ fn none_is_not_a_verdict(operation: &str, detail: &str) -> ! {
 
 #[tokio::test]
 async fn test_rust_analyzer_hover() {
+    use crate::lsp_proxy_service::LspProxyService;
     use cognicode_core::application::services::analysis_service::AnalysisService;
-    use cognicode_core::application::services::lsp_proxy_service::LspProxyService;
     use cognicode_core::interface::composition::code_intelligence_provider;
 
     // Create a temporary Rust project
@@ -151,8 +155,8 @@ fn main() {
 
 #[tokio::test]
 async fn test_rust_analyzer_goto_definition() {
+    use crate::lsp_proxy_service::LspProxyService;
     use cognicode_core::application::services::analysis_service::AnalysisService;
-    use cognicode_core::application::services::lsp_proxy_service::LspProxyService;
     use cognicode_core::interface::composition::code_intelligence_provider;
 
     // Create a temporary Rust project
@@ -320,8 +324,8 @@ fn test_availability_detection_of_the_lsp_servers_agrees_with_the_binaries() {
 
 #[tokio::test]
 async fn test_extract_location_from_lsp_params() {
+    use crate::lsp_proxy_service::LspProxyService;
     use cognicode_core::application::services::analysis_service::AnalysisService;
-    use cognicode_core::application::services::lsp_proxy_service::LspProxyService;
 
     let service = LspProxyService::new(Arc::new(AnalysisService::new()));
 
