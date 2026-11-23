@@ -25,7 +25,7 @@
 //! - The graph builder resolves a *callee name* and has the caller's file
 //!   as context. Two homonyms of the same module can be told apart there,
 //!   and only what it cannot tell apart stays ambiguous.
-//! - The name resolver ([`crate::domain::services::resolve_target`]) takes
+//! - The name resolver ([`crate::services::resolve_target`]) takes
 //!   a name somebody typed and has no context at all: two homonyms are
 //!   ambiguous, and the consumer is told which ones they are.
 //!
@@ -49,8 +49,8 @@
 //! is an assumption that will survive longer than the code that should
 //! have filled it in.
 
-use crate::domain::aggregates::call_graph::SymbolId;
-use crate::domain::value_objects::pending_reference::PendingClass;
+use crate::aggregates::call_graph::SymbolId;
+use crate::value_objects::pending_reference::PendingClass;
 
 /// The outcome of resolving one name to one target.
 #[derive(Debug, Clone, PartialEq, Eq)]
