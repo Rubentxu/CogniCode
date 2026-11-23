@@ -1686,7 +1686,7 @@
         },
         "sbom": {
           "default": null,
-          "description": "A CycloneDX JSON SBOM of a built artifact: a file inside the\nworkspace, read and never fetched. The resolved inventory of the one\nworkspace unit in scope is compared with it and the distributed layer\nis filled as a claim of the SBOM producer, never as verified build\ntruth. Several units in scope are not compared: narrow with `path`.",
+          "description": "A CycloneDX or SPDX JSON SBOM of a built artifact: a file inside the\nworkspace, read and never fetched. The resolved inventory of the one\nworkspace unit in scope is compared with it and the distributed layer\nis filled as a claim of the SBOM producer, never as verified build\ntruth. Several units in scope are not compared: narrow with `path`.",
           "type": [
             "string",
             "null"

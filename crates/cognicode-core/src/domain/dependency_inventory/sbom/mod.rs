@@ -7,12 +7,16 @@
 //! source, a subject that is not a workspace member) is reported, never
 //! guessed.
 //!
-//! * [`parse_cyclonedx`] reads a CycloneDX JSON document within bounds.
+//! * [`parse_sbom`] reads a CycloneDX or SPDX JSON document within bounds,
+//!   detecting SPDX by its `spdxVersion`; both produce one [`ParsedSbom`].
+//! * [`parse_cyclonedx`] reads CycloneDX only.
 //! * [`compare_distribution`] compares one unit's resolved inventory with it.
 
 pub mod compare;
 pub mod cyclonedx;
 pub mod model;
+mod read;
+pub mod spdx;
 
 pub use compare::{
     ArtifactBinding, BindingState, Check, CheckState, ComparisonRequest, DistributionCounts,
@@ -22,8 +26,13 @@ pub use compare::{
 pub use cyclonedx::parse_cyclonedx;
 pub use model::{
     ComponentFacts, ComponentScope, ParsedSbom, SbomClaim, SbomComponent, SbomDiagnostic,
-    SbomDiagnosticKind, SbomError, SbomLimits, SbomStage, SbomSubject,
+    SbomDiagnosticKind, SbomError, SbomFormat, SbomLimits, SbomStage, SbomSubject,
 };
+pub use read::parse_sbom;
+pub use spdx::parse_spdx;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod spdx_tests;
