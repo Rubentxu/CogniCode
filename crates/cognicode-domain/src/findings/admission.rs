@@ -37,7 +37,7 @@ use super::detector_ir::{
     DetectorAuthority, DetectorExecutionRef, DetectorId, DetectorIr, DetectorIrError,
 };
 use super::digest::DetectorDigest;
-use crate::domain::execution::ExecutionContext;
+use crate::execution::ExecutionContext;
 
 /// A non-empty detector version.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -80,7 +80,7 @@ impl fmt::Display for DetectorVersion {
     }
 }
 
-pub use crate::domain::trust::AdmissionSource;
+pub use crate::trust::AdmissionSource;
 
 /// Provenance recorded at admission.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

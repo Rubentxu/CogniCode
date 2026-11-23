@@ -11,7 +11,7 @@
 
 use super::binding::EvidenceBindings;
 use super::outcome::ProducedEvidence;
-use crate::domain::kernel_ids::{EntityId, EvidenceGrade, EvidenceId, FactId, SnapshotId};
+use crate::kernel_ids::{EntityId, EvidenceGrade, EvidenceId, FactId, SnapshotId};
 
 /// Why recording evidence failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,7 +188,7 @@ mod tests {
                 .unwrap_or(EvidenceResolution::Unknown)
         }
 
-        fn scope(&self) -> Option<&crate::domain::findings::AnalysisScope> {
+        fn scope(&self) -> Option<&crate::findings::AnalysisScope> {
             None
         }
     }
@@ -206,7 +206,7 @@ mod tests {
                     detail: "grounded".to_string(),
                     subject: None,
                     grounding: Some(super::super::GroundingRef::fact(
-                        crate::domain::kernel_ids::FactId::new(7),
+                        crate::kernel_ids::FactId::new(7),
                     )),
                 },
                 ProducedEvidence {
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(bindings.id(0), Some(EvidenceId::new(1)));
         assert_eq!(
             bindings.fact(0),
-            Some(crate::domain::kernel_ids::FactId::new(7))
+            Some(crate::kernel_ids::FactId::new(7))
         );
         assert_eq!(
             bindings.id(1),

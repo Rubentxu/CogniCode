@@ -26,9 +26,9 @@
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
 #![allow(unused_variables)]
 
-use crate::domain::aggregates::generic_graph::GraphNode;
-use crate::domain::federation::federated_node::FederatedNode;
-use crate::domain::federation::merge_candidate::{MergeCandidate, MergeReason};
+use crate::aggregates::generic_graph::GraphNode;
+use crate::federation::federated_node::FederatedNode;
+use crate::federation::merge_candidate::{MergeCandidate, MergeReason};
 
 /// Threshold for the confidence filter. Pairs below this
 /// confidence are not surfaced. Locked by the spec.
@@ -146,10 +146,10 @@ fn property_overlap(a: &GraphNode, b: &GraphNode) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::generic_graph::GraphNode;
-    use crate::domain::value_objects::SpaceId;
-    use crate::domain::value_objects::SymbolKind;
-    use crate::domain::value_objects::node_kind::NodeKind;
+    use crate::aggregates::generic_graph::GraphNode;
+    use crate::value_objects::SpaceId;
+    use crate::value_objects::SymbolKind;
+    use crate::value_objects::node_kind::NodeKind;
 
     fn make_node(id: &str, label: &str, kind: NodeKind) -> GraphNode {
         GraphNode::builder(id, kind).label(label).build()

@@ -25,7 +25,7 @@
 //!
 //! Pure domain: no I/O, no `sqlx`, no `tokio`.
 
-use crate::domain::ports::quality_store::QualityIssue;
+use crate::ports::quality_store::QualityIssue;
 
 use super::detector_ir::{DetectorAuthority, DetectorExecutionRef, DetectorId, FindingKind};
 use super::digest::DetectorDigest;
