@@ -19,10 +19,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::domain::evidence_kernel::fact::{Fact, FactValue};
-use crate::domain::evidence_kernel::identity::Identity;
-use crate::domain::evidence_kernel::ids::{EntityId, SnapshotId};
-use crate::domain::evidence_kernel::symbol_kind_detail::SymbolKindDetail;
+use crate::evidence_kernel::fact::{Fact, FactValue};
+use crate::evidence_kernel::identity::Identity;
+use crate::evidence_kernel::ids::{EntityId, SnapshotId};
+use crate::evidence_kernel::symbol_kind_detail::SymbolKindDetail;
 
 /// The definition predicate of the canonical `core:*` vocabulary
 /// (`bootstrap::CORE_RELATIONS`): object = the subject's own FQN.
@@ -197,10 +197,10 @@ impl SnapshotEntityView {
 mod tests {
     use super::*;
 
-    use crate::domain::evidence_kernel::fact::{ProducerKind, ProvenanceRecord};
-    use crate::domain::evidence_kernel::ids::FactId;
-    use crate::domain::evidence_kernel::relation::RelationKind;
-    use crate::domain::value_objects::Provenance;
+    use crate::evidence_kernel::fact::{ProducerKind, ProvenanceRecord};
+    use crate::evidence_kernel::ids::FactId;
+    use crate::evidence_kernel::relation::RelationKind;
+    use crate::value_objects::Provenance;
 
     const SNAPSHOT: SnapshotId = SnapshotId::new(1);
 

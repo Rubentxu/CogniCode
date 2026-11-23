@@ -66,8 +66,8 @@ pub fn bootstrap_registry(registry: &dyn SchemaRegistry) -> Result<(), SchemaErr
 #[cfg(test)]
 mod tests {
     use super::{CORE_RELATIONS, bootstrap_registry, canonical_spec};
-    use crate::domain::evidence_kernel::ports::{SchemaError, SchemaRegistry};
-    use crate::domain::evidence_kernel::relation::{RelationKind, RelationSpec};
+    use crate::evidence_kernel::ports::{SchemaError, SchemaRegistry};
+    use crate::evidence_kernel::relation::{RelationKind, RelationSpec};
     use std::sync::Mutex;
 
     /// Test-only in-process implementation of the domain [`SchemaRegistry`]
