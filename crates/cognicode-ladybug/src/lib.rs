@@ -514,10 +514,6 @@ impl LadybugStore {
 
     /// Open (or create) a LadybugDB database file and wrap it as a
     /// `LadybugStore`.
-    ///
-    /// Mirrors the API validated by the E29 S1-S6 run against `lbug` 0.19
-    /// (`Database::new(path, SystemConfig::default())`); its conclusion lives
-    /// in `crates/cognicode-ladybug/README.md`.
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, Error> {
         Self::open_with_config(path, SystemConfig::default())
     }
@@ -935,8 +931,7 @@ impl ManifestStore for LadybugStore {
         if existing.next().is_some() {
             // Step 2a: UPDATE the existing row. lbug's 0.19.0 parser
             // is line-continuation-sensitive — keep the query on one
-            // line. Pattern form `MATCH (n:L) WHERE ... SET ...` matches
-            // the query pattern validated by the E29 S6 Cypher probes.
+            // line.
             let mut upd_stmt = conn
                 .prepare(
                     "MATCH (s:ScanManifest) WHERE s.workspace_id = $ws AND s.file_path = $path SET s.file_type = $ftype, s.language = $lang, s.content_hash = $hash, s.mtime_millis = $mtime_millis, s.symbol_count = $symcnt, s.edge_count = $edgecnt, s.status = $status, s.error_msg = $errmsg;",
@@ -3284,9 +3279,6 @@ mod tests {
         WorkspaceId::try_new(s).expect("workspace id must be non-empty")
     }
 
-    /// Smoke test: the `LadybugStore::open` constructor exists and
-    /// accepts the same `(path, SystemConfig)` shape the E29 S1-S6
-    /// validation exercised end-to-end.
     #[test]
     fn open_constructor_compiles() {
         fn _check(_: fn(&Path) -> Result<LadybugStore, Error>) {}
@@ -3344,8 +3336,7 @@ mod tests {
     /// idempotent (uses `IF NOT EXISTS`).
     ///
     /// Note: lbug 0.19.0 NODE TABLEs require a single-column PRIMARY KEY
-    /// (the schema pattern validated by E29 adds `id SERIAL PRIMARY KEY` to
-    /// every table — composite PKs aren't supported in 0.19.0). The natural
+    /// (composite PKs aren't supported in 0.19.0). The natural
     /// key (`workspace_id, file_path`) is enforced via a uniqueness
     /// constraint at the application layer via the `MERGE` pattern in
     /// `upsert_manifest_entry`. The synthetic `id` is internal — port
