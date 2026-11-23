@@ -4,12 +4,13 @@
 use std::path::Path;
 
 use crate::application::change_tracking::revision_facts::{
-    FactObjectStore, FactsLimits, ProducedRevision, produce_revision_facts_rendering,
+    FactObjectStore, FactsLimits, ProducedRevision, produce_revision_facts_judging,
 };
 use crate::application::revision_snapshots::RevisionSnapshotStore;
 use crate::domain::scm::{RevisionReader, SourceRef, SourceRevision};
 use crate::infrastructure::git::GitScmAdapter;
 use crate::infrastructure::helm::HelmRevisionCharts;
+use crate::infrastructure::jvm::CompilerSyntaxReader;
 
 use super::compare::{RevisionFactsCoverage, side_coverage};
 
@@ -61,12 +62,13 @@ pub(super) fn produce_for_ref(
         None
     };
     let objects = store.as_ref().map(FactObjectStore::beside);
-    let produced = produce_revision_facts_rendering(
+    let produced = produce_revision_facts_judging(
         &scm,
         &revision,
         objects.as_ref(),
         &FactsLimits::default(),
         &HelmRevisionCharts::from_path(),
+        &CompilerSyntaxReader::from_path(),
     )
     .map_err(|error| format!("cannot assemble the facts of `{reference}`: {error}"))?;
     let persisted = store
