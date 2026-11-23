@@ -33,6 +33,13 @@
 //! on both sides looks unchanged, which is exactly the false negative
 //! the planner exists to prevent.
 //!
+//! A file the bundled grammar cannot read is a gap with a cause of its
+//! own: a [`GapReason::GrammarLimit`] when a reader that is not the
+//! grammar says the file is well-formed code, and a
+//! [`GapReason::SyntaxError`] when it does not. The reader is asked only
+//! about the files the grammar could not read, so its cost is paid only
+//! there (see [`produce_revision_facts_judging`]).
+//!
 //! A Helm chart template is the one analyzable file that is not read as
 //! its extension says: it is Go-template text until rendered, so it is
 //! decided by a render check of its chart instead
@@ -49,7 +56,9 @@ use sha2::{Digest, Sha256};
 
 use crate::application::fact_bridge::FactBatchBuilder;
 use crate::application::ingest::extractor::{HandlerOutcome, SyntaxFault, extract_file_checked};
-use crate::application::ingest::independent_syntax::is_independently_well_formed;
+use crate::application::ingest::independent_syntax::{
+    IndependentSyntaxReader, NoIndependentSyntax, is_independently_well_formed,
+};
 use crate::application::revision_snapshots::{
     ExtractionObject, ProducerVersions, RevisionSnapshot,
 };
@@ -418,6 +427,37 @@ pub fn produce_revision_facts_rendering(
     limits: &FactsLimits,
     charts: &dyn ChartRenderCheck,
 ) -> Result<ProducedRevision, ScmError> {
+    produce_revision_facts_judging(
+        reader,
+        revision,
+        objects,
+        limits,
+        charts,
+        &NoIndependentSyntax,
+    )
+}
+
+/// [`produce_revision_facts_rendering`] with an independent reader for the
+/// languages the core cannot judge on its own.
+///
+/// A file the bundled grammar could not read is a
+/// [`GapReason::GrammarLimit`] gap when a reader that is not the grammar
+/// says the file is well-formed code, and a
+/// [`GapReason::SyntaxError`] gap otherwise (see
+/// [`crate::application::ingest::independent_syntax`]). `syntax` is that
+/// reader; with [`NoIndependentSyntax`] no file is confirmed and every one
+/// of them stays a syntax error.
+///
+/// # Errors
+/// As [`produce_revision_facts`].
+pub fn produce_revision_facts_judging(
+    reader: &dyn RevisionReader,
+    revision: &SourceRevision,
+    objects: Option<&FactObjectStore>,
+    limits: &FactsLimits,
+    charts: &dyn ChartRenderCheck,
+    syntax: &dyn IndependentSyntaxReader,
+) -> Result<ProducedRevision, ScmError> {
     let inventory = reader.inventory(revision)?;
     let snapshot_id = snapshot_id_for(revision);
     let mut coverage = FactsCoverage {
@@ -484,7 +524,7 @@ pub fn produce_revision_facts_rendering(
                     path: entry.path.as_str().to_string(),
                 })
             });
-            match extract_one(blob, &entry.path, content, config, limits) {
+            match extract_one(blob, &entry.path, content, config, limits, syntax) {
                 Ok(facts) => {
                     coverage.parsed_files += 1;
                     let artifact = artifact_of(&facts).unwrap_or_default();
@@ -884,6 +924,7 @@ fn extract_one(
     content_hex: &str,
     config: &SourceLanguage,
     limits: &FactsLimits,
+    syntax: &dyn IndependentSyntaxReader,
 ) -> Result<Vec<Fact>, GapReason> {
     let bytes = match blob.map_err(|error| GapReason::Unreadable(error.to_string()))? {
         BlobRead::Bytes(bytes) if bytes.len() <= limits.max_file_bytes => bytes,
@@ -910,7 +951,13 @@ fn extract_one(
         return Err(GapReason::ExtractionFailed(cause));
     }
     if let Some(fault) = fault {
-        return Err(gap_for_fault(config.language, &source, fault));
+        return Err(gap_for_fault(
+            config.language,
+            path.as_str(),
+            &source,
+            fault,
+            syntax,
+        ));
     }
     // The snapshot id of a per-file batch is a placeholder: the facts are
     // re-pinned to the revision when they are assembled.
@@ -921,8 +968,14 @@ fn extract_one(
 
 /// The gap a damaged tree becomes: a grammar limit when an independent reader
 /// accepts the file, a syntax error otherwise. Either way the file has no facts.
-fn gap_for_fault(language: Language, source: &str, fault: SyntaxFault) -> GapReason {
-    if is_independently_well_formed(language, source) {
+fn gap_for_fault(
+    language: Language,
+    path: &str,
+    source: &str,
+    fault: SyntaxFault,
+    syntax: &dyn IndependentSyntaxReader,
+) -> GapReason {
+    if is_independently_well_formed(language, source) || syntax.accepts(language, path, source) {
         GapReason::GrammarLimit(fault)
     } else {
         GapReason::SyntaxError(fault)
@@ -1309,6 +1362,33 @@ mod tests {
 
     fn path(text: &str) -> PathKey {
         PathKey::new(text).expect("path")
+    }
+
+    /// A reader that confirms every file, to decide the gap without a
+    /// toolchain.
+    struct ConfirmingReader;
+
+    impl IndependentSyntaxReader for ConfirmingReader {
+        fn accepts(&self, _language: Language, _path: &str, _source: &str) -> bool {
+            true
+        }
+    }
+
+    /// The facts of a revision, with a reader that decides the faults.
+    fn produce_judging(
+        fake: &FakeSource,
+        name: &str,
+        syntax: &dyn IndependentSyntaxReader,
+    ) -> ProducedRevision {
+        produce_revision_facts_judging(
+            fake,
+            &revision(fake, name),
+            None,
+            &FactsLimits::default(),
+            &NoChartRender,
+            syntax,
+        )
+        .expect("facts")
     }
 
     fn triples(facts: &RevisionFacts) -> BTreeSet<(u64, String, String)> {
@@ -1828,6 +1908,58 @@ mod tests {
             );
             assert_eq!(paths_of(&cold), ["src/ok.rs"], "{file} publishes no facts");
             assert!(!cold.coverage.is_complete(), "{file} is not a Pass");
+        }
+    }
+
+    /// Valid Kotlin and Java that the bundled grammar still cannot read: the
+    /// compiler of each language accepts every one of them.
+    const VALID_JVM_THE_GRAMMAR_CANNOT_READ: [(&str, &[u8]); 2] = [
+        (
+            "src/ExpectConstructor.kt",
+            b"expect open class ByteString\n// Trusted internal constructor doesn't clone data.\ninternal constructor(data: ByteArray) : Comparable<ByteString> {\n}\n",
+        ),
+        (
+            "src/NulByte.java",
+            b"public class NulByte {\n    public static String payload() {\n        return \"a\0b\";\n    }\n}\n",
+        ),
+    ];
+
+    #[test]
+    fn valid_jvm_the_grammar_cannot_read_is_a_grammar_limit_when_a_reader_confirms_it() {
+        for (file, source) in VALID_JVM_THE_GRAMMAR_CANNOT_READ {
+            let fake = provider(&[("main", &[], &[(file, source)])]);
+
+            let confirmed = produce_judging(&fake, "main", &ConfirmingReader);
+            let [gap] = confirmed.coverage.gaps.as_slice() else {
+                panic!(
+                    "{file}: exactly one gap expected: {:?}",
+                    confirmed.coverage.gaps
+                );
+            };
+            assert_eq!(gap.path, path(file));
+            assert!(
+                matches!(gap.reason, GapReason::GrammarLimit(_)),
+                "{file}: {:?}",
+                gap.reason
+            );
+            assert!(
+                gap.reason.describe().contains("grammar"),
+                "{file}: {}",
+                gap.reason.describe()
+            );
+
+            // Without a reader that confirms it, the same file stays a
+            // syntax error: it is never silently read.
+            let unconfirmed = produce(&fake, "main", None);
+            assert!(
+                matches!(
+                    unconfirmed.coverage.gaps[0].reason,
+                    GapReason::SyntaxError(_)
+                ),
+                "{file}: {:?}",
+                unconfirmed.coverage.gaps[0].reason
+            );
+            assert!(!unconfirmed.coverage.is_complete(), "{file} is not a Pass");
         }
     }
 
