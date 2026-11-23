@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use std::path::Path;
 
-use crate::domain::value_objects::{RevisionId, WorkspaceId};
+use crate::value_objects::{RevisionId, WorkspaceId};
 
 use super::evidence::{Evidence, EvidenceGrade};
 use super::fact::{Fact, ProvenanceRecord};

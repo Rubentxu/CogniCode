@@ -13,7 +13,7 @@
 //!   NO silent fallback to `SymbolKind::Unknown`: consumers handle the
 //!   `Option` explicitly at their call sites (E38.1 loud-fallback rule).
 
-use crate::domain::value_objects::SymbolKind;
+use crate::value_objects::SymbolKind;
 
 /// The `kind=<SerdeName>` provenance-detail convention over [`SymbolKind`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
