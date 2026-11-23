@@ -362,9 +362,21 @@ el último «Recibo de bloque» del `JOURNAL`.
    independiente (`goldfish-review`) se pide en las tareas HIGH o de diseño; en las demás el
    `finalSummary` dice por qué no hizo falta.
 
+**Before every merge: `just fast`.** The one-minute lane runs
+`cargo fmt --all --check` and `scripts/ci/run-all-contracts.sh` — the single
+entry point of the contract suite. Its last line is the verdict
+(`GATE fast PASS <short-sha> 0` or `GATE fast FAIL <short-sha> <failed
+checks>`) and its exit code is that verdict; when a contract fails, only the
+failing contracts are printed. A merge with a red `just fast` does not happen.
+
+This takes the contract suite out of the "outside the task path" list below:
+the suite costs about a minute, so it fits in every merge. `just fast` does
+not replace `just gate` (`bash scripts/test-gate.sh`), which stays the
+background gate of the block.
+
 **Fuera del camino de una tarea** (se paga al cerrar el bloque, no antes): `bash scripts/test-gate.sh`
 y su paso de mutantes, `cargo nextest` de la clausura de dependencias o del workspace,
-`cargo clippy --workspace`, `bash scripts/ci/run-all-contracts.sh`, `npm test --prefix
+`cargo clippy --workspace`, `npm test --prefix
 apps/explorer-ui` y la entrada del `JOURNAL`. La excepción es la tarea cuyo producto es ese
 mecanismo (cambia el gate, un contrato o un ratchet): su prueba es ejecutar de verdad el camino que
 cambió, no el gate entero.
