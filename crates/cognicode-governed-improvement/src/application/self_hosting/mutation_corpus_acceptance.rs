@@ -20,8 +20,6 @@
 //! `FalseNegativeReport::from_observations`) against a real
 //! mutation scenario, not synthetic bytes.
 
-#![cfg(feature = "evidence-kernel")]
-
 use std::collections::BTreeSet;
 
 use crate::application::self_hosting::mutation_corpus::{

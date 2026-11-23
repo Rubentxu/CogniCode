@@ -7,10 +7,11 @@
 
 pub use cognicode_core::application::{
     change_proposal, change_tracking, evidence_bundle, local_ci, policy_gate, portable_execution,
-    promotion_authority, self_hosting, software_world,
+    promotion_authority, software_world,
 };
 
 pub mod ai;
 pub mod governed_improvement;
 pub mod historical_replay;
+pub mod self_hosting;
 pub mod shadow_evaluation;

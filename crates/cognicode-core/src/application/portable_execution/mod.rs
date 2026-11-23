@@ -120,7 +120,7 @@ pub(crate) fn strip_doc_comments(src: &str) -> String {
 /// invariant tests so that the literal test words ("podman" etc. in
 /// the forbidden-list array) don't false-positive against themselves.
 #[allow(dead_code)] // referenced by sub-module tests via `super::super::strip_doc_comments_and_tests`
-pub(crate) fn strip_doc_comments_and_tests(src: &str) -> String {
+pub fn strip_doc_comments_and_tests(src: &str) -> String {
     let stripped = strip_doc_comments(src);
     // Drop everything from the first `mod tests` token to end-of-file.
     // We approximate by finding the test module's start line. Anything

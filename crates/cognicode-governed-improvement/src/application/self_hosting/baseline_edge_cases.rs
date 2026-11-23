@@ -13,8 +13,6 @@
 //!   produce two distinct per-file entries with the same digest
 //!   but the composite digest MUST reflect both contributions.
 
-#![cfg(feature = "evidence-kernel")]
-
 use crate::application::self_hosting::baseline::{BaselineFile, compute_baseline};
 
 #[test]
