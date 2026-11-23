@@ -1,3 +1,173 @@
+//! El registro de goals: una declaración, cuatro superficies.
+//!
+//! Un goal es lo que un consumidor **pide** (`status`, `find`, `trace`), no
+//! lo que el producto **calcula** (`find_usages`, `trace_path`). Hoy esas dos
+//! cosas son la misma, y por eso un nombre de tool es un nombre de propósito
+//! y una tool nueva obliga a elegir un nombre nuevo sin que nadie sepa qué
+//! nombres existen.
+//!
+//! El registro separa las dos. Cada goal declara **una vez** su nombre, su
+//! título, su descripción con ejemplos, su autoridad, su fase mínima, su
+//! dueño y sus argumentos; y de esa declaración salen las cuatro superficies
+//! por las que un consumidor puede ver al goal:
+//!
+//! | Superficie | Quién la ve | De dónde sale |
+//! |---|---|---|
+//! | el esquema MCP | el cliente MCP | [`mcp_descriptor`] |
+//! | el comando clap | quien escribe en la terminal | `clap_command` (en `cognicode-cli`) |
+//! | la entrada de `product/tools.json` | quien lee el catálogo | [`tools_json_entry`] |
+//! | la ayuda | quien escribe `cognicode --help` | [`help_text`] |
+//!
+//! ## Los argumentos tienen un dueño
+//!
+//! El struct que lee los argumentos **es** la declaración de los
+//! argumentos: de él se deriva el `inputSchema` que el MCP publica, y ese
+//! mismo esquema es el que el comando clap expone y el que el catálogo publica.
+//! El registro no vuelve a escribir los argumentos: si los escribiera, el
+//! esquema tendría dos dueños y podría mentir.
+//!
+//! ## Lo que este registro NO es
+//!
+//! - **No es el mecanismo de publicación.** El registro declara los goals;
+//!   qué se publica en cada cable lo decide
+//!   [`crate::interface::surface`] (los perfiles `default`, `full` y
+//!   `legacy`).
+//! - **No retira ninguna tool publicada.** Un goal se publica *además* de las
+//!   tools en el perfil `full`, y en el perfil `legacy` las tools se
+//!   publican como alias con el aviso que nombra al goal que las sustituye.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::path::Path;
+
+use crate::interface::catalog::ToolDescriptor;
+use crate::interface::project_graph::{GoalGraph, GraphSession};
+
+/// Lo que un goal puede hacer con el workspace.
+///
+/// El vocabulario es el del catálogo (`read` | `mutating`), no uno nuevo: un
+/// cliente que ya lee la autoridad de una tool lee aquí la misma palabra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GoalAuthority {
+    /// Sólo lee.
+    Read,
+    /// Escribe en el workspace.
+    Mutating,
+}
+
+impl GoalAuthority {
+    /// La palabra que el catálogo y el cable ya usan.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GoalAuthority::Read => "read",
+            GoalAuthority::Mutating => "mutating",
+        }
+    }
+}
+
+/// La fase del producto en la que un goal ya puede responder.
+///
+/// Las fases son las del producto (`discover`, `index`, `link`, `analyze`):
+/// un goal declara la más temprana en la que su respuesta es verdad, y no
+/// una más temprana — un goal que se apoya en el grafo no puede responder en
+/// `discover` aunque el fichero esté ahí.
+///
+/// El orden de las fases es el del producto, y el perfil por defecto lo usa:
+/// publica los goals que responden antes del análisis completo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum GoalPhase {
+    /// Se ven los ficheros y los símbolos que declaran.
+    Discover,
+    /// El índice responde: los símbolos se buscan sin recorrer el árbol.
+    Index,
+    /// Las aristas están unidas: se sabe quién llama a quién.
+    Link,
+    /// El análisis completo responde: impacto, calidad y caminos.
+    Analyze,
+}
+
+impl GoalPhase {
+    /// Las fases del producto, en orden.
+    pub const ALL: [GoalPhase; 4] = [
+        GoalPhase::Discover,
+        GoalPhase::Index,
+        GoalPhase::Link,
+        GoalPhase::Analyze,
+    ];
+
+    /// El nombre de la fase.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GoalPhase::Discover => "discover",
+            GoalPhase::Index => "index",
+            GoalPhase::Link => "link",
+            GoalPhase::Analyze => "analyze",
+        }
+    }
+
+    /// Lo que la fase significa, en una frase.
+    pub fn description(self) -> &'static str {
+        match self {
+            GoalPhase::Discover => "Se ven los ficheros del workspace y los símbolos que declaran.",
+            GoalPhase::Index => {
+                "El índice responde: los símbolos se buscan por nombre sin recorrer el árbol."
+            }
+            GoalPhase::Link => "Las aristas están unidas: se sabe quién llama a quién.",
+            GoalPhase::Analyze => {
+                "El análisis completo responde: impacto, calidad y caminos calientes."
+            }
+        }
+    }
+}
+
+/// El contexto en el que un goal se ejecuta.
+///
+/// Un goal necesita dos cosas del mundo: el workspace que analiza y **dónde
+/// guarda el producto lo que deriva de él**. Las dos vienen aquí, así que el
+/// goal no adivina ninguna de las dos y la terminal y el cable le dan el
+/// mismo contexto.
+///
+/// La caché es `None` cuando el entorno no dice dónde hay una: el producto
+/// entonces no guarda nada en vez de escribir en un sitio inventado.
+///
+/// Un servidor de larga vida añade lo que ya guarda entre llamadas: la
+/// [`GraphSession`]. Sin ella (la terminal, las recetas) cada llamada
+/// decide su grafo de cero.
+///
+/// El grafo de un goal no se decide en el goal: se pide al entorno con
+/// [`GoalEnvironment::graph`], y ese es el único sitio que sabe si la
+/// sesión lo tiene o si hay que construirlo.
+#[derive(Debug, Clone, Copy)]
+pub struct GoalEnvironment<'a> {
+    /// El workspace que se analiza.
+    pub workspace: &'a Path,
+    /// Dónde guarda el producto lo que deriva del workspace.
+    pub cache_root: Option<&'a Path>,
+    /// Lo que la sesión comparte entre llamadas, cuando hay sesión.
+    pub session: Option<&'a GraphSession>,
+    /// La señal de cancelación de esta petición, si la superficie la tiene.
+    pub cancellation: Option<&'a std::sync::Arc<std::sync::atomic::AtomicBool>>,
+}
+
+impl<'a> GoalEnvironment<'a> {
+    /// El contexto de un goal.
+    pub fn new(workspace: &'a Path, cache_root: Option<&'a Path>) -> Self {
+        Self {
+            workspace,
+            cache_root,
+            session: None,
+            cancellation: None,
+        }
+    }
+
+    /// El mismo contexto, sobre el estado que comparte una sesión.
+    pub fn with_session(self, session: &'a GraphSession) -> Self {
+        Self {
+            session: Some(session),
+            ..self
+        }
+    }
+
     /// El mismo contexto, con la señal de cancelación de la petición.
     pub fn with_cancellation(
         self,
@@ -19,7 +189,6 @@
     /// el grafo se construye para esta llamada y se acaba con ella.
     pub fn graph(&self) -> Result<GoalGraph, String> {
         crate::interface::project_graph::goal_graph(self.workspace, self.cache_root, self.session)
-}
     }
 }
 
@@ -380,7 +549,7 @@ pub const PREFLIGHT: GoalSpec = GoalSpec {
 pub const DEPENDENCIES: GoalSpec = GoalSpec {
     name: "dependencies",
     title: "The resolved Cargo dependency inventory of a revision",
-    description: "Read the tracked Cargo.toml and Cargo.lock files of a Git revision, offline, and report per workspace unit the packages the lockfile pins (version, source, SHA-256 checksum or pinned Git commit, Package URL identity), the member declarations that asked for them (kind, target, requirement, features) and whether the lockfile agrees with the manifests: `consistent`, `stale` (a declaration, member or edge disagrees), `partial` (some requirement or file could not be checked), `no_lockfile` or `no_manifest`. The answer is anchored to the revision and to the digest of the lockfile bytes, and states which of the declared, resolved, observed and distributed layers were collected: observed never is, and distributed only when an SBOM is supplied. `sbom` names a CycloneDX JSON (1.2 to 1.7) or SPDX JSON (2.2, 2.3) SBOM of a built artifact, a file in the workspace read offline and never fetched: it is bound to the SHA-256 of its bytes (pin it with `sbom_expected_digest`), read as untrusted data under size, depth and count limits, and compared by name, version, origin and checksum with the resolved inventory of the one unit in scope (several units: narrow with `path`; `sbom_member` names the member when the SBOM subject does not). The report separates what the SBOM lists and the lockfile does not resolve, what the lockfile reaches for a shipping kind and the SBOM omits, what only dev or build dependencies reach and the SBOM lists, and ambiguous, scope and hash disagreements; a missing PURL or hash is unresolved, never guessed. `artifact_digest` binds the SBOM to an artifact only when the SBOM itself states that hash for its subject. An SBOM is a claim of its producer: the artifact is not inspected, a signature is never verified, a source-stage SBOM is not an artifact SBOM, and one that does not list a package does not prove the artifact lacks it. `dependents_of` (`name` or `name@version`) lists the transitive dependents and the workspace members they affect; `base_ref` adds the packages added, removed and updated in the lockfile since that revision; `path` restricts the units. Cargo, build scripts and the network are never run, so resolved features and the kind of edges between non-member packages are not reported. Example: `cognicode dependencies --dependents-of serde`.",
+    description: "Read the tracked Cargo.toml and Cargo.lock files of a Git revision, offline, and report per workspace unit the packages the lockfile pins (version, source, SHA-256 checksum or pinned Git commit, Package URL identity), the member declarations that asked for them (kind, target, requirement, features) and whether the lockfile agrees with the manifests: `consistent`, `stale` (a declaration, member or edge disagrees), `partial` (some requirement or file could not be checked), `no_lockfile` or `no_manifest`. The answer is anchored to the revision and to the digest of the lockfile bytes, and states which of the declared, resolved, observed and distributed layers were collected: observed never is, and distributed only when an SBOM is supplied. `sbom` names a CycloneDX JSON (1.2 to 1.7) SBOM of a built artifact, a file in the workspace read offline and never fetched: it is bound to the SHA-256 of its bytes (pin it with `sbom_expected_digest`), read as untrusted data under size, depth and count limits, and compared by name, version, origin and checksum with the resolved inventory of the one unit in scope (several units: narrow with `path`; `sbom_member` names the member when the SBOM subject does not). The report separates what the SBOM lists and the lockfile does not resolve, what the lockfile reaches for a shipping kind and the SBOM omits, what only dev or build dependencies reach and the SBOM lists, and ambiguous, scope and hash disagreements; a missing PURL or hash is unresolved, never guessed. `artifact_digest` binds the SBOM to an artifact only when the SBOM itself states that hash for its subject. An SBOM is a claim of its producer: the artifact is not inspected, a signature is never verified, a source-stage SBOM is not an artifact SBOM, and one that does not list a package does not prove the artifact lacks it. `dependents_of` (`name` or `name@version`) lists the transitive dependents and the workspace members they affect; `base_ref` adds the packages added, removed and updated in the lockfile since that revision; `path` restricts the units. Cargo, build scripts and the network are never run, so resolved features and the kind of edges between non-member packages are not reported. Example: `cognicode dependencies --dependents-of serde`.",
     examples: &[
         "cognicode dependencies",
         "cognicode dependencies --dependents-of serde --format json",
@@ -697,7 +866,7 @@ fn limitations(goal: &GoalSpec) -> Vec<String> {
         vec![
             "Reads tracked Cargo.toml and Cargo.lock bytes offline: resolved features and the kind of edges between non-member packages are not reported."
                 .to_string(),
-            "The observed layer is not collected and the distributed layer comes only from an SBOM the operator supplies, as a producer claim: only the Cargo ecosystem and CycloneDX or SPDX JSON are read."
+            "The observed layer is not collected and the distributed layer comes only from an SBOM the operator supplies, as a producer claim: only the Cargo ecosystem and CycloneDX JSON are read."
                 .to_string(),
         ]
     } else if goal.name == "advisories" {

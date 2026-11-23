@@ -90,6 +90,7 @@ pub mod investigation_candidates;
 pub mod investigation_store;
 pub mod plan;
 pub mod ports;
+pub mod registry_index;
 /// SCM-neutral source identity and provider ports (CAA-02).
 pub mod scm;
 pub mod services;

@@ -1876,7 +1876,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Correlate the resolved Cargo packages of a Git revision with an OSV advisory feed the operator supplies as a file in the workspace (`feed`), offline. The feed is never fetched; pin it with `expected_digest` (SHA-256) and bound its age with `max_age_days`. Each package is `affected` (an advisory covers its locked version, with the advisory id, aliases and fixed versions), `not_found_in_scope` (this feed, at this digest, read completely and recent enough, has no advisory covering the version: it is not a statement that the package is safe), `unknown` (a range or version could not be decided, or the feed is partial or stale) or `not_evaluated` (no usable feed, not a crates.io package, or no lockfile). A feed that is absent, unreadable, over the size limit, not matching its pinned digest or not parseable never yields a clean result. The answer carries the feed digest, the revision and the lockfile digest it was computed against, and which ecosystems and how many advisories were considered. A match is an observation, not exploitability, and does not verify the signature or provenance of any artifact; a yanked release is not known. Policy over matches belongs to the consumer. Example: `cognicode advisories --feed osv-snapshot.json --expected-digest sha256:<hex> --max-age-days 30`.",
+    "description": "Correlate the resolved Cargo packages of a Git revision with an OSV advisory feed the operator supplies as a file in the workspace (`feed`), offline. The feed is never fetched; pin it with `expected_digest` (SHA-256) and bound its age with `max_age_days`. Each package is `affected` (an advisory covers its locked version, with the advisory id, aliases and fixed versions), `not_found_in_scope` (this feed, at this digest, read completely and recent enough, has no advisory covering the version: it is not a statement that the package is safe), `unknown` (a range or version could not be decided, or the feed is partial or stale) or `not_evaluated` (no usable feed, not a crates.io package, or no lockfile). A feed that is absent, unreadable, over the size limit, not matching its pinned digest or not parseable never yields a clean result. The answer carries the feed digest, the revision and the lockfile digest it was computed against, and which ecosystems and how many advisories were considered. A match is an observation, not exploitability, and does not verify the signature or provenance of any artifact; Policy over matches belongs to the consumer. Yanked status is a separate observation read from a registry index snapshot the operator supplies as a file (`index`, an array of index entries or `{\"generated\", \"versions\"}`), pinned with `index_expected_digest` and bounded with `index_max_age_days`: each crates.io package is `yanked`, `not_yanked` (a pinned, recent snapshot lists it as not yanked) or `unknown` (entry absent, snapshot stale, entry or snapshot unparseable, or no snapshot), never `not_yanked` by silence. Example: `cognicode advisories --feed osv-snapshot.json --expected-digest sha256:<hex> --max-age-days 30`.",
     "inputSchema": {
       "description": "Arguments for the `advisories` goal.",
       "properties": {
@@ -1893,6 +1893,31 @@
           "description": "The OSV feed: a JSON file inside the workspace holding an array of\nOSV records or an object with a `vulns` array. It is read, never\nfetched. Without it the answer is `not_evaluated`.",
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "index": {
+          "default": null,
+          "description": "The registry index snapshot: a JSON file inside the workspace holding\nan array of index entries (`name`, `vers`, `yanked`) or an object\n`{\"generated\": <RFC 3339>, \"versions\": [...]}`. It is read, never\nfetched. Without it yanked status is `unknown` for every crates.io\npackage.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "index_expected_digest": {
+          "default": null,
+          "description": "The SHA-256 digest the index snapshot is pinned to, as 64 lowercase\nhex digits or `sha256:<hex>`. A snapshot whose bytes differ is not\nused.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "index_max_age_days": {
+          "default": null,
+          "description": "The most days the `generated` of the index snapshot may be older than\nnow before it counts as stale and yanked status is `unknown`.",
+          "minimum": 0,
+          "type": [
+            "integer",
             "null"
           ]
         },
