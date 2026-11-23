@@ -8,8 +8,6 @@
 //! - Empty raw payload (should be Equivalent trivially).
 //! - Single platform only (no divergence possible).
 
-#![cfg(feature = "evidence-kernel")]
-
 use crate::application::self_hosting::platform_equivalence::{
     DefaultNormaliser, Equivalence, PlatformKind, PlatformObservation, compare_platforms,
     default_canonicalize,

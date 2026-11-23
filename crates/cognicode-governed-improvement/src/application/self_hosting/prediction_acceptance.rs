@@ -4,8 +4,6 @@
 //! `score` with concrete predictions and observations, asserting
 //! the TP/FP/FN/TN accounting matches expectations.
 
-#![cfg(feature = "evidence-kernel")]
-
 use crate::application::self_hosting::prediction::{
     ExpectedObservation, Observation, SealedPrediction, score,
 };

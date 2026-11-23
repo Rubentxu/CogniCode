@@ -965,7 +965,7 @@ REGISTERED_TRAVERSALS: dict[str, str] = {
         "decided here, not by a tree walk",
     # -- evidence and documentation corpora: a directory the caller names for a
     # -- purpose of its own, not the source files of the project.
-    "crates/cognicode-core/src/application/self_hosting/acceptance.rs":
+    "crates/cognicode-governed-improvement/src/application/self_hosting/acceptance.rs":
         "enumerates every regular file of the directory the self-hosting acceptance "
         "digests: a baseline of evidence, not the source set",
     "crates/cognicode-core/src/infrastructure/extraction/docs_extractor.rs":
