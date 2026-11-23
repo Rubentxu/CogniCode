@@ -15,7 +15,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::catalog::SourceLanguage;
-use crate::domain::findings::{
+use crate::findings::{
     AnalysisCapability, AstConstruct, AstInput, AstUnit, DetectorAuthority, DetectorFindingPolicy,
     DetectorId, DetectorIr, DetectorStep, FindingKind, FindingSeverity, GroundingRef, RiskLevel,
     SubjectPattern,
