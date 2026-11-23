@@ -2,6 +2,6 @@
 //!
 //! [`CorrelationId`] identifies one logical operation across actors, which makes
 //! it execution vocabulary rather than event-log vocabulary. The canonical
-//! definition lives in [`crate::domain::execution::correlation`].
+//! definition lives in [`crate::execution::correlation`].
 
-pub use crate::domain::execution::correlation::{CorrelationError, CorrelationId};
+pub use crate::execution::correlation::{CorrelationError, CorrelationId};

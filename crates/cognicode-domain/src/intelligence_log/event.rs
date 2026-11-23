@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use super::ids::CorrelationId;
 use super::kind::{ActorRef, EventKind};
 use super::payload::{BoundedEventPayload, EventPayloadRef};
-use crate::domain::findings::scope::AnalysisScope;
-use crate::domain::kernel_ids::EventId;
+use crate::findings::scope::AnalysisScope;
+use crate::kernel_ids::EventId;
 
 /// When an event occurred, in milliseconds since the Unix epoch.
 ///
@@ -179,9 +179,9 @@ impl IntelligenceEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::intelligence_log::kind::EventKinds;
-    use crate::domain::kernel_ids::SnapshotId;
-    use crate::domain::value_objects::WorkspaceId;
+    use crate::intelligence_log::kind::EventKinds;
+    use crate::kernel_ids::SnapshotId;
+    use crate::value_objects::WorkspaceId;
 
     fn scope() -> AnalysisScope {
         AnalysisScope::new(WorkspaceId::try_new("ws").unwrap(), SnapshotId::new(1))
@@ -241,11 +241,11 @@ mod tests {
     /// was built.
     #[test]
     fn an_unpinned_scope_is_rejected() {
-        use crate::domain::kernel_ids::SnapshotId;
+        use crate::kernel_ids::SnapshotId;
         let mut event = new_event(None);
         assert!(event.validate().is_ok());
-        event.scope = crate::domain::findings::scope::AnalysisScope::new(
-            crate::domain::value_objects::WorkspaceId::try_new("ws").unwrap(),
+        event.scope = crate::findings::scope::AnalysisScope::new(
+            crate::value_objects::WorkspaceId::try_new("ws").unwrap(),
             SnapshotId::NONE,
         );
         assert_eq!(event.validate().unwrap_err(), EventError::InvalidScope);
