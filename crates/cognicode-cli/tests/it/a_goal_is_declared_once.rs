@@ -574,10 +574,15 @@ async fn compare_is_the_same_cli_and_mcp_contract_and_states_what_it_evaluated()
     );
     // The head findings are still published, and without a prior read-set
     // they say they were produced again rather than reused.
+    //
+    // Four detectors write a read-set, and the answer carries one entry for
+    // each of them: the Helm production detector of CGH-082 reads the chart
+    // values of the tree and writes a read-set too, so the compare goal
+    // answers with four verdicts and four head findings.
     let uncached_heads = uncached_answer["head_findings"]
         .as_array()
         .expect("one entry per detector that writes a read-set");
-    assert_eq!(uncached_heads.len(), 3);
+    assert_eq!(uncached_heads.len(), 4);
     for head in uncached_heads {
         assert_eq!(head["reuse"], "rerun", "{head}");
         assert!(
@@ -595,18 +600,23 @@ async fn compare_is_the_same_cli_and_mcp_contract_and_states_what_it_evaluated()
     assert_eq!(answer["impact"]["facts_removed"], 2);
     // With a cache, the production detector run wrote the base read-set and
     // the renamed function it read makes that work affected.
-    // The renamed function is affected for the function detector and the new
-    // definition cannot be proven unread by the type and the bucket detectors,
-    // so the verdict is partial: not every prior execution has a proven
-    // answer.
+    // The renamed function is affected for the function detector: it read the
+    // function the rename touched. The type detector reads types and its
+    // trusted boundary names the type kinds, so the renamed function is
+    // proven outside its projection and its work is unaffected. The bucket
+    // detector and the Helm detector record no boundary, so neither can be
+    // proven not to have read the added definition, and both are unknown.
+    // The verdict is therefore partial: not every prior execution has a
+    // proven answer.
     assert_eq!(answer["work_reuse_status"], "partial");
     assert_eq!(answer["work_reuse"]["affected"], 1);
     assert_eq!(answer["work_reuse"]["unknown"], 2);
+    assert_eq!(answer["work_reuse"]["unaffected"], 1);
     // The affected detector ran again on the candidate: its one finding is
     // the renamed function, backed by the candidate revision's facts, and the
-    // same answer reached both surfaces. The type detector read no change but
-    // the rename adds a definition it could not have read, so it runs again
-    // too, saying that reuse is not proven, and so does the bucket detector.
+    // same answer reached both surfaces. The type detector read no change it
+    // could have read, so its work is reusable, and the bucket and the Helm
+    // detectors run again saying that reuse is not proven.
     let heads = answer["head_findings"]
         .as_array()
         .expect("one per detector");
@@ -619,7 +629,8 @@ async fn compare_is_the_same_cli_and_mcp_contract_and_states_what_it_evaluated()
         [
             "structure.function_definition",
             "structure.type_definition",
-            "infrastructure.unprotected_s3_bucket"
+            "infrastructure.unprotected_s3_bucket",
+            "configuration.unused_helm_value"
         ]
     );
     let functions = &heads[0];
@@ -630,13 +641,19 @@ async fn compare_is_the_same_cli_and_mcp_contract_and_states_what_it_evaluated()
         functions["findings"][0]["evidence_revision"],
         answer["candidate"]["revision"]
     );
-    assert_eq!(heads[1]["reuse"], "rerun");
+    assert_eq!(heads[1]["reuse"], "reused");
     assert!(
         heads[1]["reason"]
             .as_str()
-            .is_some_and(|reason| reason.contains("not proven")),
+            .is_some_and(|reason| reason.contains("proven unaffected")),
         "{}",
         heads[1]
+    );
+    assert_eq!(
+        heads[3]["reuse"], "rerun",
+        "the Helm detector records no boundary, so the added definition cannot be \
+         proven outside its projection: {}",
+        heads[3]
     );
     assert_eq!(answer["changes"][0]["path"], "src.rs");
     assert_eq!(
