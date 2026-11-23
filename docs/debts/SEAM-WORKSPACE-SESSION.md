@@ -25,7 +25,7 @@ estan compartidos con metodos de fuera. Lo demas es opinion.
 | graph queries | 9 | get_call_hierarchy, export_mermaid | ensure_graph_built, held_graph, require_graph | NO EXTRAER AUN |
 | architecture | 1 | — | ensure_graph_built, require_graph | NO EXTRAER AUN |
 | refactoring | 6 | refactor_basis, move_symbol, extract_function, validate_syntax | resolve_path | NO EXTRAER AUN |
-| lsp surface | 4 | go_to_definition, hover, find_references | resolve_path | NO EXTRAER AUN |
+| lsp surface | 4 | go_to_definition | resolve_path | NO EXTRAER AUN |
 | agent insight | 5 | smart_overview, auto_diagnose, suggest_onboarding_plan, ask_about_code | check_architecture, ensure_graph_built, get_graph_stats, get_hot_paths, held_graph, query_symbol_index, require_graph, trace_path | NO EXTRAER AUN |
 
 ## Lectura

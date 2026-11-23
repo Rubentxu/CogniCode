@@ -265,6 +265,8 @@ mod tests {
                 case_insensitive: Some(false),
                 max_results: Some(50),
                 context_lines: Some(2),
+                cursor: None,
+                offset: None,
             };
 
             // Roundtrip input
