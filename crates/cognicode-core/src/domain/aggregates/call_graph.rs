@@ -558,6 +558,10 @@ impl CallGraph {
     /// The path is made of edges the graph holds: every two consecutive
     /// symbols of it are joined by one, and no symbol appears twice. It
     /// starts at `source` and ends at `target`.
+    ///
+    /// This is the core's answer to the question of the shortest path
+    /// between two symbols: the surfaces that publish the question ask
+    /// here, and the limit they publish is counted in edges.
     pub fn find_path(&self, source: &SymbolId, target: &SymbolId) -> Option<Vec<SymbolId>> {
         self.find_path_with_max_depth(source, target, 0)
     }
@@ -566,6 +570,10 @@ impl CallGraph {
     ///
     /// If max_depth is 0, no depth limit is applied. A path of exactly
     /// `max_depth` edges is found; a longer one is not.
+    ///
+    /// The limit is counted in EDGES. A surface that counts its limit in
+    /// the symbols of the path converts it at its own boundary: a path of
+    /// `D` symbols has `D - 1` edges.
     // TODO(Phase 4b): Delegate to petgraph::algo::astar when CallGraph migrates to StableGraph internally
     pub fn find_path_with_max_depth(
         &self,
