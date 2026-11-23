@@ -23,6 +23,8 @@
 //!   matcher with pinned thresholds (WU-3).
 //! - [`symbol_fqn`] — typed `"{file}:{name}:{line}"` identity (E38.1 CP-1).
 //! - [`symbol_kind_detail`] — the `kind=<SerdeName>` codec (E38.1 CP-2).
+//! - [`edge_score_detail`] — the `score=<f64>` codec: the score an edge's
+//!   class was obtained with.
 //!
 //! Gating exception (E38.1): [`symbol_fqn`] is compiled UNCONDITIONALLY —
 //! the identity grammar is shared by the always-compiled legacy path
@@ -50,6 +52,8 @@
 pub mod bootstrap;
 #[cfg(feature = "evidence-kernel")]
 pub mod continuity;
+#[cfg(feature = "evidence-kernel")]
+pub mod edge_score_detail;
 #[cfg(feature = "evidence-kernel")]
 pub mod evidence;
 #[cfg(feature = "evidence-kernel")]
@@ -80,6 +84,8 @@ pub mod symbol_kind_detail;
 // `evidence_kernel::ports::FactStore`, …) — a grep-verified zero-consumer
 // re-export block (bootstrap/continuity/evidence/fact/ids/ports/relation/
 // snapshot) was removed.
+#[cfg(feature = "evidence-kernel")]
+pub use edge_score_detail::EdgeScoreDetail;
 pub use symbol_fqn::SymbolFqn;
 #[cfg(feature = "evidence-kernel")]
 pub use symbol_kind_detail::SymbolKindDetail;

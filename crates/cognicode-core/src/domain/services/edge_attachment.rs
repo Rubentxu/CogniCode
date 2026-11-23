@@ -8,9 +8,13 @@
 //! One rule, one owner: every path that attaches relations attaches
 //! them here, so the build paths and the merge path cannot drift into
 //! different answers about what was refused.
+//!
+//! A relation travels with its class: the offer says what the relation
+//! is and how it was obtained, and the graph publishes both.
 
 use crate::domain::aggregates::call_graph::SymbolId;
-use crate::domain::value_objects::{DependencyType, RejectedRelation};
+use crate::domain::traits::DependencyRepository;
+use crate::domain::value_objects::{EdgeWeight, RejectedRelation};
 
 /// Offers every relation and returns the ones the graph refused to take.
 ///
@@ -24,19 +28,36 @@ use crate::domain::value_objects::{DependencyType, RejectedRelation};
 /// one that has to be published. The offers are counted by whoever
 /// received them, not by the build that made them.
 pub fn attach_relations<E: std::fmt::Display>(
-    mut attach: impl FnMut(&SymbolId, &SymbolId, DependencyType) -> Result<(), E>,
-    offers: impl IntoIterator<Item = (SymbolId, SymbolId, DependencyType)>,
+    mut attach: impl FnMut(&SymbolId, &SymbolId, EdgeWeight) -> Result<(), E>,
+    offers: impl IntoIterator<Item = (SymbolId, SymbolId, EdgeWeight)>,
 ) -> Vec<RejectedRelation> {
     let mut rejected = Vec::new();
-    for (source, target, kind) in offers {
-        if let Err(reason) = attach(&source, &target, kind) {
+    for (source, target, weight) in offers {
+        if let Err(reason) = attach(&source, &target, weight) {
             rejected.push(RejectedRelation {
                 source,
                 target,
-                kind,
+                kind: weight.kind,
                 reason: reason.to_string(),
             });
         }
     }
     rejected
+}
+
+/// Offers every relation to a repository and returns the ones it refused.
+///
+/// The relation travels with its class: the repository that takes it
+/// publishes the class of the edge it becomes. This is the build path's
+/// way of attaching relations —the merge path has a graph and not a
+/// repository, and offers its relations to the graph itself— and both
+/// apply the same rule about what a refusal means.
+pub fn attach_to_repository<R: DependencyRepository + ?Sized>(
+    store: &mut R,
+    offers: impl IntoIterator<Item = (SymbolId, SymbolId, EdgeWeight)>,
+) -> Vec<RejectedRelation> {
+    attach_relations(
+        |source, target, weight| store.add_dependency_with_weight(source, target, weight),
+        offers,
+    )
 }

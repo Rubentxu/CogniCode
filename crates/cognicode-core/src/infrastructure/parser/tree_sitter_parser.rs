@@ -4,6 +4,7 @@
 
 use crate::domain::aggregates::call_graph::SymbolId;
 use crate::domain::aggregates::symbol::Symbol;
+use crate::domain::services::{CONSTRUCTION_CONFIDENCE, ExtractionContext, MACRO_CALL_CONFIDENCE};
 use crate::domain::traits::{ParseError, ParseResult, ParsedTree, Parser};
 use crate::domain::value_objects::{CallSite, Location, SymbolKind};
 use parking_lot::Mutex;
@@ -894,6 +895,10 @@ impl TreeSitterParser {
                     qualifier_path,
                     path_head,
                     receiver,
+                    // The class the reader gave the call travels with it:
+                    // the graph publishes it, and the reader is the only
+                    // one that knows how the call was obtained.
+                    extraction_context: call.context,
                 }
             })
             .collect())
@@ -1004,6 +1009,9 @@ impl TreeSitterParser {
                     caller: owner.unwrap_or_else(|| script.clone()),
                     callee,
                     line,
+                    // A call written at the top level of a file is written
+                    // in code: the reader reads it.
+                    context: ExtractionContext::DirectExtraction,
                 });
             }
         }
@@ -1068,6 +1076,12 @@ impl TreeSitterParser {
                 caller: caller_symbol.clone(),
                 callee,
                 line: construction.line,
+                // The reader recognises the construction by the shape of
+                // the value it reads: the name is bound to a type, but the
+                // file does not say the name IS a type.
+                context: ExtractionContext::Heuristic {
+                    score: CONSTRUCTION_CONFIDENCE,
+                },
             });
         }
 
@@ -1088,6 +1102,8 @@ impl TreeSitterParser {
                     caller: caller_symbol.clone(),
                     callee,
                     line,
+                    // The call is written in code, and the reader reads it.
+                    context: ExtractionContext::DirectExtraction,
                 });
             }
 
@@ -1105,6 +1121,13 @@ impl TreeSitterParser {
                             caller: caller_symbol.clone(),
                             callee,
                             line: call.line,
+                            // The grammar does not parse the body of a
+                            // macro as expressions, so the reader
+                            // recognises the call written there instead
+                            // of reading it.
+                            context: ExtractionContext::Heuristic {
+                                score: MACRO_CALL_CONFIDENCE,
+                            },
                         });
                     }
                 }
@@ -1341,12 +1364,20 @@ struct Callee {
     receiver: Option<String>,
 }
 
-/// A call found in a tree: who writes it, what it calls, and the line it is
-/// written on.
+/// A call found in a tree: who writes it, what it calls, the line it is
+/// written on, and how the reader obtained it.
 struct FoundCall {
     caller: Symbol,
     callee: Callee,
     line: u32,
+    /// How the reader obtained the call.
+    ///
+    /// A call read out of code is a direct extraction; a call the reader
+    /// only recognised —in the body of a macro, where the grammar does
+    /// not parse expressions, or in the shape of a value that constructs a
+    /// type— is a heuristic one. The class travels with the call because
+    /// the graph publishes it, and only the reader knows it.
+    context: ExtractionContext,
 }
 
 #[cfg(test)]
@@ -2617,6 +2648,55 @@ mod rust_macro_reading {
                 "the body of a macro is read differently than the code it spells: {macro_body}"
             );
         }
+    }
+
+    /// The class a call carries is the class the reader gave it.
+    ///
+    /// A call read out of code is a direct extraction, and a call the
+    /// reader only recognised —in the body of a macro, where the grammar
+    /// does not parse expressions— is a heuristic one. The graph
+    /// publishes the class of every edge it holds, so the reader is the
+    /// one that has to say it.
+    #[test]
+    fn a_call_the_reader_only_recognised_carries_another_class_than_one_it_read() {
+        let source = "fn check() {\n    plain();\n    assert_eq!(recognised(\"a=1\"), 1);\n}\n";
+        let parser = TreeSitterParser::new(Language::Rust).unwrap();
+        let tree = parser.parse_tree(source).unwrap();
+        let sites = parser.find_call_sites_in_tree(&tree, source, "f").unwrap();
+
+        let class_of = |name: &str| {
+            sites
+                .iter()
+                .find(|site| site.target == name)
+                .map(|site| site.extraction_context)
+                .unwrap_or_else(|| panic!("the call to {name} is not published: {sites:?}"))
+        };
+
+        let rules = crate::domain::services::ConfidenceRules::new();
+
+        let (provenance, confidence) = rules
+            .assign(class_of("plain"))
+            .expect("a direct extraction never fails");
+        assert_eq!(
+            provenance,
+            crate::domain::value_objects::Provenance::Extracted
+        );
+        assert_eq!(
+            confidence, 1.0,
+            "a call read out of code is published with the confidence of one"
+        );
+
+        let (provenance, confidence) = rules
+            .assign(class_of("recognised"))
+            .expect("a heuristic score in range never fails");
+        assert_eq!(
+            provenance,
+            crate::domain::value_objects::Provenance::Inferred
+        );
+        assert!(
+            confidence < 1.0,
+            "a call the reader only recognised is weaker than a call it read: {confidence}"
+        );
     }
 
     #[test]

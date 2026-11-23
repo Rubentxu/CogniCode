@@ -44,6 +44,15 @@ struct RelationRecord {
     /// Identity of the provider that served the observation; composed into
     /// the provenance detail as `provider=<id>` (design D4).
     provider_id: Option<String>,
+    /// The provenance class the observation carries, when the observation
+    /// states one.
+    ///
+    /// `None` means the class the observation's authority gives it: the
+    /// tier's class for a tiered observation, and a direct extraction for
+    /// the rest. A record that states its class says how the relation was
+    /// obtained —a call the reader only recognised is not a call it read—
+    /// and the fact keeps that answer.
+    class: Option<Provenance>,
 }
 
 /// Stable total order over [`ProducerKind`] (the enum is not `Ord`), used
@@ -141,6 +150,41 @@ impl FactBatchBuilder {
             producer,
             tier: None,
             provider_id: None,
+            class: None,
+        });
+        Ok(())
+    }
+
+    /// Low-level insertion point for one observation that states the class
+    /// it was obtained with.
+    ///
+    /// The class is the reader's answer about how it obtained the
+    /// relation, and the fact keeps it: the graph publishes the class of
+    /// every edge it holds, and the reader is the only one that knows it.
+    /// The score the class was obtained with rides the detail, so the
+    /// consumer can publish the confidence the domain's rules assign to
+    /// that class.
+    pub fn add_observation_with_class(
+        &mut self,
+        subject: impl Into<String>,
+        predicate: RelationKind,
+        object: impl Into<String>,
+        producer: ProducerKind,
+        detail: Option<String>,
+        class: Provenance,
+    ) -> Result<(), FactBridgeError> {
+        if producer == ProducerKind::LlmAgent {
+            return Err(FactBridgeError::LlmProvenance);
+        }
+        self.records.push(RelationRecord {
+            subject: subject.into(),
+            predicate,
+            object: object.into(),
+            detail,
+            producer,
+            tier: None,
+            provider_id: None,
+            class: Some(class),
         });
         Ok(())
     }
@@ -187,6 +231,9 @@ impl FactBatchBuilder {
             producer,
             tier: Some(tier),
             provider_id: Some(provider_id.into()),
+            // The tier decides the class of a tiered observation: it is
+            // re-derived from the tier when the batch is finished.
+            class: None,
         });
         Ok(())
     }
@@ -306,9 +353,13 @@ impl FactBatchBuilder {
             .enumerate()
             .map(|(i, record)| {
                 let subject = subject_id(&table, &record.subject);
+                // The tier decides the class of a tiered observation; a
+                // record that states its own class keeps it; the rest are
+                // direct extractions.
                 let class = record
                     .tier
                     .map(PrecisionTier::provenance_class)
+                    .or(record.class)
                     .unwrap_or(Provenance::Extracted);
                 Fact::new(
                     FactId::new(i as u64 + 1),

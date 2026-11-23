@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use crate::domain::aggregates::{CallGraph, Symbol, SymbolId};
-use crate::domain::value_objects::DependencyType;
+use crate::domain::value_objects::{DependencyType, EdgeWeight};
 
 /// Repository for managing symbol dependencies
 pub trait DependencyRepository: Send + Sync {
@@ -18,6 +18,28 @@ pub trait DependencyRepository: Send + Sync {
         target_id: &SymbolId,
         dependency_type: DependencyType,
     ) -> Result<(), DependencyError>;
+
+    /// Adds a dependency between two symbols, with the weight that says
+    /// what the relation is and how it was obtained.
+    ///
+    /// A relation read out of the code is a direct extraction; a relation
+    /// the reader only recognised is a heuristic one, and the graph
+    /// publishes it with the class and the confidence the domain's rules
+    /// assign to it.
+    ///
+    /// The default implementation keeps the relation and drops the class:
+    /// a repository that does not publish classes is not broken by being
+    /// given one, and the repositories that do publish them override this
+    /// method. The class is never assigned here —it is assigned by the
+    /// domain's confidence rules when the graph stamps the edge.
+    fn add_dependency_with_weight(
+        &mut self,
+        source_id: &SymbolId,
+        target_id: &SymbolId,
+        weight: EdgeWeight,
+    ) -> Result<(), DependencyError> {
+        self.add_dependency(source_id, target_id, weight.kind)
+    }
 
     /// Adds a symbol to the repository.
     ///
