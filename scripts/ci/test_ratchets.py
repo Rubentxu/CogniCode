@@ -798,7 +798,9 @@ def setup_cr06() -> None:
 
 # --- Part III: one content digest ------------------------------------------------
 
-DIGEST_OWNER = f"{CORE_SRC}/domain/findings/digest.rs"
+# CGH-195 moved the domain out of the core: the owners live in their own crate now.
+DOMAIN_SRC = "crates/cognicode-domain/src"
+DIGEST_OWNER = f"{DOMAIN_SRC}/findings/digest.rs"
 COMPETING_HASHER = re.compile(r"\bDefaultHasher\b|\bRandomState\b|\bblake3\b")
 
 
@@ -921,7 +923,7 @@ def test_no_file_gained_a_second_hasher() -> None:
 INFRA = f"{CORE_SRC}/infrastructure"
 SOURCE_INVENTORY = f"{INFRA}/graph/source_files.rs"
 WALK_POLICY = f"{INFRA}/walk_policy.rs"
-WALK_FILTER = f"{CORE_SRC}/domain/value_objects/walk_filter.rs"
+WALK_FILTER = f"{DOMAIN_SRC}/value_objects/walk_filter.rs"
 
 TRAVERSAL_CALL = re.compile(
     r"\bcontained_walk\s*\(|\bcontained_ignore_walk\s*\(|\bWalkDir::new\b"
