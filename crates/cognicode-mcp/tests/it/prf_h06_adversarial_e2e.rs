@@ -75,6 +75,7 @@ fn spawn_binary(cwd: &Path, read_only: bool) -> common::WithOwnCache<Child> {
     let mut cmd = Command::new(common::binary_path());
     let cache = common::pin_cache(&mut cmd);
     cmd.arg("--cwd").arg(cwd);
+    cmd.arg("--profile").arg("full");
     if read_only {
         cmd.arg("--read-only");
     }

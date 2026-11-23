@@ -35,7 +35,9 @@ fn text(response: &Value) -> String {
 #[tokio::test]
 async fn a_graph_tool_without_a_graph_answers_as_a_failure() {
     let workspace = tempfile::tempdir().expect("tempdir");
-    let mut session = McpSession::spawn(workspace.path()).await.expect("spawn");
+    let mut session = McpSession::spawn_with_flags(workspace.path(), &["--profile", "full"])
+        .await
+        .expect("spawn");
 
     let response = session
         .request(
@@ -71,7 +73,9 @@ async fn a_graph_tool_with_a_graph_answers_as_a_success() {
     )
     .expect("the fixture is written");
 
-    let mut session = McpSession::spawn(workspace.path()).await.expect("spawn");
+    let mut session = McpSession::spawn_with_flags(workspace.path(), &["--profile", "full"])
+        .await
+        .expect("spawn");
 
     let built = session
         .request(

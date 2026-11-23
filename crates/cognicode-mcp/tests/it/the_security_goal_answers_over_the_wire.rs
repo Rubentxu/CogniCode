@@ -13,9 +13,10 @@ use std::path::Path;
 
 async fn call(workspace: &Path, path: &Path, arguments: Value) -> Value {
     let cache = tempfile::tempdir().expect("cache");
-    let mut session = McpSession::spawn_with_env(
+    let mut session = McpSession::spawn_with_env_and_flags(
         workspace,
         &[("PATH", path), ("XDG_CACHE_HOME", cache.path())],
+        &["--profile", "full"],
     )
     .await
     .expect("spawn");

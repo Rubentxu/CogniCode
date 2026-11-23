@@ -71,6 +71,7 @@ mod behavior_budget_e2e;
 mod c13_kotlin_java_relation_contract;
 mod cached_coverage_is_honest;
 mod callgraph_projection_orientation;
+mod cgh_185_overwriting_a_file_declares_its_version;
 mod checkpoint_integration;
 mod codebase_map_says_where_its_graph_came_from;
 mod compact_adjacency_equivalence;

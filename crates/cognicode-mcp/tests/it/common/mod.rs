@@ -126,10 +126,38 @@ impl McpSession {
         Self::spawn_with_env(ws, &[("XDG_CACHE_HOME", cache)]).await
     }
 
+    /// [`Self::spawn_with_cache`] with CLI flags, for a test that asks for
+    /// a surface the `default` one does not publish.
+    pub async fn spawn_with_cache_and_flags(
+        ws: &Path,
+        cache: &Path,
+        extra_args: &[&str],
+    ) -> Result<Self, String> {
+        Self::spawn_with_env_and_flags(ws, &[("XDG_CACHE_HOME", cache)], extra_args).await
+    }
+
     /// The spawn body shared by [`Self::spawn`] and [`Self::spawn_with_cache`].
     pub async fn spawn_with_env(ws: &Path, env: &[(&str, &Path)]) -> Result<Self, String> {
+        Self::spawn_with_env_and_flags(ws, env, &[]).await
+    }
+
+    /// Spawn + initialize, with the given environment and the given CLI
+    /// flags.
+    ///
+    /// The flags are how a test asks for the surface it exercises: the
+    /// server serves only the tools the active surface publishes, so a
+    /// test that calls a tool the `default` surface does not publish has
+    /// to ask for the surface that does.
+    pub async fn spawn_with_env_and_flags(
+        ws: &Path,
+        env: &[(&str, &Path)],
+        extra_args: &[&str],
+    ) -> Result<Self, String> {
         let mut cmd = Command::new(binary_path());
         cmd.arg("--cwd").arg(ws);
+        for a in extra_args {
+            cmd.arg(a);
+        }
         for (name, value) in env {
             cmd.env(name, value);
         }

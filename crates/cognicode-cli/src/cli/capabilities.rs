@@ -32,7 +32,7 @@ use serde_json::Value;
 ///      posture; overrides the published `mutating` flag if the two
 ///      disagree — the runtime is authoritative).
 ///   4. `CogniCodeHandler::MUTATING_TOOLS` (canonical runtime
-///      mutating set; the source of truth for `--read-only` filtering).
+///      mutating set; the source of truth for the read-only posture).
 ///   5. `git rev-parse HEAD` for `source_commit` (best-effort).
 ///
 /// No network, no mutation. Reading from `product/*.json` falls back
@@ -111,7 +111,7 @@ pub(crate) fn build_capabilities_doc(json_emission: bool) -> Value {
     doc["tools"] = Value::Array(tools_arr);
 
     // Derived from the tools' own declarations, so this report cannot
-    // disagree with what `--read-only` actually refuses.
+    // disagree with what the read-only posture actually refuses.
     let mutating_tools: Vec<String> = catalog
         .iter()
         .filter(|descriptor| descriptor.authority != "read")

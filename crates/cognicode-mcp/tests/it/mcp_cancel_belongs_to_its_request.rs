@@ -74,7 +74,9 @@ fn tool_text(response: &serde_json::Value) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn cancelar_una_peticion_no_deja_cancelada_la_siguiente() {
     let (ws, _tmp) = workspace_copy();
-    let mut session = McpSession::spawn(&ws).await.expect("spawn");
+    let mut session = McpSession::spawn_with_flags(&ws, &["--profile", "full"])
+        .await
+        .expect("spawn");
 
     let arguments = json!({"directory": ws.to_str().unwrap()});
 
@@ -132,7 +134,9 @@ async fn cancelar_una_peticion_no_deja_cancelada_la_siguiente() {
 #[tokio::test(flavor = "multi_thread")]
 async fn la_cancelacion_en_vuelo_llega_a_su_peticion() {
     let (ws, _tmp) = corpus_workspace(3000);
-    let mut session = McpSession::spawn(&ws).await.expect("spawn");
+    let mut session = McpSession::spawn_with_flags(&ws, &["--profile", "full"])
+        .await
+        .expect("spawn");
 
     let arguments = json!({"symbol_name": "main", "directory": ws.to_str().unwrap()});
 

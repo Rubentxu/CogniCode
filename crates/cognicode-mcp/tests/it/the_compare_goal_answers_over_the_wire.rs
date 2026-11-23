@@ -60,13 +60,15 @@ fn repository_with_two_commits() -> (tempfile::TempDir, String) {
 
 /// `compare` through a server with a cache of its own.
 async fn compare_over_the_wire(workspace: &Path, base: &str, head: &str) -> Value {
-    let session = McpSession::spawn(workspace).await.expect("spawn");
+    let session = McpSession::spawn_with_flags(workspace, &["--profile", "full"])
+        .await
+        .expect("spawn");
     ask_compare(session, base, head).await
 }
 
 /// `compare` through a server that keeps what it derives in `cache`.
 async fn compare_over_the_wire_in(workspace: &Path, cache: &Path, base: &str, head: &str) -> Value {
-    let session = McpSession::spawn_with_cache(workspace, cache)
+    let session = McpSession::spawn_with_cache_and_flags(workspace, cache, &["--profile", "full"])
         .await
         .expect("spawn");
     ask_compare(session, base, head).await

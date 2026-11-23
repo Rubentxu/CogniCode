@@ -11,14 +11,27 @@ use std::path::PathBuf;
 use tracing::info;
 
 #[derive(Parser)]
-#[command(name = "cognicode-mcp", version, about = "CogniCode MCP Server")]
+#[command(
+    name = "cognicode-mcp",
+    version,
+    about = "CogniCode MCP Server — read-only by default; --allow-write enables the tools that mutate the workspace"
+)]
 struct Args {
     #[arg(short, long, default_value = ".")]
     cwd: PathBuf,
-    /// PRF-SEC-02: run in read-only mode. Mutating tools (write_file,
-    /// edit_file, reparse_on_edit) are hidden from tools/list and rejected.
-    #[arg(long, default_value_t = false)]
+    /// Run in read-only mode. This is the default posture: the tools that
+    /// mutate the workspace (`change`, `edit_file`, `reparse_on_edit`,
+    /// `write_file`) are neither announced nor callable. Kept because it
+    /// says what the default already is, and it cannot be combined with
+    /// `--allow-write`.
+    #[arg(long, default_value_t = false, conflicts_with = "allow_write")]
     read_only: bool,
+    /// Let the server run the tools that mutate the workspace (`change`,
+    /// `edit_file`, `reparse_on_edit`, `write_file`). Without this flag the
+    /// server is read-only, and a mutating call is refused with the typed
+    /// `ReadOnly` error.
+    #[arg(long, default_value_t = false)]
+    allow_write: bool,
     /// TASK-84: the surface this server publishes in `tools/list`.
     ///
     /// `default` publishes the goals that answer before the analysis,
@@ -26,6 +39,8 @@ struct Args {
     /// the tools with the notice that names the goal that replaces them.
     /// This is not the install profile (`core`, `reviewer`, ...): that one
     /// decides what the server may do, this one decides what it announces.
+    /// A tool the active surface does not publish is refused when it is
+    /// called.
     #[arg(long, default_value = "default")]
     profile: String,
 }
@@ -120,7 +135,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Standalone in-memory handler — the PG-connected Mode B was
     // removed with the full postgres removal (e29-7).
     info!("Starting standalone in-memory handler");
-    let handler = CogniCodeHandler::with_profile(args.cwd, args.read_only, profile);
+    // The posture is read-only unless the operator asks for the writes
+    // with `--allow-write`: the default of the server is the one the
+    // public contract publishes (`product/profiles.json`). `--read-only`
+    // says the same thing the default says, and the two flags cannot be
+    // combined, so the posture never depends on how it was phrased.
+    let read_only = args.read_only || !args.allow_write;
+    let handler = CogniCodeHandler::with_profile(args.cwd, read_only, profile);
     let transport = stdio();
     let server = rmcp::serve_server(handler, transport).await?;
 
