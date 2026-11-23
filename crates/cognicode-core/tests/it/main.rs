@@ -171,6 +171,7 @@ mod project_insights_requires_a_ranking_signal;
 mod project_overview_publishes_the_level_it_delivers;
 mod projection_cache;
 mod provider_conformance;
+mod compatibility_seam_is_outside_the_layer_model;
 mod published_api_compatibility;
 mod ranking_order_is_stable_per_snapshot;
 mod read_scope_resolution;
