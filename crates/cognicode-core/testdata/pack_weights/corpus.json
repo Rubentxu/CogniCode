@@ -1,0 +1,337 @@
+{
+  "corpus_version": "pack-weights-corpus/v1",
+  "description": "The corpus of the weights of the adaptive pack, over real trees. Every case is a request a person makes of a real repository, with the symbols the answer has to carry written by hand against the tree at the revision named in base_revision. The cases are grouped by the mode they ask for (diagnose, refactor, architecture), because the weights are declared per mode and only a comparison inside a mode says anything about them.",
+  "base_revision": "092a82776fece22cf89fccbe1bd43930b570ea12",
+  "repo": ".",
+  "rules": {
+    "labeling": "The ground truth of a case is the set of symbols a reader of that request needs and does not already have. It was written by reading the declaration of each symbol in the tree and asking whether the request can be answered without it. A symbol that only shares a word with the request is not in the set.",
+    "anchor": "The symbol the request names, when it names one. It is given to the pack as the symbol the pack is about, and it is never part of the ground truth: the ground truth is what the answer has to carry that the request did not name. It is also left out of the denominator of the precision, because the request already carried it.",
+    "style": "identifier: the request names the words of the symbol, the way a person who knows the domain writes it. natural: the request is a full sentence that only shares the vocabulary of the domain.",
+    "mode": "The mode the pack is asked for. The diagnose cases ask for the neighbourhood of a defect, the refactor cases for the dependencies and the contract of a symbol, the architecture cases for the parts that hold a subsystem together.",
+    "trees": "The three trees are subtrees of this repository, read at the revision named above. They are real code, not a fixture: a graph of a handful of synthetic symbols would answer even with a defective ranker."
+  },
+  "trees": [
+    {
+      "id": "app",
+      "path": "crates/cognicode-core/src/application",
+      "label": "the application layer of cognicode-core: the use cases, the services and the context pack",
+      "language": "rust"
+    },
+    {
+      "id": "cli",
+      "path": "crates/cognicode-cli/src",
+      "label": "the command line surface of CogniCode: the commands, the installer and the presenter",
+      "language": "rust"
+    },
+    {
+      "id": "mcp",
+      "path": "crates/cognicode-core/src/interface/mcp",
+      "label": "the MCP surface of cognicode-core: the handlers, the schemas and the wire mapping",
+      "language": "rust"
+    }
+  ],
+  "cases": [
+    {
+      "id": "diagnose-pack-weights",
+      "tree": "app",
+      "mode": "diagnose",
+      "style": "identifier",
+      "query": "selection policy weights",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "SelectionPolicy", "file": "context_pack/policy.rs"},
+          {"name": "Weights", "file": "context_pack/policy.rs"},
+          {"name": "for_mode", "file": "context_pack/policy.rs"}
+        ],
+        "required": ["Weights", "for_mode"]
+      },
+      "note": "Which signals decide an adaptive selection and with how much: the type of the policy, the type of the four weights and the function that fixes them per mode. A reader cannot answer the question without the numbers, so the numbers are part of the truth."
+    },
+    {
+      "id": "diagnose-pack-order",
+      "tree": "app",
+      "mode": "diagnose",
+      "style": "identifier",
+      "query": "rerank pack candidates by value per token",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "rerank", "file": "context_pack/rerank.rs"},
+          {"name": "Signals", "file": "context_pack/rerank.rs"},
+          {"name": "Entry", "file": "context_pack/rerank.rs"}
+        ],
+        "required": ["rerank"]
+      },
+      "note": "How the order of a pack is built: the function that orders, the signals it weighs and the entry it weighs them on."
+    },
+    {
+      "id": "diagnose-single-flight",
+      "tree": "app",
+      "mode": "diagnose",
+      "style": "identifier",
+      "query": "single flight",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "SingleFlight", "file": "single_flight.rs"}
+        ],
+        "required": ["SingleFlight"]
+      },
+      "note": "The one place of the application layer that runs the same work once when several callers ask for it at the same time."
+    },
+    {
+      "id": "diagnose-install-lock",
+      "tree": "cli",
+      "mode": "diagnose",
+      "style": "identifier",
+      "query": "acquire lock",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "acquire_lock", "file": "cmd/install_lock.rs"},
+          {"name": "release_lock", "file": "cmd/install_lock.rs"}
+        ],
+        "required": ["acquire_lock"]
+      },
+      "note": "The lock of the installation: how it is taken and how it is given back. Both halves live in the same file and one without the other is not the lock."
+    },
+    {
+      "id": "diagnose-download-url",
+      "tree": "cli",
+      "mode": "diagnose",
+      "style": "identifier",
+      "query": "resolve download url",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "resolve_download_url", "file": "cmd/installer_transaction.rs"},
+          {"name": "resolve_download_url_into", "file": "cmd/installer_transaction.rs"}
+        ],
+        "required": ["resolve_download_url"]
+      },
+      "note": "The url the installer downloads the release from, and the variant that collects the warning about it."
+    },
+    {
+      "id": "diagnose-smart-search",
+      "tree": "mcp",
+      "mode": "diagnose",
+      "style": "identifier",
+      "query": "smart search",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "handle_smart_search", "file": "handlers/consolidated_handlers.rs"},
+          {"name": "SmartSearchInput", "file": "schemas.rs"},
+          {"name": "SmartSearchOutput", "file": "schemas.rs"}
+        ],
+        "required": ["handle_smart_search"]
+      },
+      "note": "The tool that ranks symbols for the wire: the handler that answers, and the two schemas it reads and writes."
+    },
+    {
+      "id": "refactor-text-index-policy",
+      "tree": "app",
+      "mode": "refactor",
+      "style": "identifier",
+      "query": "text index policy",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "TextIndexPolicy", "file": "services/text_index_policy.rs"},
+          {"name": "TextIndexDecision", "file": "services/text_index_policy.rs"},
+          {"name": "CorpusMeasurement", "file": "services/text_index_policy.rs"}
+        ],
+        "required": ["TextIndexPolicy"]
+      },
+      "note": "The decision of whether the text index is used, the decision it publishes and the corpus measurement that justifies it. A change of the policy touches all three."
+    },
+    {
+      "id": "refactor-hot-paths",
+      "tree": "app",
+      "mode": "refactor",
+      "style": "identifier",
+      "query": "hot paths",
+      "anchor": "get_hot_paths",
+      "ground_truth": {
+        "symbols": [
+          {"name": "compute_hot_paths", "file": "ingest/analyzer.rs"}
+        ],
+        "required": ["compute_hot_paths"]
+      },
+      "note": "What the session publishes when it is asked for the hot paths: the computation behind it. The named symbol is not in the truth: the request already carried it. The bare name `hot_paths` would not do as the anchor: two functions of the tree declare it and the pack refuses an ambiguous name on purpose."
+    },
+    {
+      "id": "refactor-install-lock",
+      "tree": "cli",
+      "mode": "refactor",
+      "style": "identifier",
+      "query": "install lock",
+      "anchor": "acquire_lock",
+      "ground_truth": {
+        "symbols": [
+          {"name": "acquire_lock_at", "file": "cmd/install_lock.rs"},
+          {"name": "LockGuard", "file": "cmd/install_lock.rs"},
+          {"name": "run_install", "file": "cmd/install.rs"}
+        ],
+        "required": ["acquire_lock_at", "run_install"]
+      },
+      "note": "The contract of the lock: the guard it hands back, the variant the installer uses and the command that takes it. The named symbol is not in the truth: the request already carried it."
+    },
+    {
+      "id": "refactor-release-platforms",
+      "tree": "cli",
+      "mode": "refactor",
+      "style": "identifier",
+      "query": "release platform candidates",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "platform_candidates", "file": "cmd/release_contract.rs"},
+          {"name": "ALL_PLATFORMS", "file": "cmd/release_contract.rs"},
+          {"name": "TIER1_PLATFORMS", "file": "cmd/release_contract.rs"}
+        ],
+        "required": ["platform_candidates"]
+      },
+      "note": "Which platforms a release publishes for: the function that answers and the two lists it answers from. A change of the list without the function is not the contract."
+    },
+    {
+      "id": "refactor-smart-search-schema",
+      "tree": "mcp",
+      "mode": "refactor",
+      "style": "identifier",
+      "query": "smart search schema",
+      "anchor": "SmartSearchInput",
+      "ground_truth": {
+        "symbols": [
+          {"name": "handle_smart_search", "file": "handlers/consolidated_handlers.rs"},
+          {"name": "SmartSearchOutput", "file": "schemas.rs"}
+        ],
+        "required": ["handle_smart_search", "SmartSearchOutput"]
+      },
+      "note": "Who reads the schema of the tool and what it answers: the handler and the output schema. The named schema is not in the truth: the request already carried it."
+    },
+    {
+      "id": "refactor-read-file",
+      "tree": "mcp",
+      "mode": "refactor",
+      "style": "identifier",
+      "query": "read file output",
+      "anchor": "handle_read_file",
+      "ground_truth": {
+        "symbols": [
+          {"name": "ReadFileOutput", "file": "schemas.rs"}
+        ],
+        "required": ["ReadFileOutput"]
+      },
+      "note": "What the read of a file answers on the wire: the output schema is the whole contract of that answer. The named handler is not in the truth: the request already carried it."
+    },
+    {
+      "id": "architecture-context-pack",
+      "tree": "app",
+      "mode": "architecture",
+      "style": "identifier",
+      "query": "context pack",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "ContextPackService", "file": "context_pack/service.rs"},
+          {"name": "SelectionPolicy", "file": "context_pack/policy.rs"},
+          {"name": "Adaptive", "file": "context_pack/adaptive.rs"},
+          {"name": "gather", "file": "context_pack/adaptive.rs"},
+          {"name": "rerank", "file": "context_pack/rerank.rs"},
+          {"name": "select", "file": "context_pack/selection.rs"}
+        ],
+        "required": ["ContextPackService", "gather", "rerank"]
+      },
+      "note": "The parts a context pack is made of: the service that builds it, the policy that says what it weighs, the pool that gathers the candidates, the selection that proposes them and the rerank that orders them. The reader who asks how a pack is put together needs the whole chain, not one of its ends."
+    },
+    {
+      "id": "architecture-analysis-service",
+      "tree": "app",
+      "mode": "architecture",
+      "style": "identifier",
+      "query": "project graph analysis service",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "AnalysisService", "file": "services/analysis_service.rs"},
+          {"name": "build_project_graph", "file": "services/analysis_service.rs"},
+          {"name": "get_project_graph", "file": "services/analysis_service.rs"}
+        ],
+        "required": ["AnalysisService", "build_project_graph"]
+      },
+      "note": "The service that owns the graph of the project, the way the graph is built and the way it is read back."
+    },
+    {
+      "id": "architecture-installer",
+      "tree": "cli",
+      "mode": "architecture",
+      "style": "identifier",
+      "query": "install release download",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "run_install", "file": "cmd/install.rs"},
+          {"name": "acquire_lock_at", "file": "cmd/install_lock.rs"},
+          {"name": "resolve_download_url", "file": "cmd/installer_transaction.rs"},
+          {"name": "platform_candidates", "file": "cmd/release_contract.rs"}
+        ],
+        "required": ["run_install", "acquire_lock_at", "resolve_download_url"]
+      },
+      "note": "The installation as a whole: the command that runs it, the lock it takes, the url it downloads from and the platforms it publishes for. The reader who asks what an install does needs the chain."
+    },
+    {
+      "id": "architecture-release-resolution",
+      "tree": "cli",
+      "mode": "architecture",
+      "style": "identifier",
+      "query": "release resolution",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "resolve_release", "file": "cmd/lifecycle_resolver.rs"},
+          {"name": "ResolvedRelease", "file": "cmd/lifecycle_resolver.rs"},
+          {"name": "ResolveRequest", "file": "cmd/lifecycle_resolver.rs"},
+          {"name": "Channel", "file": "cmd/lifecycle_resolver.rs"}
+        ],
+        "required": ["resolve_release", "ResolvedRelease"]
+      },
+      "note": "How a release is resolved: the request that asks, the channel it asks for, the answer it gives and the function that produces it."
+    },
+    {
+      "id": "architecture-file-operations",
+      "tree": "mcp",
+      "mode": "architecture",
+      "style": "identifier",
+      "query": "file operations over the wire",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "handle_read_file", "file": "file_ops_handlers.rs"},
+          {"name": "handle_write_file", "file": "file_ops_handlers.rs"},
+          {"name": "handle_edit_file", "file": "file_ops_handlers.rs"}
+        ],
+        "required": ["handle_read_file", "handle_write_file", "handle_edit_file"]
+      },
+      "note": "The three file operations the surface answers: the read, the write and the edit. They are one subsystem and the reader who asks how the surface touches files needs all three."
+    },
+    {
+      "id": "architecture-graph-queries",
+      "tree": "mcp",
+      "mode": "architecture",
+      "style": "identifier",
+      "query": "graph query over the wire",
+      "anchor": null,
+      "ground_truth": {
+        "symbols": [
+          {"name": "handle_graph_query", "file": "handlers/graph_query_handlers.rs"},
+          {"name": "handle_get_type_references", "file": "handlers/graph_query_handlers.rs"},
+          {"name": "handle_get_implementors", "file": "handlers/graph_query_handlers.rs"}
+        ],
+        "required": ["handle_graph_query", "handle_get_type_references"]
+      },
+      "note": "How the graph is asked over the wire: the query itself, the references of a type and the implementors of a contract."
+    }
+  ]
+}
