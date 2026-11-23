@@ -35,9 +35,9 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::class::{BehaviorAuthorityPolicy, BehaviorClass, BehaviorEffectKind};
-use crate::domain::budgets::BudgetDeclaration;
-use crate::domain::naming::{NamespacedError, NamespacedName};
-use crate::domain::trust::AdmissionSource;
+use crate::budgets::BudgetDeclaration;
+use crate::naming::{NamespacedError, NamespacedName};
+use crate::trust::AdmissionSource;
 
 /// Why a behavior definition or admission was rejected.
 #[derive(Debug, Clone, PartialEq, Eq)]
