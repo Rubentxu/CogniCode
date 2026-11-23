@@ -3,7 +3,7 @@
 //! Analytics descriptors and application services run graph algorithms
 //! over a petgraph-backed snapshot of the [`CallGraph`] aggregate. That
 //! snapshot is produced by the infrastructure adapter
-//! (`crate::infrastructure::graph::CallGraphProjection`); domain and
+//! (the infrastructure adapter's `graph::CallGraphProjection`); domain and
 //! application code depend on this trait instead of the concrete
 //! adapter so the hexagonal dependency direction holds
 //! (domain → ports, never domain → infrastructure).
