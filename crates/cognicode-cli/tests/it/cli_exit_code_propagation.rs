@@ -355,8 +355,8 @@ fn every_dispatch_arm_is_accounted_for() {
     let compiled = arms.iter().filter(|a| !gated.contains(&a.as_str())).count();
 
     assert_eq!(
-        compiled, 13,
-        "se esperaban 13 brazos CliCommand compilados en el build por defecto; \
+        compiled, 14,
+        "se esperaban 14 brazos CliCommand compilados en el build por defecto; \
          se encontraron {arms:?}. Si has añadido uno, clasifícalo aquí o exímelo \
          con un motivo. Variantes añadidas desde el pin a 9: `Identity` (B1.W2, \
          commit 336e743, lectura-only Ok(CommandOutput::Other) — propaga \
@@ -367,7 +367,10 @@ fn every_dispatch_arm_is_accounted_for() {
          y emite PROPOSED y el aviso de deprecación a stderr), y `Hooks` (CAA-10/CGH-028, \
          delega en execute_hooks: los errores viajan como Err del brazo y el exit code del \
          gate viaja como dato en CommandOutput::Rendered, nunca matando el proceso desde la \
-         lib). Verifica con `grep Some\\ \
+         lib), y `AdvisoriesFetch` (CGH-130, delega en FetchArgs::execute: el fallo del feed \
+         viaja como exit_code Some(1) dentro de CommandOutput::Rendered, como en `Hooks` — \
+         sale no-cero de una operación que no se hizo, nunca lo imprime y sale con 0). \
+         Verifica con `grep Some\\ \
          (CliCommand:: crates/cognicode-cli/src/cli/commands.rs`."
     );
     assert!(

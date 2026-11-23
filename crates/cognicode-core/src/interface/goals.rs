@@ -177,7 +177,7 @@ impl<'a> GoalEnvironment<'a> {
             cancellation: Some(cancellation),
             ..self
         }
-}
+    }
 
     /// El grafo de este goal, y el servicio que lo sostiene.
     ///
@@ -894,7 +894,7 @@ fn limitations(goal: &GoalSpec) -> Vec<String> {
         vec![
             "Reads a pinned OSV feed from a workspace file, offline and never fetched: a match is an observation, not exploitability, and not artifact signature verification."
                 .to_string(),
-            "Only crates.io packages of Cargo lockfiles are correlated; yanked status is not known; a stale, partial or unparseable feed never yields a clean result."
+            "Only crates.io packages of Cargo lockfiles are correlated; yanked status comes only from an operator-supplied registry index snapshot and is `unknown` when its entry is absent, stale or unparseable; a stale, partial or unparseable feed never yields a clean result."
                 .to_string(),
         ]
     } else if goal.name == "vex" {
