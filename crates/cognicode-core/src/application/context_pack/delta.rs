@@ -680,6 +680,7 @@ fn merge(base: &DeltaItem, head: PackItem) -> PackItem {
         score: base.score,
         representation: head.representation,
         selection: None,
+        snapshot: head.snapshot,
     }
 }
 

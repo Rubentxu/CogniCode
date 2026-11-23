@@ -443,12 +443,12 @@ impl GraphBuild for ProjectGraphBuilder {
         // is indistinguishable from a relation the code never stated.
         let mut rejected: Vec<RejectedRelation> = Vec::new();
         rejected.extend(attach_relations(
-            |source, target, kind| store.add_dependency(source, target, kind),
+            |source, target, weight| store.add_dependency_with_weight(source, target, weight),
             identified_relations.iter().map(|relation| {
                 (
                     relation.caller.clone(),
                     relation.callee.clone(),
-                    relation.kind,
+                    relation.weight,
                 )
             }),
         ));
@@ -464,11 +464,11 @@ impl GraphBuild for ProjectGraphBuilder {
             &global_index,
         );
         rejected.extend(attach_relations(
-            |source, target, kind| store.add_dependency(source, target, kind),
+            |source, target, weight| store.add_dependency_with_weight(source, target, weight),
             pending_resolution
                 .proven
                 .iter()
-                .map(|(source_id, target_id, kind)| (source_id.clone(), target_id.clone(), *kind)),
+                .map(|(source_id, target_id, weight)| (source_id.clone(), target_id.clone(), *weight)),
         ));
 
         // The relationships the resolver looks up by name go through the
@@ -478,11 +478,11 @@ impl GraphBuild for ProjectGraphBuilder {
             self.reuse
                 .resolve(&all_calls, &global_index, declared_files, pending_count);
         rejected.extend(attach_relations(
-            |source, target, kind| store.add_dependency(source, target, kind),
+            |source, target, weight| store.add_dependency_with_weight(source, target, weight),
             resolution
                 .edges
                 .iter()
-                .map(|(caller, callee, kind)| (caller.clone(), callee.clone(), *kind)),
+                .map(|(caller, callee, weight)| (caller.clone(), callee.clone(), *weight)),
         ));
         unresolved_edges += resolution.unresolved;
 
