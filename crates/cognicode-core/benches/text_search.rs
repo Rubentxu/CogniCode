@@ -6,10 +6,11 @@
 //! little.
 //!
 //! Run: `cargo bench -p cognicode-core --bench text_search -- crates docs`
-//! Tokens are directories (relative to the current directory) that are copied
-//! to a temporary directory and searched there, so the incremental rows can
-//! rewrite files. `SEARCH_RUNS` sets the timed runs per row (default 3) and
-//! `SEARCH_QUERIES` the queries per class (default 20).
+//! Tokens are directories (relative to the current directory, or to the
+//! workspace root when they are not there) that are copied to a temporary
+//! directory and searched there, so the incremental rows can rewrite files.
+//! `SEARCH_RUNS` sets the timed runs per row (default 3) and `SEARCH_QUERIES`
+//! the queries per class (default 20).
 //!
 //! Queries are drawn from the corpus: words that occur in a few files, in
 //! some and in many, plus a word that occurs in none, so the classes mean the
@@ -21,6 +22,8 @@
 //!   every file, and the heap the index retains afterwards.
 //! - `one file changed`: a file is rewritten and then searched for a word
 //!   that is not in it; only the search is timed.
+//! - `one file changed, re-indexed`: the same file, quiet again, so the
+//!   search has to re-index it; the reindexing is inside the timing.
 //!
 //! Every answer of the indexed service is compared with the plain one; the
 //! harness stops if one differs.
@@ -84,6 +87,49 @@ fn env_usize(name: &str, default: usize) -> usize {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(default)
+}
+
+/// The directory a token names.
+///
+/// Cargo runs a bench with the current directory at the package, so a token
+/// that names a directory of the workspace (`crates`, `docs`) does not exist
+/// where the bench looks for it. A token that is there is used as it is; a
+/// token that is not is looked for in the workspace root, and one that is in
+/// neither place is left alone, so the harness says the corpus is empty
+/// instead of measuring something else.
+fn resolve(token: &str) -> PathBuf {
+    let path = Path::new(token);
+    if path.exists() {
+        return path.to_path_buf();
+    }
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let candidate = workspace.join(token);
+    if candidate.exists() {
+        return candidate;
+    }
+    path.to_path_buf()
+}
+
+/// The resident set of this process, in bytes.
+///
+/// The counting allocator sees the heap; an index that maps its files from
+/// disk holds pages the allocator never sees, so the heap it retains and the
+/// pages it holds are two numbers, not one.
+fn rss_bytes() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status.lines().find_map(|line| {
+                line.strip_prefix("VmRSS:").and_then(|value| {
+                    value
+                        .split_whitespace()
+                        .next()
+                        .and_then(|kilobytes| kilobytes.parse::<u64>().ok())
+                })
+            })
+        })
+        .map(|kilobytes| kilobytes * 1024)
+        .unwrap_or(0)
 }
 
 fn service(root: &Path, index: Option<TextIndexConfig>) -> FileOperationsService {
@@ -309,7 +355,7 @@ fn main() {
             .unwrap_or_default()
     );
     for token in &tokens {
-        corpus(Path::new(token), runs, per_class);
+        corpus(&resolve(token), runs, per_class);
     }
 }
 
@@ -344,6 +390,7 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
     let mut indexed_us: HashMap<&str, Vec<Vec<f64>>> = HashMap::new();
     let mut cold_s = Vec::new();
     let mut heap = Vec::new();
+    let mut rss = Vec::new();
     let mut shares: HashMap<&str, (usize, usize, usize, usize, usize)> = HashMap::new();
     let mut not_used: HashMap<&str, String> = HashMap::new();
     let mut warm_cold_check = 0usize;
@@ -357,6 +404,7 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
         }
 
         let before = LIVE.load(Ordering::Relaxed);
+        let rss_before = rss_bytes();
         let indexed = service(&root, Some(TextIndexConfig::default()));
         let start = Instant::now();
         let first = indexed
@@ -364,6 +412,7 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
             .expect("cold search");
         cold_s.push(start.elapsed().as_secs_f64());
         heap.push(LIVE.load(Ordering::Relaxed).saturating_sub(before));
+        rss.push(rss_bytes().saturating_sub(rss_before));
         let cold_report = first.text_index.expect("report");
         warm_cold_check = cold_report.indexed_now;
 
@@ -390,7 +439,7 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
     }
 
     println!(
-        "  cold             {} s (runs: {:?}), {warm_cold_check} files indexed, heap retained {:.1} MiB = {:.0} B/file",
+        "  cold             {} s (runs: {:?}), {warm_cold_check} files indexed, heap retained {:.1} MiB = {:.0} B/file, rss retained {:.1} MiB",
         range(&cold_s),
         cold_s
             .iter()
@@ -398,6 +447,7 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
             .collect::<Vec<_>>(),
         heap[0] as f64 / (1024.0 * 1024.0),
         heap[0] as f64 / file_count.max(1) as f64,
+        rss[0] as f64 / (1024.0 * 1024.0),
     );
     println!(
         "  {:<14} {:>10} {:>21} {:>21}   {:>21} {:>21}   index: used / skipped / candidates / read-now (per query)",
@@ -444,6 +494,11 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
     let indexed = service(&root, Some(TextIndexConfig::default()));
     let probe = request("zq_cold_build".to_string(), false, false);
     indexed.search_content(probe.clone()).expect("warm up");
+    if files.is_empty() {
+        // There is no file to touch, and the rows below would divide by zero.
+        println!("  one file changed: the corpus is empty, there is nothing to touch");
+        return;
+    }
     let mut touched_plain = Vec::new();
     let mut touched_indexed = Vec::new();
     for n in 0..(runs * 20) {
@@ -464,5 +519,24 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
     println!(
         "  one file changed (search only, {} samples): plain p50 {p50:.0} p95 {p95:.0} us; indexed p50 {i50:.0} p95 {i95:.0} us",
         runs * 20
+    );
+
+    // The same file, quiet again: the search has to re-index it, and the
+    // reindexing is inside the timing. The quiet period is what the index
+    // waits before it trusts a stamp, so the wait is part of the cost of
+    // this row and is not timed.
+    let mut reindexed = Vec::new();
+    for n in 0..3 {
+        let path = &files[(n * 37) % files.len()];
+        if let Ok(mut text) = fs::read_to_string(path) {
+            text.push_str(&format!("\n// touched again {n}\n"));
+            fs::write(path, text).expect("rewrite");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2100));
+        reindexed.push(timed(&indexed, &probe).0);
+    }
+    let (r50, r95) = summarise(reindexed);
+    println!(
+        "  one file changed, re-indexed (search and reindex, 3 samples): indexed p50 {r50:.0} p95 {r95:.0} us"
     );
 }

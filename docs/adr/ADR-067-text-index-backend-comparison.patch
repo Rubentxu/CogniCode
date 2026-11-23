@@ -1,0 +1,1713 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index d74db6c7..1f05e0bd 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -225,6 +225,15 @@ version = "2.13.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+ 
++[[package]]
++name = "bitpacking"
++version = "0.9.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "96a7139abd3d9cebf8cd6f920a389cf3dc9576172e32f4563f188cae3c3eb019"
++dependencies = [
++ "crunchy",
++]
++
+ [[package]]
+ name = "block-buffer"
+ version = "0.10.4"
+@@ -234,6 +243,29 @@ dependencies = [
+  "generic-array",
+ ]
+ 
++[[package]]
++name = "bon"
++version = "3.10.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a05442cd7005532d0cfedec676b5b9333d2b4c7c3afabe2b1a9ce2742fbe2ee6"
++dependencies = [
++ "bon-macros",
++]
++
++[[package]]
++name = "bon-macros"
++version = "3.10.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "93833e97ac7c46ba97045afcf247238c27057538fcf2f06344662ddd5f567be6"
++dependencies = [
++ "darling 0.24.1",
++ "ident_case",
++ "prettyplease",
++ "proc-macro2",
++ "quote",
++ "syn 3.0.9",
++]
++
+ [[package]]
+ name = "bstr"
+ version = "1.13.1"
+@@ -250,6 +282,12 @@ version = "3.20.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
+ 
++[[package]]
++name = "byteorder"
++version = "1.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1fd0f2584146f6f2ef48085050886acf353beff7305ebd1ae69500e27c67f64b"
++
+ [[package]]
+ name = "bytes"
+ version = "1.12.1"
+@@ -269,9 +307,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "877bf67ac8e52449eb2f9e98a344ea163beb70dd1f9eebe3cc5357dcfeaee4df"
+ dependencies = [
+  "find-msvc-tools",
++ "jobserver",
++ "libc",
+  "shlex",
+ ]
+ 
++[[package]]
++name = "census"
++version = "0.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4f4c707c6a209cbe82d10abd08e1ea8995e9ea937d2550646e02798948992be0"
++
+ [[package]]
+ name = "cfg-if"
+ version = "1.0.5"
+@@ -477,6 +523,7 @@ dependencies = [
+  "serial_test",
+  "sha2",
+  "syn 2.0.119",
++ "tantivy",
+  "tempfile",
+  "thiserror 2.0.21",
+  "time",
+@@ -705,6 +752,15 @@ dependencies = [
+  "itertools 0.10.5",
+ ]
+ 
++[[package]]
++name = "crossbeam-channel"
++version = "0.5.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1"
++dependencies = [
++ "crossbeam-utils",
++]
++
+ [[package]]
+ name = "crossbeam-deque"
+ version = "0.8.8"
+@@ -814,8 +870,18 @@ version = "0.23.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "25ae13da2f202d56bd7f91c25fba009e7717a1e4a1cc98a76d844b65ae912e9d"
+ dependencies = [
+- "darling_core",
+- "darling_macro",
++ "darling_core 0.23.0",
++ "darling_macro 0.23.0",
++]
++
++[[package]]
++name = "darling"
++version = "0.24.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ed17f5901b6630b993ca003def43f2f8ef4014fc13b047b57aad617ff32bc2ec"
++dependencies = [
++ "darling_core 0.24.1",
++ "darling_macro 0.24.1",
+ ]
+ 
+ [[package]]
+@@ -831,17 +897,41 @@ dependencies = [
+  "syn 2.0.119",
+ ]
+ 
++[[package]]
++name = "darling_core"
++version = "0.24.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6837e2cf7485aaae18f86181d2f0e9a7ed297a025e220aeabf63fdebd3a2ddff"
++dependencies = [
++ "ident_case",
++ "proc-macro2",
++ "quote",
++ "strsim",
++ "syn 3.0.9",
++]
++
+ [[package]]
+ name = "darling_macro"
+ version = "0.23.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ac3984ec7bd6cfa798e62b4a642426a5be0e68f9401cfc2a01e3fa9ea2fcdb8d"
+ dependencies = [
+- "darling_core",
++ "darling_core 0.23.0",
+  "quote",
+  "syn 2.0.119",
+ ]
+ 
++[[package]]
++name = "darling_macro"
++version = "0.24.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785"
++dependencies = [
++ "darling_core 0.24.1",
++ "quote",
++ "syn 3.0.9",
++]
++
+ [[package]]
+ name = "dashmap"
+ version = "5.5.3"
+@@ -855,6 +945,12 @@ dependencies = [
+  "parking_lot_core",
+ ]
+ 
++[[package]]
++name = "datasketches"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "11c0bd7d22989969a619bae09147b992a6aa7f31dd4f9d9af6345f533744781f"
++
+ [[package]]
+ name = "deranged"
+ version = "0.5.9"
+@@ -906,6 +1002,12 @@ dependencies = [
+  "syn 3.0.9",
+ ]
+ 
++[[package]]
++name = "downcast-rs"
++version = "2.0.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
++
+ [[package]]
+ name = "dyn-clone"
+ version = "1.0.20"
+@@ -924,6 +1026,17 @@ version = "1.0.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
+ 
++[[package]]
++name = "erased-serde"
++version = "0.4.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1e59b668157f32d3459d4bd634861a06ffa2503a461ca5f0916b9f0252605e66"
++dependencies = [
++ "serde",
++ "serde_core",
++ "typeid",
++]
++
+ [[package]]
+ name = "errno"
+ version = "0.3.14"
+@@ -934,6 +1047,12 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "fastdivide"
++version = "0.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9afc2bd4d5a73106dd53d10d73d3401c2f32730ba2c0b93ddb888a8983680471"
++
+ [[package]]
+ name = "fastrand"
+ version = "2.5.0"
+@@ -1017,6 +1136,22 @@ dependencies = [
+  "percent-encoding",
+ ]
+ 
++[[package]]
++name = "frostem"
++version = "1.20260821.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9e2488a10218a17366ce6bd38b6d081b4387a9548d350029db9feddc9bb44d6d"
++
++[[package]]
++name = "fs4"
++version = "0.13.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8640e34b88f7652208ce9e88b1a37a2ae95227d84abec377ccd3c5cfeb141ed4"
++dependencies = [
++ "rustix 1.1.5",
++ "windows-sys 0.59.0",
++]
++
+ [[package]]
+ name = "futures"
+ version = "0.3.34"
+@@ -1220,6 +1355,9 @@ name = "hashbrown"
+ version = "0.17.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
++dependencies = [
++ "foldhash",
++]
+ 
+ [[package]]
+ name = "heck"
+@@ -1248,6 +1386,12 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "htmlescape"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e9025058dae765dee5070ec375f591e2ba14638c63feff74f13805a72e523163"
++
+ [[package]]
+ name = "http"
+ version = "1.5.0"
+@@ -1558,6 +1702,15 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "inventory"
++version = "0.3.25"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6928282826c822ad91bf1c9a1cb90a30ba1c26770749929b4656cd6be829cd7c"
++dependencies = [
++ "rustversion",
++]
++
+ [[package]]
+ name = "ipnet"
+ version = "2.12.2"
+@@ -1605,6 +1758,16 @@ version = "1.0.18"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
+ 
++[[package]]
++name = "jobserver"
++version = "0.1.35"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
++dependencies = [
++ "getrandom 0.4.3",
++ "libc",
++]
++
+ [[package]]
+ name = "js-sys"
+ version = "0.3.106"
+@@ -1668,6 +1831,12 @@ dependencies = [
+  "uuid",
+ ]
+ 
++[[package]]
++name = "levenshtein_automata"
++version = "0.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0c2cdeb66e45e9f36bfad5bbdb4d2384e70936afbee843c6f6543f0c551ebb25"
++
+ [[package]]
+ name = "libc"
+ version = "0.2.191"
+@@ -1731,6 +1900,15 @@ version = "0.4.34"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
+ 
++[[package]]
++name = "lru"
++version = "0.18.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
++dependencies = [
++ "hashbrown 0.17.1",
++]
++
+ [[package]]
+ name = "lru-slab"
+ version = "0.1.3"
+@@ -1750,6 +1928,12 @@ dependencies = [
+  "url",
+ ]
+ 
++[[package]]
++name = "lz4_flex"
++version = "0.14.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f56455fff36934a9500d69062aec1c77037179b6f0669e4d5d6b72b84722d6a3"
++
+ [[package]]
+ name = "matchers"
+ version = "0.2.0"
+@@ -1765,6 +1949,15 @@ version = "0.7.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "0e7465ac9959cc2b1404e8e2367b43684a6d13790fe23056cc8c6c5a6b7bcb94"
+ 
++[[package]]
++name = "measure_time"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "51c55d61e72fc3ab704396c5fa16f4c184db37978ae4e94ca8959693a235fc0e"
++dependencies = [
++ "log",
++]
++
+ [[package]]
+ name = "memchr"
+ version = "2.8.3"
+@@ -1803,6 +1996,12 @@ version = "0.3.17"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a"
+ 
++[[package]]
++name = "minimal-lexical"
++version = "0.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
++
+ [[package]]
+ name = "miniz_oxide"
+ version = "0.9.1"
+@@ -1825,6 +2024,12 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "murmurhash32"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a8afc6df942f4c022d70c5725e18df1a705773870e5b7f96fde94ca0334ce77a"
++
+ [[package]]
+ name = "nix"
+ version = "0.31.3"
+@@ -1837,6 +2042,16 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "nom"
++version = "7.1.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d273983c5a657a70a3e8f2a01329822f3b8c8172b73826411a55751e404a0a4a"
++dependencies = [
++ "memchr",
++ "minimal-lexical",
++]
++
+ [[package]]
+ name = "notify"
+ version = "8.2.0"
+@@ -1899,6 +2114,12 @@ version = "1.70.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
+ 
++[[package]]
++name = "oneshot"
++version = "0.1.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "269bca4c2591a28585d6bf10d9ed0332b7d76900a1b02bec41bdc3a2cdcda107"
++
+ [[package]]
+ name = "oorandom"
+ version = "11.1.5"
+@@ -2004,6 +2225,24 @@ version = "0.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
+ 
++[[package]]
++name = "ordered-float"
++version = "5.5.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7f59006ce1e204c30956638535b74d317bca99477b9356dfaec54c37f6f600ab"
++dependencies = [
++ "num-traits",
++]
++
++[[package]]
++name = "ownedbytes"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2fbd56f7631767e61784dc43f8580f403f4475bd4aaa4da003e6295e1bab4a7e"
++dependencies = [
++ "stable_deref_trait",
++]
++
+ [[package]]
+ name = "parking_lot"
+ version = "0.12.5"
+@@ -2075,6 +2314,12 @@ version = "0.2.17"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+ 
++[[package]]
++name = "pkg-config"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
++
+ [[package]]
+ name = "plotters"
+ version = "0.3.7"
+@@ -2127,6 +2372,16 @@ dependencies = [
+  "zerocopy",
+ ]
+ 
++[[package]]
++name = "prettyplease"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0"
++dependencies = [
++ "proc-macro2",
++ "syn 3.0.9",
++]
++
+ [[package]]
+ name = "proc-macro2"
+ version = "1.0.107"
+@@ -2570,7 +2825,7 @@ version = "1.8.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1aad0035b69380782d78ea95b508327e6deaa2235909053e596eea8f27b5e1d5"
+ dependencies = [
+- "darling",
++ "darling 0.23.0",
+  "proc-macro2",
+  "quote",
+  "serde_json",
+@@ -2738,6 +2993,15 @@ dependencies = [
+  "serde_derive",
+ ]
+ 
++[[package]]
++name = "serde-tuple-vec-map"
++version = "1.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a04d0ebe0de77d7d445bb729a895dcb0a288854b267ca85f030ce51cdc578c82"
++dependencies = [
++ "serde",
++]
++
+ [[package]]
+ name = "serde_core"
+ version = "1.0.229"
+@@ -2916,6 +3180,15 @@ version = "0.3.10"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+ 
++[[package]]
++name = "sketches-ddsketch"
++version = "0.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e53e2f8d4e9c692f23a90208fad6a64862f413e286d533f1f649f160e2d5caee"
++dependencies = [
++ "serde",
++]
++
+ [[package]]
+ name = "slab"
+ version = "0.4.12"
+@@ -3026,6 +3299,157 @@ dependencies = [
+  "syn 3.0.9",
+ ]
+ 
++[[package]]
++name = "tantivy"
++version = "0.27.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ad1ebacf6bc124b741ffbfb088f9835cb55e1e2ff57e182e9219e3efa1377b97"
++dependencies = [
++ "aho-corasick",
++ "arc-swap",
++ "base64 0.23.1",
++ "bitpacking",
++ "bon",
++ "byteorder",
++ "census",
++ "crc32fast",
++ "crossbeam-channel",
++ "datasketches",
++ "downcast-rs",
++ "fastdivide",
++ "fnv",
++ "frostem",
++ "fs4",
++ "htmlescape",
++ "itertools 0.14.0",
++ "levenshtein_automata",
++ "log",
++ "lru",
++ "lz4_flex",
++ "measure_time",
++ "memmap2",
++ "once_cell",
++ "oneshot",
++ "rayon",
++ "regex",
++ "rustc-hash",
++ "serde",
++ "serde-tuple-vec-map",
++ "serde_json",
++ "sketches-ddsketch",
++ "smallvec",
++ "tantivy-bitpacker",
++ "tantivy-columnar",
++ "tantivy-common",
++ "tantivy-fst",
++ "tantivy-query-grammar",
++ "tantivy-stacker",
++ "tantivy-tokenizer-api",
++ "tempfile",
++ "thiserror 2.0.21",
++ "time",
++ "typetag",
++ "unwrap-infallible",
++ "uuid",
++ "winapi",
++]
++
++[[package]]
++name = "tantivy-bitpacker"
++version = "0.27.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2c803ac72b3356f48fe4a399a03e058addd5c94e793e0bb7c6bcc224b238fcd7"
++dependencies = [
++ "bitpacking",
++]
++
++[[package]]
++name = "tantivy-columnar"
++version = "0.27.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "95101fe3dd4a76156bdeff8d14ad41c547f2c1bce7ee0d23fdb6f95599f312ec"
++dependencies = [
++ "downcast-rs",
++ "fastdivide",
++ "itertools 0.14.0",
++ "rand 0.9.5",
++ "serde",
++ "tantivy-bitpacker",
++ "tantivy-common",
++ "tantivy-sstable",
++ "tantivy-stacker",
++]
++
++[[package]]
++name = "tantivy-common"
++version = "0.27.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "66d062ce97f2a26f2a7b2ed5d926a62241f762e4395ac110eb5c18f3b4a13b71"
++dependencies = [
++ "async-trait",
++ "byteorder",
++ "ownedbytes",
++ "serde",
++ "time",
++]
++
++[[package]]
++name = "tantivy-fst"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d60769b80ad7953d8a7b2c70cdfe722bbcdcac6bccc8ac934c40c034d866fc18"
++dependencies = [
++ "byteorder",
++ "regex-syntax",
++ "utf8-ranges",
++]
++
++[[package]]
++name = "tantivy-query-grammar"
++version = "0.27.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2ef6729a14fc5c5a662ee549a176640743577ef35c70ae7e86f0ca07fa83d161"
++dependencies = [
++ "fnv",
++ "nom",
++ "ordered-float",
++ "serde",
++ "serde_json",
++]
++
++[[package]]
++name = "tantivy-sstable"
++version = "0.27.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9d6b3567417750e8aeb6e7c9c5ae8701376c07c06d51991050825832c2f8c431"
++dependencies = [
++ "futures-util",
++ "itertools 0.14.0",
++ "tantivy-bitpacker",
++ "tantivy-common",
++ "tantivy-fst",
++ "zstd",
++]
++
++[[package]]
++name = "tantivy-stacker"
++version = "0.27.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c4213e34acf53de44ab4778aafec3c6800a781be6a7c1906579acdc23c114d94"
++dependencies = [
++ "murmurhash32",
++ "tantivy-common",
++]
++
++[[package]]
++name = "tantivy-tokenizer-api"
++version = "0.7.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "eac258c2c6390673f2685813afeeafcb8c4e0ee7de8dd3fc46838dcc37263f98"
++dependencies = [
++ "serde",
++]
++
+ [[package]]
+ name = "tar"
+ version = "0.4.46"
+@@ -3836,12 +4260,42 @@ dependencies = [
+  "core_maths",
+ ]
+ 
++[[package]]
++name = "typeid"
++version = "1.0.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c"
++
+ [[package]]
+ name = "typenum"
+ version = "1.20.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
+ 
++[[package]]
++name = "typetag"
++version = "0.2.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c90e86058a30d42a1a928dfb4b49bb33c98c3a2b4909492e6b0881cd94798ec2"
++dependencies = [
++ "erased-serde",
++ "inventory",
++ "once_cell",
++ "serde",
++ "typetag-impl",
++]
++
++[[package]]
++name = "typetag-impl"
++version = "0.2.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f153acc4e99a5f2a5aefa09fb078be54e26271b2813f6041200b224c098d8328"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.9",
++]
++
+ [[package]]
+ name = "ucd-trie"
+ version = "0.1.7"
+@@ -3884,6 +4338,12 @@ version = "0.0.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6d49784317cd0d1ee7ec5c716dd598ec5b4483ea832a2dced265471cc0f690ae"
+ 
++[[package]]
++name = "unwrap-infallible"
++version = "1.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e497bb1f828cc9fb236722c2eaa100dcf201563f38f4da6252357a59037adf31"
++
+ [[package]]
+ name = "url"
+ version = "2.5.8"
+@@ -3897,6 +4357,12 @@ dependencies = [
+  "serde_derive",
+ ]
+ 
++[[package]]
++name = "utf8-ranges"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7fcfc827f90e53a02eaef5e535ee14266c1d569214c6aa70133a624d8a3164ba"
++
+ [[package]]
+ name = "utf8_iter"
+ version = "1.0.4"
+@@ -4079,6 +4545,22 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "winapi"
++version = "0.3.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5c839a674fcd7a98952e593242ea400abe93992746761e38641405d28b00f419"
++dependencies = [
++ "winapi-i686-pc-windows-gnu",
++ "winapi-x86_64-pc-windows-gnu",
++]
++
++[[package]]
++name = "winapi-i686-pc-windows-gnu"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ac3b87c63620426dd9b991e5ce0329eff545bccbbb34f3be09ff6fb6ab51b7b6"
++
+ [[package]]
+ name = "winapi-util"
+ version = "0.1.11"
+@@ -4088,6 +4570,12 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "winapi-x86_64-pc-windows-gnu"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
++
+ [[package]]
+ name = "windows"
+ version = "0.62.2"
+@@ -4586,3 +5074,31 @@ name = "zmij"
+ version = "1.0.23"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
++
++[[package]]
++name = "zstd"
++version = "0.14.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ad5020ab8f27bfc0024ad0a07aed6bf022a16208f479686fbed4fdd0c85eb0b3"
++dependencies = [
++ "zstd-safe",
++]
++
++[[package]]
++name = "zstd-safe"
++version = "8.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5a9ea9cc2576c2fcc104e9cec04f46e3ede564f4fbc206831e4ef7e859a4140d"
++dependencies = [
++ "zstd-sys",
++]
++
++[[package]]
++name = "zstd-sys"
++version = "2.1.3+zstd.1.5.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f729a06d0257428fd9d997ac8db7e1407bd0262ab016b085b36bc52957c0052d"
++dependencies = [
++ "cc",
++ "pkg-config",
++]
+diff --git a/Cargo.toml b/Cargo.toml
+index 143dc933..55f3cfa1 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -52,6 +52,10 @@ homepage = "https://github.com/Rubentxu/CogniCode"
+ rust-version = "1.96.0"
+ 
+ [workspace.dependencies]
++# Search engine used only by the measurement harness that compares the text
++# index backends (crates/cognicode-core/benches/text_search.rs). It is a
++# dev-dependency of one crate and never reaches a published artifact.
++tantivy = "0.27"
+ # Benchmarks. MEDIDO 2026-10-04: `criterion = "0.5"` vivia solo en
+ # cognicode-core, y el segundo bench del workspace (ExplorerQL) no podia
+ # declararlo sin duplicar la version. Dos copias de una version de
+diff --git a/crates/cognicode-core/Cargo.toml b/crates/cognicode-core/Cargo.toml
+index 9f3f6d8e..da8c1553 100644
+--- a/crates/cognicode-core/Cargo.toml
++++ b/crates/cognicode-core/Cargo.toml
+@@ -206,6 +206,7 @@ serial_test.workspace = true
+ tempfile.workspace = true
+ filetime.workspace = true
+ criterion.workspace = true
++tantivy.workspace = true
+ 
+ [[bench]]
+ name = "graph_benchmarks"
+diff --git a/crates/cognicode-core/benches/support/mod.rs b/crates/cognicode-core/benches/support/mod.rs
+new file mode 100644
+index 00000000..51e84ccc
+--- /dev/null
++++ b/crates/cognicode-core/benches/support/mod.rs
+@@ -0,0 +1,6 @@
++//! Support code for the measurement harnesses of this crate.
++//!
++//! It is not part of the library: it exists so a bench can put an
++//! alternative behind the same contract and be compared with it.
++
++pub(crate) mod tantivy_backend;
+diff --git a/crates/cognicode-core/benches/support/tantivy_backend.rs b/crates/cognicode-core/benches/support/tantivy_backend.rs
+new file mode 100644
+index 00000000..14e6fbb9
+--- /dev/null
++++ b/crates/cognicode-core/benches/support/tantivy_backend.rs
+@@ -0,0 +1,291 @@
++//! A candidate index backed by a Tantivy index on disk, for the measurement
++//! harness.
++//!
++//! It answers the same question the trigram index answers — "can this file,
++//! as it was indexed, hold a match for this query?" — with a real inverted
++//! index: one document per file, one term per trigram, and one Boolean query
++//! per search. The terms are the same trigrams the product computes, so the
++//! set of candidate files is the set the trigram index answers, and the
++//! answers the search gives are the same answers.
++//!
++//! What this measures is the engine, not a different index: the same
++//! information (the trigrams of every file) held by an inverted index that
++//! lives on disk, is written in segments, and is published by commits. A
++//! word-level index would not answer the same question: a literal search
++//! matches inside a word, so a word-level index would drop matches that the
++//! unindexed search finds.
++
++use std::collections::{HashMap, HashSet};
++use std::path::{Path, PathBuf};
++use std::sync::{Arc, Mutex};
++
++use cognicode_core::application::services::text_index::{
++    CandidateIndex, FileStamp, GateVerdict, TextIndexConfig,
++};
++use tantivy::collector::DocSetCollector;
++use tantivy::query::{BooleanQuery, Occur, Query, TermQuery};
++use tantivy::schema::{
++    Field, IndexRecordOption, Schema, Term, TextFieldIndexing, TextOptions, Value, STORED, STRING,
++};
++use tantivy::{doc, Index, IndexReader, IndexWriter, ReloadPolicy, TantivyDocument};
++
++/// The memory the writer keeps while it works. The trigram index the product
++/// ships works in one thread, so this one works in one thread too, and the
++/// comparison is between the two engines and not between their thread counts.
++const WRITER_MEMORY_BUDGET: usize = 30 * 1024 * 1024;
++
++/// What the index knows about one file.
++struct DocState {
++    stamp: FileStamp,
++    /// The stamp was too close to the moment of indexing to be trusted.
++    racy: bool,
++}
++
++struct State {
++    writer: IndexWriter,
++    reader: IndexReader,
++    path_field: Field,
++    trigram_field: Field,
++    quiet_ns: i128,
++    docs: HashMap<PathBuf, DocState>,
++    /// The files the current walk went through.
++    seen: HashSet<PathBuf>,
++    /// The candidate set of the last query, with the alternatives it answers.
++    candidates: Option<(Vec<Vec<u32>>, HashSet<PathBuf>)>,
++    /// Whether the writer holds changes that no commit published yet.
++    pending: bool,
++    /// The number of the current walk.
++    walk: u64,
++}
++
++/// A candidate index that keeps its documents in a Tantivy index on disk.
++#[derive(Clone)]
++pub struct TantivyIndex {
++    state: Arc<Mutex<State>>,
++    directory: PathBuf,
++}
++
++impl TantivyIndex {
++    /// A new index in `directory`, which must not hold an index yet.
++    pub fn new(directory: &Path, config: &TextIndexConfig) -> Self {
++        std::fs::create_dir_all(directory).expect("index directory");
++        let mut schema_builder = Schema::builder();
++        // The path is one raw term, so a document can be deleted by the file
++        // it holds, and it is stored so the answer of a query can name it.
++        let path_field = schema_builder.add_text_field("path", STRING | STORED);
++        // The trigrams are terms: the field is tokenized on whitespace, and
++        // every token is one trigram written in decimal.
++        let trigram_field = schema_builder.add_text_field(
++            "trigrams",
++            TextOptions::default().set_indexing_options(
++                TextFieldIndexing::default()
++                    .set_tokenizer("whitespace")
++                    .set_index_option(IndexRecordOption::Basic),
++            ),
++        );
++        let schema = schema_builder.build();
++        let index = Index::create_in_dir(directory, schema).expect("index");
++        let writer: IndexWriter = index
++            .writer_with_num_threads(1, WRITER_MEMORY_BUDGET)
++            .expect("writer");
++        let reader = index
++            .reader_builder()
++            .reload_policy(ReloadPolicy::Manual)
++            .try_into()
++            .expect("reader");
++        Self {
++            state: Arc::new(Mutex::new(State {
++                writer,
++                reader,
++                path_field,
++                trigram_field,
++                quiet_ns: config.quiet_period.as_nanos() as i128,
++                docs: HashMap::new(),
++                seen: HashSet::new(),
++                candidates: None,
++                pending: false,
++                walk: 0,
++            })),
++            directory: directory.to_path_buf(),
++        }
++    }
++
++    /// The bytes the index occupies on disk: the footprint a persistent
++    /// engine has to keep, which the heap of an in-memory index does not.
++    pub fn disk_bytes(&self) -> u64 {
++        directory_size(&self.directory)
++    }
++}
++
++impl State {
++    /// Removes the document of `path`, if it has one.
++    ///
++    /// The deletion is queued and published with the next commit; a document
++    /// added after the deletion is not affected by it, so a file that
++    /// changed is replaced and not lost.
++    fn drop_document(&mut self, path: &Path) {
++        if self.docs.remove(path).is_none() {
++            return;
++        }
++        let term = Term::from_field_text(self.path_field, &path.to_string_lossy());
++        self.writer.delete_term(term);
++        self.pending = true;
++    }
++
++    /// The files that may hold a match for these alternatives.
++    ///
++    /// The answer is cached: a search asks the same question once per file,
++    /// and the index answers it once.
++    fn candidates(&mut self, alternatives: &[Vec<u32>]) -> HashSet<PathBuf> {
++        if let Some((cached, paths)) = &self.candidates
++            && cached == alternatives
++        {
++            return paths.clone();
++        }
++        let query = query_for(self.trigram_field, alternatives);
++        let searcher = self.reader.searcher();
++        let addresses = searcher
++            .search(&query, &DocSetCollector)
++            .expect("candidate search");
++        let mut paths = HashSet::with_capacity(addresses.len());
++        for address in addresses {
++            let Ok(document) = searcher.doc::<TantivyDocument>(address) else {
++                continue;
++            };
++            if let Some(path) = document
++                .get_first(self.path_field)
++                .and_then(|value| value.as_str())
++            {
++                paths.insert(PathBuf::from(path));
++            }
++        }
++        self.candidates = Some((alternatives.to_vec(), paths.clone()));
++        paths
++    }
++}
++
++/// The query that asks for the files holding every trigram of at least one
++/// alternative.
++fn query_for(field: Field, alternatives: &[Vec<u32>]) -> BooleanQuery {
++    let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::with_capacity(alternatives.len());
++    for alternative in alternatives {
++        let mut must: Vec<(Occur, Box<dyn Query>)> = Vec::with_capacity(alternative.len());
++        for trigram in alternative {
++            let term = Term::from_field_text(field, &trigram.to_string());
++            must.push((
++                Occur::Must,
++                Box::new(TermQuery::new(term, IndexRecordOption::Basic)),
++            ));
++        }
++        let clause: Box<dyn Query> = if must.len() == 1 {
++            must.pop().expect("one clause").1
++        } else {
++            Box::new(BooleanQuery::new(must))
++        };
++        clauses.push((Occur::Should, clause));
++    }
++    BooleanQuery::new(clauses)
++}
++
++/// The bytes of everything under `path`.
++fn directory_size(path: &Path) -> u64 {
++    let Ok(entries) = std::fs::read_dir(path) else {
++        return 0;
++    };
++    entries
++        .flatten()
++        .map(|entry| match entry.metadata() {
++            Ok(meta) if meta.is_dir() => directory_size(&entry.path()),
++            Ok(meta) => meta.len(),
++            Err(_) => 0,
++        })
++        .sum()
++}
++
++impl CandidateIndex for TantivyIndex {
++    fn begin_walk(&self) -> u64 {
++        let mut state = self.state.lock().expect("index");
++        state.walk += 1;
++        state.walk
++    }
++
++    fn judge(
++        &self,
++        path: &Path,
++        stamp: &FileStamp,
++        alternatives: &[Vec<u32>],
++        _walk: u64,
++    ) -> GateVerdict {
++        let mut state = self.state.lock().expect("index");
++        let known = state
++            .docs
++            .get(path)
++            .is_some_and(|doc| !doc.racy && doc.stamp == *stamp);
++        if !known {
++            return GateVerdict::Unknown;
++        }
++        state.seen.insert(path.to_path_buf());
++        if state.candidates(alternatives).contains(path) {
++            GateVerdict::Candidate
++        } else {
++            GateVerdict::NotCandidate
++        }
++    }
++
++    fn upsert(
++        &mut self,
++        path: PathBuf,
++        stamp: FileStamp,
++        observed_ns: i128,
++        trigrams: &[u32],
++        _walk: u64,
++    ) {
++        let mut state = self.state.lock().expect("index");
++        state.seen.insert(path.clone());
++        let racy = stamp.is_racy(observed_ns, state.quiet_ns);
++        state.drop_document(&path);
++        let text = trigrams
++            .iter()
++            .map(|trigram| trigram.to_string())
++            .collect::<Vec<_>>()
++            .join(" ");
++        let document = doc!(
++            state.path_field => path.to_string_lossy().to_string(),
++            state.trigram_field => text
++        );
++        state.writer.add_document(document).expect("add document");
++        state.docs.insert(path, DocState { stamp, racy });
++        state.pending = true;
++    }
++
++    fn remove(&mut self, path: &Path) {
++        let mut state = self.state.lock().expect("index");
++        state.drop_document(path);
++    }
++
++    fn documents(&self) -> usize {
++        self.state.lock().expect("index").docs.len()
++    }
++
++    fn end_search(&mut self, root: &Path, _walk: u64, complete: bool, narrowed: bool) {
++        let mut state = self.state.lock().expect("index");
++        if complete && narrowed {
++            let gone: Vec<PathBuf> = state
++                .docs
++                .keys()
++                .filter(|path| path.starts_with(root) && !state.seen.contains(*path))
++                .cloned()
++                .collect();
++            for path in gone {
++                state.drop_document(&path);
++            }
++        }
++        state.seen.clear();
++        state.candidates = None;
++        if state.pending {
++            state.writer.commit().expect("commit");
++            state.reader.reload().expect("reload");
++            state.pending = false;
++        }
++    }
++}
+diff --git a/crates/cognicode-core/benches/text_search.rs b/crates/cognicode-core/benches/text_search.rs
+index 65c4398d..c92dd560 100644
+--- a/crates/cognicode-core/benches/text_search.rs
++++ b/crates/cognicode-core/benches/text_search.rs
+@@ -11,6 +11,11 @@
+ //! rewrite files. `SEARCH_RUNS` sets the timed runs per row (default 3) and
+ //! `SEARCH_QUERIES` the queries per class (default 20).
+ //!
++//! `SEARCH_BACKEND` chooses the index the harness measures: `trigram` (the
++//! default, the index the product ships) or `tantivy` (the alternative, an
++//! inverted index on disk behind the same contract). Both are measured on
++//! the same corpus, with the same queries, in the same rows.
++//!
+ //! Queries are drawn from the corpus: words that occur in a few files, in
+ //! some and in many, plus a word that occurs in none, so the classes mean the
+ //! same on every corpus. Rows:
+@@ -21,6 +26,8 @@
+ //!   every file, and the heap the index retains afterwards.
+ //! - `one file changed`: a file is rewritten and then searched for a word
+ //!   that is not in it; only the search is timed.
++//! - `one file changed, re-indexed`: the same file, quiet again, so the
++//!   search has to re-index it; the reindexing is inside the timing.
+ //!
+ //! Every answer of the indexed service is compared with the plain one; the
+ //! harness stops if one differs.
+@@ -31,6 +38,7 @@ use std::fs;
+ use std::hint::black_box;
+ use std::path::{Path, PathBuf};
+ use std::sync::Arc;
++use std::sync::OnceLock;
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ use std::time::Instant;
+ 
+@@ -42,6 +50,9 @@ use cognicode_core::infrastructure::verification::RustVerifier;
+ use cognicode_core::interface::mcp::security::InputValidator;
+ use ignore::WalkBuilder;
+ 
++mod support;
++use support::tantivy_backend::TantivyIndex;
++
+ struct Counting;
+ static LIVE: AtomicUsize = AtomicUsize::new(0);
+ 
+@@ -86,7 +97,72 @@ fn env_usize(name: &str, default: usize) -> usize {
+         .unwrap_or(default)
+ }
+ 
+-fn service(root: &Path, index: Option<TextIndexConfig>) -> FileOperationsService {
++/// The resident set of this process, in bytes.
++///
++/// The counting allocator sees the heap; an index that maps its files from
++/// disk holds pages the allocator never sees, so both numbers are needed to
++/// compare an index in memory with an index on disk.
++fn rss_bytes() -> u64 {
++    std::fs::read_to_string("/proc/self/status")
++        .ok()
++        .and_then(|status| {
++            status.lines().find_map(|line| {
++                line.strip_prefix("VmRSS:").and_then(|value| {
++                    value
++                        .split_whitespace()
++                        .next()
++                        .and_then(|kilobytes| kilobytes.parse::<u64>().ok())
++                })
++            })
++        })
++        .map(|kilobytes| kilobytes * 1024)
++        .unwrap_or(0)
++}
++
++/// Which index the harness measures.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++enum Backend {
++    /// The index the product ships: trigrams in memory.
++    Trigram,
++    /// The alternative: an inverted index on disk, behind the same contract.
++    Tantivy,
++}
++
++/// The backend this run measures, chosen with `SEARCH_BACKEND`.
++fn backend() -> Backend {
++    static BACKEND: OnceLock<Backend> = OnceLock::new();
++    *BACKEND.get_or_init(|| {
++        match std::env::var("SEARCH_BACKEND").unwrap_or_default().as_str() {
++            "tantivy" => Backend::Tantivy,
++            _ => Backend::Trigram,
++        }
++    })
++}
++
++/// Where the alternative backend keeps the index of every service it builds.
++struct IndexDirs {
++    root: PathBuf,
++    next: usize,
++}
++
++impl IndexDirs {
++    fn new(root: PathBuf) -> Self {
++        Self { root, next: 0 }
++    }
++
++    /// The directory of the next index.
++    fn next_dir(&mut self) -> PathBuf {
++        let dir = self.root.join(format!("index-{}", self.next));
++        self.next += 1;
++        dir
++    }
++}
++
++fn service(
++    root: &Path,
++    index: Option<TextIndexConfig>,
++    dirs: &mut IndexDirs,
++) -> (FileOperationsService, Option<TantivyIndex>) {
+     let service = FileOperationsService::new(
+         root.to_string_lossy().to_string(),
+         Arc::new(InputValidator::new().with_workspace(vec![root.to_path_buf()])),
+@@ -94,8 +170,16 @@ fn service(root: &Path, index: Option<TextIndexConfig>) -> FileOperationsService
+         Arc::new(TreeSitterSyntaxAnalysis::new()),
+     );
+     match index {
+-        Some(config) => service.with_text_index(config),
+-        None => service,
++        None => (service, None),
++        Some(config) => match backend() {
++            Backend::Trigram => (service.with_text_index(config), None),
++            Backend::Tantivy => {
++                let dir = dirs.next_dir();
++                let index = TantivyIndex::new(&dir, &config);
++                let handle = index.clone();
++                (service.with_candidate_index(config, Box::new(index)), Some(handle))
++            }
++        },
+     }
+ }
+ 
+@@ -303,7 +387,8 @@ fn main() {
+     let runs = env_usize("SEARCH_RUNS", 3);
+     let per_class = env_usize("SEARCH_QUERIES", 20);
+     println!(
+-        "text_search: runs={runs} queries/class={per_class} max_results={MAX_RESULTS} load at start: {}",
++        "text_search: backend={:?} runs={runs} queries/class={per_class} max_results={MAX_RESULTS} load at start: {}",
++        backend(),
+         std::fs::read_to_string("/proc/loadavg")
+             .map(|s| s.split_whitespace().take(3).collect::<Vec<_>>().join(" "))
+             .unwrap_or_default()
+@@ -344,11 +429,14 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
+     let mut indexed_us: HashMap<&str, Vec<Vec<f64>>> = HashMap::new();
+     let mut cold_s = Vec::new();
+     let mut heap = Vec::new();
++    let mut rss = Vec::new();
+     let mut shares: HashMap<&str, (usize, usize, usize, usize, usize)> = HashMap::new();
+     let mut not_used: HashMap<&str, String> = HashMap::new();
+     let mut warm_cold_check = 0usize;
++    let mut dirs = IndexDirs::new(scratch.path().join("indexes"));
++    let mut warm_index: Option<TantivyIndex> = None;
+     for _ in 0..runs {
+-        let plain = service(&root, None);
++        let plain = service(&root, None, &mut dirs).0;
+         let mut reference = Vec::with_capacity(all.len());
+         for query in &all {
+             let (us, result) = timed(&plain, &query.request);
+@@ -357,13 +445,16 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
+         }
+ 
+         let before = LIVE.load(Ordering::Relaxed);
+-        let indexed = service(&root, Some(TextIndexConfig::default()));
++        let rss_before = rss_bytes();
++        let (indexed, handle) = service(&root, Some(TextIndexConfig::default()), &mut dirs);
++        warm_index = handle;
+         let start = Instant::now();
+         let first = indexed
+             .search_content(request("zq_cold_build".to_string(), false, false))
+             .expect("cold search");
+         cold_s.push(start.elapsed().as_secs_f64());
+         heap.push(LIVE.load(Ordering::Relaxed).saturating_sub(before));
++        rss.push(rss_bytes().saturating_sub(rss_before));
+         let cold_report = first.text_index.expect("report");
+         warm_cold_check = cold_report.indexed_now;
+ 
+@@ -390,7 +481,7 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
+     }
+ 
+     println!(
+-        "  cold             {} s (runs: {:?}), {warm_cold_check} files indexed, heap retained {:.1} MiB = {:.0} B/file",
++        "  cold             {} s (runs: {:?}), {warm_cold_check} files indexed, heap retained {:.1} MiB = {:.0} B/file, rss retained {:.1} MiB",
+         range(&cold_s),
+         cold_s
+             .iter()
+@@ -398,7 +489,14 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
+             .collect::<Vec<_>>(),
+         heap[0] as f64 / (1024.0 * 1024.0),
+         heap[0] as f64 / file_count.max(1) as f64,
++        rss[0] as f64 / (1024.0 * 1024.0),
+     );
++    if let Some(index) = &warm_index {
++        println!(
++            "  index on disk    {:.1} MiB (the footprint an index on disk has to keep)",
++            index.disk_bytes() as f64 / (1024.0 * 1024.0),
++        );
++    }
+     println!(
+         "  {:<14} {:>10} {:>21} {:>21}   {:>21} {:>21}   index: used / skipped / candidates / read-now (per query)",
+         "class", "queries", "plain p50 us", "plain p95 us", "indexed p50 us", "indexed p95 us"
+@@ -440,8 +538,8 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
+     }
+ 
+     // One file changed, then a search that does not match it.
+-    let plain = service(&root, None);
+-    let indexed = service(&root, Some(TextIndexConfig::default()));
++    let plain = service(&root, None, &mut dirs).0;
++    let (indexed, _) = service(&root, Some(TextIndexConfig::default()), &mut dirs);
+     let probe = request("zq_cold_build".to_string(), false, false);
+     indexed.search_content(probe.clone()).expect("warm up");
+     let mut touched_plain = Vec::new();
+@@ -465,4 +563,23 @@ fn corpus(source: &Path, runs: usize, per_class: usize) {
+         "  one file changed (search only, {} samples): plain p50 {p50:.0} p95 {p95:.0} us; indexed p50 {i50:.0} p95 {i95:.0} us",
+         runs * 20
+     );
++
++    // The same file, quiet again: the search has to re-index it, and the
++    // reindexing is inside the timing. The quiet period is what the index
++    // waits before it trusts a stamp, so the wait is part of the cost of
++    // this row and is not timed.
++    let mut reindexed = Vec::new();
++    for n in 0..3 {
++        let path = &files[(n * 37) % files.len()];
++        if let Ok(mut text) = fs::read_to_string(path) {
++            text.push_str(&format!("\n// touched again {n}\n"));
++            fs::write(path, text).expect("rewrite");
++        }
++        std::thread::sleep(std::time::Duration::from_millis(2100));
++        reindexed.push(timed(&indexed, &probe).0);
++    }
++    let (r50, r95) = summarise(reindexed);
++    println!(
++        "  one file changed, re-indexed (search and reindex, 3 samples): indexed p50 {r50:.0} p95 {r95:.0} us"
++    );
+ }
+diff --git a/crates/cognicode-core/src/application/services/file_operations.rs b/crates/cognicode-core/src/application/services/file_operations.rs
+index fac40725..953f6e0f 100644
+--- a/crates/cognicode-core/src/application/services/file_operations.rs
++++ b/crates/cognicode-core/src/application/services/file_operations.rs
+@@ -311,7 +311,7 @@ pub struct FileOperationsService {
+ 
+     /// Lets a content search skip files that cannot hold a match; shared by
+     /// clones, absent unless [`FileOperationsService::with_text_index`] set it.
+-    text_index: Option<SharedTextIndex>,
++    pub(crate) text_index: Option<SharedTextIndex>,
+ }
+ 
+ impl FileOperationsService {
+diff --git a/crates/cognicode-core/src/application/services/indexed_search.rs b/crates/cognicode-core/src/application/services/indexed_search.rs
+index dd1977f7..a8856c2b 100644
+--- a/crates/cognicode-core/src/application/services/indexed_search.rs
++++ b/crates/cognicode-core/src/application/services/indexed_search.rs
+@@ -15,8 +15,8 @@ use parking_lot::RwLock;
+ 
+ use crate::application::dto::TextIndexReport;
+ use crate::application::services::text_index::{
+-    FileStamp, GateVerdict, MAX_INDEXED_BYTES, TOKENIZER_VERSION, TextIndex, TextIndexConfig,
+-    TrigramPlan, plan_literal, plan_regex, trigrams_of,
++    CandidateIndex, FileStamp, GateVerdict, MAX_INDEXED_BYTES, TOKENIZER_VERSION, TextIndex,
++    TextIndexConfig, TrigramPlan, plan_literal, plan_regex, trigrams_of,
+ };
+ use crate::domain::value_objects::file_time::epoch_nanos;
+ 
+@@ -24,7 +24,7 @@ use crate::domain::value_objects::file_time::epoch_nanos;
+ /// what stays out of it.
+ #[derive(Clone)]
+ pub(crate) struct SharedTextIndex {
+-    index: Arc<RwLock<TextIndex>>,
++    index: Arc<RwLock<dyn CandidateIndex>>,
+     config: Arc<TextIndexConfig>,
+ }
+ 
+@@ -67,10 +67,17 @@ pub(crate) struct IndexedWalk<'a> {
+ 
+ impl SharedTextIndex {
+     pub(crate) fn new(config: TextIndexConfig) -> Self {
++        let index = TextIndex::with_quiet_period(config.quiet_period);
++        Self::with_index(config, Box::new(index))
++    }
++
++    /// The same shared index, with another candidate index behind it.
++    ///
++    /// The product wires the trigram index; this is how the measurement
++    /// harness puts a different engine behind the same contract.
++    pub(crate) fn with_index(config: TextIndexConfig, index: Box<dyn CandidateIndex>) -> Self {
+         Self {
+-            index: Arc::new(RwLock::new(TextIndex::with_quiet_period(
+-                config.quiet_period,
+-            ))),
++            index: Arc::new(RwLock::new(index)),
+             config: Arc::new(config),
+         }
+     }
+@@ -78,7 +85,7 @@ impl SharedTextIndex {
+     /// The number of files the index holds a document for.
+     #[cfg(test)]
+     pub(crate) fn documents(&self) -> usize {
+-        self.index.read().len()
++        self.index.read().documents()
+     }
+ 
+     /// The policy the index was built with.
+@@ -212,13 +219,16 @@ impl<'a> IndexedWalk<'a> {
+     /// index.
+     ///
+     /// When the walk covered everything under `root` (`complete`: nothing
+-    /// truncated, unread or filtered out), the documents it did not go
+-    /// through are for files that are gone, and they are dropped.
++    /// truncated, unread or filtered out) and the query could be narrowed,
++    /// the documents it did not go through are for files that are gone, and
++    /// they are dropped.
+     pub(crate) fn finish(self, root: &Path, complete: bool) -> Option<TextIndexReport> {
+         let shared = self.shared?;
+-        if complete && self.alternatives.is_some() {
+-            shared.index.write().sweep(root, self.walk);
+-        }
++        let narrowed = self.alternatives.is_some();
++        shared
++            .index
++            .write()
++            .end_search(root, self.walk, complete, narrowed);
+         Some(self.report)
+     }
+ }
+diff --git a/crates/cognicode-core/src/application/services/mod.rs b/crates/cognicode-core/src/application/services/mod.rs
+index 6f368433..ffd122f1 100644
+--- a/crates/cognicode-core/src/application/services/mod.rs
++++ b/crates/cognicode-core/src/application/services/mod.rs
+@@ -18,6 +18,8 @@ pub(crate) mod indexed_search;
+ pub mod text_index;
+ // Cuando un corpus merece el indice, y cuando no: decision pura.
+ pub mod text_index_policy;
++// Como se enchufa un indice de candidatos en la busqueda de contenido.
++pub(crate) mod text_index_wiring;
+ // Lo que el servicio recuerda de cada fichero leido (TASK-228).
+ pub(crate) mod file_facts_cache;
+ pub mod file_operations;
+diff --git a/crates/cognicode-core/src/application/services/text_index.rs b/crates/cognicode-core/src/application/services/text_index.rs
+index 23e65fa4..b15fb4e6 100644
+--- a/crates/cognicode-core/src/application/services/text_index.rs
++++ b/crates/cognicode-core/src/application/services/text_index.rs
+@@ -298,7 +298,7 @@ fn literal_text(bytes: &[u8], from_start: bool) -> Option<&str> {
+ /// written, renamed over, `chmod`ed or `chown`ed, so a file that became
+ /// unreadable is not mistaken for the file that was indexed.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+-pub(crate) struct FileStamp {
++pub struct FileStamp {
+     /// Length in bytes.
+     pub len: u64,
+     /// Last modification, in nanoseconds since the Unix epoch.
+@@ -313,7 +313,7 @@ impl FileStamp {
+     /// write within the clock's resolution of the last one leaves the same
+     /// stamp. True while less than `quiet_ns` separates the last change from
+     /// `observed_ns`.
+-    pub(crate) fn is_racy(&self, observed_ns: i128, quiet_ns: i128) -> bool {
++    pub fn is_racy(&self, observed_ns: i128, quiet_ns: i128) -> bool {
+         self.modified_ns
+             .max(self.changed_ns)
+             .saturating_add(quiet_ns)
+@@ -323,7 +323,7 @@ impl FileStamp {
+ 
+ /// What the index says about one file for one plan.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+-pub(crate) enum GateVerdict {
++pub enum GateVerdict {
+     /// The file, as indexed, can hold a match: read it and verify.
+     Candidate,
+     /// The file, as indexed, cannot hold a match: it need not be read.
+@@ -332,6 +332,69 @@ pub(crate) enum GateVerdict {
+     Unknown,
+ }
+ 
++/// A derived index that decides which files a content search has to read.
++///
++/// The index never answers a search. It says which files *may* hold a match,
++/// and the search reads those and verifies them with the same matcher the
++/// unindexed search uses, so every match, offset and context line comes from
++/// the file and not from the index. A file the index cannot vouch for is
++/// read, which is exactly what the unindexed search does.
++///
++/// The query reaches the index as its alternatives: each one is the set of
++/// trigrams that every match of that alternative has to hold. An
++/// implementation is free to keep the trigrams wherever it wants (in memory,
++/// on disk, in another engine); the contract it has to keep is the verdict,
++/// and a file the index calls a candidate is one the search reads and
++/// verifies.
++///
++/// The product ships the trigram index ([`TextIndex`]). This port exists so a
++/// measurement harness can put a different engine behind the same contract
++/// and be compared with it; it is not a second way of answering a search.
++pub trait CandidateIndex: Send + Sync {
++    /// Starts a walk: the number every file the walk goes through is marked
++    /// with, so that the index can tell what the walk did not see.
++    fn begin_walk(&self) -> u64;
++
++    /// What the index says about `path`, as it is now (`stamp`), for a query
++    /// with these alternatives.
++    ///
++    /// A file that is not indexed, whose stamp changed, or whose stamp is too
++    /// recent to trust is [`GateVerdict::Unknown`].
++    fn judge(
++        &self,
++        path: &Path,
++        stamp: &FileStamp,
++        alternatives: &[Vec<u32>],
++        walk: u64,
++    ) -> GateVerdict;
++
++    /// Records what `path` held when it had `stamp`, replacing any earlier
++    /// document for it. `observed_ns` is when the stamp was taken; `trigrams`
++    /// are the sorted, distinct trigrams of the content read after it.
++    fn upsert(
++        &mut self,
++        path: PathBuf,
++        stamp: FileStamp,
++        observed_ns: i128,
++        trigrams: &[u32],
++        walk: u64,
++    );
++
++    /// Drops the document of `path`, if any.
++    fn remove(&mut self, path: &Path);
++
++    /// The number of documents the index holds.
++    fn documents(&self) -> usize;
++
++    /// Ends the search.
++    ///
++    /// `complete` says the walk covered everything under `root`, and
++    /// `narrowed` says the query could be narrowed; with both, the documents
++    /// of the files the walk did not go through are for files that are gone,
++    /// and the index drops them.
++    fn end_search(&mut self, root: &Path, walk: u64, complete: bool, narrowed: bool);
++}
++
+ struct Doc {
+     id: u32,
+     stamp: FileStamp,
+@@ -503,6 +566,86 @@ impl TextIndex {
+     }
+ }
+ 
++impl CandidateIndex for TextIndex {
++    fn begin_walk(&self) -> u64 {
++        TextIndex::begin_walk(self)
++    }
++
++    fn judge(
++        &self,
++        path: &Path,
++        stamp: &FileStamp,
++        alternatives: &[Vec<u32>],
++        walk: u64,
++    ) -> GateVerdict {
++        TextIndex::judge(self, path, stamp, alternatives, walk)
++    }
++
++    fn upsert(
++        &mut self,
++        path: PathBuf,
++        stamp: FileStamp,
++        observed_ns: i128,
++        trigrams: &[u32],
++        walk: u64,
++    ) {
++        TextIndex::upsert(self, path, stamp, observed_ns, trigrams, walk);
++    }
++
++    fn remove(&mut self, path: &Path) {
++        TextIndex::remove(self, path);
++    }
++
++    fn documents(&self) -> usize {
++        self.docs.len()
++    }
++
++    fn end_search(&mut self, root: &Path, walk: u64, complete: bool, narrowed: bool) {
++        if complete && narrowed {
++            self.sweep(root, walk);
++        }
++    }
++}
++
++impl<T: CandidateIndex + ?Sized> CandidateIndex for Box<T> {
++    fn begin_walk(&self) -> u64 {
++        (**self).begin_walk()
++    }
++
++    fn judge(
++        &self,
++        path: &Path,
++        stamp: &FileStamp,
++        alternatives: &[Vec<u32>],
++        walk: u64,
++    ) -> GateVerdict {
++        (**self).judge(path, stamp, alternatives, walk)
++    }
++
++    fn upsert(
++        &mut self,
++        path: PathBuf,
++        stamp: FileStamp,
++        observed_ns: i128,
++        trigrams: &[u32],
++        walk: u64,
++    ) {
++        (**self).upsert(path, stamp, observed_ns, trigrams, walk);
++    }
++
++    fn remove(&mut self, path: &Path) {
++        (**self).remove(path);
++    }
++
++    fn documents(&self) -> usize {
++        (**self).documents()
++    }
++
++    fn end_search(&mut self, root: &Path, walk: u64, complete: bool, narrowed: bool) {
++        (**self).end_search(root, walk, complete, narrowed);
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/crates/cognicode-core/src/application/services/text_index_wiring.rs b/crates/cognicode-core/src/application/services/text_index_wiring.rs
+new file mode 100644
+index 00000000..731aa383
+--- /dev/null
++++ b/crates/cognicode-core/src/application/services/text_index_wiring.rs
+@@ -0,0 +1,32 @@
++//! Wiring a candidate index into the content search.
++//!
++//! The service owns the search; the index only says which files the search
++//! has to read. This module is the seam between the two: the product wires
++//! the trigram index ([`super::text_index::TextIndex`]) and the measurement
++//! harness can wire another index behind the same contract, so the two can be
++//! compared on the same corpus with the same queries.
++
++use crate::application::services::file_operations::FileOperationsService;
++use crate::application::services::indexed_search::SharedTextIndex;
++use crate::application::services::text_index::{CandidateIndex, TextIndexConfig};
++
++impl FileOperationsService {
++    /// The same service, with an index that decides which files a content
++    /// search has to read.
++    ///
++    /// The index is a candidate index: it says which files may hold a match,
++    /// and the search reads and verifies them with the matcher the unindexed
++    /// search uses, so the answer does not depend on which index is wired.
++    ///
++    /// The policy (`config`) is the same one the trigram index is built with:
++    /// it says which files stay out of the index and how long a file has to
++    /// be quiet before its stamp is trusted.
++    pub fn with_candidate_index(
++        mut self,
++        config: TextIndexConfig,
++        index: Box<dyn CandidateIndex>,
++    ) -> Self {
++        self.text_index = Some(SharedTextIndex::with_index(config, index));
++        self
++    }
++}
