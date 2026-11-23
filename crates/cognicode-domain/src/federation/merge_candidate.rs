@@ -13,7 +13,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::federation::federated_node::FederatedNode;
+use crate::federation::federated_node::FederatedNode;
 
 /// A heuristic suggestion that two nodes might be the same
 /// real-world entity. Constructed by the
@@ -88,15 +88,15 @@ impl MergeCandidate {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::generic_graph::GraphNode;
-    use crate::domain::value_objects::SpaceId;
-    use crate::domain::value_objects::node_kind::NodeKind;
+    use crate::aggregates::generic_graph::GraphNode;
+    use crate::value_objects::SpaceId;
+    use crate::value_objects::node_kind::NodeKind;
 
     fn make_node(id: &str, label: &str) -> FederatedNode {
         FederatedNode::new(
             GraphNode::builder(
                 id,
-                NodeKind::Symbol(crate::domain::value_objects::SymbolKind::Function),
+                NodeKind::Symbol(crate::value_objects::SymbolKind::Function),
             )
             .label(label)
             .build(),

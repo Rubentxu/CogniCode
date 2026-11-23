@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use super::FindingKind;
 use super::finding::{CausalStepKind, EvidenceClass};
 use super::grounding::GroundingRef;
-use crate::domain::kernel_ids::EntityId;
+use crate::kernel_ids::EntityId;
 
 /// What kind of analysis produced a piece of evidence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -162,7 +162,7 @@ impl DetectorOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::kernel_ids::FactId;
+    use crate::kernel_ids::FactId;
 
     #[test]
     fn evidence_kind_classes_are_ordered_by_strength() {

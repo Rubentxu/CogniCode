@@ -43,7 +43,7 @@ pub mod scope;
 pub mod semantic_model;
 pub mod verifier;
 
-pub use crate::domain::kernel_ids::{EntityId, EvidenceId, FactId};
+pub use crate::kernel_ids::{EntityId, EvidenceId, FactId};
 pub use admission::{
     AdmissionError, AdmissionRef, AdmissionSource, AdmittedDetector, AdmittedDetectorRecord,
     ApprovalVerifier, DetectorAdmission, DetectorVersion, EligibleSourceVerifier, ExecutionPermit,
