@@ -164,6 +164,7 @@ mod no_dead_rig_surface;
 mod one_dto_per_shape;
 mod one_owner_for_the_graph_questions;
 mod one_owner_for_the_impact_question;
+mod one_owner_for_the_shortest_path;
 mod one_published_column_base;
 mod only_the_verdict_owner_publishes_complete;
 mod project_insights_requires_a_ranking_signal;
