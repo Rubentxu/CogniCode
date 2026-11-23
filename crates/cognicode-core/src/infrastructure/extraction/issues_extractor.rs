@@ -69,6 +69,8 @@ use crate::infrastructure::git::commit_issue_parser::{
     CommitIssueRef, CommitRefKind, issue_node_id_for_commit, parse_commit_issue_refs,
 };
 #[cfg(feature = "multimodal")]
+use crate::infrastructure::git::git_command::GitCommand;
+#[cfg(feature = "multimodal")]
 use crate::infrastructure::github::client::{GitHubClient, GitHubError, IssueState, RawIssue};
 
 #[cfg(feature = "multimodal")]
@@ -384,12 +386,13 @@ fn map_github_error(e: GitHubError) -> SourceExtractorError {
 /// responsible for validating the path.
 #[cfg(feature = "multimodal")]
 fn run_git_log(dir: &PathBuf) -> std::io::Result<String> {
-    let output = std::process::Command::new("git")
-        .arg("log")
-        .arg("--all")
-        .arg("--pretty=format:%H%x1f%s%x1f%b")
-        .current_dir(dir)
-        .output()?;
+    // The ONE hardened constructor: no shell, the monitor off, no
+    // optional locks.
+    let output = GitCommand::new().in_dir(dir).output(&[
+        "log",
+        "--all",
+        "--pretty=format:%H%x1f%s%x1f%b",
+    ])?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         return Err(std::io::Error::other(format!(
@@ -405,10 +408,9 @@ fn run_git_log(dir: &PathBuf) -> std::io::Result<String> {
 /// falls back to `unknown/unknown`).
 #[cfg(feature = "multimodal")]
 fn read_origin_remote(dir: &PathBuf) -> Option<(String, String)> {
-    let output = std::process::Command::new("git")
-        .args(["remote", "get-url", "origin"])
-        .current_dir(dir)
-        .output()
+    let output = GitCommand::new()
+        .in_dir(dir)
+        .output(&["remote", "get-url", "origin"])
         .ok()?;
     if !output.status.success() {
         return None;

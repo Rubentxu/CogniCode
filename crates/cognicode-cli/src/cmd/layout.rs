@@ -1019,9 +1019,14 @@ pub fn cmd_plugin_add(home: &CognicodeHome, plugin: &str, from_url: Option<&str>
             .parent()
             .ok_or_else(|| anyhow!("plugin_dir has no parent"))?;
         std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
-        let output = std::process::Command::new("git")
-            .args(["clone", "--depth=1", url, &plugin_dir.to_string_lossy()])
-            .output()
+        // The ONE hardened constructor. The URL is the user's, so it
+        // travels behind `--end-of-options`: Git reads it as the
+        // repository to clone and never as an option.
+        let output = cognicode_core::infrastructure::git::GitCommand::new()
+            .output_with_operands(
+                &["clone", "--depth=1"],
+                &[url, &plugin_dir.to_string_lossy()],
+            )
             .with_context(|| format!("git clone {url}"))?;
         if !output.status.success() {
             return Err(anyhow!(
