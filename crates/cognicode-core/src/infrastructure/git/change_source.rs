@@ -13,7 +13,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::application::context_pack::change::input::{
     ChangeBytes, ChangeScope, ChangeSource, Content, FileDelta, MAX_CHANGED_FILES, MAX_FILE_BYTES,
@@ -23,7 +22,7 @@ use crate::domain::scm::{
     BlobRead, Change, ChangeKind, ChangeReader, ChangeSet, ContentDigest, PathKey, RevisionReader,
     ScmError, SourceRef, WorkingCopyReader,
 };
-use crate::infrastructure::git::GitScmAdapter;
+use crate::infrastructure::git::{GitCommand, GitScmAdapter};
 
 /// Where the head side of a change set keeps its bytes.
 enum HeadSide {
@@ -299,11 +298,9 @@ impl ChangeSource for GitChangeSource {
 /// workspace relative to it. A directory that Git does not place in a
 /// repository is its own top level, so the reads that follow name the cause.
 pub(crate) fn locate_repository(workspace: &Path) -> (PathBuf, String) {
-    let answer = Command::new("git")
-        .arg("-C")
-        .arg(workspace)
-        .args(["rev-parse", "--show-toplevel", "--show-prefix"])
-        .output()
+    let answer = GitCommand::new()
+        .in_repo(workspace)
+        .output(&["rev-parse", "--show-toplevel", "--show-prefix"])
         .ok()
         .filter(|output| output.status.success())
         .and_then(|output| String::from_utf8(output.stdout).ok());
