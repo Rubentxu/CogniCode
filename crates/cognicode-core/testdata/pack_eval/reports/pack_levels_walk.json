@@ -1,0 +1,96 @@
+{
+  "binary": "target/debug/cognicode-mcp",
+  "load_before": 4.82080078125,
+  "cores": 12,
+  "tasks": {
+    "architecture": {
+      "question": "who depends on `hub`",
+      "pack_only": {
+        "calls": 1,
+        "bytes": 25559,
+        "success": false,
+        "facts_found": "8/12",
+        "state": "partial",
+        "stop_verdict": "keep_going",
+        "links_offered": [
+          "continue",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ]
+      },
+      "pack_links": {
+        "calls": 2,
+        "bytes": 31557,
+        "success": true,
+        "facts_found": "12/12",
+        "followed": [
+          {
+            "rel": "trace-consumers",
+            "tool": "trace",
+            "authority": "read"
+          }
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going"
+      },
+      "files": {
+        "calls": 6,
+        "bytes": 779,
+        "success": true,
+        "facts_found": "12/12",
+        "files_read": 5
+      }
+    },
+    "bug": {
+      "question": "`hub` returns the wrong value: read the code that is at fault",
+      "pack_only": {
+        "calls": 1,
+        "bytes": 23737,
+        "success": true,
+        "facts_found": "1/1",
+        "state": "partial",
+        "stop_verdict": "keep_going",
+        "links_offered": [
+          "continue",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ]
+      },
+      "pack_links": {
+        "calls": 2,
+        "bytes": 24849,
+        "success": true,
+        "facts_found": "1/1",
+        "followed": [
+          {
+            "rel": "read-range",
+            "tool": "read_file",
+            "authority": "read"
+          }
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going"
+      },
+      "files": {
+        "calls": 6,
+        "bytes": 779,
+        "success": true,
+        "facts_found": "1/1",
+        "files_read": 5
+      }
+    }
+  },
+  "load_after": 4.82080078125
+}
