@@ -1,4 +1,4 @@
-# ADR-067: The published API of `cognicode-core` stays consumable
+# ADR-069: The published API of `cognicode-core` stays consumable
 
 **Status**: PROPOSED  
 **Date**: 2026-11-23  
@@ -53,7 +53,7 @@ say so. The shim has to live where the boundary allows it.
 The inventory itself — every break with its route, its old and new
 signature, the commit that broke it, the consumer it breaks, and the
 reachability breakdown with the module list of each cause — is
-[`ADR-067-published-api-break-inventory.md`](ADR-067-published-api-break-inventory.md).
+[`ADR-069-published-api-break-inventory.md`](ADR-069-published-api-break-inventory.md).
 This section says what the inventory says; the companion says where every
 number came from.
 

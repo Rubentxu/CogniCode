@@ -1,13 +1,13 @@
-# ADR-067 (companion): the published-API break inventory
+# ADR-069 (companion): the published-API break inventory
 
 **Status**: PROPOSED — companion to
-[`ADR-067-published-api-compatibility.md`](ADR-067-published-api-compatibility.md)
+[`ADR-069-published-api-compatibility.md`](ADR-069-published-api-compatibility.md)
 **Date**: 2026-11-23
 **Task**: CGH-209 (COG-ARC-12)
 
 ## Why this document exists
 
-[ADR-067](ADR-067-published-api-compatibility.md) decides **how** the core
+[ADR-069](ADR-069-published-api-compatibility.md) decides **how** the core
 keeps the published API consumable. This document holds the **evidence**
 that decision rests on, inside the repository:
 
@@ -101,7 +101,7 @@ struct with its published three fields at its published path, and the
 scope lives in a new variant of `ArchitectureConstraintKind`
 (`ScopedLayerDependency`), so a consumer that builds the published rule
 keeps compiling **and keeps the verdict it had**. That is the decision
-of row 7 of ADR-067.
+of row 7 of ADR-069.
 
 ### The breaks that no consumer of this repository names
 
@@ -139,7 +139,7 @@ items of a module that is still in the source but is no longer published
 (private, or behind a feature), because for all of them the compiler
 says the same thing.
 
-ADR-067 groups the third class under "the module is gone" (it reads
+ADR-069 groups the third class under "the module is gone" (it reads
 347 / 498 / 10). The two readings count the same 855 paths; they differ
 in where the unresolved-import class is attributed — here the class is
 attributed by the state of the module that declared the path, which is
@@ -371,7 +371,7 @@ The **500** paths that still do not resolve are the ones that need a
 coordinated release: the code the chain moved out of the core into
 `cognicode-governed-improvement` (which depends on the core, so the core
 cannot re-export it), the code the chain deleted, and the code the chain
-gated behind a feature the default build does not ask for. ADR-067 names
+gated behind a feature the default build does not ask for. ADR-069 names
 each of them, with the decision taken for it.
 
 ---
@@ -540,7 +540,7 @@ checkout itself is as it was found.
 ## What this document does not claim
 
 * It does not claim that a release of the core breaks nobody: the 500
-  paths that still do not resolve need the coordinated release ADR-067
+  paths that still do not resolve need the coordinated release ADR-069
   describes.
 * It does not claim that the probe is exhaustive of what a consumer may
   write: it probes the **published paths**, not every expression a
