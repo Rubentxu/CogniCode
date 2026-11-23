@@ -50,6 +50,13 @@ say so. The shim has to live where the boundary allows it.
 
 ### The measured inventory
 
+The inventory itself — every break with its route, its old and new
+signature, the commit that broke it, the consumer it breaks, and the
+reachability breakdown with the module list of each cause — is
+[`ADR-067-published-api-break-inventory.md`](ADR-067-published-api-break-inventory.md).
+This section says what the inventory says; the companion says where every
+number came from.
+
 Two inventories were measured between the tag `v0.107.0` and the tip of
 the chain (`2a5ec3ea`), and they do not say the same thing.
 
@@ -74,6 +81,11 @@ The reachability inventory breaks down as follows.
 | the module exists but is **private** now | 347 | 82 |
 | the module is **gone** from the crate | 498 | 158 |
 | the module is there but the **item** is gone | 10 | 1 |
+
+(The companion document reads the same 855 paths by the compiler's own
+verdict and gets 347 / 421 / 87: the two readings count the same paths
+and differ only in where the unresolved-import class is attributed. The
+companion carries the module list of each cause.)
 
 The reachability probe is the instrument; it is not kept in the tree
 (it does not compile on purpose), and the check below keeps the
