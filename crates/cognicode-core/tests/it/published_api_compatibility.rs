@@ -27,7 +27,7 @@ use std::path::Path;
 use cognicode_core::application::change_tracking::helm_templates::ChartRenderCheck;
 use cognicode_core::application::change_tracking::revision_facts::{
     FactObjectStore, FactsLimits, ProducedRevision, produce_revision_facts,
-    produce_revision_facts_with_extraction, produce_revision_facts_rendering,
+    produce_revision_facts_rendering, produce_revision_facts_with_extraction,
 };
 use cognicode_core::application::fact_bridge::production_grounding::{
     GroundedIngestReceipt, ProductionGroundingError, ingest_rust_facts,
@@ -84,13 +84,17 @@ fn the_published_grounding_seam_keeps_its_six_arguments() {
     // compiler checks, and the arity of the published seam is what it
     // checks.
     let _published = |store: &dyn FactStore,
-                     ws: &WorkspaceId,
-                     snap: &SnapshotId,
-                     path: &Path,
-                     source: &str,
-                     hash: &str| {
+                      ws: &WorkspaceId,
+                      snap: &SnapshotId,
+                      path: &Path,
+                      source: &str,
+                      hash: &str| {
         let _future: std::pin::Pin<
-            Box<dyn std::future::Future<Output = Result<GroundedIngestReceipt, ProductionGroundingError>> + '_>,
+            Box<
+                dyn std::future::Future<
+                        Output = Result<GroundedIngestReceipt, ProductionGroundingError>,
+                    > + '_,
+            >,
         > = Box::pin(ingest_rust_facts(store, ws, snap, path, source, hash));
     };
 }
@@ -115,7 +119,10 @@ fn the_published_layer_rule_keeps_its_three_fields() {
         forbidden_paths: vec!["sqlx::".into()],
         rationale: "published shape".into(),
     });
-    assert_eq!(forbidden.finding_kind(), "architecture.forbidden_dependency");
+    assert_eq!(
+        forbidden.finding_kind(),
+        "architecture.forbidden_dependency"
+    );
     let boundary = ArchitectureConstraintKind::NamespaceBoundary(NamespaceBoundaryRule {
         caller_namespace: "domain::evidence_kernel".into(),
         forbidden_targets: vec!["presentation".into()],
@@ -141,8 +148,12 @@ fn the_published_extractor_path_still_answers() {
     let _: fn(&LanguageConfig, &Path, &str, &str) -> ExtractionResult = extract_file;
     let _: fn(&LanguageConfig, &Path, &str, &str) -> (ExtractionResult, HandlerOutcome) =
         extract_file_with_outcome;
-    let _: fn(&LanguageConfig, &Path, &str, &str) -> (ExtractionResult, HandlerOutcome, Option<SyntaxFault>) =
-        extract_file_checked;
+    let _: fn(
+        &LanguageConfig,
+        &Path,
+        &str,
+        &str,
+    ) -> (ExtractionResult, HandlerOutcome, Option<SyntaxFault>) = extract_file_checked;
 
     // The published outcome is the published one.
     assert_eq!(HandlerOutcome::Ran, HandlerOutcome::Ran);
@@ -187,12 +198,9 @@ impl OneFileReader {
             }],
         )
         .expect("the inventory is well-formed");
-        let source_ref = SourceRef::new("fake", "workspace").expect("the source ref is well-formed");
-        let revision = SourceRevision::new(
-            source_ref,
-            handle,
-            ContentDigest::from_bytes(b"rev-1"),
-        );
+        let source_ref =
+            SourceRef::new("fake", "workspace").expect("the source ref is well-formed");
+        let revision = SourceRevision::new(source_ref, handle, ContentDigest::from_bytes(b"rev-1"));
         Self {
             revision,
             inventory,

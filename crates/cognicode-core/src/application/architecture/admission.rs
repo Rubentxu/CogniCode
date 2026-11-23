@@ -260,7 +260,9 @@ fn rule_body_valid(candidate: &ConstraintCandidate) -> bool {
     use crate::domain::architecture::ArchitectureConstraintKind;
     match &candidate.kind {
         ArchitectureConstraintKind::LayerDependency(rule) => !rule.forbidden_targets.is_empty(),
-        ArchitectureConstraintKind::ScopedLayerDependency(rule) => !rule.forbidden_targets.is_empty(),
+        ArchitectureConstraintKind::ScopedLayerDependency(rule) => {
+            !rule.forbidden_targets.is_empty()
+        }
         ArchitectureConstraintKind::ForbiddenDependency(rule) => !rule.forbidden_paths.is_empty(),
         ArchitectureConstraintKind::NamespaceBoundary(rule) => {
             !rule.caller_namespace.is_empty() && !rule.forbidden_targets.is_empty()

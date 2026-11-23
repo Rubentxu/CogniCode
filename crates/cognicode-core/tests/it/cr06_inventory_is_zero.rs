@@ -113,8 +113,7 @@ fn cr06_inventory() -> (usize, Vec<String>) {
             .result
             .expect("canonical constraints are admitted");
     }
-    let rule_id =
-        ArchitectureConstraintId::new(CR06_RULE).expect("the rule id is well-formed");
+    let rule_id = ArchitectureConstraintId::new(CR06_RULE).expect("the rule id is well-formed");
     let constraint = registry
         .admission
         .admitted()
@@ -128,12 +127,7 @@ fn cr06_inventory() -> (usize, Vec<String>) {
     let violations = report
         .violations
         .iter()
-        .map(|v| {
-            format!(
-                "{}:{} -> {}",
-                v.file_path, v.line, v.dependency_path
-            )
-        })
+        .map(|v| format!("{}:{} -> {}", v.file_path, v.line, v.dependency_path))
         .collect();
     (report.violations.len(), violations)
 }
@@ -148,7 +142,8 @@ fn cr06_inventory() -> (usize, Vec<String>) {
 fn the_cr06_inventory_of_the_core_is_zero() {
     let (count, violations) = cr06_inventory();
     assert_eq!(
-        count, 0,
+        count,
+        0,
         "the application layer must not reach infrastructure: the CR-06 inventory is {count}\n  - {}",
         violations.join("\n  - ")
     );
@@ -181,9 +176,9 @@ fn the_measured_rule_is_the_cr06_rule() {
         cognicode_core::domain::architecture::ArchitectureConstraintKind::LayerDependency(rule) => {
             (rule.from_layer, &rule.forbidden_targets, RuleScope::All)
         }
-        cognicode_core::domain::architecture::ArchitectureConstraintKind::ScopedLayerDependency(rule) => {
-            (rule.from_layer, &rule.forbidden_targets, rule.scope)
-        }
+        cognicode_core::domain::architecture::ArchitectureConstraintKind::ScopedLayerDependency(
+            rule,
+        ) => (rule.from_layer, &rule.forbidden_targets, rule.scope),
         other => panic!("the CR-06 rule must be a layer rule, found {other:?}"),
     };
     assert_eq!(

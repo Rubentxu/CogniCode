@@ -284,16 +284,12 @@ impl ArchitectureConstraintKind {
     /// [`RuleScope::All`]; the scoped rule answers its own scope.
     pub fn layer_rule(&self) -> Option<(&LayerId, &[LayerId], RuleScope)> {
         match self {
-            Self::LayerDependency(rule) => Some((
-                &rule.from_layer,
-                &rule.forbidden_targets,
-                RuleScope::All,
-            )),
-            Self::ScopedLayerDependency(rule) => Some((
-                &rule.from_layer,
-                &rule.forbidden_targets,
-                rule.scope,
-            )),
+            Self::LayerDependency(rule) => {
+                Some((&rule.from_layer, &rule.forbidden_targets, RuleScope::All))
+            }
+            Self::ScopedLayerDependency(rule) => {
+                Some((&rule.from_layer, &rule.forbidden_targets, rule.scope))
+            }
             Self::ForbiddenDependency(_) | Self::NamespaceBoundary(_) => None,
         }
     }
