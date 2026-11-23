@@ -573,31 +573,26 @@ fn layers(
             "the revision tracks no Cargo.lock for this unit",
         ),
     };
-    let rows = [
-        (DependencyLayer::Declared, declared),
-        (DependencyLayer::Resolved, resolved),
-        (
-            DependencyLayer::Observed,
-            (
-                CoverageStatus::NotCollected,
-                "source imports are not correlated with declared or locked packages by this inventory",
-            ),
+    vec![
+        LayerStatus {
+            layer: DependencyLayer::Declared,
+            status: declared.0,
+            note: declared.1.to_string(),
+        },
+        LayerStatus {
+            layer: DependencyLayer::Resolved,
+            status: resolved.0,
+            note: resolved.1.to_string(),
+        },
+        super::observed::not_collected(
+            "the sources of this unit were not read, so no import was observed",
         ),
-        (
-            DependencyLayer::Distributed,
-            (
-                CoverageStatus::NotCollected,
-                "what a build ships needs the built artifact or an SBOM of it; a repository revision holds neither and no SBOM was supplied",
-            ),
-        ),
-    ];
-    rows.into_iter()
-        .map(|(layer, (status, note))| LayerStatus {
-            layer,
-            status,
-            note: note.to_string(),
-        })
-        .collect()
+        LayerStatus {
+            layer: DependencyLayer::Distributed,
+            status: CoverageStatus::NotCollected,
+            note: "what a build ships needs the built artifact or an SBOM of it; a repository revision holds neither and no SBOM was supplied".to_string(),
+        },
+    ]
 }
 
 /// Builds the inventory of one workspace unit from the bytes of its files.
@@ -679,6 +674,7 @@ pub fn inventory_unit(unit: &UnitInput) -> WorkspaceInventory {
         discrepancies,
         multiple_versions: multiple_versions(&packages),
         resolved_digest: resolved_digest(&packages),
+        observed: Vec::new(),
         packages,
         unresolved_declarations: unresolved,
         layers: layer_rows,

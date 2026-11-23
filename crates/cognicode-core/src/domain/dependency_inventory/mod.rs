@@ -11,6 +11,8 @@
 //! * [`plan_units`] groups the files of a repository into workspace units.
 //! * [`inventory_unit`] reconciles the declared layer (manifests) with the
 //!   resolved layer (lockfile) of one unit and reports every disagreement.
+//! * [`observed`] crosses the imports the sources of a unit make with what
+//!   its manifests declare, per workspace member.
 //! * [`diff_inventories`] computes the change between two inventories.
 //! * [`dependents_of`] answers who reaches a package.
 //! * [`cargo_purl`] gives a resolved package its Package URL identity.
@@ -24,6 +26,7 @@ pub mod dependents;
 pub mod ecosystem;
 pub mod model;
 pub mod npm;
+pub mod observed;
 pub mod purl;
 pub mod reconcile;
 pub mod sbom;
@@ -39,6 +42,10 @@ pub use model::{
     CoverageStatus, DeclaredUse, DependencyLayer, Discrepancy, DiscrepancyKind, FileAnchor,
     Integrity, LayerStatus, LockFreshness, MemberSummary, MultipleVersions, ResolvedPackage,
     WorkspaceInventory,
+};
+pub use observed::{
+    ObservedFacts, ObservedImport, ObservedMember, ObservedSkip, apply as apply_observed,
+    cargo_packages,
 };
 pub use purl::{cargo_purl, npm_purl};
 pub use reconcile::inventory_unit;
