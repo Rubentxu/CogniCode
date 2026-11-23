@@ -35,14 +35,14 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 
-use cognicode_core::application::change_tracking::planner::WorkId;
-use cognicode_core::application::dependency_inventory_native::{CollectedNative, NativeRequest};
 use crate::application::portable_execution::{
     ExecutionBackend, ExecutionBounds, ExecutionOutcome, ExecutionSpec, MountPropagation,
     RequiresIsolation, WorkspaceMount,
 };
-use cognicode_core::domain::dependency_inventory::native::{NativeLayer, parse as parse_native};
+use cognicode_core::application::change_tracking::planner::WorkId;
+use cognicode_core::application::dependency_inventory_native::{CollectedNative, NativeRequest};
 use cognicode_core::domain::dependency_inventory::model::ResolvedPackage;
+use cognicode_core::domain::dependency_inventory::native::{NativeLayer, parse as parse_native};
 use cognicode_core::domain::execution::ActorRef;
 use cognicode_core::domain::execution::CorrelationId;
 use cognicode_core::domain::execution::scope::AnalysisScope;
@@ -255,12 +255,12 @@ pub fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cognicode_core::refactor::apply::AuthorizationToken;
     use crate::application::evidence_bundle::EvidenceBundleId;
     use crate::application::portable_execution::{
         BackendCapabilities, Captured, Failure, Missing, MissingCapability, NativeProcessBackend,
         SuccessDetail,
     };
+    use cognicode_core::refactor::apply::AuthorizationToken;
     use std::sync::Mutex;
 
     /// A backend that records the spec it received and answers with what

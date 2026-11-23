@@ -323,8 +323,7 @@ fn build_graph(files: Vec<BaseFile>) -> CallGraph {
     // that every symbol of every file is in the index.
     let resolution = resolve_pending_references(pending, &index);
     for (source, target, weight) in resolution.proven {
-        let _ =
-            graph.add_dependency_with_provenance(&source, &target, weight.kind, weight.context);
+        let _ = graph.add_dependency_with_provenance(&source, &target, weight.kind, weight.context);
     }
 
     // The calls are resolved by name against the index, through the ledger
@@ -334,8 +333,7 @@ fn build_graph(files: Vec<BaseFile>) -> CallGraph {
     let changes = ledger.changes(&declared);
     let resolution = resolve(&calls, &index, &ledger, &changes);
     for (source, target, weight) in resolution.edges {
-        let _ =
-            graph.add_dependency_with_provenance(&source, &target, weight.kind, weight.context);
+        let _ = graph.add_dependency_with_provenance(&source, &target, weight.kind, weight.context);
     }
     graph
 }

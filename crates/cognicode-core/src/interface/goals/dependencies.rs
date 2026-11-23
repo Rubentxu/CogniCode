@@ -28,12 +28,12 @@ use crate::application::dependency_inventory::{
     DependencyInventoryAnswer, InventoryLimits, InventoryQuery, UnitChange, answer as inventory,
 };
 use crate::application::dependency_inventory_native::CollectedNative;
+use crate::domain::dependency_inventory::native::NativeLayer;
 use crate::domain::dependency_inventory::{CoverageStatus, LockFreshness};
 use crate::domain::scm::SourceRef;
 use crate::infrastructure::git::GitScmAdapter;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{parse_sha256_digest, read_workspace_file};
-use crate::domain::dependency_inventory::native::NativeLayer;
 use crate::refactor::apply::{ApplyError, AuthorizationToken, validate_authorization_token_at};
 
 fn default_revision() -> String {

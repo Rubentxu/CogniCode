@@ -16,8 +16,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::application::dependency_inventory::InventoryLimits;
-use crate::application::ports::extraction::SourceExtraction;
 use crate::application::ingest::types::TargetRef;
+use crate::application::ports::extraction::SourceExtraction;
 use crate::domain::dependency_inventory::model::WorkspaceInventory;
 use crate::domain::dependency_inventory::observed::{
     ObservedFacts, ObservedImport, ObservedSkip, cargo_packages,
@@ -233,7 +233,8 @@ mod tests {
     use super::*;
 
     /// The adapter the tests read the sources with.
-    fn extraction() -> crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction {
+    fn extraction() -> crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    {
         crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
     }
 
