@@ -162,10 +162,18 @@ async fn an_sbom_in_the_workspace_is_compared_over_the_wire() {
         distributed["units"][0]["report"]["claim"]["stage"],
         "artifact"
     );
+    let findings = distributed["units"][0]["report"]["findings"]
+        .as_array()
+        .expect("findings");
+    let kinds: Vec<&str> = findings
+        .iter()
+        .map(|finding| finding["kind"].as_str().expect("a kinded finding"))
+        .collect();
     assert_eq!(
-        distributed["units"][0]["report"]["findings"],
-        json!([]),
-        "the SBOM and the lockfile agree"
+        kinds,
+        vec!["edges_not_stated"],
+        "the SBOM and the lockfile agree on the components, and the only \
+         finding is that this fixture states no dependency edges"
     );
     let layers = answer["units"][0]["layers"].as_array().expect("layers");
     assert!(
