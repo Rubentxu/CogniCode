@@ -367,6 +367,7 @@ pub fn produce(fixture: &Fixture) -> Produced {
             None,
             &limits,
             fixture.charts.as_ref(),
+            &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
         )
         .expect("base facts"),
         head: produce_revision_facts_rendering(
@@ -375,6 +376,7 @@ pub fn produce(fixture: &Fixture) -> Produced {
             None,
             &limits,
             fixture.charts.as_ref(),
+            &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
         )
         .expect("head facts"),
         changes,
@@ -503,6 +505,7 @@ fn warm_equals_cold(fixture: &Fixture, produced: &Produced) -> bool {
         Some(&store),
         &limits,
         fixture.charts.as_ref(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("prime");
     let warm = produce_revision_facts_rendering(
@@ -511,6 +514,7 @@ fn warm_equals_cold(fixture: &Fixture, produced: &Produced) -> bool {
         Some(&store),
         &limits,
         fixture.charts.as_ref(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("warm head");
     format!("{:?}", warm.facts.facts) == format!("{:?}", produced.head.facts.facts)

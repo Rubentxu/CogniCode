@@ -225,6 +225,7 @@ pub fn preflight(
         objects.as_ref(),
         &limits,
         &charts,
+        &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
         &syntax,
     )
     .map_err(|error| format!("cannot assemble the facts of the base: {error}"))?;
@@ -234,6 +235,7 @@ pub fn preflight(
         objects.as_ref(),
         &limits,
         &charts,
+        &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
         &syntax,
     )
     .map_err(|error| format!("cannot assemble the facts of the candidate: {error}"))?;

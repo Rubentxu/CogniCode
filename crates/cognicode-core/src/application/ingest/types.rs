@@ -149,6 +149,72 @@ pub struct ExtractionResult {
     pub error: Option<String>,
 }
 
+/// What happened to the reader of the language.
+///
+/// The outcome of the reader is a fact of its own, apart from the result it
+/// produces. A reader that fell over and a reader that had nothing to say
+/// leave the same result behind —one without declarations— and a consumer
+/// that cannot tell them apart reads a failure as a file that says nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HandlerOutcome {
+    /// The language has no reader of its own.
+    Absent,
+    /// The reader ran and finished.
+    Ran,
+    /// The reader fell over; the cause says why.
+    Failed(String),
+}
+
+/// Tree-sitter never refuses a file: it recovers around what it cannot
+/// parse and hands back a tree with `ERROR` or `MISSING` nodes, and the
+/// walker then reads whatever declarations survived. A consumer that needs
+/// the reading to be whole must ask for the fault, because the result alone
+/// looks like any other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyntaxFault {
+    /// 1-based line of the first error node.
+    pub line: u32,
+    /// 1-based column of the first error node.
+    pub column: u32,
+    /// What the parser expected and did not find, when it inserted a
+    /// `MISSING` node; `None` for an `ERROR` node, which holds input the
+    /// grammar could not place.
+    pub missing: Option<String>,
+}
+
+impl SyntaxFault {
+    /// A stable, one-line rendering for answers.
+    pub fn describe(&self) -> String {
+        match &self.missing {
+            Some(token) => format!(
+                "syntax error at line {}, column {}: missing `{token}`",
+                self.line, self.column
+            ),
+            None => format!(
+                "syntax error at line {}, column {}: unexpected input",
+                self.line, self.column
+            ),
+        }
+    }
+}
+
+/// What one reading of a source file produced: the declarations, what
+/// happened to the reader, and the fault when the tree had one.
+///
+/// The three travel together because they are one reading: a result
+/// without its outcome cannot say whether the reader ran, and a result
+/// with a fault cannot say whether the declarations it holds are the
+/// whole of the file.
+#[derive(Debug, Clone)]
+pub struct SourceReading {
+    /// The declarations the reader published.
+    pub result: ExtractionResult,
+    /// What happened to the reader of the language.
+    pub outcome: HandlerOutcome,
+    /// The fault of the tree, when it had one.
+    pub fault: Option<SyntaxFault>,
+}
+
 /// A raw edge from extraction, before cross-file resolution.
 ///
 /// `target_ref` may reference a symbol that is not yet in the graph (an

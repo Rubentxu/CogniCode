@@ -18,11 +18,11 @@
 //! graph does not count it. The coverage of relations is *per file*, and
 //! this file says so out loud instead of pretending it is global.
 
-use cognicode_core::application::ingest::extractor::extract_file;
 use cognicode_core::application::ingest::types::{ExtractionResult, TargetRef};
 use cognicode_core::domain::aggregates::call_graph::{CallGraph, SymbolId};
 use cognicode_core::domain::value_objects::DependencyType;
 use cognicode_core::infrastructure::graph::per_file_graph::PerFileGraphCache;
+use cognicode_core::infrastructure::ingest::extractor::extract_file;
 use cognicode_core::infrastructure::parser::language_config::HCL_CONFIG;
 use std::collections::BTreeMap;
 

@@ -68,6 +68,7 @@ pub(super) fn produce_for_ref(
         objects.as_ref(),
         &FactsLimits::default(),
         &HelmRevisionCharts::from_path(),
+        &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
         &CompilerSyntaxReader::from_path(),
     )
     .map_err(|error| format!("cannot assemble the facts of `{reference}`: {error}"))?;

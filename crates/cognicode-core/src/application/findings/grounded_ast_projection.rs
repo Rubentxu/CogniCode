@@ -21,7 +21,7 @@
 //! 1. Look up the canonical `core:defines` fact whose `object` equals the
 //!    node's FQN (the symbol's canonical id) AND whose `detail` carries
 //!    `kind=function` (matching the `kind=Function` provenance emitted by
-//!    [`crate::application::fact_bridge::tree_sitter_facts`]).
+//!    [`crate::application::fact_bridge::extraction_facts`]).
 //! 2. If **exactly one** matching fact exists → emit
 //!    [`GroundingRef::entity`] pointing at that fact.
 //! 3. If **zero** matches → grounding is `None` (no canonical fact to bind to).
@@ -134,7 +134,7 @@ pub async fn project_grounded_ast(
         .map_err(|e| GroundedProjectionError::StoreRead(format!("{e:?}")))?;
 
     // Index by object FQN. Canonical `core:defines` facts have their
-    // symbol FQN as the `object` (text) — see tree_sitter_facts::collect.
+    // symbol FQN as the `object` (text) — see extraction_facts::collect.
     let mut by_object: std::collections::BTreeMap<String, Vec<(FactId, EntityId, String)>> =
         std::collections::BTreeMap::new();
     for fact in &all_facts {
@@ -260,18 +260,29 @@ mod tests {
         snap: &SnapshotId,
     ) -> (PathBuf, String, String) {
         let (path, source, hash) = load_fixture();
-        ingest_rust_facts(store.as_ref(), ws, snap, &path, &source, &hash)
-            .await
-            .expect("WU1 ingest succeeds");
+        ingest_rust_facts(
+            store.as_ref(),
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+            ws,
+            snap,
+            &path,
+            &source,
+            &hash,
+        )
+        .await
+        .expect("WU1 ingest succeeds");
         (path, source, hash)
     }
 
     /// Extract (sync) the fixture so we have the raw `ExtractionResult`.
     fn extract_fixture(source: &str) -> ExtractionResult {
-        use crate::application::ingest::extractor::extract_file;
-        use crate::infrastructure::parser::language_config::RUST_CONFIG;
+        use crate::application::ports::extraction::SourceExtraction;
+        use crate::domain::value_objects::Language;
+        use crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction;
         let (path, _, _) = load_fixture();
-        extract_file(&RUST_CONFIG, &path, source, "sha256:e67-fixture-pin")
+        TreeSitterSourceExtraction
+            .extract(Language::Rust, &path, source, "sha256:e67-fixture-pin")
+            .result
     }
 
     #[tokio::test]

@@ -39,7 +39,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use cognicode_core::application::fact_bridge::FactBatchBuilder;
-use cognicode_core::application::ingest::extractor::extract_file;
+use cognicode_core::infrastructure::ingest::extractor::extract_file;
 use cognicode_core::domain::evidence_kernel::bootstrap::bootstrap_registry;
 use cognicode_core::domain::evidence_kernel::continuity::{
     ContinuityOutcome, ContinuityResult, ContinuityStatus, MatchTier, MatcherThresholds,

@@ -55,10 +55,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::application::fact_bridge::FactBatchBuilder;
-use crate::application::ingest::extractor::{HandlerOutcome, SyntaxFault, extract_file_checked};
 use crate::application::ingest::independent_syntax::{
     IndependentSyntaxReader, NoIndependentSyntax, is_independently_well_formed,
 };
+use crate::application::ingest::types::{HandlerOutcome, SyntaxFault};
+use crate::application::ports::extraction::SourceExtraction;
 use crate::application::revision_snapshots::{
     ExtractionObject, ProducerVersions, RevisionSnapshot,
 };
@@ -74,8 +75,6 @@ use crate::domain::scm::{
     SourceRevision,
 };
 use crate::domain::value_objects::Language;
-
-use crate::application::ingest::extractor::{SourceLanguage, language_for_extension};
 
 use super::helm_templates::{
     ChartFiles, ChartRender, ChartRenderCheck, NoChartRender, below_root, chart_roots,
@@ -386,31 +385,44 @@ fn is_manifest(path: &PathKey) -> bool {
     MANIFEST_NAMES.contains(&name)
 }
 
-fn language_of(path: &PathKey) -> Option<&'static SourceLanguage> {
+fn language_of(path: &PathKey) -> Option<Language> {
     let extension = Path::new(path.as_str()).extension()?.to_str()?;
-    language_for_extension(extension)
+    Language::from_extension(Some(std::ffi::OsStr::new(extension)))
 }
 
-/// Assembles the facts of `revision`.
+/// Assembles the facts of `revision`, read through the extraction port.
 ///
 /// `objects`, when given, serves and receives per-file fact objects; with
 /// `None` every file is parsed (a cold rebuild). The two produce the same
 /// facts.
 ///
+/// This is the producer that takes its reader as a port. The published
+/// producer, which read the source with the core's own extractor, lives in
+/// the compatibility seam.
+///
 /// # Errors
 /// The inventory of the revision could not be read: with no inventory
 /// there is no honest partial answer. Per-file failures are
 /// [`FactGap`]s, not errors.
-pub fn produce_revision_facts(
+pub fn produce_revision_facts_with_extraction(
     reader: &dyn RevisionReader,
     revision: &SourceRevision,
     objects: Option<&FactObjectStore>,
     limits: &FactsLimits,
+    extraction: &dyn SourceExtraction,
 ) -> Result<ProducedRevision, ScmError> {
-    produce_revision_facts_rendering(reader, revision, objects, limits, &NoChartRender)
+    produce_revision_facts_rendering_with_extraction(
+        reader,
+        revision,
+        objects,
+        limits,
+        &NoChartRender,
+        extraction,
+    )
 }
 
-/// [`produce_revision_facts`] with a render check for Helm charts.
+/// [`produce_revision_facts_with_extraction`] with a render check for Helm
+/// charts.
 ///
 /// A chart template is not YAML until rendered, so it never reaches the
 /// YAML grammar (see [`super::helm_templates`]): `charts` decides, once per
@@ -419,13 +431,14 @@ pub fn produce_revision_facts(
 /// [`GapReason::TemplateNotRendered`] gap.
 ///
 /// # Errors
-/// As [`produce_revision_facts`].
-pub fn produce_revision_facts_rendering(
+/// As [`produce_revision_facts_with_extraction`].
+pub fn produce_revision_facts_rendering_with_extraction(
     reader: &dyn RevisionReader,
     revision: &SourceRevision,
     objects: Option<&FactObjectStore>,
     limits: &FactsLimits,
     charts: &dyn ChartRenderCheck,
+    extraction: &dyn SourceExtraction,
 ) -> Result<ProducedRevision, ScmError> {
     produce_revision_facts_judging(
         reader,
@@ -433,12 +446,13 @@ pub fn produce_revision_facts_rendering(
         objects,
         limits,
         charts,
+        extraction,
         &NoIndependentSyntax,
     )
 }
 
-/// [`produce_revision_facts_rendering`] with an independent reader for the
-/// languages the core cannot judge on its own.
+/// [`produce_revision_facts_rendering_with_extraction`] with an independent
+/// reader for the languages the core cannot judge on its own.
 ///
 /// A file the bundled grammar could not read is a
 /// [`GapReason::GrammarLimit`] gap when a reader that is not the grammar
@@ -449,13 +463,14 @@ pub fn produce_revision_facts_rendering(
 /// of them stays a syntax error.
 ///
 /// # Errors
-/// As [`produce_revision_facts`].
+/// As [`produce_revision_facts_with_extraction`].
 pub fn produce_revision_facts_judging(
     reader: &dyn RevisionReader,
     revision: &SourceRevision,
     objects: Option<&FactObjectStore>,
     limits: &FactsLimits,
     charts: &dyn ChartRenderCheck,
+    extraction: &dyn SourceExtraction,
     syntax: &dyn IndependentSyntaxReader,
 ) -> Result<ProducedRevision, ScmError> {
     let inventory = reader.inventory(revision)?;
@@ -468,7 +483,7 @@ pub fn produce_revision_facts_judging(
     let mut unanalyzed = BTreeSet::new();
     let mut per_file: BTreeMap<PathKey, Vec<Fact>> = BTreeMap::new();
     let mut files: BTreeMap<PathKey, ExtractionObject> = BTreeMap::new();
-    let mut pending: Vec<(&InventoryEntry, &SourceLanguage)> = Vec::new();
+    let mut pending: Vec<(&InventoryEntry, Language)> = Vec::new();
     let roots = chart_roots(inventory.entries().iter().map(|entry| entry.path.as_str()));
     let mut templates: BTreeMap<String, Vec<PathKey>> = BTreeMap::new();
 
@@ -524,7 +539,7 @@ pub fn produce_revision_facts_judging(
                     path: entry.path.as_str().to_string(),
                 })
             });
-            match extract_one(blob, &entry.path, content, config, limits, syntax) {
+            match extract_one(blob, &entry.path, content, *config, extraction, limits, syntax) {
                 Ok(facts) => {
                     coverage.parsed_files += 1;
                     let artifact = artifact_of(&facts).unwrap_or_default();
@@ -922,7 +937,8 @@ fn extract_one(
     blob: Result<BlobRead, ScmError>,
     path: &PathKey,
     content_hex: &str,
-    config: &SourceLanguage,
+    language: Language,
+    extraction: &dyn SourceExtraction,
     limits: &FactsLimits,
     syntax: &dyn IndependentSyntaxReader,
 ) -> Result<Vec<Fact>, GapReason> {
@@ -942,23 +958,23 @@ fn extract_one(
         }
     };
     let source = String::from_utf8(bytes).map_err(|_| GapReason::NotText)?;
-    let (result, outcome, fault) =
-        extract_file_checked(config, Path::new(path.as_str()), &source, content_hex);
-    if let Some(error) = result.error {
+    let reading = extraction.extract(language, Path::new(path.as_str()), &source, content_hex);
+    if let Some(error) = reading.result.error {
         return Err(GapReason::ExtractionFailed(error));
     }
-    if let HandlerOutcome::Failed(cause) = outcome {
+    if let HandlerOutcome::Failed(cause) = reading.outcome {
         return Err(GapReason::ExtractionFailed(cause));
     }
-    if let Some(fault) = fault {
+    if let Some(fault) = reading.fault {
         return Err(gap_for_fault(
-            config.language,
+            language,
             path.as_str(),
             &source,
             fault,
             syntax,
         ));
     }
+    let result = reading.result;
     // The snapshot id of a per-file batch is a placeholder: the facts are
     // re-pinned to the revision when they are assembled.
     let mut builder = FactBatchBuilder::new(SnapshotId::new(1));
@@ -1326,6 +1342,16 @@ mod tests {
         SourceRef::new("fake", "demo").expect("source")
     }
 
+    /// The extraction the tests read their files with.
+    ///
+    /// The production seam reads the files through the port; the tests
+    /// wire the real adapter, because the facts they assert on are the
+    /// facts a real tree-sitter walk produces.
+    fn extraction() -> crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    {
+        crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    }
+
     /// A revision name, its parents and its files.
     type RevisionSpec<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, &'a [u8])]);
 
@@ -1351,11 +1377,12 @@ mod tests {
         name: &str,
         objects: Option<&FactObjectStore>,
     ) -> ProducedRevision {
-        produce_revision_facts(
+        produce_revision_facts_with_extraction(
             fake,
             &revision(fake, name),
             objects,
             &FactsLimits::default(),
+            &extraction(),
         )
         .expect("facts")
     }
@@ -1386,6 +1413,7 @@ mod tests {
             None,
             &FactsLimits::default(),
             &NoChartRender,
+            &extraction(),
             syntax,
         )
         .expect("facts")
@@ -1658,7 +1686,9 @@ mod tests {
 
     #[test]
     fn the_assembly_is_the_union_of_a_one_shot_batch() {
-        use crate::application::ingest::extractor::extract_file;
+        use crate::application::ports::extraction::SourceExtraction;
+        use crate::domain::value_objects::Language;
+        use crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction;
         let fake = two_branches();
         let produced = produce(&fake, "main", None);
 
@@ -1666,13 +1696,13 @@ mod tests {
         for (file, bytes) in [("src/a.rs", ALPHA_V1), ("src/b.rs", BETA)] {
             let text = std::str::from_utf8(bytes).expect("utf8");
             let hash = crate::domain::scm::ContentDigest::from_bytes(bytes);
-            let result = extract_file(
-                language_for_extension("rs").expect("Rust is supported"),
+            let reading = TreeSitterSourceExtraction.extract(
+                Language::Rust,
                 Path::new(file),
                 text,
                 hash.as_hex(),
             );
-            batch.add_extraction(&result);
+            batch.add_extraction(&reading.result);
         }
         let one_shot = RevisionFacts {
             snapshot: produced.facts.snapshot,
@@ -2140,8 +2170,14 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
             max_files: 1,
             max_file_bytes: 8,
         };
-        let produced =
-            produce_revision_facts(&fake, &revision(&fake, "main"), None, &tiny).expect("facts");
+        let produced = produce_revision_facts_with_extraction(
+            &fake,
+            &revision(&fake, "main"),
+            None,
+            &tiny,
+            &extraction(),
+        )
+        .expect("facts");
 
         let reasons: Vec<&GapReason> = produced.coverage.gaps.iter().map(|g| &g.reason).collect();
         assert!(
@@ -2637,12 +2673,13 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
         objects: Option<&FactObjectStore>,
         charts: &dyn ChartRenderCheck,
     ) -> ProducedRevision {
-        produce_revision_facts_rendering(
+        produce_revision_facts_rendering_with_extraction(
             fake,
             &revision(fake, "main"),
             objects,
             &FactsLimits::default(),
             charts,
+            &extraction(),
         )
         .expect("facts")
     }

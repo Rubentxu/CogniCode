@@ -19,7 +19,7 @@
 //! The fix does not rewrite the domain layer: it hands back the name the
 //! parser had already destroyed.
 
-use cognicode_core::application::ingest::extractor::extract_file;
+use cognicode_core::infrastructure::ingest::extractor::extract_file;
 use cognicode_core::infrastructure::parser::language_config::HCL_CONFIG;
 
 fn labels_for(source: &str) -> Vec<String> {

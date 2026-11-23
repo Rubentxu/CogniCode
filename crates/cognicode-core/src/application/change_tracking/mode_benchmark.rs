@@ -54,6 +54,7 @@ use super::revision_facts::{
     produce_revision_facts_rendering,
 };
 use super::scm_delta::{ScmDeltaError, delta_from_change_set, plan_between};
+use crate::application::ports::extraction::SourceExtraction;
 use crate::domain::findings::detector_reuse::{
     DetectorReuseIndex, DetectorRunIdentity, DetectorRunRecord,
 };
@@ -174,6 +175,8 @@ pub type SinkFactory = fn() -> Box<dyn EvidenceSink>;
 pub struct BenchContext<'a, S> {
     source: &'a S,
     charts: &'a dyn ChartRenderCheck,
+    /// The capability that reads the declarations of a source file.
+    extraction: &'a dyn SourceExtraction,
     workspace: WorkspaceId,
     new_sink: SinkFactory,
     base_revision: SourceRevision,
@@ -190,12 +193,19 @@ impl<'a, S: RevisionReader + ChangeReader> BenchContext<'a, S> {
     /// # Errors
     /// A reference does not resolve, the base facts cannot be produced, or a
     /// detector cannot run.
+    // The benchmark needs every collaborator the production pipeline needs,
+    // and each of them is a different capability: the reader, the two
+    // revisions, the chart renderer, the extractor, the workspace and the
+    // sink. Bundling them into one struct would hide which of them the
+    // measurement depends on.
+    #[allow(clippy::too_many_arguments)]
     pub fn prepare(
         source: &'a S,
         source_ref: &SourceRef,
         base_ref: &str,
         head_ref: &str,
         charts: &'a dyn ChartRenderCheck,
+        extraction: &'a dyn SourceExtraction,
         workspace: WorkspaceId,
         new_sink: SinkFactory,
     ) -> Result<Self, BenchError> {
@@ -207,6 +217,7 @@ impl<'a, S: RevisionReader + ChangeReader> BenchContext<'a, S> {
             None,
             &FactsLimits::default(),
             charts,
+            extraction,
         )?;
         let mut prior = DetectorReuseIndex::empty();
         for detector in ProductionDetector::ALL {
@@ -215,6 +226,7 @@ impl<'a, S: RevisionReader + ChangeReader> BenchContext<'a, S> {
         Ok(Self {
             source,
             charts,
+            extraction,
             workspace,
             new_sink,
             base_revision,
@@ -243,6 +255,7 @@ fn primed_store<S: RevisionReader + ChangeReader>(
         Some(&store),
         &FactsLimits::default(),
         ctx.charts,
+        ctx.extraction,
     )?;
     Ok((dir, store))
 }
@@ -267,6 +280,7 @@ pub fn run_pipeline_once<S: RevisionReader + ChangeReader>(
         primed.as_ref().map(|(_, store)| store),
         &FactsLimits::default(),
         ctx.charts,
+        ctx.extraction,
     )?;
     let facts = started.elapsed();
 
