@@ -5,7 +5,7 @@
 //!
 //! Lives in the domain layer because the [`GraphStore`](crate::traits::GraphStore)
 //! trait references it. The canonical implementation is in
-//! [`infrastructure::graph::checkpoint`](crate::infrastructure::graph::checkpoint).
+//! the infrastructure adapter's `graph::checkpoint`.
 
 use std::fmt;
 
@@ -20,7 +20,7 @@ impl CheckpointId {
     pub const NONE: CheckpointId = CheckpointId(0);
 
     /// A checkpoint id is valid iff it was produced by
-    /// [`crate::infrastructure::graph::checkpoint::VersionedGraphCache::insert`].
+    /// the infrastructure adapter's `graph::checkpoint::VersionedGraphCache::insert`.
     /// `CheckpointId::NONE` is invalid.
     pub const fn is_valid(self) -> bool {
         self.0 > 0
@@ -28,7 +28,7 @@ impl CheckpointId {
 
     /// Returns the next checkpoint id. Pure arithmetic — does NOT
     /// allocate or coordinate. Use
-    /// [`crate::infrastructure::graph::checkpoint::VersionedGraphCache::insert`]
+    /// the infrastructure adapter's `graph::checkpoint::VersionedGraphCache::insert`
     /// to obtain an id that is guaranteed unique within a single cache.
     pub const fn next(self) -> Self {
         CheckpointId(self.0 + 1)
