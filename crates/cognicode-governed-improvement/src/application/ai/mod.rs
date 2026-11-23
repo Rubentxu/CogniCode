@@ -35,18 +35,16 @@ pub mod fake;
 pub mod patch_sink;
 pub mod semantic_miner;
 
-#[cfg(feature = "evidence-kernel")]
 pub mod fix_agent;
 
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 pub mod fix_agent_test_support;
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "fix_agent_tests.rs"]
 mod fix_agent_tests;
 
 pub use critic::{CritiqueError, FindingCritic, FindingCriticError};
 pub use fake::{FakeLlmPort, ScriptKey};
-#[cfg(feature = "evidence-kernel")]
 pub use fix_agent::{
     FIX_AGENT_CALLER, FixAgent, FixAgentError, FixLineage, FixOutcome, build_fix_request,
 };
