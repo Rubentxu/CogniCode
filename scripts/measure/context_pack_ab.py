@@ -305,7 +305,8 @@ class Session:
                 return message
 
     def call(self, tool: str, arguments: dict) -> dict:
-        """One tool call: its wall time, the text and structure it answered."""
+        """One tool call: its wall time, the text and structure it answered, and
+        the links its envelope offers."""
         started = time.perf_counter()
         reply = self._rpc("tools/call", {"name": tool, "arguments": arguments})
         elapsed_ms = (time.perf_counter() - started) * 1000
@@ -321,6 +322,7 @@ class Session:
             "text_bytes": len(text.encode()),
             "structured_bytes": len(json.dumps(structured).encode()) if structured else 0,
             "answer": parsed(text),
+            "links": (structured or {}).get("_links") or [],
         }
 
     def close(self) -> None:
