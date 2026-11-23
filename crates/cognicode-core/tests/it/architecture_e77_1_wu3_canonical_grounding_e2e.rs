@@ -35,7 +35,7 @@ use cognicode_core::application::architecture::evaluator::{
 use cognicode_core::application::architecture::grounding::ArchitectureGroundingBridge;
 use cognicode_core::domain::architecture::{
     Admitter, AdmitterRole, ArchitectureConstraintId, ArchitectureConstraintKind,
-    LayerDependencyRule, LayerId, RuleScope, ViolationId,
+    LayerDependencyRule, LayerId, ViolationId,
 };
 use cognicode_core::domain::findings::{EvidenceKind, GroundingRef};
 use cognicode_core::domain::kernel_ids::{EvidenceId, FactId};
@@ -60,7 +60,6 @@ fn admitted_layer_constraint(
         kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
             from_layer: LayerId::Domain,
             forbidden_targets: vec![LayerId::Infrastructure],
-            scope: RuleScope::All,
             rationale: "test".into(),
         }),
         adr_ref: Some("ADR-046".into()),
@@ -229,7 +228,6 @@ fn property_6_adr_text_alone_yields_zero_violations() {
         kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
             from_layer: LayerId::Domain,
             forbidden_targets: vec![LayerId::Infrastructure],
-            scope: RuleScope::All,
             rationale: "test".into(),
         }),
         adr_ref: Some("ADR-046".into()),
@@ -260,7 +258,6 @@ fn property_7_non_admitted_constraint_yields_zero_violations() {
         kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
             from_layer: LayerId::Domain,
             forbidden_targets: vec![LayerId::Infrastructure],
-            scope: RuleScope::All,
             rationale: "test".into(),
         }),
         adr_ref: Some("ADR-046".into()),
