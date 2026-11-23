@@ -43,6 +43,11 @@ later tag. This repository does not build it.
   stale fork of the UI the external repository owns, and it was deleted on
   2026-11-23 (CGH-212.01). The UI, the server it talks to and the contract
   test between them live in the external repository now.
+- The `EXPLORER_API_TARGET` variable of this repository's example environment
+  is read by the Explorer frontend's Vite config, which now lives in the
+  external repository. The example file itself still names the old path,
+  because the machine's commit policy forbids touching paths that match
+  `**/.env.*`; the name is stale, the variable and its default are not.
 
 ## Limitations
 
