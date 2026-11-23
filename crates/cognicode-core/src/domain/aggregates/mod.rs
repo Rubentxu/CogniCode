@@ -3,6 +3,7 @@
 //! Domain aggregates that encapsulate entity clusters and their invariants.
 
 pub mod call_graph;
+mod call_graph_reach;
 pub mod generic_graph;
 pub mod refactor;
 pub mod symbol;
