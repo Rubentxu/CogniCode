@@ -3,8 +3,8 @@
 //! A conformance suite is a function that drives ONE adapter through
 //! the clauses of a port contract and reports every clause the adapter
 //! breaks, instead of stopping at the first. The suites of
-//! [`crate::domain::scm::conformance`] and
-//! [`crate::domain::forge::conformance`] return a [`ConformanceReport`];
+//! [`crate::scm::conformance`] and
+//! [`crate::forge::conformance`] return a [`ConformanceReport`];
 //! an adapter's own test asserts that the report is clean, and a
 //! deliberately broken adapter asserts that a named clause is reported.
 //! A suite that cannot fail proves nothing, so the second use is as

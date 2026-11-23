@@ -97,7 +97,7 @@ pub(crate) fn record_time(state: &mut BudgetState, now_millis: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::budgets::declaration::BudgetDeclaration;
+    use crate::budgets::declaration::BudgetDeclaration;
 
     fn decl(time: u64, effects: u64) -> BudgetDeclaration {
         use std::num::NonZeroU64;
