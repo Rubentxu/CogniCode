@@ -49,6 +49,7 @@ fn item(id: &str, name: &str, file: &str, body: &str, source: &str) -> PackItem 
             elided: Vec::new(),
         }),
         selection: None,
+        snapshot: "head".to_string(),
     }
 }
 

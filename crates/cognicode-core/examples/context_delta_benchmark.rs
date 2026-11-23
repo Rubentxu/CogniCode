@@ -232,6 +232,7 @@ fn item(path: &str, name: &str, index: usize) -> PackItem {
             elided: Vec::new(),
         }),
         selection: None,
+        snapshot: "head".to_string(),
     }
 }
 

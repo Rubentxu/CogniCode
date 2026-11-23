@@ -787,6 +787,13 @@ fn pack_delta(
         basis: graph_basis(workspace, built),
         change: None,
         adaptive: None,
+        response_budget: ResponseBudgetReport {
+            limit_bytes: input
+                .max_response_bytes
+                .unwrap_or(DEFAULT_MAX_RESPONSE_BYTES),
+            used_bytes: 0,
+            scope: "serialized_goal_pack".to_string(),
+        },
         delta: Some(report),
         state: None,
     })
