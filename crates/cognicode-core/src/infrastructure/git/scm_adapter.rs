@@ -70,7 +70,7 @@ fn path_key_from_bytes(bytes: &[u8]) -> Result<PathKey, ScmError> {
     })
 }
 
-fn handle_from_sha(sha: &str) -> Result<RevisionHandle, ScmError> {
+pub(crate) fn handle_from_sha(sha: &str) -> Result<RevisionHandle, ScmError> {
     RevisionHandle::new(sha).map_err(|_| failure(format!("malformed revision handle {sha:?}")))
 }
 
@@ -666,6 +666,20 @@ impl GitScmAdapter {
         self.changes_between(&base_head, &head_revision)
     }
 
+    /// The change of a root commit: everything `head` holds, against the
+    /// empty tree. A commit with no parent has nothing else to be compared
+    /// with, and the empty tree is the honest base.
+    pub fn changes_from_empty_tree(&self, head: &SourceRevision) -> Result<ChangeSet, ScmError> {
+        let base = handle_from_sha(EMPTY_TREE)?;
+        self.derive_with_evidence(
+            &base,
+            head.handle(),
+            &[],
+            EMPTY_TREE,
+            Some(head.handle().as_str()),
+        )
+    }
+
     /// The merge-base of two references, or `None` when they share no
     /// recorded history (unrelated lines, shallow grafts).
     pub fn merge_base(&self, a: &str, b: &str) -> Result<Option<SourceRevision>, ScmError> {
@@ -896,6 +910,19 @@ impl RevisionReader for GitScmAdapter {
 }
 
 impl GitScmAdapter {
+    /// The tracked paths of a tree-ish, in path order.
+    ///
+    /// The handle may be a commit or a tree, so the empty tree of a root
+    /// commit is read the same way a commit is. A path that cannot be a
+    /// key is left out: it is not a file the product could name.
+    pub fn tracked_paths(&self, handle: &RevisionHandle) -> Result<Vec<PathKey>, ScmError> {
+        Ok(self
+            .tracked_rows(handle.as_str())?
+            .iter()
+            .filter_map(|row| path_key_from_bytes(&row.path).ok())
+            .collect())
+    }
+
     /// The bytes of `paths` as the revision named by `handle` holds them,
     /// through one batched read. The handle may be a commit or a tree, so a
     /// virtual merge tree is read the same way as a commit. One answer per
