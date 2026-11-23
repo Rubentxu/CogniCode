@@ -3,12 +3,13 @@ resolver = "2"
 members = [
     "crates/cognicode",
     "crates/cognicode-core",
+    "crates/cognicode-domain",
     "crates/cognicode-mcp",
     "crates/cognicode-cli",
     "crates/cognicode-sandbox",
     "crates/cognicode-graph-algos",
     "crates/cognicode-graph-wasm",
- 
+
     "crates/cognicode-macros",
     # Archived crates — see docs/adr/ADR-001-parked-crates.md (trigger b, 2026-06-25)
     # cognicode-axiom → docs/parked-crates/cognicode-axiom/
@@ -27,6 +28,7 @@ members = [
 default-members = [
     "crates/cognicode",
     "crates/cognicode-core",
+    "crates/cognicode-domain",
     "crates/cognicode-mcp",
     "crates/cognicode-cli",
     "crates/cognicode-sandbox",
@@ -81,6 +83,10 @@ criterion = "0.5"
 cognicode-core = { path = "crates/cognicode-core", version = "0.107.0" }
 cognicode-mcp = { path = "crates/cognicode-mcp" }
 cognicode-graph-algos = { path = "crates/cognicode-graph-algos", version = "0.107.0" }
+# The domain layer is a crate of its own. Its features are the features of
+# the core, which forwards them; the defaults live in the core, so the
+# dependency does not turn them on twice.
+cognicode-domain = { path = "crates/cognicode-domain", version = "0.107.0", default-features = false }
 # cognicode-axiom = { path = "crates/cognicode-axiom" }  # PARKED
 cognicode-macros = { path = "crates/cognicode-macros", version = "0.107.0" }
 
