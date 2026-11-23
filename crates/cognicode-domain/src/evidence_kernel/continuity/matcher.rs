@@ -58,9 +58,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::fingerprint::{SemanticFingerprint, fingerprint, similarity};
 use super::view::{EntityFacts, SnapshotEntityView};
-use crate::domain::evidence_kernel::fact::Fact;
-use crate::domain::evidence_kernel::ids::{EntityId, OccurrenceId, SnapshotId, StableEntityId};
-use crate::domain::evidence_kernel::ports::FileRename;
+use crate::evidence_kernel::fact::Fact;
+use crate::evidence_kernel::ids::{EntityId, OccurrenceId, SnapshotId, StableEntityId};
+use crate::evidence_kernel::ports::FileRename;
 
 // ============================================================================
 // Pinned thresholds (design D6)
@@ -622,10 +622,10 @@ fn candidates_t3<'a>(
 mod tests {
     use super::*;
 
-    use crate::domain::evidence_kernel::fact::{FactValue, ProducerKind, ProvenanceRecord};
-    use crate::domain::evidence_kernel::ids::FactId;
-    use crate::domain::evidence_kernel::relation::RelationKind;
-    use crate::domain::value_objects::Provenance;
+    use crate::evidence_kernel::fact::{FactValue, ProducerKind, ProvenanceRecord};
+    use crate::evidence_kernel::ids::FactId;
+    use crate::evidence_kernel::relation::RelationKind;
+    use crate::value_objects::Provenance;
 
     const BEFORE: SnapshotId = SnapshotId::new(1);
     const AFTER: SnapshotId = SnapshotId::new(2);

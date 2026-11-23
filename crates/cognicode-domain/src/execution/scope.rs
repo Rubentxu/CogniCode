@@ -25,8 +25,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::kernel_ids::SnapshotId;
-use crate::domain::value_objects::WorkspaceId;
+use crate::kernel_ids::SnapshotId;
+use crate::value_objects::WorkspaceId;
 
 /// The exact `(workspace, snapshot)` an analysis run was performed against.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

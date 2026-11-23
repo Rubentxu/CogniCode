@@ -94,11 +94,11 @@ pub fn similarity(a: &SemanticFingerprint, b: &SemanticFingerprint) -> f64 {
 mod tests {
     use super::*;
 
-    use crate::domain::evidence_kernel::continuity::view::SnapshotEntityView;
-    use crate::domain::evidence_kernel::fact::{Fact, FactValue, ProducerKind, ProvenanceRecord};
-    use crate::domain::evidence_kernel::ids::{EntityId, FactId, SnapshotId};
-    use crate::domain::evidence_kernel::relation::RelationKind;
-    use crate::domain::value_objects::Provenance;
+    use crate::evidence_kernel::continuity::view::SnapshotEntityView;
+    use crate::evidence_kernel::fact::{Fact, FactValue, ProducerKind, ProvenanceRecord};
+    use crate::evidence_kernel::ids::{EntityId, FactId, SnapshotId};
+    use crate::evidence_kernel::relation::RelationKind;
+    use crate::value_objects::Provenance;
 
     const SNAPSHOT: SnapshotId = SnapshotId::new(1);
 
