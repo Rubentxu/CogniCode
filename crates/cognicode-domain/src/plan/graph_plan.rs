@@ -18,7 +18,7 @@ use std::fmt;
 use super::limits::{PlanLimit, PlanLimits};
 use super::value::TypedValue;
 use super::version::{PlanHash, PlanMetadata, PlanVersion};
-use crate::domain::value_objects::DependencyType;
+use crate::value_objects::DependencyType;
 
 // Sealed trait — implemented by all plan types to certify backend-neutrality.
 use super::neutrality::Sealed;

@@ -8,7 +8,7 @@ use std::fmt;
 
 use super::ExecutorError;
 use super::{GraphPlan, PlanLimitKind, PlanLimits, ResultSet, TypedValue};
-use crate::domain::value_objects::{RevisionId, WorkspaceId};
+use crate::value_objects::{RevisionId, WorkspaceId};
 
 /// A provenance envelope carrying source-side provenance information per result row.
 ///
