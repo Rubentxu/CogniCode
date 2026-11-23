@@ -136,12 +136,26 @@ mod tests {
     use std::fs;
     use tempfile::TempDir;
 
+    /// Git with the machine's git out of the way.
+    ///
+    /// The fixture owns its repository: it commits in it, and the machine's
+    /// git front-end —or a global configuration with hooks in it— would judge
+    /// a repository the test owns. Every other git fixture of this repository
+    /// seals it the same way.
+    fn git_in(dir: &std::path::Path, args: &[&str]) -> std::process::Command {
+        let sealed = dir.join("no-git-configuration");
+        let mut command = std::process::Command::new("git");
+        command
+            .env("PATH", "/usr/bin:/bin")
+            .env("GIT_CONFIG_GLOBAL", &sealed)
+            .env("GIT_CONFIG_SYSTEM", &sealed)
+            .args(args)
+            .current_dir(dir);
+        command
+    }
+
     fn init_git_repo(dir: &std::path::Path) {
-        let output = std::process::Command::new("git")
-            .args(["init"])
-            .current_dir(dir)
-            .output()
-            .unwrap();
+        let output = git_in(dir, &["init"]).output().unwrap();
         assert!(
             output.status.success(),
             "git init failed: {:?}",
@@ -151,16 +165,13 @@ mod tests {
 
     fn make_commit(dir: &std::path::Path) {
         // Add files
-        let add_output = std::process::Command::new("git")
-            .args(["add", "."])
-            .current_dir(dir)
-            .output()
-            .unwrap();
+        let add_output = git_in(dir, &["add", "."]).output().unwrap();
         assert!(add_output.status.success(), "git add failed");
 
         // Commit with -c flag to override user.name/email
-        let commit_output = std::process::Command::new("git")
-            .args([
+        let commit_output = git_in(
+            dir,
+            &[
                 "-C",
                 &dir.to_string_lossy(),
                 "-c",
@@ -170,10 +181,10 @@ mod tests {
                 "commit",
                 "-m",
                 "initial commit",
-            ])
-            .current_dir(dir)
-            .output()
-            .unwrap();
+            ],
+        )
+        .output()
+        .unwrap();
         assert!(
             commit_output.status.success(),
             "git commit failed: {:?}",
