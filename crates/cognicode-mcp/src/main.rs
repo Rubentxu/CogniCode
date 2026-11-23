@@ -14,9 +14,7 @@ use tracing::info;
 #[command(
     name = "cognicode-mcp",
     version,
-    about = "CogniCode MCP Server — read-only by default; --allow-write enables the tools that mutate the workspace"
-
-    about = "CogniCode MCP Server",
+    about = "CogniCode MCP Server — read-only by default; --allow-write enables the tools that mutate the workspace",
     long_about = include_str!("help/long_about.txt")
 )]
 struct Args {
