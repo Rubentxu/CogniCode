@@ -14,10 +14,15 @@ const LIB: &str = "pub fn parse(input: &str) -> u32 {\n    input.len() as u32\n}
 /// the path the pack publishes has more than one hop.
 const DEEP: &str = "pub fn parse(input: &str) -> u32 {\n    input.len() as u32\n}\n\nfn helper(x: u32) -> u32 {\n    parse(\"x\") + x\n}\n\n#[test]\nfn parse_counts_bytes_through_helper() {\n    let n = helper(1);\n    assert_eq!(n, 2);\n}\n";
 const OTHER: &str = "pub fn unrelated() -> u32 {\n    1\n}\n";
+/// A fixture whose `run` consumes `parse`: the base of a change that
+/// deletes `parse`.
+const WITH_PARSE: &str = "pub fn parse(input: &str) -> u32 {\n    input.len() as u32\n}\n\npub fn run() -> u32 {\n    parse(\"x\")\n}\n";
+/// The same fixture without `parse`: the head of that change.
+const WITHOUT_PARSE: &str = "pub fn run() -> u32 {\n    1\n}\n";
 
-fn git(repo: &Path, args: &[&str]) {
+fn git_run(repo: &Path, args: &[&str]) -> std::process::Output {
     let none = repo.join("no-git-configuration");
-    let output = Command::new("git")
+    Command::new("git")
         .env("PATH", "/usr/bin:/bin")
         .env("GIT_CONFIG_GLOBAL", &none)
         .env("GIT_CONFIG_SYSTEM", &none)
@@ -31,12 +36,27 @@ fn git(repo: &Path, args: &[&str]) {
         .args(args)
         .current_dir(repo)
         .output()
-        .expect("git is available");
+        .expect("git is available")
+}
+
+fn git(repo: &Path, args: &[&str]) {
+    let output = git_run(repo, args);
     assert!(
         output.status.success(),
         "git {args:?}: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// What git answers, with the whitespace of the answer removed.
+fn git_out(repo: &Path, args: &[&str]) -> String {
+    let output = git_run(repo, args);
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
 fn write(repo: &Path, relative: &str, text: &str) {
@@ -370,4 +390,103 @@ fn a_change_that_cannot_be_read_is_an_error_not_an_empty_pack() {
     write(dir.path(), "src/lib.rs", LIB);
     let error = run_pack(dir.path(), json!({"change_scope": "staged"})).unwrap_err();
     assert!(error.contains("not available"), "{error}");
+}
+
+/// The one test of AC3: a symbol the change deletes selects the consumers
+/// it had in the snapshot the change starts at, that snapshot is named, and
+/// the head never presents them as its own.
+#[test]
+fn a_deleted_symbol_selects_its_consumers_from_the_named_base_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    write(repo, "src/lib.rs", WITH_PARSE);
+    git(repo, &["add", "-A"]);
+    git(repo, &["commit", "-q", "-m", "base"]);
+    let base = git_out(repo, &["rev-parse", "HEAD"]);
+
+    // The change deletes `parse` and the call that consumed it.
+    write(repo, "src/lib.rs", WITHOUT_PARSE);
+    git(repo, &["commit", "-q", "-am", "delete parse"]);
+
+    let answer = run_pack(repo, json!({"change_scope": "commit", "head": "HEAD"})).unwrap();
+
+    // The base snapshot is named: the revision the change starts at.
+    let snapshot = &answer["change"]["base_snapshot"];
+    assert_eq!(snapshot["revision"], base.as_str(), "{answer}");
+    assert_eq!(snapshot["status"], "read", "{answer}");
+    assert_eq!(snapshot["files"], 1, "{answer}");
+
+    // The symbol the change deleted is named, with the base it is read
+    // from.
+    let deleted = &answer["change"]["deleted_symbols"][0];
+    assert_eq!(deleted["name"], "parse", "{answer}");
+    assert_eq!(deleted["file"], "src/lib.rs", "{answer}");
+    assert_eq!(deleted["snapshot"], format!("base:{base}"), "{answer}");
+    assert_eq!(deleted["consumers"], 1, "{answer}");
+
+    // Its consumer is the consumer of the BASE, and it says which
+    // snapshot it was read from.
+    let consumer = &answer["change"]["base_items"][0];
+    assert_eq!(consumer["name"], "run", "{answer}");
+    assert_eq!(consumer["reason"], "consumer_of_deleted_symbol", "{answer}");
+    assert_eq!(consumer["snapshot"], format!("base:{base}"), "{answer}");
+    assert!(
+        consumer["reason_detail"].as_str().unwrap().contains(&base),
+        "the edge names the revision it comes from: {answer}"
+    );
+
+    // The head never presents a consumer of the base as one of its own.
+    for item in answer["items"].as_array().unwrap() {
+        assert_eq!(item["snapshot"], "head", "{answer}");
+        assert_ne!(item["reason"], "consumer_of_deleted_symbol", "{answer}");
+    }
+    assert!(!names(&answer).contains(&"parse".to_string()), "{answer}");
+    let head_item = answer["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["name"] == "run")
+        .unwrap();
+    assert_ne!(
+        head_item["source_digest"], consumer["source_digest"],
+        "the item of the base was read from the bytes of the base: {answer}"
+    );
+}
+
+/// The same question asked from a workspace that is a directory inside a
+/// repository: the base snapshot is the one of the repository, and its
+/// paths are the ones of the workspace.
+#[test]
+fn a_workspace_inside_a_repository_reads_the_base_snapshot_of_its_own_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    git(repo, &["init", "-q", "-b", "main"]);
+    write(repo, "sub/src/lib.rs", WITH_PARSE);
+    git(repo, &["add", "-A"]);
+    git(repo, &["commit", "-q", "-m", "base"]);
+    let base = git_out(repo, &["rev-parse", "HEAD"]);
+
+    write(repo, "sub/src/lib.rs", WITHOUT_PARSE);
+    git(repo, &["commit", "-q", "-am", "delete parse"]);
+
+    let workspace = repo.join("sub");
+    let answer = run_pack(
+        &workspace,
+        json!({"change_scope": "commit", "head": "HEAD"}),
+    )
+    .unwrap();
+
+    assert_eq!(
+        answer["change"]["base_snapshot"]["revision"],
+        base.as_str(),
+        "{answer}"
+    );
+    let deleted = &answer["change"]["deleted_symbols"][0];
+    assert_eq!(deleted["name"], "parse", "{answer}");
+    assert_eq!(deleted["file"], "src/lib.rs", "{answer}");
+    let consumer = &answer["change"]["base_items"][0];
+    assert_eq!(consumer["name"], "run", "{answer}");
+    assert_eq!(consumer["file"], "src/lib.rs", "{answer}");
+    assert_eq!(consumer["snapshot"], format!("base:{base}"), "{answer}");
 }
