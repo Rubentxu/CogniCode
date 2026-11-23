@@ -224,7 +224,7 @@ impl RevisionReader for OverlayReader<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::scm::fake::FakeSource;
+    use crate::scm::fake::FakeSource;
 
     fn path(text: &str) -> PathKey {
         PathKey::new(text).expect("fixture path")

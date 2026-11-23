@@ -20,8 +20,8 @@
 
 use std::collections::HashMap;
 
-use crate::domain::aggregates::generic_graph::{GraphEdge, GraphNode, NodeId};
-use crate::domain::value_objects::provenance::Provenance;
+use crate::aggregates::generic_graph::{GraphEdge, GraphNode, NodeId};
+use crate::value_objects::provenance::Provenance;
 
 /// Weight for a [`Provenance`] variant.
 ///
@@ -111,9 +111,9 @@ pub fn score_subgraph(_nodes: &[GraphNode], edges: &[GraphEdge]) -> HashMap<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::generic_graph::GraphEdge;
-    use crate::domain::value_objects::dependency_type::DependencyType;
-    use crate::domain::value_objects::edge_kind::EdgeKind;
+    use crate::aggregates::generic_graph::GraphEdge;
+    use crate::value_objects::dependency_type::DependencyType;
+    use crate::value_objects::edge_kind::EdgeKind;
     use std::collections::HashMap;
 
     // ---- helpers ----
