@@ -10,8 +10,8 @@ use std::sync::LazyLock;
 // =============================================================================
 
 /// Default limits for cohort-2 structural algorithms.
-pub(crate) static COHORT2_LIMITS: LazyLock<crate::domain::plan::limits::PlanLimits> =
-    LazyLock::new(|| crate::domain::plan::limits::PlanLimits {
+pub(crate) static COHORT2_LIMITS: LazyLock<crate::plan::limits::PlanLimits> =
+    LazyLock::new(|| crate::plan::limits::PlanLimits {
         time_ms: Some(30000),
         cancellation: None,
         max_depth: None,
@@ -68,7 +68,7 @@ macro_rules! impl_cohort2_descriptor {
             }
 
             fn supported_modes(&self) -> &[AnalyticsMode] {
-                $crate::domain::analytics::COHORT2_MODES.as_ref()
+                $crate::analytics::COHORT2_MODES.as_ref()
             }
 
             fn complexity(&self) -> &ComplexityClass {
@@ -76,7 +76,7 @@ macro_rules! impl_cohort2_descriptor {
             }
 
             fn limits(&self) -> &PlanLimits {
-                &$crate::domain::analytics::COHORT2_LIMITS
+                &$crate::analytics::COHORT2_LIMITS
             }
 
             fn conformance_fixtures(&self) -> &[Fixture] {

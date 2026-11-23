@@ -1,25 +1,25 @@
-//! DFG per-function descriptor (WU3) — minimal stub.
+//! Per-function dominators descriptor (WU2) — minimal stub.
 
 #![allow(dead_code, unused_imports)]
 
 use std::sync::LazyLock;
 
-use crate::domain::analytics::descriptor::{
+use crate::analytics::descriptor::{
     AlgorithmDescriptor, AlgorithmId, AlgorithmIdentity, AlgorithmParams, AlgorithmVersion,
     AnalyticsMode, ComplexityClass, DeterminismKind, Fixture, FixtureGraph, Maturity, OutputField,
     OutputSchema, OutputType, ProjectionAssumption,
 };
-use crate::domain::analytics::program_analysis::{DFG, FunctionId};
-use crate::domain::plan::limits::PlanLimits;
+use crate::analytics::program_analysis::{DOMINATORS_CFG, FunctionId};
+use crate::plan::limits::PlanLimits;
 
-static DFG_PARAM_NAMES: LazyLock<Vec<&'static str>> =
+static DOMCFG_PARAM_NAMES: LazyLock<Vec<&'static str>> =
     LazyLock::new(|| vec!["function_id", "cfg_digest"]);
 
-pub struct DfgParams;
+pub struct DominatorsCfgParams;
 
-impl AlgorithmParams for DfgParams {
+impl AlgorithmParams for DominatorsCfgParams {
     fn param_names(&self) -> Vec<&'static str> {
-        DFG_PARAM_NAMES.to_vec()
+        DOMCFG_PARAM_NAMES.to_vec()
     }
 
     fn validate(&self, params: &serde_json::Value) -> Result<(), String> {
@@ -33,56 +33,56 @@ impl AlgorithmParams for DfgParams {
     }
 }
 
-static DFG_IDENTITY: LazyLock<AlgorithmIdentity> = LazyLock::new(|| AlgorithmIdentity {
-    id: AlgorithmId::from_static("dfg"),
+static DOMCFG_IDENTITY: LazyLock<AlgorithmIdentity> = LazyLock::new(|| AlgorithmIdentity {
+    id: AlgorithmId::from_static("dominators_cfg"),
     version: AlgorithmVersion::v1(),
     maturity: Maturity::Experimental,
     cohort: 5,
 });
 
-static DFG_SCHEMA: LazyLock<OutputSchema> = LazyLock::new(|| OutputSchema {
+static DOMCFG_SCHEMA: LazyLock<OutputSchema> = LazyLock::new(|| OutputSchema {
     fields: vec![
         OutputField {
             name: "function_id",
             type_: OutputType::NodeId,
         },
         OutputField {
-            name: "edges",
+            name: "immediate_dominators",
             type_: OutputType::Json,
         },
     ],
 });
 
-static DFG_COMPLEXITY: LazyLock<ComplexityClass> = LazyLock::new(|| ComplexityClass {
-    time: "O(V + E) over the supplied CFG",
+static DOMCFG_COMPLEXITY: LazyLock<ComplexityClass> = LazyLock::new(|| ComplexityClass {
+    time: "O((V+E) * alpha(V)) — Cooper-Harvey-Kennedy",
     space: "O(V)",
-    notes: "DFG derived from CFG without re-parsing (per spec)",
+    notes: "Per-function CHK; bounded by PlanLimits::max_visited_nodes",
 });
 
-static DFG_FIXTURES: LazyLock<Vec<Fixture>> = LazyLock::new(|| {
+static DOMCFG_FIXTURES: LazyLock<Vec<Fixture>> = LazyLock::new(|| {
     vec![Fixture {
-        name: "definition reaches use",
+        name: "entry dominates everything",
         graph: FixtureGraph {
-            nodes: vec!["def", "use"],
-            edges: vec![("def", "use")],
+            nodes: vec!["entry", "a", "b"],
+            edges: vec![("entry", "a"), ("a", "b")],
         },
-        expected: serde_json::json!({"type": "def_use"}),
+        expected: serde_json::json!({"entry_dominates": ["a", "b"]}),
     }]
 });
 
-static DFG_LIMITS: LazyLock<PlanLimits> = LazyLock::new(|| PlanLimits {
-    time_ms: Some(60000),
+static DOMCFG_LIMITS: LazyLock<PlanLimits> = LazyLock::new(|| PlanLimits {
+    time_ms: Some(30000),
     cancellation: None,
     max_depth: None,
     max_hops: None,
     max_visited_nodes: Some(100_000),
     max_visited_edges: None,
-    max_result_rows: Some(200_000),
+    max_result_rows: Some(100_000),
     max_path_count: None,
-    max_memory_bytes: Some(512 * 1024 * 1024),
+    max_memory_bytes: Some(256 * 1024 * 1024),
 });
 
-static DFG_MODES: LazyLock<Vec<AnalyticsMode>> = LazyLock::new(|| {
+static DOMCFG_MODES: LazyLock<Vec<AnalyticsMode>> = LazyLock::new(|| {
     vec![
         AnalyticsMode::Stream,
         AnalyticsMode::Stats,
@@ -90,29 +90,29 @@ static DFG_MODES: LazyLock<Vec<AnalyticsMode>> = LazyLock::new(|| {
     ]
 });
 
-pub struct DfgDescriptor;
+pub struct DominatorsCfgDescriptor;
 
-impl AlgorithmDescriptor for DfgDescriptor {
+impl AlgorithmDescriptor for DominatorsCfgDescriptor {
     fn identity(&self) -> &AlgorithmIdentity {
-        &DFG_IDENTITY
+        &DOMCFG_IDENTITY
     }
     fn params(&self) -> &dyn AlgorithmParams {
-        &DfgParams
+        &DominatorsCfgParams
     }
     fn output_schema(&self) -> &OutputSchema {
-        &DFG_SCHEMA
+        &DOMCFG_SCHEMA
     }
     fn supported_modes(&self) -> &[AnalyticsMode] {
-        DFG_MODES.as_ref()
+        DOMCFG_MODES.as_ref()
     }
     fn complexity(&self) -> &ComplexityClass {
-        &DFG_COMPLEXITY
+        &DOMCFG_COMPLEXITY
     }
     fn limits(&self) -> &PlanLimits {
-        &DFG_LIMITS
+        &DOMCFG_LIMITS
     }
     fn conformance_fixtures(&self) -> &[Fixture] {
-        DFG_FIXTURES.as_ref()
+        DOMCFG_FIXTURES.as_ref()
     }
     fn determinism(&self) -> DeterminismKind {
         DeterminismKind::Deterministic
@@ -134,6 +134,6 @@ impl AlgorithmDescriptor for DfgDescriptor {
 #[allow(dead_code)]
 fn _suppress(_: FunctionId) {}
 
-pub fn dfg_id() -> AlgorithmId {
-    DFG.clone()
+pub fn dominators_cfg_id() -> AlgorithmId {
+    DOMINATORS_CFG.clone()
 }

@@ -8,13 +8,13 @@
 
 use std::sync::LazyLock;
 
-use crate::domain::analytics::descriptor::{
+use crate::analytics::descriptor::{
     AlgorithmDescriptor, AlgorithmId, AlgorithmIdentity, AlgorithmParams, AlgorithmVersion,
     AnalyticsMode, ComplexityClass, DeterminismKind, Fixture, FixtureGraph, Maturity, OutputField,
     OutputSchema, OutputType, ProjectionAssumption,
 };
-use crate::domain::analytics::program_analysis::{CFG_PER_FUNCTION, FunctionId};
-use crate::domain::plan::limits::PlanLimits;
+use crate::analytics::program_analysis::{CFG_PER_FUNCTION, FunctionId};
+use crate::plan::limits::PlanLimits;
 
 static CFG_PARAM_NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| vec!["function_id"]);
 

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
 
-use crate::domain::plan::limits::PlanLimits;
+use crate::plan::limits::PlanLimits;
 
 // ============================================================================
 // AlgorithmId
@@ -400,10 +400,10 @@ pub enum AnalyticsError {
     LimitPolicyViolation(String),
 
     #[error("missing required limit: {0:?}")]
-    MissingLimit(crate::domain::plan::limits::PlanLimitKind),
+    MissingLimit(crate::plan::limits::PlanLimitKind),
 
     #[error("limit exceeded: {0:?}")]
-    LimitExceeded(crate::domain::plan::limits::PlanLimitKind),
+    LimitExceeded(crate::plan::limits::PlanLimitKind),
 
     #[error("result truncated: {0}")]
     Truncated(String),
@@ -570,7 +570,7 @@ pub trait AlgorithmExecute: AlgorithmDescriptor {
         &self,
         params: &serde_json::Value,
         limits: &PlanLimits,
-        projection: &dyn crate::domain::ports::call_graph_projection::CallGraphProjectionPort,
+        projection: &dyn crate::ports::call_graph_projection::CallGraphProjectionPort,
     ) -> Result<RunOutput, AnalyticsError>;
 }
 
