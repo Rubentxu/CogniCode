@@ -19,7 +19,8 @@
 //! - **Edges**: every relational fact (`core:calls`, `core:imports`,
 //!   `core:contains`, `core:inherits`, `core:references`) becomes a
 //!   `GraphEdge` with `EdgeKind::Dependency(...)` (predicate →
-//!   `DependencyType`), confidence `1.0`, and the fact's provenance class.
+//!   `DependencyType`), the fact's provenance class, and the confidence
+//!   the domain's rules assign to that class.
 //! - **Dangling-free contract (design D5)**: an edge is emitted only when
 //!   BOTH endpoints resolve to emitted nodes. Targets are resolved by exact
 //!   identity-string match first, then by lowercase name with the same
@@ -51,12 +52,15 @@ use crate::domain::value_objects::{
 };
 
 use super::call_graph_projection::resolve_callee_identity;
+use crate::domain::evidence_kernel::edge_score_detail::EdgeScoreDetail;
 use crate::domain::evidence_kernel::identity::Identity;
 use crate::domain::evidence_kernel::symbol_kind_detail::SymbolKindDetail;
 
 /// One deduplicated relational edge before GraphNode construction:
-/// `(source, target, predicate)` → provenance class of the observed fact.
+/// `(source, target, predicate)` → the class of the observed fact and the
+/// detail that carries the score the class was obtained with.
 type EdgeKey = (String, String, String);
+type EdgeClass = (Provenance, Option<String>);
 
 /// Predicate → `DependencyType` mapping for the canonical `core:*` set.
 /// `core:defines` is an identity record, not a relational edge, and never
@@ -188,7 +192,7 @@ pub(crate) fn build_generic_projection(facts: &[Fact]) -> GenericProjection {
     // Both endpoints must resolve to emitted nodes (dangling-free contract,
     // design D5). Targets resolve by exact identity string first, then by
     // lowercase name with the deterministic lexicographic tie-break.
-    let mut edge_keys: BTreeMap<EdgeKey, Provenance> = BTreeMap::new();
+    let mut edge_keys: BTreeMap<EdgeKey, EdgeClass> = BTreeMap::new();
     for fact in facts {
         if dependency_type(fact.predicate.as_str()).is_none() {
             continue; // defines (identity) and unknown predicates are not edges
@@ -214,15 +218,25 @@ pub(crate) fn build_generic_projection(facts: &[Fact]) -> GenericProjection {
                 target_string,
                 fact.predicate.as_str().to_string(),
             ),
-            fact.provenance.class,
+            (fact.provenance.class, fact.provenance.detail.clone()),
         );
     }
 
     let edges: Vec<GraphEdge> = edge_keys
         .into_iter()
-        .filter_map(|((source, target, predicate), class)| {
+        .filter_map(|((source, target, predicate), (class, detail))| {
             let kind = EdgeKind::Dependency(dependency_type(&predicate)?);
-            GraphEdge::new(NodeId::new(source), NodeId::new(target), kind, class, 1.0).ok() // self-loops are rejected by GraphEdge::new and skipped
+            // The confidence the class is worth: the rules assign it, and
+            // an edge whose score the rules refuse is not published.
+            let confidence = EdgeScoreDetail::confidence_of(class, detail.as_deref())?;
+            GraphEdge::new(
+                NodeId::new(source),
+                NodeId::new(target),
+                kind,
+                class,
+                confidence,
+            )
+            .ok() // self-loops are rejected by GraphEdge::new and skipped
         })
         .collect();
 

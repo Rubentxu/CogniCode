@@ -17,7 +17,7 @@ use crate::domain::aggregates::call_graph::SymbolId;
 use crate::domain::value_objects::Language;
 use crate::domain::value_objects::pending_reference::readings;
 use crate::domain::value_objects::{
-    DependencyType, PendingClass, PendingReference, TargetResolution,
+    DependencyType, EdgeWeight, PendingClass, PendingReference, TargetResolution,
 };
 use crate::infrastructure::graph::per_file_graph::GlobalSymbolIndex;
 
@@ -26,8 +26,12 @@ use crate::infrastructure::graph::per_file_graph::GlobalSymbolIndex;
 #[derive(Debug, Clone, Default)]
 pub struct PendingResolution {
     /// The relations that could be proven: the declaration that holds the
-    /// reference, the declaration it points at, and what the relation is.
-    pub proven: Vec<(SymbolId, SymbolId, DependencyType)>,
+    /// reference, the declaration it points at, and the weight that says
+    /// what the relation is and how it was obtained.
+    ///
+    /// A reference the reader stated was read out of the code, so the
+    /// relation it becomes is a direct one.
+    pub proven: Vec<(SymbolId, SymbolId, EdgeWeight)>,
     /// The references that stayed pending, each with the class that says
     /// why.
     pub pending: Vec<PendingReference>,
@@ -115,9 +119,11 @@ pub fn resolve_pending_references(
         }
         match resolution {
             Some(TargetResolution::Resolved(target)) => {
-                outcome
-                    .proven
-                    .push((reference.source.clone(), target, reference.kind));
+                outcome.proven.push((
+                    reference.source.clone(),
+                    target,
+                    EdgeWeight::direct(reference.kind),
+                ));
             }
             Some(TargetResolution::Ambiguous { candidates, .. }) => {
                 outcome.pending.push(PendingReference {

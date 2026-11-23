@@ -168,6 +168,7 @@ mod tests {
             qualifier_path: None,
             path_head: None,
             receiver: None,
+            extraction_context: crate::domain::services::ExtractionContext::DirectExtraction,
         }
     }
 

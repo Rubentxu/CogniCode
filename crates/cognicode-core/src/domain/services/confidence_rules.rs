@@ -21,11 +21,34 @@
 //!
 //! The assigned `confidence` always satisfies
 //! `0.0 <= c <= 1.0 && !c.is_nan() && !c.is_infinite()`.
+//!
+//! ## Reading a class back
+//!
+//! [`ExtractionContext::from_provenance`] is the inverse of the table
+//! above, for the edges that cross a boundary with their class already
+//! stamped. It reads a class; it never assigns one: the assignment lives
+//! in [`ConfidenceRules::assign`] and nowhere else.
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::domain::value_objects::Provenance;
+
+/// The score a call the reader only **recognised** carries.
+///
+/// A grammar does not parse the body of a macro as expressions, so the
+/// reader recognises the call written there instead of reading it. The
+/// score is inside the band the rules service admits, so it reaches the
+/// graph unchanged.
+pub const MACRO_CALL_CONFIDENCE: f64 = 0.6;
+
+/// The score a construction of a type the reader recognised by the **shape**
+/// of the value carries.
+///
+/// The reader binds a name to a type by the shape of the value it reads:
+/// the name is bound to a type, but the file does not say the name IS a
+/// type, so the edge is weaker than a call read out of code.
+pub const CONSTRUCTION_CONFIDENCE: f64 = 0.8;
 
 /// How a call-graph edge was obtained.
 ///
@@ -57,6 +80,31 @@ pub enum ExtractionContext {
     /// provenance across the store / load round-trip. Maps to
     /// `(Provenance::Tested, 1.0)`.
     Tested,
+}
+
+impl ExtractionContext {
+    /// The context that produced a `(Provenance, confidence)` pair.
+    ///
+    /// This is the **inverse** of the table the rules service owns, and it
+    /// is exact for every pair the service assigns: `(Extracted, 1.0)`
+    /// comes back as `DirectExtraction`, an `(Inferred, c)` with `c` inside
+    /// the band comes back as `Heuristic { score: c }`, and the rest come
+    /// back as the context that names them.
+    ///
+    /// It exists for the edges that are published with their class
+    /// already stamped —an edge that crossed a boundary as a
+    /// `(Provenance, confidence)` pair—and for those alone: the class of
+    /// an edge is assigned in one place, and this reads it back instead of
+    /// assigning it a second time.
+    pub fn from_provenance(provenance: Provenance, confidence: f64) -> Self {
+        match provenance {
+            Provenance::Extracted => ExtractionContext::DirectExtraction,
+            Provenance::Inferred => ExtractionContext::Heuristic { score: confidence },
+            Provenance::Ambiguous => ExtractionContext::Unresolved,
+            Provenance::Manual => ExtractionContext::Manual,
+            Provenance::Tested => ExtractionContext::Tested,
+        }
+    }
 }
 
 /// Failure cases for [`ConfidenceRules::assign`].

@@ -6,10 +6,11 @@
 
 use crate::application::ingest::types::SemanticOutcome;
 use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
+use crate::domain::services::ExtractionContext;
 use crate::domain::value_objects::file_time::epoch_seconds;
 use crate::domain::value_objects::{
-    DependencyType, PendingClass, PendingReference, Receiver, RejectedRelation, TargetResolution,
-    WalkDecision,
+    DependencyType, EdgeWeight, PendingClass, PendingReference, Receiver, RejectedRelation,
+    TargetResolution, WalkDecision,
 };
 use crate::infrastructure::graph::ManifestHole;
 use crate::infrastructure::graph::call_ownership::{
@@ -55,14 +56,20 @@ use std::sync::{Arc, Mutex, RwLock};
 // "preserve identity and ambiguity" requirement from F2.W5.
 // =============================================================================
 
-/// Result of building a single file's call graph. The cross-file edge
-/// buffer holds `(source_id, target_id, kind)` triples whose `SymbolId`
-/// endpoints are not yet in `graph`; they must be reconciled into the
-/// project-level merged graph after every file's symbols are in place.
+/// A relation whose far end lives in another file.
+///
+/// The cross-file buffer holds `(source_id, target_id, weight)` triples
+/// whose `SymbolId` endpoints are not yet in `graph`; they must be
+/// reconciled into the project-level merged graph after every file's
+/// symbols are in place.
+///
+/// The relation carries the class the reader gave it, like every other
+/// relation that travels: the merged graph publishes the class of the
+/// edges it holds.
 pub type CrossFileEdge = (
     crate::domain::aggregates::call_graph::SymbolId,
     crate::domain::aggregates::call_graph::SymbolId,
-    DependencyType,
+    EdgeWeight,
 );
 
 /// Result of building a single file's call graph.
@@ -798,8 +805,10 @@ impl PerFileGraphCache {
             // to the merged graph afterwards: the merged graph is the one
             // that decides whether it takes them, and a relation it
             // refuses is named instead of lost.
-            let mut file_relations: Vec<(SymbolId, SymbolId, DependencyType)> = Vec::new();
-            for (source_id, target_id, dep_type) in graph.all_dependencies() {
+            let mut file_relations: Vec<(SymbolId, SymbolId, EdgeWeight)> = Vec::new();
+            for (source_id, target_id, dep_type, provenance, confidence) in
+                graph.all_dependencies_with_metadata()
+            {
                 let source_symbol = graph.get_symbol(source_id);
                 let target_symbol = graph.get_symbol(target_id);
 
@@ -810,11 +819,29 @@ impl PerFileGraphCache {
                     let new_target_id = crate::domain::aggregates::call_graph::SymbolId::new(
                         tgt.fully_qualified_name(),
                     );
-                    file_relations.push((new_source_id, new_target_id, *dep_type));
+                    // The class the file's graph gave the edge travels with
+                    // it: the merged graph publishes the class, and a
+                    // relation the reader only recognised must not arrive
+                    // there as one read out of code.
+                    file_relations.push((
+                        new_source_id,
+                        new_target_id,
+                        EdgeWeight::new(
+                            *dep_type,
+                            ExtractionContext::from_provenance(provenance, confidence),
+                        ),
+                    ));
                 }
             }
             rejected.extend(crate::domain::services::attach_relations(
-                |source, target, kind| merged.add_dependency(source, target, kind),
+                |source, target, weight| {
+                    merged.add_dependency_with_provenance(
+                        source,
+                        target,
+                        weight.kind,
+                        weight.context,
+                    )
+                },
                 file_relations,
             ));
 
@@ -834,10 +861,12 @@ impl PerFileGraphCache {
         // A relation it refuses is a hole in the graph, and the hole is
         // named: a relation nobody names is a relation the graph does
         // not have.
-        let cross_file_relations: Vec<(SymbolId, SymbolId, DependencyType)> =
+        let cross_file_relations: Vec<(SymbolId, SymbolId, EdgeWeight)> =
             pending_cross_file_edges.into_iter().collect();
         rejected.extend(crate::domain::services::attach_relations(
-            |source, target, kind| merged.add_dependency(source, target, kind),
+            |source, target, weight| {
+                merged.add_dependency_with_provenance(source, target, weight.kind, weight.context)
+            },
             cross_file_relations,
         ));
 
@@ -851,11 +880,10 @@ impl PerFileGraphCache {
             &global_index,
         );
         rejected.extend(crate::domain::services::attach_relations(
-            |source, target, kind| merged.add_dependency(source, target, kind),
-            resolution
-                .proven
-                .iter()
-                .map(|(source_id, target_id, kind)| (source_id.clone(), target_id.clone(), *kind)),
+            |source, target, weight| {
+                merged.add_dependency_with_provenance(source, target, weight.kind, weight.context)
+            },
+            resolution.proven.iter().cloned(),
         ));
 
         // The manifests that could not be judged are holes of this
@@ -1179,8 +1207,14 @@ impl PerFileGraphCache {
                     if graph.get_symbol(&callee_id).is_some() {
                         // The caller and the callee are symbols of this
                         // file, and they are in the graph.
-                        let attached =
-                            graph.add_dependency(&site.source, &callee_id, DependencyType::Calls);
+                        // The class the reader gave the call travels with
+                        // the edge: the graph publishes it.
+                        let attached = graph.add_dependency_with_provenance(
+                            &site.source,
+                            &callee_id,
+                            DependencyType::Calls,
+                            site.extraction_context,
+                        );
                         debug_assert!(
                             attached.is_ok(),
                             "the file graph holds both ends of the edge: {attached:?}"
@@ -1191,7 +1225,7 @@ impl PerFileGraphCache {
                         cross_file_edges.push((
                             site.source.clone(),
                             callee_id,
-                            DependencyType::Calls,
+                            EdgeWeight::new(DependencyType::Calls, site.extraction_context),
                         ));
                     }
                 }
@@ -1253,17 +1287,24 @@ impl PerFileGraphCache {
                     Ok(parent_id) if parent_id == source_id => {}
                     Ok(parent_id) => {
                         if graph.get_symbol(&parent_id).is_some() {
-                            let attached = graph.add_dependency(
+                            // A parent the file names is a relation read
+                            // out of the code.
+                            let attached = graph.add_dependency_with_provenance(
                                 &source_id,
                                 &parent_id,
                                 DependencyType::Inherits,
+                                ExtractionContext::DirectExtraction,
                             );
                             debug_assert!(
                                 attached.is_ok(),
                                 "the file graph holds both ends of the edge: {attached:?}"
                             );
                         } else {
-                            cross_file_edges.push((source_id, parent_id, DependencyType::Inherits));
+                            cross_file_edges.push((
+                                source_id,
+                                parent_id,
+                                EdgeWeight::direct(DependencyType::Inherits),
+                            ));
                         }
                     }
                     Err(PendingClass::Ambiguous { candidates }) => pending.push(PendingReference {

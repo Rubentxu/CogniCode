@@ -9,6 +9,7 @@ pub mod declaration;
 pub mod dependency_type;
 pub mod edge_kind;
 pub mod edge_metadata;
+pub mod edge_weight;
 pub mod file_manifest;
 pub mod file_time;
 pub mod language;
@@ -49,6 +50,7 @@ pub use declaration::Declaration;
 pub use dependency_type::DependencyType;
 pub use edge_kind::EdgeKind;
 pub use edge_metadata::EdgeMetadata;
+pub use edge_weight::EdgeWeight;
 pub use file_manifest::{FileEntry, FileManifest};
 pub use language::{Language, LanguageSymbols, MacroCallShape, NameRule};
 pub use location::{

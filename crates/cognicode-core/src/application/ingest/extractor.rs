@@ -13,6 +13,7 @@ use crate::application::ingest::types::{
 // path (E38.1 CP-1), so `SymbolFqn` compiles unconditionally.
 use crate::domain::aggregates::{GraphNode, NodeId};
 use crate::domain::evidence_kernel::SymbolFqn;
+use crate::domain::services::{CONSTRUCTION_CONFIDENCE, MACRO_CALL_CONFIDENCE};
 use crate::domain::value_objects::{
     DependencyType, MacroCallShape, NodeKind, Provenance, SymbolKind,
 };
@@ -613,6 +614,8 @@ fn extract_calls_from_node(
             target_ref: TargetRef::Unresolved(callee),
             kind: format!("dependency.{}", DependencyType::Calls),
             provenance: Provenance::Inferred,
+            // The score the domain owns for a construction the reader
+            // recognised by the shape of the value it reads.
             confidence: CONSTRUCTION_CONFIDENCE,
             line: Some(construction.line),
         });
@@ -660,6 +663,14 @@ fn extract_calls_from_node(
                         target_ref: TargetRef::Unresolved(callee),
                         kind: format!("dependency.{}", DependencyType::Calls),
                         provenance: Provenance::Inferred,
+                        // The score the domain owns for a call the reader
+                        // only recognised in the body of a macro.
+                        //
+                        // The fact bridge does not carry the class into the
+                        // fact store yet, so the fact of a call written in
+                        // a macro is published there as an extracted one.
+                        // The class says here how the edge was obtained,
+                        // not what the fact store believes about it.
                         confidence: MACRO_CALL_CONFIDENCE,
                         line: Some(call.line),
                     });
@@ -683,27 +694,6 @@ fn extract_calls_from_node(
         }
     }
 }
-
-/// The confidence a call written inside a macro body is published with.
-///
-/// The reader recognises the call inside the body of a macro; it does not
-/// read it. `Provenance::Inferred` is the class that says so, and it admits
-/// a score in `[0.5, 0.9]`.
-///
-/// The fact bridge does not carry the class into the fact store yet, so
-/// the fact of a call written in a macro is published as an extracted one.
-/// The class says here how the edge was obtained, not what the fact store
-/// believes about it.
-const MACRO_CALL_CONFIDENCE: f64 = 0.6;
-
-/// The confidence a construction of a type is published with.
-///
-/// The reader recognises the construction by the shape of the value it
-/// reads: a `let` whose value is the name of a type the file binds. The
-/// name is bound to a type, but the file does not say the name IS a type, so
-/// the edge is weaker than a call read out of code —and `Provenance::Inferred`
-/// is the class that says so.
-const CONSTRUCTION_CONFIDENCE: f64 = 0.8;
 
 /// Map a tree-sitter class-like node to a `SymbolKind`.
 ///
