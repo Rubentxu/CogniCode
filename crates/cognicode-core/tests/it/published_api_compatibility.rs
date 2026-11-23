@@ -32,6 +32,10 @@ use cognicode_core::application::change_tracking::revision_facts::{
 use cognicode_core::application::fact_bridge::production_grounding::{
     GroundedIngestReceipt, ProductionGroundingError, ingest_rust_facts,
 };
+use cognicode_core::application::ingest::extractor::{
+    HandlerOutcome, SyntaxFault, extract_file, extract_file_checked, extract_file_with_outcome,
+};
+use cognicode_core::application::ingest::types::ExtractionResult;
 use cognicode_core::domain::architecture::{
     ArchitectureConstraintKind, ForbiddenDependencyRule, LayerDependencyRule, LayerId,
     NamespaceBoundaryRule,
@@ -44,6 +48,7 @@ use cognicode_core::domain::scm::{
 };
 use cognicode_core::domain::value_objects::WorkspaceId;
 use cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction;
+use cognicode_core::infrastructure::parser::LanguageConfig;
 
 /// The published producer of the facts of a revision: four arguments,
 /// the reader of the revision and nothing else.
@@ -51,26 +56,40 @@ use cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceE
 /// The port-taking producer is
 /// [`produce_revision_facts_with_extraction`]; this one is the shape
 /// the published crate spells.
+type PublishedFactsProducer = fn(
+    &dyn RevisionReader,
+    &SourceRevision,
+    Option<&FactObjectStore>,
+    &FactsLimits,
+) -> Result<ProducedRevision, ScmError>;
+
+/// The published producer with a render check: five arguments.
+type PublishedRenderingFactsProducer = fn(
+    &dyn RevisionReader,
+    &SourceRevision,
+    Option<&FactObjectStore>,
+    &FactsLimits,
+    &dyn ChartRenderCheck,
+) -> Result<ProducedRevision, ScmError>;
+
+/// The published checked extractor: the result, the outcome, and the
+/// syntax fault when there is one.
+type PublishedCheckedExtraction = fn(
+    &LanguageConfig,
+    &Path,
+    &str,
+    &str,
+) -> (ExtractionResult, HandlerOutcome, Option<SyntaxFault>);
+
 #[test]
 fn the_published_producer_keeps_its_four_arguments() {
-    let _: fn(
-        &dyn RevisionReader,
-        &SourceRevision,
-        Option<&FactObjectStore>,
-        &FactsLimits,
-    ) -> Result<ProducedRevision, ScmError> = produce_revision_facts;
+    let _: PublishedFactsProducer = produce_revision_facts;
 }
 
 /// The published producer with a render check: five arguments.
 #[test]
 fn the_published_rendering_producer_keeps_its_five_arguments() {
-    let _: fn(
-        &dyn RevisionReader,
-        &SourceRevision,
-        Option<&FactObjectStore>,
-        &FactsLimits,
-        &dyn ChartRenderCheck,
-    ) -> Result<ProducedRevision, ScmError> = produce_revision_facts_rendering;
+    let _: PublishedRenderingFactsProducer = produce_revision_facts_rendering;
 }
 
 /// The published grounding seam: six arguments.
@@ -137,23 +156,12 @@ fn the_published_layer_rule_keeps_its_three_fields() {
 /// did not move with it.
 #[test]
 fn the_published_extractor_path_still_answers() {
-    use cognicode_core::application::ingest::extractor::{
-        HandlerOutcome, SyntaxFault, extract_file, extract_file_checked, extract_file_with_outcome,
-    };
-    use cognicode_core::application::ingest::types::ExtractionResult;
-    use cognicode_core::infrastructure::parser::LanguageConfig;
-
     // The published items are the ones the published module exported,
     // with the signatures it published them with.
     let _: fn(&LanguageConfig, &Path, &str, &str) -> ExtractionResult = extract_file;
     let _: fn(&LanguageConfig, &Path, &str, &str) -> (ExtractionResult, HandlerOutcome) =
         extract_file_with_outcome;
-    let _: fn(
-        &LanguageConfig,
-        &Path,
-        &str,
-        &str,
-    ) -> (ExtractionResult, HandlerOutcome, Option<SyntaxFault>) = extract_file_checked;
+    let _: PublishedCheckedExtraction = extract_file_checked;
 
     // The published outcome is the published one.
     assert_eq!(HandlerOutcome::Ran, HandlerOutcome::Ran);
