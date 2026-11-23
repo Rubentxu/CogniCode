@@ -33,6 +33,12 @@ path = "src/server.rs"
 name = "mcp-client"
 path = "src/mcp_client.rs"
 
+# The derivation the published tool catalogue is refreshed from: the output
+# contracts the runtime derives from the types that serialise the answers.
+[[bin]]
+name = "dump_output_contracts"
+path = "src/bin/dump_output_contracts.rs"
+
 [features]
 default = ["persistence", "evidence-kernel"]
 # Keep feature-gated adapter paths aligned with the core capabilities they use.

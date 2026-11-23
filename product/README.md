@@ -182,8 +182,40 @@ schema is `null` for the tools that publish no contract, and it is the
 type that serialises the answer, and the catalogue publishes that same
 contract rather than a hand-written copy of it. A copy is a second
 description of a shape, and the copy is the one that rots —
-`crates/cognicode-core/tests/it/b2_w3_output_schema_contract.rs` compares
+`crates/cognicode-mcp/tests/it/b2_w3_output_schema_contract.rs` compares
 the two byte for byte so they cannot drift apart unnoticed.
+
+### The output contract is derived, not written
+
+The contract of a tool is derived from the Rust type that serialises its
+answer (`cognicode_mcp::output_contracts`), so the derivation lives in the
+code and not in a document. A copy of it written by hand is a second
+description of a shape, and it rots: commit `61fa1314` added `has_more` and
+`next_continuation_token` to `GraphQueryOutput`, `graph_query_filtered`
+flattens that type, and the hand-written copy of the *filtered* contract was
+never updated — so the published document promised less than the product
+delivered.
+
+The catalogue is refreshed from the derivation, never by hand:
+
+```bash
+cargo run -p cognicode-mcp --bin dump_output_contracts > /tmp/contracts.json
+python3 scripts/product/sync_tool_catalog_with_the_capture.py \
+  --output-contracts /tmp/contracts.json
+```
+
+The dump carries the contracts the runtime derives in the build that wrote
+it; the merge mirrors them into the catalogue's `output_schema` and into the
+capture's own `outputSchema`, so neither file keeps a hand-written copy of
+what the wire publishes. The nine curated fields are untouched: this is a
+merge, not a regeneration.
+
+**Why it does not rot again**: the contract that watches the catalogue
+compares the published contract with the *derived* one — with the code, not
+with another copy — so a type that changes turns the gate red until the
+catalogue is refreshed. `the_capture_carries_the_derived_contracts` in the
+same file says the same about the capture, which is the provenance the
+publication is compared against.
 
 ### Fields the generator does not own
 
@@ -197,8 +229,8 @@ is never regenerated is recorded in `docs/roadmap/JOURNAL.md`.
 
 ### Keeping the master's mirror of the runtime honest
 
-Two fields of the master are mirrors of what the runtime publishes, and both
-are synchronized, never regenerated.
+Three fields of the master are mirrors of what the runtime publishes, and all
+three are synchronized, never regenerated.
 
 `runtime_metadata` is the mirror of what the runtime publishes in
 `_meta.cognicode`, `tool_version` included, and the runtime injects that
@@ -212,6 +244,12 @@ argument applies: a hand-written copy of a shape is a second description of
 it, and the copy is the one that rots. Four tools accepted an argument the
 published schema never named, so a client that built its call from the
 schema could not pass them.
+
+`output_schema` is the mirror of the output contract the runtime derives
+from the type that serialises the answer. It is the one mirror that does not
+come from the capture: the capture carries a copy of that contract, and a
+copy of a derived contract is the one that rots (see "The output contract is
+derived, not written" above).
 
 The vocabulary of an argument is derived with it. Where the argument is an
 enumeration — the mode `read_file` reads, the shape `codebase_map`
@@ -235,6 +273,15 @@ proves the committed master is a fixed point of that merge, and
 `scripts/ci/test_conditional_write_contracts.py` fails when the
 committed master stops being one.
 
+With the derived contracts the check covers the third mirror too:
+
+```bash
+python3 scripts/product/sync_tool_catalog_with_the_capture.py \
+  --output-contracts /tmp/contracts.json --check
+```
+
 The capture is the reference, and it is provenance: it is a real `tools/list`,
 so it has to be refreshed when the runtime moves. A capture that has gone
-stale proves nothing.
+stale proves nothing. Its output contracts are the exception: they are
+refreshed from the derivation, because the wire publishes exactly what the
+runtime derives and a copy of that is the copy that rots.
