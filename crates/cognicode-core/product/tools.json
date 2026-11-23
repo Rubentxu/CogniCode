@@ -48,7 +48,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "symbol_name"
@@ -111,7 +111,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "question"
@@ -157,7 +157,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "limitations": [
@@ -227,7 +227,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "symbol_name"
@@ -766,7 +766,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "follow_ups": [
         "get_call_hierarchy",
@@ -831,7 +831,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "follow_ups": [
         "query_symbol_index",
@@ -955,7 +955,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "algorithm_params"
@@ -1017,7 +1017,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "required_args": [
@@ -1068,7 +1068,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1",
+        "tool_version": "0.107.0",
         "gate_authority": false,
         "produces_observations_only": true
       },
@@ -1608,7 +1608,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "intent_tags": [
         "Summarize"
@@ -1664,7 +1664,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "limitations": [
@@ -1717,7 +1717,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.105.0"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "required_args": [
@@ -1770,7 +1770,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.105.0"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "required_args": [
@@ -1819,7 +1819,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.105.0"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "limitations": [
@@ -1886,7 +1886,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.105.0"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "limitations": [
@@ -1927,6 +1927,33 @@
             "description": "A package, as `name` or `name@version`, whose transitive dependents\nare listed.",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "native": {
+            "default": null,
+            "description": "The opt-in native resolution of one unit: the package manager\nitself, under an explicit authorisation and an isolation-capable\nbackend. Without it nothing is launched and the inventory is read\noffline, as always.",
+            "properties": {
+              "issued_at": {
+                "description": "When the token was issued, in RFC 3339 (`2026-11-21T12:00:00Z`). The\ntoken is judged by the same window as every other authorisation of\nthis repository: a moment of issue that is not recent is not\nconsent.",
+                "type": "string"
+              },
+              "token": {
+                "description": "The value of the authorisation token.",
+                "type": "string"
+              },
+              "unit": {
+                "default": "",
+                "description": "The unit root, relative to the workspace. An empty value or `.` is\nthe workspace root.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "token",
+              "issued_at"
+            ],
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -1991,7 +2018,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.106.0"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "limitations": [
@@ -2141,6 +2168,11 @@
                     "score": {
                       "description": "The score of the source that proposed it.",
                       "type": "number"
+                    },
+                    "signature_digest": {
+                      "default": "",
+                      "description": "The digest of the signature the item was delivered with.\n\nThe body digest covers the signature and the body together, so it\ncannot say which of the two changed. This one can: it is what\nproves that a declaration the session holds is still the same\ndeclaration in the head.",
+                      "type": "string"
                     },
                     "source_digest": {
                       "description": "The digest of the file in the snapshot it was delivered from.",
@@ -2323,7 +2355,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.106.0"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "limitations": [
@@ -2432,7 +2464,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.106.0"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "limitations": [
@@ -2629,7 +2661,7 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "feature": "persistence",
       "required_args": [
@@ -2691,7 +2723,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -2748,7 +2780,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -2879,7 +2911,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "algorithm_params"
@@ -2956,7 +2988,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "path",
@@ -3252,7 +3284,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -3339,7 +3371,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -3393,7 +3425,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "required_args": [
@@ -3450,7 +3482,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "intent"
@@ -3519,7 +3551,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "file_path",
@@ -3575,7 +3607,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "required_args": [
@@ -3636,7 +3668,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.105.0"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "limitations": [
@@ -3676,7 +3708,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "limitations": [
@@ -3742,7 +3774,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "file_path",
@@ -3814,7 +3846,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "symbol_name"
@@ -3874,7 +3906,7 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "gated",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "function_name",
@@ -3950,7 +3982,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "symbol_name",
@@ -4012,7 +4044,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "file_path"
@@ -4069,7 +4101,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -4130,7 +4162,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "file_path"
@@ -4184,7 +4216,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -4490,7 +4522,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "trait_name"
@@ -4779,7 +4811,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "file_path"
@@ -4828,7 +4860,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -5121,7 +5153,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "class_name"
@@ -5172,7 +5204,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "file_path"
@@ -5234,7 +5266,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "intent_tags": [
         "Locate"
@@ -5560,7 +5592,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "symbol_name"
@@ -5625,7 +5657,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "file_path",
@@ -5691,7 +5723,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "from_symbol",
@@ -6006,7 +6038,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -6055,7 +6087,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -6115,7 +6147,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "community_id"
@@ -6160,7 +6192,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -6719,7 +6751,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "symbol"
@@ -6767,7 +6799,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -6815,7 +6847,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -6857,7 +6889,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -6911,7 +6943,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -7224,6 +7256,7 @@
             "type": "object"
           },
           "GraphQueryNode": {
+            "description": "A node the walk reached.",
             "properties": {
               "id": {
                 "type": "string"
@@ -7570,7 +7603,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.106.0"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "question"
@@ -7948,6 +7981,7 @@
             "type": "object"
           },
           "GraphQueryNode": {
+            "description": "A node the walk reached.",
             "properties": {
               "id": {
                 "type": "string"
@@ -8307,7 +8341,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.106.0"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "question"
@@ -8352,7 +8386,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -8409,7 +8443,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "query"
@@ -8454,7 +8488,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -8509,7 +8543,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph",
@@ -8571,7 +8605,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "file_path",
@@ -8917,7 +8951,7 @@
         "requires_graph": true,
         "requires_persistence": true,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "resource_id"
@@ -9013,7 +9047,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1",
+        "tool_version": "0.107.0",
         "latency_basis": "measured 2026-11-14 over this repository (3 057 files): the walk of the tree takes 645 ms; the ceiling is 1 000 ms to cover a slower machine"
       },
       "limitations": [
@@ -9054,7 +9088,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "follow_ups": [
         "read_view_spec"
@@ -9102,7 +9136,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "file_paths"
@@ -9158,7 +9192,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "query"
@@ -9549,7 +9583,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -9906,7 +9940,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -9964,7 +9998,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "intent_tags": [
         "Locate"
@@ -10066,7 +10100,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "intent_tags": [
         "Locate",
@@ -10125,7 +10159,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "id"
@@ -10185,7 +10219,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "required_args": [
@@ -10272,7 +10306,7 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "feature": "persistence",
       "required_args": [
@@ -10343,7 +10377,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "intent_tags": [
         "Verify"
@@ -10650,7 +10684,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "files"
@@ -10715,7 +10749,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "action",
@@ -10778,7 +10812,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "plan_path"
@@ -11023,7 +11057,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "algorithm_params"
@@ -11145,7 +11179,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "algorithm_params"
@@ -11203,7 +11237,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "intent_tags": [
         "Locate"
@@ -11258,7 +11292,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "limitations": [
@@ -11296,7 +11330,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "prerequisites": [
         "build_graph"
@@ -11427,7 +11461,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "algorithm_params"
@@ -11511,7 +11545,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "precision_floor": "ast-heuristic",
       "required_args": [
@@ -11578,7 +11612,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "source",
@@ -11647,7 +11681,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "contract_id",
@@ -11713,7 +11747,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "path",
@@ -11838,7 +11872,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "algorithm_params"
@@ -11889,7 +11923,7 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "limitations": [
         "requires evidence-cli-ladybug feature"
@@ -11943,7 +11977,7 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "query"
@@ -12496,7 +12530,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       },
       "required_args": [
         "path"
