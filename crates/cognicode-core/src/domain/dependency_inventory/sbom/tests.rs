@@ -313,10 +313,14 @@ fn diagnostics_are_capped_but_counted() {
 // ---- comparing ----
 
 #[test]
-fn an_sbom_that_agrees_with_the_lockfile_has_no_finding() {
+fn an_sbom_that_agrees_with_the_lockfile_has_no_finding_about_the_packages() {
     let report = compare(&standard_unit(), &agreeing_document());
 
-    assert_eq!(kinds(&report), vec![]);
+    assert_eq!(
+        kinds(&report),
+        vec![DistributionFindingKind::EdgesNotStated],
+        "the document states no dependency entries"
+    );
     assert_eq!(report.counts.packages, 4);
     assert_eq!(report.counts.listed, 2);
     assert_eq!(report.counts.origin_agrees, 2);
@@ -361,7 +365,10 @@ fn a_dev_only_package_listed_in_the_sbom_is_a_discrepancy() {
 
     assert_eq!(
         kinds(&report),
-        vec![DistributionFindingKind::NonShippingListed]
+        vec![
+            DistributionFindingKind::NonShippingListed,
+            DistributionFindingKind::EdgesNotStated
+        ]
     );
     assert_eq!(report.findings[0].subject, "itoa@1.0.0");
 }
@@ -373,7 +380,11 @@ fn a_dev_only_package_the_sbom_marks_excluded_is_consistent() {
     let mut doc = agreeing_document();
     doc["components"].as_array_mut().expect("array").push(itoa);
 
-    assert_eq!(kinds(&compare(&standard_unit(), &doc)), vec![]);
+    assert_eq!(
+        kinds(&compare(&standard_unit(), &doc)),
+        vec![DistributionFindingKind::EdgesNotStated],
+        "the document states no dependency entries"
+    );
 }
 
 #[test]
@@ -384,7 +395,10 @@ fn a_shipping_package_marked_excluded_is_a_scope_conflict() {
 
     assert_eq!(
         kinds(&compare(&standard_unit(), &doc)),
-        vec![DistributionFindingKind::ScopeConflict]
+        vec![
+            DistributionFindingKind::ScopeConflict,
+            DistributionFindingKind::EdgesNotStated
+        ]
     );
 }
 
@@ -396,7 +410,8 @@ fn a_direct_dependency_missing_is_required_and_a_transitive_one_is_an_upper_boun
         kinds(&report),
         vec![
             DistributionFindingKind::RequiredNotListed,
-            DistributionFindingKind::ReachableNotListed
+            DistributionFindingKind::ReachableNotListed,
+            DistributionFindingKind::EdgesNotStated
         ]
     );
     assert_eq!(report.counts.not_listed, 4);
@@ -420,7 +435,10 @@ fn an_unreachable_package_listed_is_reported() {
 
     assert_eq!(
         kinds(&report),
-        vec![DistributionFindingKind::ListedNotReachable]
+        vec![
+            DistributionFindingKind::ListedNotReachable,
+            DistributionFindingKind::EdgesNotStated
+        ]
     );
 }
 
@@ -436,7 +454,8 @@ fn a_different_origin_or_hash_is_a_mismatch() {
         kinds(&report),
         vec![
             DistributionFindingKind::OriginMismatch,
-            DistributionFindingKind::DigestMismatch
+            DistributionFindingKind::DigestMismatch,
+            DistributionFindingKind::EdgesNotStated
         ]
     );
     assert_eq!(report.counts.origin_differs, 1);
@@ -453,7 +472,11 @@ fn a_missing_hash_or_source_is_unresolved_not_a_finding() {
         &document(vec![serde, component("serde_derive", "1.0.5")]),
     );
 
-    assert_eq!(kinds(&report), vec![]);
+    assert_eq!(
+        kinds(&report),
+        vec![DistributionFindingKind::EdgesNotStated],
+        "the document states no dependency entries"
+    );
     let listed = row(&report, "serde@1.0.5");
     assert_eq!(listed.presence, Presence::Listed);
     assert_eq!(listed.origin.state, CheckState::Unresolved);
@@ -476,7 +499,10 @@ fn two_different_components_for_one_package_are_ambiguous() {
 
     assert_eq!(
         kinds(&report),
-        vec![DistributionFindingKind::AmbiguousMatch]
+        vec![
+            DistributionFindingKind::AmbiguousMatch,
+            DistributionFindingKind::EdgesNotStated
+        ]
     );
     assert_eq!(row(&report, "serde@1.0.5").presence, Presence::Ambiguous);
     assert_eq!(report.counts.ambiguous, 1);
@@ -506,7 +532,11 @@ fn identical_repeated_components_are_merged_and_counted() {
     ]);
     let report = compare(&standard_unit(), &doc);
 
-    assert_eq!(kinds(&report), vec![]);
+    assert_eq!(
+        kinds(&report),
+        vec![DistributionFindingKind::EdgesNotStated],
+        "the document states no dependency entries"
+    );
     assert_eq!(report.counts.duplicates_merged, 1);
 }
 
@@ -534,7 +564,8 @@ fn one_version_of_two_locked_is_listed_and_the_other_is_not() {
         kinds(&report),
         vec![
             DistributionFindingKind::ReachableNotListed,
-            DistributionFindingKind::ListedNotResolved
+            DistributionFindingKind::ListedNotResolved,
+            DistributionFindingKind::EdgesNotStated
         ]
     );
     let stray = report.unmatched.first().expect("unmatched");
@@ -555,7 +586,11 @@ fn components_that_are_not_cargo_packages_are_counted_not_matched() {
         .extend([foreign, file]);
     let report = compare(&standard_unit(), &doc);
 
-    assert_eq!(kinds(&report), vec![]);
+    assert_eq!(
+        kinds(&report),
+        vec![DistributionFindingKind::EdgesNotStated],
+        "the document states no dependency entries"
+    );
     assert_eq!(report.counts.not_comparable_components, 2);
     assert_eq!(report.counts.unmatched_components, 0);
 }
@@ -612,7 +647,10 @@ fn a_subject_version_that_differs_from_the_member_is_reported() {
 
     assert_eq!(
         kinds(&compare(&standard_unit(), &doc)),
-        vec![DistributionFindingKind::SubjectVersionDiffers]
+        vec![
+            DistributionFindingKind::SubjectVersionDiffers,
+            DistributionFindingKind::EdgesNotStated
+        ]
     );
 }
 
@@ -677,7 +715,13 @@ fn a_git_origin_agrees_by_repository_and_commit_prefix() {
 
     let moved =
         listed("pkg:cargo/fork@0.1.0?vcs_url=git%2Bhttps://g.example/fork%40deadbeefdeadbeef");
-    assert_eq!(kinds(&moved), vec![DistributionFindingKind::OriginMismatch]);
+    assert_eq!(
+        kinds(&moved),
+        vec![
+            DistributionFindingKind::OriginMismatch,
+            DistributionFindingKind::EdgesNotStated
+        ]
+    );
 
     let bare = listed("pkg:cargo/fork@0.1.0");
     assert_eq!(

@@ -114,8 +114,39 @@ fn the_existing_comparison_runs_on_an_spdx_document() {
     let report = compare_distribution(&unit(), &parse(&agreeing()), &ComparisonRequest::default());
 
     assert_eq!(report.claim.format, "spdx");
-    assert!(report.findings.is_empty(), "{:?}", report.findings);
+    assert_eq!(
+        report.findings.iter().map(|f| f.kind).collect::<Vec<_>>(),
+        vec![DistributionFindingKind::EdgesNotStated],
+        "the document declares no dependency edge"
+    );
     assert_eq!(report.counts.listed, 1);
+}
+
+#[test]
+fn an_spdx_document_with_a_relationship_that_is_not_a_dependency_states_no_edges() {
+    let parsed = parse(&agreeing());
+    let report = compare_distribution(&unit(), &parsed, &ComparisonRequest::default());
+
+    assert_eq!(
+        parsed.dependency_entries, 1,
+        "the document has one relationship, and it is not a dependency"
+    );
+    assert_eq!(
+        report.edges.statement,
+        EdgeStatement::NotStated,
+        "a DESCRIBES relationship declares no dependency edge"
+    );
+    assert_eq!(report.edges.compared, 0);
+    assert_eq!(report.edges.only_resolved, 0, "nothing is held against it");
+    let stated = report
+        .findings
+        .iter()
+        .find(|finding| finding.kind == DistributionFindingKind::EdgesNotStated)
+        .expect("the finding");
+    assert!(
+        stated.detail.contains("declares no dependency edges"),
+        "{stated:?}"
+    );
 }
 
 #[test]

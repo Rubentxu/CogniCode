@@ -331,7 +331,8 @@ impl Reader<'_> {
 
     /// Checks the dependency entries against the known `bom-ref`s and
     /// counts them.
-    fn dependencies(&mut self, list: &Value) -> Result<(usize, usize), SbomError> {
+    fn dependencies(&mut self, list: &Value) -> Result<Dependencies, SbomError> {
+        let mut declared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut entries = 0;
         let mut edges = 0;
         let known: BTreeSet<String> = self.refs.keys().cloned().collect();
@@ -342,6 +343,7 @@ impl Reader<'_> {
             if !known.contains(from) {
                 dangling.insert(from.to_string());
             }
+            let slot = declared.entry(from.to_string()).or_default();
             for target in entry
                 .get("dependsOn")
                 .and_then(Value::as_array)
@@ -355,6 +357,7 @@ impl Reader<'_> {
                     });
                 }
                 let target = target.as_str().unwrap_or_default();
+                slot.insert(target.to_string());
                 if !known.contains(target) {
                     dangling.insert(target.to_string());
                 }
@@ -367,7 +370,7 @@ impl Reader<'_> {
                 "a dependency entry names a bom-ref that no component or subject has",
             );
         }
-        Ok((entries, edges))
+        Ok((entries, edges, declared))
     }
 }
 
@@ -398,6 +401,9 @@ fn recognise(root: &Map<String, Value>) -> Result<String, SbomError> {
         })
     }
 }
+
+/// Entries, edges and the declared graph of a `dependencies` section.
+type Dependencies = (usize, usize, BTreeMap<String, BTreeSet<String>>);
 
 /// Reads a CycloneDX JSON document under `limits`.
 pub fn parse_cyclonedx(bytes: &[u8], limits: &SbomLimits) -> Result<ParsedSbom, SbomError> {
@@ -432,10 +438,11 @@ pub(super) fn read_cyclonedx(
     if let Some(list) = root.get("components") {
         reader.components_of(list, 0, "components")?;
     }
-    let (dependency_entries, dependency_edges) = match root.get("dependencies") {
-        Some(list) => reader.dependencies(list)?,
-        None => (0, 0),
-    };
+    let (dependency_entries, dependency_edges, declared_dependencies) =
+        match root.get("dependencies") {
+            Some(list) => reader.dependencies(list)?,
+            None => (0, 0, BTreeMap::new()),
+        };
     let lifecycle_phases = phases_of(metadata);
     let text = |key: &str| {
         bounded(root.get(key), limits.max_text)
@@ -456,6 +463,7 @@ pub(super) fn read_cyclonedx(
         components: reader.components,
         dependency_entries,
         dependency_edges,
+        declared_dependencies,
         signature_present: root.contains_key("signature"),
         ignored_sections: ignored_sections(root, &KNOWN_SECTIONS),
         rejected_components: reader.rejected,
