@@ -63,6 +63,13 @@ This directory holds the architecture decision records (ADRs) for the CogniCode 
 | [ADR-066](./ADR-066-the-guard-does-not-need-the-network.md) | La guarda del toolchain no pregunta a rustc: el host se resuelve una vez y se pasa | EXECUTED | 2026-10-25 |
 | [ADR-067](./ADR-067-published-api-compatibility.md) | The published API of `cognicode-core` stays consumable | PROPOSED | 2026-11-23 |
 
+ADR-067 carries a companion document — [the published-API break
+inventory](./ADR-067-published-api-break-inventory.md) — which holds the
+break-by-break inventory (route, old and new signature, the commit that
+broke it, the consumer it breaks), the reachability breakdown with the
+module list of each cause, and the measured exposure of the two
+consumers that live outside this repository.
+
 ## Format
 
 Each ADR follows the standard structure:
