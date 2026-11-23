@@ -59,7 +59,7 @@
 
 # The packages of the feature lane: the ones that declare a feature that is
 # not default.
-FEATURE_LANE_PACKAGES="cognicode-cli cognicode-core cognicode-graph-algos cognicode-ladybug cognicode-mcp"
+FEATURE_LANE_PACKAGES="cognicode-cli cognicode-core cognicode-domain cognicode-graph-algos cognicode-ladybug cognicode-mcp"
 
 # The inventory: every feature that is not default and that the lane turns on.
 FEATURE_LANE_FEATURES="
@@ -72,6 +72,12 @@ cognicode-core:multimodal
 cognicode-core:ownership
 cognicode-core:program-analysis-server
 cognicode-core:test-support
+cognicode-domain:contract-store
+cognicode-domain:evidence-cli-ladybug
+cognicode-domain:multimodal
+cognicode-domain:ownership
+cognicode-domain:program-analysis-server
+cognicode-domain:test-support
 cognicode-graph-algos:petgraph-adapter
 cognicode-ladybug:multimodal
 cognicode-ladybug:multimodal-9ports
