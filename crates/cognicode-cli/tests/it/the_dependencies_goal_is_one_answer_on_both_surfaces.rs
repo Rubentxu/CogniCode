@@ -314,3 +314,48 @@ async fn an_spdx_sbom_is_compared_the_same_way_on_both_surfaces() {
         assert!(kinds.contains(&expected), "{expected} in {kinds:?}");
     }
 }
+
+fn edge_subjects<'a>(report: &'a Value, kind: &str) -> Vec<&'a str> {
+    report["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter(|finding| finding["kind"] == kind)
+        .filter_map(|finding| finding["subject"].as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn sbom_dependency_edges_are_compared_the_same_way_on_both_surfaces() {
+    let repo = repository();
+    let fixtures = Path::new(FIXTURE).join("..");
+    for name in [
+        "external-image-edges.cdx.json",
+        "cargo-workspace.guard.cdx.json",
+    ] {
+        std::fs::copy(fixtures.join(name), repo.path().join(name)).expect("sbom");
+    }
+
+    let stating = json!({ "sbom": "external-image-edges.cdx.json", "sbom_member": "app" });
+    let from_cli = cli_answer(repo.path(), &stating);
+    let from_mcp = mcp_answer(repo.path(), &stating).await;
+    assert_eq!(from_cli, from_mcp, "the two surfaces publish one answer");
+    let report = &from_cli["distributed"]["units"][0]["report"];
+    assert_eq!(report["edges"]["statement"], "stated");
+    assert_eq!(report["edges"]["only_in_sbom"], 1);
+    assert_eq!(report["edges"]["only_resolved"], 4);
+    assert_eq!(
+        edge_subjects(report, "edge_only_in_sbom"),
+        vec!["smallvec@1.16.5 -> bitflags@1.3.2"]
+    );
+    assert!(edge_subjects(report, "edge_only_resolved").contains(&"app@0.3.0 -> libc@0.2.191"));
+
+    let silent = json!({ "sbom": "cargo-workspace.guard.cdx.json" });
+    let from_cli = cli_answer(repo.path(), &silent);
+    let from_mcp = mcp_answer(repo.path(), &silent).await;
+    assert_eq!(from_cli, from_mcp, "the two surfaces publish one answer");
+    let report = &from_cli["distributed"]["units"][0]["report"];
+    assert_eq!(report["edges"]["statement"], "not_stated");
+    assert_eq!(edge_subjects(report, "edges_not_stated").len(), 1);
+    assert!(edge_subjects(report, "edge_only_resolved").is_empty());
+}

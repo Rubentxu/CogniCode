@@ -4,6 +4,7 @@
 //! has been checked against the artifact it describes.
 
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Everything the reader bounds. The document is untrusted data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -284,6 +285,12 @@ pub struct ParsedSbom {
     pub dependency_entries: usize,
     /// How many `dependsOn` edges those entries have.
     pub dependency_edges: usize,
+    /// What the document states about who depends on whom, by the
+    /// document-local identity (`bom-ref` or `SPDXID`) of the dependent. An
+    /// entry with no targets states that the element has no dependencies; an
+    /// element with no entry is not described. An empty map means the
+    /// document states no edges at all.
+    pub declared_dependencies: BTreeMap<String, BTreeSet<String>>,
     /// Whether the document carries a `signature`. It is never verified.
     pub signature_present: bool,
     /// The top-level sections the reader does not use, by name.

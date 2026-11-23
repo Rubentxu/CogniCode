@@ -313,7 +313,8 @@ impl Reader<'_> {
 
     /// Checks the relationships and `documentDescribes` against the defined
     /// `SPDXID`s. Returns how many relationships there are.
-    fn relationships(&mut self, root: &Map<String, Value>) -> Result<usize, SbomError> {
+    fn relationships(&mut self, root: &Map<String, Value>) -> Result<Relationships, SbomError> {
+        let mut declared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let known: BTreeSet<String> = self.ids.keys().cloned().collect();
         let mut dangling = BTreeSet::new();
         let mut check = |id: &str| {
@@ -335,6 +336,7 @@ impl Reader<'_> {
                     limit: self.limits.max_edges,
                 });
             }
+            declare(&mut declared, relationship);
             for key in ["spdxElementId", "relatedSpdxElement"] {
                 check(
                     relationship
@@ -351,7 +353,39 @@ impl Reader<'_> {
                 "a relationship names an SPDXID that no package, file or snippet defines",
             );
         }
-        Ok(count)
+        Ok((count, declared))
+    }
+}
+
+/// The relationship count and the dependency graph the relationships state.
+type Relationships = (usize, BTreeMap<String, BTreeSet<String>>);
+
+/// Records a `DEPENDS_ON` or `DEPENDENCY_OF` relationship as an edge from
+/// the dependent. `NONE` as the target states that the element has no
+/// dependencies; `NOASSERTION` states nothing.
+fn declare(declared: &mut BTreeMap<String, BTreeSet<String>>, relationship: &Value) {
+    let text = |key: &str| relationship.get(key).and_then(Value::as_str);
+    let (Some(source), Some(kind), Some(related)) = (
+        text("spdxElementId"),
+        text("relationshipType"),
+        text("relatedSpdxElement"),
+    ) else {
+        return;
+    };
+    let (dependent, target) = match kind {
+        "DEPENDS_ON" => (source, related),
+        "DEPENDENCY_OF" => (related, source),
+        _ => return,
+    };
+    if dependent == DOCUMENT_ID || is_placeholder(dependent) {
+        return;
+    }
+    let slot = declared.entry(dependent.to_string()).or_default();
+    match target {
+        "NOASSERTION" | "NONE" => {}
+        _ => {
+            slot.insert(target.to_string());
+        }
     }
 }
 
@@ -436,7 +470,7 @@ pub(super) fn read_spdx(
             detail,
         );
     }
-    let relationships = reader.relationships(root)?;
+    let (relationships, declared_dependencies) = reader.relationships(root)?;
     let info = root.get("creationInfo");
     let text = |value: Option<&Value>| {
         bounded(value, limits.max_text)
@@ -459,6 +493,7 @@ pub(super) fn read_spdx(
         components: reader.components,
         dependency_entries: relationships,
         dependency_edges: relationships,
+        declared_dependencies,
         signature_present: false,
         ignored_sections: ignored_sections(root, &KNOWN_SECTIONS),
         rejected_components: reader.rejected,
