@@ -1,0 +1,1801 @@
+{
+  "host": {
+    "cores": 12,
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+    "loadavg_before": [
+      3.0478515625,
+      1.62646484375,
+      0.9599609375
+    ],
+    "server": "target/measure/cognicode-mcp-before",
+    "workspace": "/home/rdcabrera/Proyectos/rust/cognicode-platform/CogniCode/.claude/worktrees/cgh-145-graph-session/crates/cognicode-core/src/application",
+    "max_tokens": 2000,
+    "k": 10,
+    "loadavg_after": [
+      5.10791015625,
+      2.54052734375,
+      1.33642578125
+    ]
+  },
+  "samples_per_case": 15,
+  "cases": {
+    "single-flight": {
+      "style": "identifier",
+      "query": "single flight",
+      "smart_search": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 7.89,
+          "p10": 6.24,
+          "p90": 13.25,
+          "min": 6.24,
+          "max": 18.49,
+          "noise": 0.89
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 100,
+          "p10": 100,
+          "p90": 100,
+          "min": 100,
+          "max": 100,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 314,
+          "p10": 314,
+          "p90": 314,
+          "min": 314,
+          "max": 314,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 0,
+          "p10": 0,
+          "p90": 0,
+          "min": 0,
+          "max": 0,
+          "noise": null
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "smart_search_ident": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 8.54,
+          "p10": 7.53,
+          "p90": 14.87,
+          "min": 7.4,
+          "max": 24.93,
+          "noise": 0.86
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 2235,
+          "p10": 2235,
+          "p90": 2235,
+          "min": 2235,
+          "max": 2235,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 2527,
+          "p10": 2527,
+          "p90": 2527,
+          "min": 2527,
+          "max": 2527,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 8,
+          "p10": 8,
+          "p90": 8,
+          "min": 8,
+          "max": 8,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.12,
+          "p10": 0.12,
+          "p90": 0.12,
+          "min": 0.12,
+          "max": 0.12,
+          "noise": 0.0
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "pack": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 250.8,
+          "p10": 209.62,
+          "p90": 316.2,
+          "min": 200.28,
+          "max": 641.13,
+          "noise": 0.425
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 13702,
+          "p10": 13702,
+          "p90": 13702,
+          "min": 13702,
+          "max": 13702,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 17057,
+          "p10": 17057,
+          "p90": 17057,
+          "min": 17057,
+          "max": 17057,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 6,
+          "p10": 6,
+          "p90": 6,
+          "min": 6,
+          "max": 6,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": true,
+          "signature": true,
+          "file_digest": true,
+          "reason": true,
+          "unambiguous_id": true
+        },
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "upper_bound",
+            "method": "utf8-bytes",
+            "tokens": 1986
+          },
+          "verified": true
+        },
+        "status": "partial"
+      }
+    },
+    "file-facts-cache": {
+      "style": "identifier",
+      "query": "file facts cache",
+      "smart_search": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 6.97,
+          "p10": 5.32,
+          "p90": 11.43,
+          "min": 4.66,
+          "max": 21.66,
+          "noise": 0.877
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 100,
+          "p10": 100,
+          "p90": 100,
+          "min": 100,
+          "max": 100,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 314,
+          "p10": 314,
+          "p90": 314,
+          "min": 314,
+          "max": 314,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 0,
+          "p10": 0,
+          "p90": 0,
+          "min": 0,
+          "max": 0,
+          "noise": null
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "smart_search_ident": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 9.25,
+          "p10": 7.99,
+          "p90": 12.35,
+          "min": 7.71,
+          "max": 24.79,
+          "noise": 0.471
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 2879,
+          "p10": 2879,
+          "p90": 2879,
+          "min": 2879,
+          "max": 2879,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 3192,
+          "p10": 3192,
+          "p90": 3192,
+          "min": 3192,
+          "max": 3192,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 10,
+          "p10": 10,
+          "p90": 10,
+          "min": 10,
+          "max": 10,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.2,
+          "p10": 0.2,
+          "p90": 0.2,
+          "min": 0.2,
+          "max": 0.2,
+          "noise": 0.0
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "pack": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 282.51,
+          "p10": 250.03,
+          "p90": 369.8,
+          "min": 236.42,
+          "max": 398.71,
+          "noise": 0.424
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 12820,
+          "p10": 12820,
+          "p90": 12820,
+          "min": 12820,
+          "max": 12820,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 16224,
+          "p10": 16224,
+          "p90": 16224,
+          "min": 16224,
+          "max": 16224,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 5,
+          "p10": 5,
+          "p90": 5,
+          "min": 5,
+          "max": 5,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.4,
+          "p10": 0.4,
+          "p90": 0.4,
+          "min": 0.4,
+          "max": 0.4,
+          "noise": 0.0
+        },
+        "evidence": {
+          "line": false,
+          "range": true,
+          "signature": true,
+          "file_digest": true,
+          "reason": true,
+          "unambiguous_id": true
+        },
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "upper_bound",
+            "method": "utf8-bytes",
+            "tokens": 1703
+          },
+          "verified": true
+        },
+        "status": "partial"
+      }
+    },
+    "workspace-session": {
+      "style": "identifier",
+      "query": "workspace session",
+      "smart_search": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 8.0,
+          "p10": 5.69,
+          "p90": 10.4,
+          "min": 5.6,
+          "max": 13.85,
+          "noise": 0.588
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 100,
+          "p10": 100,
+          "p90": 100,
+          "min": 100,
+          "max": 100,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 314,
+          "p10": 314,
+          "p90": 314,
+          "min": 314,
+          "max": 314,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 0,
+          "p10": 0,
+          "p90": 0,
+          "min": 0,
+          "max": 0,
+          "noise": null
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "smart_search_ident": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 8.73,
+          "p10": 7.33,
+          "p90": 11.99,
+          "min": 7.03,
+          "max": 12.58,
+          "noise": 0.534
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 2524,
+          "p10": 2524,
+          "p90": 2524,
+          "min": 2524,
+          "max": 2524,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 2827,
+          "p10": 2827,
+          "p90": 2827,
+          "min": 2827,
+          "max": 2827,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 9,
+          "p10": 9,
+          "p90": 9,
+          "min": 9,
+          "max": 9,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.44,
+          "p10": 0.44,
+          "p90": 0.44,
+          "min": 0.44,
+          "max": 0.44,
+          "noise": 0.0
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "pack": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 383.76,
+          "p10": 344.1,
+          "p90": 524.46,
+          "min": 341.58,
+          "max": 562.17,
+          "noise": 0.47
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 13043,
+          "p10": 13043,
+          "p90": 13043,
+          "min": 13043,
+          "max": 13043,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 16481,
+          "p10": 16481,
+          "p90": 16481,
+          "min": 16481,
+          "max": 16481,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 5,
+          "p10": 5,
+          "p90": 5,
+          "min": 5,
+          "max": 5,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": true,
+          "signature": true,
+          "file_digest": true,
+          "reason": true,
+          "unambiguous_id": true
+        },
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "upper_bound",
+            "method": "utf8-bytes",
+            "tokens": 1735
+          },
+          "verified": true
+        },
+        "status": "partial"
+      }
+    },
+    "hot-paths": {
+      "style": "identifier",
+      "query": "hot paths",
+      "smart_search": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 7.41,
+          "p10": 5.79,
+          "p90": 9.28,
+          "min": 5.78,
+          "max": 9.57,
+          "noise": 0.472
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 100,
+          "p10": 100,
+          "p90": 100,
+          "min": 100,
+          "max": 100,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 314,
+          "p10": 314,
+          "p90": 314,
+          "min": 314,
+          "max": 314,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 0,
+          "p10": 0,
+          "p90": 0,
+          "min": 0,
+          "max": 0,
+          "noise": null
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "smart_search_ident": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 8.0,
+          "p10": 6.82,
+          "p90": 10.98,
+          "min": 6.47,
+          "max": 11.99,
+          "noise": 0.521
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 333,
+          "p10": 333,
+          "p90": 333,
+          "min": 333,
+          "max": 333,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 556,
+          "p10": 556,
+          "p90": 556,
+          "min": 556,
+          "max": 556,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 1,
+          "p10": 1,
+          "p90": 1,
+          "min": 1,
+          "max": 1,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "pack": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 289.54,
+          "p10": 270.88,
+          "p90": 351.49,
+          "min": 247.88,
+          "max": 379.22,
+          "noise": 0.278
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 13072,
+          "p10": 13072,
+          "p90": 13072,
+          "min": 13072,
+          "max": 13072,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 16425,
+          "p10": 16425,
+          "p90": 16425,
+          "min": 16425,
+          "max": 16425,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 6,
+          "p10": 6,
+          "p90": 6,
+          "min": 6,
+          "max": 6,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.33,
+          "p10": 0.33,
+          "p90": 0.33,
+          "min": 0.33,
+          "max": 0.33,
+          "noise": 0.0
+        },
+        "evidence": {
+          "line": false,
+          "range": true,
+          "signature": true,
+          "file_digest": true,
+          "reason": true,
+          "unambiguous_id": true
+        },
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "upper_bound",
+            "method": "utf8-bytes",
+            "tokens": 1857
+          },
+          "verified": true
+        },
+        "status": "partial"
+      }
+    },
+    "usage-search": {
+      "style": "identifier",
+      "query": "usage search",
+      "smart_search": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 6.56,
+          "p10": 6.19,
+          "p90": 9.22,
+          "min": 5.46,
+          "max": 9.25,
+          "noise": 0.462
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 100,
+          "p10": 100,
+          "p90": 100,
+          "min": 100,
+          "max": 100,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 314,
+          "p10": 314,
+          "p90": 314,
+          "min": 314,
+          "max": 314,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 0,
+          "p10": 0,
+          "p90": 0,
+          "min": 0,
+          "max": 0,
+          "noise": null
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "smart_search_ident": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 8.46,
+          "p10": 8.09,
+          "p90": 12.22,
+          "min": 7.98,
+          "max": 12.44,
+          "noise": 0.488
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 2723,
+          "p10": 2723,
+          "p90": 2723,
+          "min": 2723,
+          "max": 2723,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 3036,
+          "p10": 3036,
+          "p90": 3036,
+          "min": 3036,
+          "max": 3036,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 10,
+          "p10": 10,
+          "p90": 10,
+          "min": 10,
+          "max": 10,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.3,
+          "p10": 0.3,
+          "p90": 0.3,
+          "min": 0.3,
+          "max": 0.3,
+          "noise": 0.0
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "pack": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 233.43,
+          "p10": 210.3,
+          "p90": 279.26,
+          "min": 204.81,
+          "max": 398.48,
+          "noise": 0.295
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 14242,
+          "p10": 14242,
+          "p90": 14242,
+          "min": 14242,
+          "max": 14242,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 17681,
+          "p10": 17681,
+          "p90": 17681,
+          "min": 17681,
+          "max": 17681,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 7,
+          "p10": 7,
+          "p90": 7,
+          "min": 7,
+          "max": 7,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.43,
+          "p10": 0.43,
+          "p90": 0.43,
+          "min": 0.43,
+          "max": 0.43,
+          "noise": 0.0
+        },
+        "evidence": {
+          "line": false,
+          "range": true,
+          "signature": true,
+          "file_digest": true,
+          "reason": true,
+          "unambiguous_id": true
+        },
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "upper_bound",
+            "method": "utf8-bytes",
+            "tokens": 1964
+          },
+          "verified": true
+        },
+        "status": "partial"
+      }
+    },
+    "context-compressor": {
+      "style": "identifier",
+      "query": "context compressor",
+      "smart_search": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 6.85,
+          "p10": 5.56,
+          "p90": 8.68,
+          "min": 5.53,
+          "max": 9.38,
+          "noise": 0.455
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 100,
+          "p10": 100,
+          "p90": 100,
+          "min": 100,
+          "max": 100,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 314,
+          "p10": 314,
+          "p90": 314,
+          "min": 314,
+          "max": 314,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 0,
+          "p10": 0,
+          "p90": 0,
+          "min": 0,
+          "max": 0,
+          "noise": null
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "smart_search_ident": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 8.44,
+          "p10": 6.78,
+          "p90": 12.35,
+          "min": 6.52,
+          "max": 16.17,
+          "noise": 0.661
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 2669,
+          "p10": 2669,
+          "p90": 2669,
+          "min": 2669,
+          "max": 2669,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 2982,
+          "p10": 2982,
+          "p90": 2982,
+          "min": 2982,
+          "max": 2982,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 10,
+          "p10": 10,
+          "p90": 10,
+          "min": 10,
+          "max": 10,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.1,
+          "p10": 0.1,
+          "p90": 0.1,
+          "min": 0.1,
+          "max": 0.1,
+          "noise": 0.0
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "pack": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 234.52,
+          "p10": 213.93,
+          "p90": 313.58,
+          "min": 213.17,
+          "max": 341.17,
+          "noise": 0.425
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 13272,
+          "p10": 13272,
+          "p90": 13272,
+          "min": 13272,
+          "max": 13272,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 16740,
+          "p10": 16740,
+          "p90": 16740,
+          "min": 16740,
+          "max": 16740,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 6,
+          "p10": 6,
+          "p90": 6,
+          "min": 6,
+          "max": 6,
+          "noise": 0.0
+        },
+        "name_hit_rate": 1.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.17,
+          "p10": 0.17,
+          "p90": 0.17,
+          "min": 0.17,
+          "max": 0.17,
+          "noise": 0.0
+        },
+        "evidence": {
+          "line": false,
+          "range": true,
+          "signature": true,
+          "file_digest": true,
+          "reason": true,
+          "unambiguous_id": true
+        },
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "upper_bound",
+            "method": "utf8-bytes",
+            "tokens": 1819
+          },
+          "verified": true
+        },
+        "status": "partial"
+      }
+    },
+    "dedupe-work": {
+      "style": "natural",
+      "query": "run identical concurrent work only once",
+      "smart_search": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 6.18,
+          "p10": 5.5,
+          "p90": 8.25,
+          "min": 5.37,
+          "max": 8.54,
+          "noise": 0.445
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 100,
+          "p10": 100,
+          "p90": 100,
+          "min": 100,
+          "max": 100,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 314,
+          "p10": 314,
+          "p90": 314,
+          "min": 314,
+          "max": 314,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 0,
+          "p10": 0,
+          "p90": 0,
+          "min": 0,
+          "max": 0,
+          "noise": null
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "smart_search_ident": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 9.77,
+          "p10": 9.06,
+          "p90": 13.29,
+          "min": 8.54,
+          "max": 20.06,
+          "noise": 0.433
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 3052,
+          "p10": 3052,
+          "p90": 3052,
+          "min": 3052,
+          "max": 3052,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 3365,
+          "p10": 3365,
+          "p90": 3365,
+          "min": 3365,
+          "max": 3365,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 10,
+          "p10": 10,
+          "p90": 10,
+          "min": 10,
+          "max": 10,
+          "noise": 0.0
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.1,
+          "p10": 0.1,
+          "p90": 0.1,
+          "min": 0.1,
+          "max": 0.1,
+          "noise": 0.0
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "pack": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 238.06,
+          "p10": 210.34,
+          "p90": 302.96,
+          "min": 209.38,
+          "max": 364.56,
+          "noise": 0.389
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 13890,
+          "p10": 13890,
+          "p90": 13890,
+          "min": 13890,
+          "max": 13890,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 17476,
+          "p10": 17476,
+          "p90": 17476,
+          "min": 17476,
+          "max": 17476,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 5,
+          "p10": 5,
+          "p90": 5,
+          "min": 5,
+          "max": 5,
+          "noise": 0.0
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": true,
+          "signature": true,
+          "file_digest": true,
+          "reason": true,
+          "unambiguous_id": true
+        },
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "upper_bound",
+            "method": "utf8-bytes",
+            "tokens": 1966
+          },
+          "verified": true
+        },
+        "status": "partial"
+      }
+    },
+    "facts-per-file": {
+      "style": "natural",
+      "query": "remember what was extracted from each source file",
+      "smart_search": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 6.68,
+          "p10": 4.95,
+          "p90": 9.4,
+          "min": 4.91,
+          "max": 12.45,
+          "noise": 0.665
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 100,
+          "p10": 100,
+          "p90": 100,
+          "min": 100,
+          "max": 100,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 314,
+          "p10": 314,
+          "p90": 314,
+          "min": 314,
+          "max": 314,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 0,
+          "p10": 0,
+          "p90": 0,
+          "min": 0,
+          "max": 0,
+          "noise": null
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "smart_search_ident": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 11.17,
+          "p10": 9.47,
+          "p90": 15.07,
+          "min": 9.23,
+          "max": 21.78,
+          "noise": 0.501
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 2949,
+          "p10": 2949,
+          "p90": 2949,
+          "min": 2949,
+          "max": 2949,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 3261,
+          "p10": 3261,
+          "p90": 3261,
+          "min": 3261,
+          "max": 3261,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 10,
+          "p10": 10,
+          "p90": 10,
+          "min": 10,
+          "max": 10,
+          "noise": 0.0
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "pack": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 233.39,
+          "p10": 206.44,
+          "p90": 295.5,
+          "min": 198.79,
+          "max": 321.21,
+          "noise": 0.382
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 13509,
+          "p10": 13509,
+          "p90": 13509,
+          "min": 13509,
+          "max": 13509,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 17021,
+          "p10": 17021,
+          "p90": 17021,
+          "min": 17021,
+          "max": 17021,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 5,
+          "p10": 5,
+          "p90": 5,
+          "min": 5,
+          "max": 5,
+          "noise": 0.0
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": true,
+          "signature": true,
+          "file_digest": true,
+          "reason": true,
+          "unambiguous_id": true
+        },
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "upper_bound",
+            "method": "utf8-bytes",
+            "tokens": 1869
+          },
+          "verified": true
+        },
+        "status": "partial"
+      }
+    },
+    "most-called": {
+      "style": "natural",
+      "query": "which symbols are called by the most others",
+      "smart_search": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 6.82,
+          "p10": 5.57,
+          "p90": 8.38,
+          "min": 5.56,
+          "max": 8.51,
+          "noise": 0.413
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 100,
+          "p10": 100,
+          "p90": 100,
+          "min": 100,
+          "max": 100,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 314,
+          "p10": 314,
+          "p90": 314,
+          "min": 314,
+          "max": 314,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 0,
+          "p10": 0,
+          "p90": 0,
+          "min": 0,
+          "max": 0,
+          "noise": null
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "smart_search_ident": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 13.72,
+          "p10": 10.03,
+          "p90": 20.4,
+          "min": 9.83,
+          "max": 24.7,
+          "noise": 0.756
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 3141,
+          "p10": 3141,
+          "p90": 3141,
+          "min": 3141,
+          "max": 3141,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 3454,
+          "p10": 3454,
+          "p90": 3454,
+          "min": 3454,
+          "max": 3454,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 10,
+          "p10": 10,
+          "p90": 10,
+          "min": 10,
+          "max": 10,
+          "noise": 0.0
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": false,
+          "signature": false,
+          "file_digest": false,
+          "reason": false,
+          "unambiguous_id": false
+        }
+      },
+      "pack": {
+        "failed_calls": 0,
+        "latency_ms": {
+          "n": 15,
+          "p50": 301.52,
+          "p10": 271.56,
+          "p90": 384.32,
+          "min": 262.35,
+          "max": 478.14,
+          "noise": 0.374
+        },
+        "text_bytes": {
+          "n": 15,
+          "p50": 13361,
+          "p10": 13361,
+          "p90": 13361,
+          "min": 13361,
+          "max": 13361,
+          "noise": 0.0
+        },
+        "structured_bytes": {
+          "n": 15,
+          "p50": 16854,
+          "p10": 16854,
+          "p90": 16854,
+          "min": 16854,
+          "max": 16854,
+          "noise": 0.0
+        },
+        "returned": {
+          "n": 15,
+          "p50": 4,
+          "p10": 4,
+          "p90": 4,
+          "min": 4,
+          "max": 4,
+          "noise": 0.0
+        },
+        "name_hit_rate": 0.0,
+        "file_precision": {
+          "n": 15,
+          "p50": 0.0,
+          "p10": 0.0,
+          "p90": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "noise": null
+        },
+        "evidence": {
+          "line": false,
+          "range": true,
+          "signature": true,
+          "file_digest": true,
+          "reason": true,
+          "unambiguous_id": true
+        },
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "upper_bound",
+            "method": "utf8-bytes",
+            "tokens": 1700
+          },
+          "verified": true
+        },
+        "status": "partial"
+      }
+    }
+  },
+  "codebase_map": {
+    "compact": {
+      "failed_calls": 0,
+      "latency_ms": {
+        "n": 15,
+        "p50": 412.1,
+        "p10": 367.65,
+        "p90": 474.96,
+        "min": 355.57,
+        "max": 493.2,
+        "noise": 0.26
+      },
+      "text_bytes": {
+        "n": 15,
+        "p50": 2283130,
+        "p10": 2283130,
+        "p90": 2283130,
+        "min": 2283130,
+        "max": 2283130,
+        "noise": 0.0
+      },
+      "structured_bytes": {
+        "n": 15,
+        "p50": 2390394,
+        "p10": 2390394,
+        "p90": 2390394,
+        "min": 2390394,
+        "max": 2390394,
+        "noise": 0.0
+      },
+      "name_hit_rate_by_case": {
+        "single-flight": 0.0,
+        "file-facts-cache": 0.0,
+        "workspace-session": 0.0,
+        "hot-paths": 1.0,
+        "usage-search": 0.0,
+        "context-compressor": 0.0,
+        "dedupe-work": 0.0,
+        "facts-per-file": 0.0,
+        "most-called": 1.0
+      }
+    },
+    "detailed": {
+      "failed_calls": 0,
+      "latency_ms": {
+        "n": 15,
+        "p50": 403.81,
+        "p10": 368.92,
+        "p90": 457.9,
+        "min": 366.88,
+        "max": 459.79,
+        "noise": 0.22
+      },
+      "text_bytes": {
+        "n": 15,
+        "p50": 2283205,
+        "p10": 2283205,
+        "p90": 2283205,
+        "min": 2283205,
+        "max": 2283205,
+        "noise": 0.0
+      },
+      "structured_bytes": {
+        "n": 15,
+        "p50": 2390469,
+        "p10": 2390469,
+        "p90": 2390469,
+        "min": 2390469,
+        "max": 2390469,
+        "noise": 0.0
+      },
+      "name_hit_rate_by_case": {
+        "single-flight": 0.0,
+        "file-facts-cache": 0.0,
+        "workspace-session": 0.0,
+        "hot-paths": 1.0,
+        "usage-search": 0.0,
+        "context-compressor": 0.0,
+        "dedupe-work": 0.0,
+        "facts-per-file": 0.0,
+        "most-called": 1.0
+      }
+    }
+  },
+  "first_call_ms": {
+    "smart_search": {
+      "n": 3,
+      "p50": 6488.2,
+      "p10": 5383.96,
+      "p90": 8362.07,
+      "min": 5383.96,
+      "max": 8362.07,
+      "noise": 0.459
+    },
+    "pack": {
+      "n": 3,
+      "p50": 1102.86,
+      "p10": 964.93,
+      "p90": 2059.35,
+      "min": 964.93,
+      "max": 2059.35,
+      "noise": 0.992
+    }
+  }
+}
