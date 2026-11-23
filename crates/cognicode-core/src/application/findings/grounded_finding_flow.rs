@@ -50,7 +50,7 @@
 
 use std::sync::Arc;
 
-use crate::application::fact_bridge::production_grounding::ingest_rust_facts;
+use crate::application::fact_bridge::production_grounding::ingest_rust_facts_with_extraction;
 use crate::application::findings::grounded_ast_projection::project_grounded_ast;
 use crate::application::findings::kernel_bridge::{
     CanonicalEvidenceWriter, KernelEvidenceReadModel,
@@ -205,7 +205,7 @@ pub async fn run_grounded_finding_flow(
     gate: FindingGate,
 ) -> Result<GroundedFindingReport, GroundedFindingFlowError> {
     // ---- WU1: production ingest -------------------------------------------
-    let receipt = ingest_rust_facts(
+    let receipt = ingest_rust_facts_with_extraction(
         fact_store.as_ref(),
         extraction,
         workspace,
@@ -527,7 +527,7 @@ mod tests {
         let (path, source, hash) = load_fixture();
 
         // Drive the ingest into snap=1 only.
-        crate::application::fact_bridge::production_grounding::ingest_rust_facts(
+        crate::application::fact_bridge::production_grounding::ingest_rust_facts_with_extraction(
             facts.as_ref(),
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
@@ -680,7 +680,7 @@ mod tests {
         let (path, source, hash) = load_fixture();
 
         // Ingest into snap_a.
-        crate::application::fact_bridge::production_grounding::ingest_rust_facts(
+        crate::application::fact_bridge::production_grounding::ingest_rust_facts_with_extraction(
             facts.as_ref(),
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
@@ -814,7 +814,7 @@ mod tests {
         let snap = SnapshotId::new(1);
         let (path, source, hash) = load_fixture();
 
-        crate::application::fact_bridge::production_grounding::ingest_rust_facts(
+        crate::application::fact_bridge::production_grounding::ingest_rust_facts_with_extraction(
             facts.as_ref(),
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
@@ -959,7 +959,7 @@ mod tests {
         let (path, source, hash) = load_fixture();
 
         // Ingest once.
-        crate::application::fact_bridge::production_grounding::ingest_rust_facts(
+        crate::application::fact_bridge::production_grounding::ingest_rust_facts_with_extraction(
             facts.as_ref(),
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
@@ -1038,7 +1038,7 @@ mod tests {
         let (path, source, hash) = load_fixture();
 
         // Ingest.
-        ingest_rust_facts(
+        ingest_rust_facts_with_extraction(
             facts.as_ref(),
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,

@@ -15,7 +15,7 @@ use crate::application::change_tracking::detector_runs::{
 use crate::application::change_tracking::planner::WorkDisposition;
 use crate::application::change_tracking::revision_facts::{
     FactObjectStore, FactsLimits, ProducedRevision, assess_impact, assess_reuse,
-    produce_revision_facts_rendering, producer_versions,
+    produce_revision_facts_rendering_with_extraction, producer_versions,
 };
 use crate::application::revision_snapshots::RevisionSnapshotStore;
 use crate::application::services::detector_reuse_store::DetectorReuseStore;
@@ -481,7 +481,7 @@ fn semantics(
     let limits = FactsLimits::default();
     let charts = HelmRevisionCharts::from_path();
     let produce = |revision| {
-        produce_revision_facts_rendering(
+        produce_revision_facts_rendering_with_extraction(
             scm,
             revision,
             objects.as_ref(),

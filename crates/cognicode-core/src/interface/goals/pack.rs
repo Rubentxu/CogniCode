@@ -616,13 +616,13 @@ pub fn render(answer: &Value) -> String {
     )
 }
 
-mod adaptive;
-mod change;
-mod navigation;
+pub mod adaptive;
+pub mod change;
+pub mod navigation;
 
 #[cfg(test)]
 mod change_tests;
 #[cfg(test)]
 mod navigation_tests;
 #[cfg(test)]
-mod tests;
+pub mod tests;

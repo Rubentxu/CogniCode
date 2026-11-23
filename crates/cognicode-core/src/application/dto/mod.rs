@@ -3,12 +3,12 @@
 //! This module provides transport-neutral DTOs that decouple the application
 //! layer from specific interface protocols (MCP, REST, gRPC, etc.).
 
-mod analysis;
-mod common;
-mod file_ops;
-mod impact_dto;
-mod refactor_dto;
-mod symbol_dto;
+pub mod analysis;
+pub mod common;
+pub mod file_ops;
+pub mod impact_dto;
+pub mod refactor_dto;
+pub mod symbol_dto;
 
 pub use analysis::*;
 pub use common::*;

@@ -76,6 +76,16 @@ use super::scm_delta::{
 };
 use crate::application::ingest::types::{HandlerOutcome, SyntaxFault};
 
+/// The published producers of the facts of a revision.
+///
+/// The producer that takes its reader as a port is
+/// [`produce_revision_facts_with_extraction`]. These two are the
+/// published shape: the same producers, with the core's own extractor
+/// supplied for them. They live in the compatibility seam because the
+/// extractor is an infrastructure adapter and the application layer
+/// must not depend on infrastructure (see [`crate::compat`]).
+pub use crate::compat::revision_facts::{produce_revision_facts, produce_revision_facts_rendering};
+
 /// The version of the fact assembly itself. It is part of every object
 /// key and of the producer identity of every persisted snapshot: a change
 /// to how facts are assembled must bump it, and nothing written before
@@ -381,24 +391,28 @@ fn language_of(path: &PathKey) -> Option<Language> {
     Language::from_extension(Some(std::ffi::OsStr::new(extension)))
 }
 
-/// Assembles the facts of `revision`.
+/// Assembles the facts of `revision`, read through the extraction port.
 ///
 /// `objects`, when given, serves and receives per-file fact objects; with
 /// `None` every file is parsed (a cold rebuild). The two produce the same
 /// facts.
 ///
+/// This is the producer that takes its reader as a port. The published
+/// producer, which read the source with the core's own extractor, is
+/// [`produce_revision_facts`].
+///
 /// # Errors
 /// The inventory of the revision could not be read: with no inventory
 /// there is no honest partial answer. Per-file failures are
 /// [`FactGap`]s, not errors.
-pub fn produce_revision_facts(
+pub fn produce_revision_facts_with_extraction(
     reader: &dyn RevisionReader,
     revision: &SourceRevision,
     objects: Option<&FactObjectStore>,
     limits: &FactsLimits,
     extraction: &dyn SourceExtraction,
 ) -> Result<ProducedRevision, ScmError> {
-    produce_revision_facts_rendering(
+    produce_revision_facts_rendering_with_extraction(
         reader,
         revision,
         objects,
@@ -408,7 +422,8 @@ pub fn produce_revision_facts(
     )
 }
 
-/// [`produce_revision_facts`] with a render check for Helm charts.
+/// [`produce_revision_facts_with_extraction`] with a render check for Helm
+/// charts.
 ///
 /// A chart template is not YAML until rendered, so it never reaches the
 /// YAML grammar (see [`super::helm_templates`]): `charts` decides, once per
@@ -417,8 +432,8 @@ pub fn produce_revision_facts(
 /// [`GapReason::TemplateNotRendered`] gap.
 ///
 /// # Errors
-/// As [`produce_revision_facts`].
-pub fn produce_revision_facts_rendering(
+/// As [`produce_revision_facts_with_extraction`].
+pub fn produce_revision_facts_rendering_with_extraction(
     reader: &dyn RevisionReader,
     revision: &SourceRevision,
     objects: Option<&FactObjectStore>,
@@ -1317,7 +1332,7 @@ mod tests {
         name: &str,
         objects: Option<&FactObjectStore>,
     ) -> ProducedRevision {
-        produce_revision_facts(
+        produce_revision_facts_with_extraction(
             fake,
             &revision(fake, name),
             objects,
@@ -2031,7 +2046,7 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
             max_file_bytes: 8,
         };
         let produced =
-            produce_revision_facts(&fake, &revision(&fake, "main"), None, &tiny, &extraction())
+            produce_revision_facts_with_extraction(&fake, &revision(&fake, "main"), None, &tiny, &extraction())
                 .expect("facts");
 
         let reasons: Vec<&GapReason> = produced.coverage.gaps.iter().map(|g| &g.reason).collect();
@@ -2528,7 +2543,7 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
         objects: Option<&FactObjectStore>,
         charts: &dyn ChartRenderCheck,
     ) -> ProducedRevision {
-        produce_revision_facts_rendering(
+        produce_revision_facts_rendering_with_extraction(
             fake,
             &revision(fake, "main"),
             objects,

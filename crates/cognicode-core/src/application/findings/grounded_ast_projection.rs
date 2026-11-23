@@ -228,7 +228,7 @@ pub async fn project_grounded_ast(
 #[cfg(feature = "evidence-kernel")]
 mod tests {
     use super::*;
-    use crate::application::fact_bridge::production_grounding::ingest_rust_facts;
+    use crate::application::fact_bridge::production_grounding::ingest_rust_facts_with_extraction;
     use crate::domain::evidence_kernel::bootstrap::bootstrap_registry;
     use crate::infrastructure::evidence_kernel::{InMemoryFactStore, InMemorySchemaRegistry};
     use std::path::PathBuf;
@@ -260,7 +260,7 @@ mod tests {
         snap: &SnapshotId,
     ) -> (PathBuf, String, String) {
         let (path, source, hash) = load_fixture();
-        ingest_rust_facts(
+        ingest_rust_facts_with_extraction(
             store.as_ref(),
             &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             ws,

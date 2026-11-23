@@ -5,6 +5,10 @@ pub mod architecture;
 // B3.W4 — análisis incremental fiable (SHA-256 + CacheStore por sesión).
 pub mod application;
 pub mod assurance_export;
+// The compatibility seam of the published API: the paths a consumer of
+// the published crate still spells, kept alive so that publishing the
+// new core breaks nobody (CGH-209).
+pub mod compat;
 pub mod domain;
 // B4.W5 — Composite impact query for agents (evidence, not verdict).
 pub mod impact;
@@ -15,7 +19,7 @@ pub mod interface;
 // implementación de la frontera, debajo de la capa de interfaz para
 // que el MCP y el pipeline de refactor pidan el mismo juicio
 // (TASK-219).
-pub(crate) mod paths;
+pub mod paths;
 pub mod product;
 // B5 — Safe refactoring & authorized changes (v0.101.15).
 //   B5.W1: `refactor::plan` (id, workspace_identity, basis,
@@ -29,7 +33,7 @@ pub mod schemas;
 // product does not have. They live here so that the tests of four
 // modules share one way of doing them.
 #[cfg(test)]
-pub(crate) mod test_support;
+pub mod test_support;
 
 // Re-export the main facade
 pub use application::dto;

@@ -37,8 +37,8 @@ use crate::domain::iac::helm::ChartRenderer;
 use crate::infrastructure::helm::HelmCli;
 use crate::interface::goals::GoalEnvironment;
 
-mod scan;
-mod text;
+pub mod scan;
+pub mod text;
 
 /// Arguments of the `security` goal.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]

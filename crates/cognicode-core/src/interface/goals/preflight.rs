@@ -35,7 +35,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::application::change_tracking::revision_facts::{
-    FactObjectStore, FactsLimits, ProducedRevision, assess_impact, produce_revision_facts_rendering,
+    FactObjectStore, FactsLimits, ProducedRevision, assess_impact,
+    produce_revision_facts_rendering_with_extraction,
 };
 use crate::application::change_tracking::scm_delta::delta_from_change_set;
 use crate::application::revision_snapshots::RevisionSnapshotStore;
@@ -217,7 +218,7 @@ pub fn preflight(
     });
     let limits = FactsLimits::default();
     let charts = HelmRevisionCharts::from_path();
-    let base_facts = produce_revision_facts_rendering(
+    let base_facts = produce_revision_facts_rendering_with_extraction(
         &overlay,
         &base,
         objects.as_ref(),
@@ -226,7 +227,7 @@ pub fn preflight(
         &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .map_err(|error| format!("cannot assemble the facts of the base: {error}"))?;
-    let candidate_facts = produce_revision_facts_rendering(
+    let candidate_facts = produce_revision_facts_rendering_with_extraction(
         &overlay,
         overlay.candidate(),
         objects.as_ref(),

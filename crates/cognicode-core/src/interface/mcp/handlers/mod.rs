@@ -1864,11 +1864,11 @@ pub async fn handle_check_architecture(
 }
 
 /// The identity basis of an answer, and the shape it is published with.
-mod basis;
-mod complexity_handlers;
+pub mod basis;
+pub mod complexity_handlers;
 pub mod goal;
-mod graph_loading;
-mod semantic_index;
+pub mod graph_loading;
+pub mod semantic_index;
 pub mod usage_search;
 pub use basis::BasisDto;
 use basis::compute_basis;

@@ -21,7 +21,7 @@ pub mod lsp;
 // handlers del MCP y los goals pregunten lo mismo sin que los goals
 // nombren al adaptador.
 pub mod mcp;
-pub(crate) mod path_authorisation;
+pub mod path_authorisation;
 pub mod project_graph;
 // TASK-85 — las recetas: preguntas compuestas, con su memo y su presupuesto.
 pub mod recipes;

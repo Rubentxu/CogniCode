@@ -63,7 +63,7 @@
 
 use crate::domain::architecture::{
     Admitter, AdmitterRole, ArchitectureConstraintId, ArchitectureConstraintKind,
-    ConstraintCandidate, LayerDependencyRule, LayerId, NamespaceBoundaryRule, RuleScope,
+    ConstraintCandidate, LayerId, NamespaceBoundaryRule, RuleScope, ScopedLayerDependencyRule,
 };
 
 /// Build the canonical CogniCode architecture constraints.
@@ -76,7 +76,7 @@ pub fn canonical_constraints() -> Vec<ConstraintCandidate> {
         ConstraintCandidate {
             id: ArchitectureConstraintId::new("architecture.domain_no_infrastructure")
                 .expect("static id is well-formed"),
-            kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
+            kind: ArchitectureConstraintKind::ScopedLayerDependency(ScopedLayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Infrastructure],
                 scope: RuleScope::ProductionOnly,
@@ -88,7 +88,7 @@ pub fn canonical_constraints() -> Vec<ConstraintCandidate> {
         ConstraintCandidate {
             id: ArchitectureConstraintId::new("architecture.domain_no_application")
                 .expect("static id is well-formed"),
-            kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
+            kind: ArchitectureConstraintKind::ScopedLayerDependency(ScopedLayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Application],
                 scope: RuleScope::ProductionOnly,
@@ -106,7 +106,7 @@ pub fn canonical_constraints() -> Vec<ConstraintCandidate> {
         ConstraintCandidate {
             id: ArchitectureConstraintId::new("architecture.application_no_infrastructure")
                 .expect("static id is well-formed"),
-            kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
+            kind: ArchitectureConstraintKind::ScopedLayerDependency(ScopedLayerDependencyRule {
                 from_layer: LayerId::Application,
                 forbidden_targets: vec![LayerId::Infrastructure],
                 scope: RuleScope::ProductionOnly,
@@ -126,7 +126,7 @@ pub fn canonical_constraints() -> Vec<ConstraintCandidate> {
         ConstraintCandidate {
             id: ArchitectureConstraintId::new("architecture.application_no_interface")
                 .expect("static id is well-formed"),
-            kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
+            kind: ArchitectureConstraintKind::ScopedLayerDependency(ScopedLayerDependencyRule {
                 from_layer: LayerId::Application,
                 // `Interface` is the real boundary: `src/interface/` (MCP,
                 // CLI). `Bin` is retained — it is how `interface::mcp` was
@@ -261,11 +261,13 @@ mod tests {
     fn the_canonical_layer_rules_examine_production_code_only() {
         let cs = canonical_constraints();
         for candidate in &cs {
-            let ArchitectureConstraintKind::LayerDependency(rule) = &candidate.kind else {
-                continue;
+            let scope = match &candidate.kind {
+                ArchitectureConstraintKind::ScopedLayerDependency(rule) => rule.scope,
+                ArchitectureConstraintKind::LayerDependency(_) => RuleScope::All,
+                _ => continue,
             };
             assert_eq!(
-                rule.scope,
+                scope,
                 RuleScope::ProductionOnly,
                 "the canonical layer rule {} must examine production code only",
                 candidate.id.as_str()

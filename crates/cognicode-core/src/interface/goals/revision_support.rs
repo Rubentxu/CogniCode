@@ -4,7 +4,8 @@
 use std::path::Path;
 
 use crate::application::change_tracking::revision_facts::{
-    FactObjectStore, FactsLimits, ProducedRevision, produce_revision_facts_rendering,
+    FactObjectStore, FactsLimits, ProducedRevision,
+    produce_revision_facts_rendering_with_extraction,
 };
 use crate::application::revision_snapshots::RevisionSnapshotStore;
 use crate::domain::scm::{RevisionReader, SourceRef, SourceRevision};
@@ -61,7 +62,7 @@ pub(super) fn produce_for_ref(
         None
     };
     let objects = store.as_ref().map(FactObjectStore::beside);
-    let produced = produce_revision_facts_rendering(
+    let produced = produce_revision_facts_rendering_with_extraction(
         &scm,
         &revision,
         objects.as_ref(),
