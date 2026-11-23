@@ -23,7 +23,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::value_objects::RevisionId;
+use crate::value_objects::RevisionId;
 
 // ============================================================================
 // EntityId
