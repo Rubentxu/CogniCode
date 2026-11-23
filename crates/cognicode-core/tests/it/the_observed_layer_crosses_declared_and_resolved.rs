@@ -152,7 +152,14 @@ fn query() -> InventoryQuery {
 
 fn answered() -> DependencyInventoryAnswer {
     let reader = Memory(HashMap::from([("head".to_string(), files())]));
-    answer(&reader, &source(), &query(), &InventoryLimits::default()).expect("answer")
+    answer(
+        &reader,
+        &source(),
+        &query(),
+        &InventoryLimits::default(),
+        None,
+    )
+    .expect("answer")
 }
 
 fn unit_of(answer: &DependencyInventoryAnswer) -> &WorkspaceInventory {

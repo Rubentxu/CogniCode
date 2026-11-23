@@ -16,11 +16,19 @@
 //! A manifest is not a distributed package, a PURL is not a digest, and a
 //! layer that was not collected says so in [`LayerStatus`] instead of being
 //! silently absent.
+//!
+//! The native resolution is not a fifth layer: it is what the package
+//! manager itself says about the resolved layer — the features it enabled
+//! and the kinds and the targets of the edges between two packages that
+//! are not workspace members, which a lockfile does not record. It lives
+//! in [`WorkspaceInventory::native`], it has a coverage of its own, and it
+//! never replaces what the resolved layer holds.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 use super::declared::{DeclaredDependency, DependencyKind};
+use super::native::NativeLayer;
 use super::observed::ObservedMember;
 use super::source::PackageSource;
 
@@ -263,6 +271,15 @@ pub struct WorkspaceInventory {
     /// ships it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub observed: Vec<ObservedMember>,
+    /// The native resolution of the unit, when the operator asked for it
+    /// and the tool published it: the features the resolution enabled and
+    /// the kinds and the targets of the edges of the resolve graph. It is a
+    /// layer of its own with a coverage of its own, and it enriches the
+    /// resolved layer without replacing it: the resolved packages, their
+    /// versions, their sources and the resolved digest do not move because
+    /// of it. Absent when the native resolution was not asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<NativeLayer>,
     /// A digest of the resolved packages and their edges: equal digests mean
     /// equal resolved graphs, whatever the revision handles.
     pub resolved_digest: String,

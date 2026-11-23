@@ -510,7 +510,7 @@ pub fn answer(
         path: query.path.clone(),
         distribution: None,
     };
-    let packages = inventory(reader, source, &inventory_query, inventory_limits)?;
+    let packages = inventory(reader, source, &inventory_query, inventory_limits, None)?;
     Ok(correlate_inventory(
         &packages,
         evaluate_feed(query, feed_limits),
