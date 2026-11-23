@@ -37,9 +37,11 @@ pub use constraint::{
     Admitter, AdmitterRole, ArchitectureConstraint, ArchitectureConstraintId,
     ArchitectureConstraintKind, ArchitectureEvidence, ConstraintAdmission,
     ConstraintAdmissionDisposition, ConstraintCandidate, ConstraintError, ForbiddenDependencyRule,
-    LayerDependencyRule, LayerId, NamespaceBoundaryRule, TemporaryException,
+    LayerDependencyRule, LayerId, NamespaceBoundaryRule, RuleScope, TemporaryException,
 };
-pub use use_parser::{DependencyPath, DependencyPathError, parse_dependency_paths};
+pub use use_parser::{
+    DependencyPath, DependencyPathError, DependencyScope, parse_dependency_paths,
+};
 // The previous names are kept so existing consumers keep compiling.
 // They are aliases, not separate types: the parser reports inline
 // paths too, which is why the old names no longer describe it.

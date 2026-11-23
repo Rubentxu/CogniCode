@@ -36,7 +36,7 @@ use cognicode_core::application::architecture::evaluator::{
 };
 use cognicode_core::domain::architecture::{
     Admitter, AdmitterRole, ArchitectureConstraintId, ArchitectureConstraintKind,
-    LayerDependencyRule, LayerId,
+    LayerDependencyRule, LayerId, RuleScope,
 };
 
 // ============================================================================
@@ -57,6 +57,7 @@ fn admitted_layer_constraint() -> cognicode_core::domain::architecture::Architec
         kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
             from_layer: LayerId::Domain,
             forbidden_targets: vec![LayerId::Infrastructure],
+            scope: RuleScope::All,
             rationale: "test".into(),
         }),
         adr_ref: Some("ADR-046".into()),

@@ -204,7 +204,7 @@ mod tests {
     use crate::application::architecture::admission::SystemArchitectureClock;
     use crate::domain::architecture::{
         Admitter, AdmitterRole, ArchitectureConstraintId, ArchitectureConstraintKind,
-        ForbiddenDependencyRule, LayerDependencyRule, LayerId,
+        ForbiddenDependencyRule, LayerDependencyRule, LayerId, RuleScope,
     };
 
     fn make_promoted_admitter() -> Admitter {
@@ -220,6 +220,7 @@ mod tests {
             kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Infrastructure],
+                scope: RuleScope::All,
                 rationale: "test".into(),
             }),
             adr_ref: Some("ADR-046".into()),

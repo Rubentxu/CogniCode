@@ -8,6 +8,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::domain::architecture::use_parser::DependencyScope;
 use crate::domain::findings::namespaced::NamespacedName;
 
 // ============================================================================
@@ -125,6 +126,34 @@ impl fmt::Display for LayerId {
 // Rule families
 // ============================================================================
 
+/// The dependency scopes a rule examines.
+///
+/// A rule that does not say otherwise sees everything, exactly as it
+/// did before the scope existed. A rule that guards the architecture
+/// of the code that *ships* asks for [`RuleScope::ProductionOnly`]:
+/// code that only compiles under `cfg(test)` is not part of the
+/// architecture it guards, and a rule that reported it would be
+/// reporting a drift that does not exist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleScope {
+    /// Every dependency, production and test alike.
+    #[default]
+    All,
+    /// Only the dependencies that ship.
+    ProductionOnly,
+}
+
+impl RuleScope {
+    /// Whether a dependency of this scope is examined by the rule.
+    pub fn examines(self, scope: DependencyScope) -> bool {
+        match self {
+            Self::All => true,
+            Self::ProductionOnly => scope == DependencyScope::Production,
+        }
+    }
+}
+
 /// Rule 1 — a layer must not depend on a forbidden other layer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LayerDependencyRule {
@@ -132,6 +161,13 @@ pub struct LayerDependencyRule {
     pub from_layer: LayerId,
     /// The layers the rule forbids reaching (the "forbidden targets").
     pub forbidden_targets: Vec<LayerId>,
+    /// The dependency scopes the rule examines.
+    ///
+    /// The default is [`RuleScope::All`]: a rule that does not ask for
+    /// a narrower scope sees everything, as it did before the scope
+    /// existed. Only a rule that says `ProductionOnly` stops seeing
+    /// test code.
+    pub scope: RuleScope,
     /// Human-readable explanation (e.g. "domain must not depend on
     /// infrastructure"). Not used by the evaluator; included for human
     /// consumers and for the EvidenceBundle.

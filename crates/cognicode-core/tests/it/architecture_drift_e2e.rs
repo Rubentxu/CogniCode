@@ -22,7 +22,7 @@ use cognicode_core::application::architecture::{
 use cognicode_core::domain::architecture::{
     Admitter, AdmitterRole, ArchitectureConstraintId, ArchitectureConstraintKind,
     ConstraintCandidate, ForbiddenDependencyRule, LayerDependencyRule, LayerId,
-    NamespaceBoundaryRule,
+    NamespaceBoundaryRule, RuleScope,
 };
 
 // ============================================================================
@@ -63,6 +63,7 @@ fn layer_candidate(id: &str) -> ConstraintCandidate {
         kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
             from_layer: LayerId::Domain,
             forbidden_targets: vec![LayerId::Infrastructure],
+            scope: RuleScope::All,
             rationale: "test".into(),
         }),
         adr_ref: Some("ADR-046".into()),
@@ -305,6 +306,7 @@ fn empty_rule_body_is_rejected() {
         kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
             from_layer: LayerId::Domain,
             forbidden_targets: vec![], // empty -> invalid
+            scope: RuleScope::All,
             rationale: "test".into(),
         }),
         adr_ref: Some("ADR-046".into()),

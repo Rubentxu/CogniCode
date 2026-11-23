@@ -5,13 +5,7 @@
 > de estado: donde este documento y el ROADMAP diverjan, manda el ROADMAP y
 > este snapshot se considera obsoleto hasta su próxima regeneración.
 >
-> **Snapshot**: 2026-11-21, sobre `092a82776fece22cf89fccbe1bd43930b570ea12` (desde el corte anterior el árbol trae la reutilización de una
-> respuesta derivada —con la identidad de lo que dice y con el ámbito que el
-> producto declara—, el borde de lectura de confianza con el que se juzga una
-> adición, los padres que declaran PHP, Swift, Ruby y Go, la llamada escrita
-> dentro de una macro, el camino más corto que el grafo sostiene, el índice
-> textual conectado a las dos superficies y el cursor de continuación atado a
-> la revisión; el corte v0.107.0 entrega el context pack —el goal `pack` elige
+> **Snapshot**: 2026-11-22, sobre `092a82776fece22cf89fccbe1bd43930b570ea12` (el corte v0.107.0 entrega el context pack —el goal `pack` elige
 > los símbolos que una tarea necesita y publica por qué los eligió, con su
 > presupuesto y la cobertura que de verdad midió—, los goals que leen el
 > árbol sin red —el inventario de dependencias del lockfile, la correlación
@@ -520,44 +514,26 @@
 > test —el contrato que fijaba la frescura de los goals que leen el árbol, que
 > la unidad anterior cambió a propósito— y lo corrigió TASK-321 (`a55d0c4e`);
 > el recibo del bloque lo escribe su cierre.
-> Versión del workspace: `0.107.0` (tag `v0.107.0` en `a48113cd`, 36 commits
-> antes de esta punta; la release de GitHub y sus assets no están publicados).
-> Última release publicada: `v0.105.0` (2026-11-17, 12 assets).
+> Versión del workspace: `0.107.0` (tag `v0.107.0`; la release de GitHub y sus
+> assets no están publicados). Última release publicada: `v0.105.0`
+> (2026-11-17, 12 assets).
 >
 > **La historia vive en el Journal**; aquí sólo vive el estado.
 
-## Qué cambió desde el snapshot anterior (`dcdf91718138f9b950f43d9f736133114c2be0d6` → `092a82776fece22cf89fccbe1bd43930b570ea12`)
+## Qué cambió desde el snapshot anterior (`3c96a90dca9b93778898f701420f1c7d34cccd54` → `dcdf91718138f9b950f43d9f736133114c2be0d6`)
 
-Entre una punta y otra entraron **46 commits** (`git rev-list --count dcdf91718138f9b950f43d9f736133114c2be0d6..092a82776fece22cf89fccbe1bd43930b570ea12`).
+Entre una punta y otra entraron **284 commits** (`git rev-list --count 3c96a90dca9b93778898f701420f1c7d34cccd54..dcdf91718138f9b950f43d9f736133114c2be0d6`).
 
-La base de esta comparación es el corte anterior (`dcdf9171`), que sí existe en
+La base de esta comparación es el corte anterior (`3c96a90d`), que sí existe en
 la historia. Lo que sigue no es una lista de intenciones: cada fila dice qué se
 movió y en qué commits está; la medición de cada unidad está en su tarea de
 Backlog y, cuando la hay, en su recibo del `JOURNAL`. La tabla lleva las
-unidades que entraron desde el corte anterior; las del corte anterior se
-conservan debajo, con su propia base y su propio corte, porque son la historia
-de lo que el corte anterior traía.
+unidades de este bloque; las del bloque anterior se conservan debajo, con su
+propia base y su propio corte, porque son la historia de lo que el corte
+anterior traía.
 
 | Qué cambió | Commit | Lo que se midió |
 |---|---|---|
-| La procedencia se re-firma después del rebase | `b067379d` | El rebase movió todos los commits del corte, así que lo que los nombraba nombraba un commit que ya no está en la historia: los manifiestos de producto sellaban el commit viejo y el snapshot declaraba un SHA que ya no existía. Los sellos nombran los commits que existen ahora: los manifiestos nombran el commit que sube la versión y el snapshot declara la punta del corte y lo que entró desde el anterior. La medición del seam se regenera y sólo se mueve su línea HEAD: la medición del árbol es la misma porque el árbol es el mismo. |
-| El recibo del bloque 7 se cierra en verde en la segunda corrida | `1c608ae1`, `70effea1` | Primera corrida (2026-11-18, base `2960249e`, sobre `3d195e71`): rc=1 con cinco rojos en el paso de integración —tres del fixture del pack, que la política de git de la máquina no deja commitear en un repositorio sin remoto, y dos derivas del catálogo maestro—. Segunda corrida (2026-11-19, sobre `a48113cd`): los cinco pasos en verde —5.046 unitarios, 2.225 de integración, 520 casos de contrato, `cargo fmt` y `cargo clippy` sin avisos—. Los mutantes no se midieron en la segunda corrida porque el calendario omitió su turno; el ancla sigue siendo la medición real de la primera: 627 mutantes medidos, 618 atrapados, 9 inviables, 0 supervivientes. El recibo está en el `JOURNAL`. |
-| El runtime de ELK se construye una vez por realm y lo comparten sus workers | `5541748f` | El worker de layout construía un runtime de ELK nuevo para cada layout, así que cada llamada pagaba el arranque de GWT, y el export por defecto construía un worker por llamada: `cancel()` y `onProgress()` hablaban con instancias que nadie esperaba. El runtime se construye una vez por realm de JavaScript y lo comparten los workers de ese realm; los layouts de un worker corren uno tras otro, así que dos de ellos nunca se solapan sobre el mismo motor. Medido el 2026-11-18 sobre una cadena de 200 nodos con `npm run bench:layout`: 185 ms en el layout que construye el runtime frente a 66 ms en los que lo reutilizan —razón 0,36—. El presupuesto de pared del layout sale de la suite: un umbral sobre el reloj no es un test determinista, y la suite certifica la causa del coste, que se mide a propósito con el bench. |
-| El fixture del pack declara un remoto local para que su commit sea admitido | `aa2b8f2a` | La política de git de la máquina juzga cada commit por los remotos del repositorio que lo recibe: un repositorio sin remoto no está clasificado y su commit se rechaza, así que los tres tests del pack fallaban antes de decir nada del producto. Un fixture es un repositorio como cualquier otro, así que declara el remoto local que la propia política declara para los repositorios de prueba —nunca se contacta—. Los tres tests que fallaban pasan: `the_pack_of_a_change_is_one_answer_on_both_surfaces` (4 passed). |
-| El catálogo maestro publica las limitaciones y el contrato que el runtime deriva | `e10aeb26` | El master llevaba una limitación menos que la que declara el goal `compare` —la de la evolución de la arquitectura— y una copia a mano del esquema derivado de `graph_explain`, que había perdido la definición de `CoverageInfo` y la descripción de `ExplainNeighbor`. El master sigue escrito a mano —no es un artefacto generado— y las nueve claves curadas no tienen origen en la captura; lo que cambia es que los dos documentos que describen la misma forma la describen igual. Verificado: `cargo test -p cognicode-cli --test it a_goal_is_declared_once` 16 passed; `cargo test -p cognicode-mcp --test it b2_w3_output_schema_contract` 13 passed; `python3 scripts/product/test_product_tool_catalog.py` PASS; `python3 scripts/product/validate_schemas.py` PASS; `cargo fmt --all --check` OK. |
-| El banco de escenarios de Guard mide con fixtures admitidos | `f4371aec` | El script `scripts/measure/scenario_cost.py`, que mide los deltas de Guard, crece con los fixtures que la máquina admite —un fixture sin remoto no llega a commitear y su caso mide nada— y con su propio test, `scripts/measure/test_scenario_cost.py`. El commit no registra ninguna medición en su mensaje, así que aquí no se cita ninguna. |
-| El índice textual se conecta a la CLI y al MCP detrás de una política de umbral y presupuesto | `12945c90` | Una política pura mide el corpus con el mismo recorrido que construye una búsqueda de contenido y activa el índice de trigramas sólo por encima de 2 MiB y por debajo de un presupuesto de heap proyectado de 256 MiB. Medido con `benches/text_search.rs` el 2026-11-19: corpus de 18,1 MiB, consultas selectivas en caliente -25..40 % de p50, 0,9 s en frío, heap ~0,9 B por byte de corpus; un corpus de 1,2 MiB no gana nada. El rechazo es tipado y queda registrado con su motivo, nunca silencio, y una sesión sin indexar publica `text_index: None` como antes. La CLI construye su sesión por `default_capabilities` y el adaptador del MCP pide la misma configuración al mismo raíz, así que las dos superficies responden a un corpus igual. |
-| El corte de `graph_query` publica un cursor atado a la revisión | `61fa1314` | El recorrido y la página se separan: el recorrido genera la secuencia canónica, el presupuesto la recorta y el recorrido se detiene en el primer elemento pasado la ventana, de modo que el corte se demuestra sin recorrer el grafo entero. Una página cortada publica `has_more` y un cursor firmado (`cursor::encode_signed`) atado a este workspace y a la revisión del grafo —un hash de contenido sobre símbolos y aristas en el orden canónico—, así que el cursor reanuda donde se paró la página, una reconstrucción que no cambió nada sigue funcionando, y un cursor de otra revisión, otra pregunta, otra profundidad o un payload reescrito se rechaza con su error tipado en vez de reanudar un recorrido equivocado. `hateoas::continuation_of` construye el enlace de continuación con el mecanismo común, sin cambiarlo. |
-| La búsqueda de contenido se pagina con cursores atados a la revisión | `76432bff` | El mismo cursor atado a la revisión llega a la búsqueda de contenido, con su propio contrato (`the_search_says_what_it_did_not_cover.rs`) y el catálogo runtime actualizado. El commit no registra ninguna medición en su mensaje, así que aquí no se cita ninguna. |
-| El camino que publica el grafo es el más corto que el grafo sostiene | `3f81eed7` | La búsqueda de camino del grafo de llamadas devolvía caminos que el grafo no tiene: la frontera era una pila, así que encontraba el destino a una profundidad que no era la menor, y la reconstrucción leía el mapa de predecesores del padre del nodo en el que estaba —ese nodo se caía y el origen se empujaba dos veces—. Para el grafo a → b → c devolvía [a, a, c]. El agregado recorre la frontera en anchura y reconstruye el camino desde el recorrido, así que el camino es el más corto, cada par consecutivo está unido por una arista del grafo y ningún símbolo aparece dos veces. El pack del cambio deja de llevar su propio recorrido —preguntaba al grafo con una segunda implementación— y pregunta cuál es el camino. |
-| Una llamada escrita dentro de una macro es una llamada | `bfbfe481` | La gramática de Rust no parsea el cuerpo de una macro como expresiones —se lo entrega como árbol de tokens—, así que una llamada escrita dentro no tenía arista, y un test que sólo llamaba a la función cambiada dentro de `assert_eq!` dejaba el pack del cambio sin arista que seguir (`no_test_found`). La regla que lee el cuerpo de una macro vive ahora en un módulo al que llaman los dos lectores. Una llamada en un cuerpo es un nombre cuyo hermano siguiente es la lista de argumentos; una macro invocada dentro del cuerpo pone `!` entre su nombre y el suyo, así que no se confunde con una llamada; y el cuerpo de una definición de macro no es un sitio de llamada. Los tipos de nodo que lo dicen se declaran por lenguaje, y un test de contrato los comprueba contra la gramática que tiene que producirlos. El lector que publica hechos dice que una llamada reconocida por forma es más débil que una llamada leída del código: la publica como inferida, con una confianza menor que uno. |
-| Los padres que declaran PHP, Swift, Ruby y Go se publican como aristas `Inherits` | `2853ed48` | El lector de PHP escribía `extends` e `implements` como vínculo, el de Swift escribía su `inheritance_specifier` como vínculo, el de Ruby buscaba un campo `parent` que la gramática no emite —así que no decía nada, contra lo que afirmaba el mensaje anterior— y el de Go leía un campo embebido, que es el struct que hereda sus métodos, como dato plano. Los cuatro nombran ahora un padre como padre, y las dos rutas del grafo lo llevan como arista `Inherits`. Ruby necesita una cosa más: su `class` se nombra con un `constant`, un tipo que el lector de declaraciones no reconocía, así que el lector pregunta primero por el campo `name` de la gramática, que es donde la gramática pone el nombre. Medido sobre fixtures escritos a mano con el binario construido: preguntar qué alcanza un cambio del padre pasa de nada —PHP, Swift y Go respondían el conjunto vacío y Ruby que `Animal` no está en el grafo del proyecto— al hijo `Dog` en los cuatro lenguajes. |
-| Los padres que declaran Rust, Python, TypeScript y Java se publican como aristas `Inherits` | `2a6b79be` | Ninguna ruta publicaba los contratos de un símbolo cambiado en esos cuatro lenguajes: el lector de Rust leía el tipo de un `impl` como vínculo y nunca el trait, y los otros tres leían una clase base como vínculo también. Sólo los lectores de C#, Kotlin, Groovy y Ruby publicaban un padre, así que un proyecto con una jerarquía describía un conjunto plano de declaraciones sin relación entre sí. Un padre no es una referencia: la declaración que lo nombra puede vivir en otro módulo del proyecto, así que se encuentra por la regla de todo el proyecto, la que usa la ruta por fichero. Medido con `scripts/measure/change_pack_ab.py` sobre su fixture escrito a mano, el caso del implementor de contrato pasa de un recall de 0,25 a 1,0 —el pack entrega el trait como contrato, la función que construye el tipo como su consumidor y el test que lo ejerce como su test—; la precisión se queda en 1,0 y ningún otro caso se mueve. |
-| El dueño de un `impl` se resuelve también entre ficheros | `778ca9d0` | Cuando el dueño nombrado de un supertipo es un nombre que el fichero no lleva, la ruta por fichero soltaba la relación, y una relación sin declaración no es una arista. Ahora la resuelve el índice global del proyecto cuando lo hay, y la relación se queda; el contrato vive en `the_graph_says_who_inherits_from_whom.rs`. El commit no registra ninguna medición en su mensaje, así que aquí no se cita ninguna. |
-| El recorrido de la búsqueda de contenido se registra por separado en el contrato de ratchets | `d5821c2d` | El contrato `scripts/ci/test_ratchets.py` describía el recorrido de la búsqueda de contenido y el del listado de directorio como uno solo, con la justificación del listado. Ahora cada recorrido tiene su entrada y su motivo: la búsqueda camina las rutas que el llamante elige, para cualquier tipo de fichero, con su propia política de ignorados y su cursor atado a la revisión, y el conjunto de resultados no es el conjunto de nombres de fichero que poda el inventario del grafo. |
-| El borde de lectura de confianza de cada detector llega al planificador | `ebcc4b5c`, `3f9c8593`, `b2b6e127`, `fa2eb80d`, `c32bf615` | El planificador lleva ámbitos de lectura opcionales y el borde de lectura de confianza de cada detector se persiste, así que una adición se puede clasificar contra él: un hecho añadido fuera del borde de confianza de un detector no puede probar que ese detector lo leyera, y su trabajo queda sin veredicto en vez de confirmado. Cada detector publica su veredicto por separado —el de funciones, el de tipos, el de buckets y el de Helm—, y las aserciones nombran la disposición de cada detector, para que un cambio futuro en cuál se excluye se nombre a sí mismo y no sólo el recuento. Los commits no registran mediciones en sus mensajes, así que aquí no se cita ninguna. |
-| El detector de Helm produce hechos de revisión y declara los valores sin usar | `727e8397`, `eca286cd`, `28cd2746` | El detector de Helm entra en la producción de hechos de revisión y su valor sin usar se declara, con sus fixtures de equivalencia de modo; la proyección legacy deja de contarlo, y una instantánea completa respeta la reutilización del borde de confianza. Los commits no registran mediciones en sus mensajes, así que aquí no se cita ninguna. |
-| Una respuesta derivada conserva su identidad y se reutiliza según el ámbito que declara | `e9cd55f6`, `fb76c08c`, `92ec8c50` | Una respuesta derivada lleva un digest sobre lo que dice, con la línea de cada símbolo separada de él: el hecho `core:defines` de un símbolo lleva su línea, así que editar el código de encima de una función cambiaba el hecho que lo nombraba y el trabajo que leyó el símbolo se programaba otra vez para una respuesta que salía igual. El ámbito de una respuesta cubre los hechos que leyó y las definiciones de los nombres que menciona, y una ausencia es una dependencia como cualquier otra; un camino cambiado, un nombre que apareció donde la respuesta miró y no encontró nada, una dependencia que se movió, una ruta nueva que una colección puede ver, otro productor u otra clase de cobertura prohíben la reutilización y se nombran. La clase de una cosa es lo único que el diff de hechos no ve, así que la vista de la instantánea nueva es la autoridad: un símbolo que deja de ser función y pasa a ser struct prohíbe la reutilización en vez de reutilizarse bajo una identidad que dice otra cosa. El almacén de respuestas está acotado y olvida la base más antigua; lo olvidado es una respuesta que no está. La medición es una razón y no un umbral —qué cuesta revalidar contra lo que cuesta recomputar—, y vive fuera de la suite: `cargo bench -p cognicode-core --bench derived_reuse_benchmarks`. |
 | El corte sube el workspace a la v0.107.0 y no publica nada todavía | `cfd8788f`, `2e2835be` (corte v0.107.0) | 284 commits entre el corte v0.105.0 (`3c96a90d`) y éste (`git rev-list --count 3c96a90d..dcdf9171`); el catálogo publica 95 herramientas MCP, 17 de ellas goals. El corte se prepara sin publicar: `v0.106.0` tiene tag y nunca se publicó, y este tampoco trae release de GitHub, assets ni crates.io. El recibo del corte está en el `JOURNAL`. |
 | El goal `pack` entrega símbolos con identidad inequívoca, motivo y snapshot | `89af27f3`, `7813ec47`, `7553f266` (CGH-086, #973) | Medido con `scripts/measure/context_pack_ab.py` (9 casos, 15 muestras por caso): la recuperación por nombre de identificador en los 10 primeros es pack 6/6, smart_search en forma de identificador 6/6, smart_search por frase 0/6 y codebase_map 2/9. p50 en caliente: smart_search 41-73 ms, codebase_map 0,39-0,44 s y pack 3,6-4,4 s, porque el pack reconstruye el grafo por llamada. Texto leído: pack 9,6-10,7 KB, smart_search 1,3-2,5 KB, codebase_map 1,05 MB. No se afirma mejora de relevancia ni de latencia: el pack añade evidencia e identidad inequívoca. |
 | La selección del pack se adapta al propósito y al nivel de detalle | `23d1b6b5`, `092e01cf`, `32e3b40a` (CGH-087, #981) | Evaluado sobre un corpus fijo y determinista con presupuesto 1500: el híbrido gana en recall y precisión a IDF solo, a PPR solo y al pack plano, con 0 redundancia. Los pesos se buscaron sólo para `diagnose` (check sobre tenido fuera); `refactor` y `architecture` quedan declarados y la proximidad no muestra efecto medido. La superficie del goal no puede alcanzar `cancelled` (el plazo es sólo `time_ms`): CGH-149. |
@@ -1519,31 +1495,23 @@ escrito en su recibo: el radio de mutación quedó vacío y el crate del
 calendario no estaba en su turno, así que no se escribe línea de ancla; su
 recibo está en el Journal (`a07f2bff`).
 
-El sexto bloque cerró en verde: su gate salió rojo en un test —el
+El sexto bloque está en vuelo en este árbol: su gate salió rojo en un test —el
 contrato que fijaba la frescura de los goals que leen el árbol, que TASK-317
-cambió a propósito— y lo corrigió TASK-321 (`a55d0c4e`); su recibo está en el
-Journal (`d9c441c4`).
+cambió a propósito— y lo corrigió TASK-321 (`a55d0c4e`); el recibo del bloque
+lo escribe su cierre.
 
-Las cuatro comprobaciones del catálogo que estaban en rojo ya no lo están en
-esta punta, y el rojo era de TASK-300 (`b9776403`): el campo `latency_basis` —el
-que dice de dónde sale el número de latencia— se publicaba en el catálogo
-maestro (`/tools/58` y `/tools/73`) y el esquema publicado no lo declaraba,
-así que la comprobación respondía «Additional properties are not allowed
-('latency_basis' was unexpected)»; y la captura del runtime
-(`product/tool-catalog-runtime.json`) seguía con la latencia anterior —20 ms
-para `list_files` y 40 ms para `search_content`, donde el maestro dice 1 000—.
-Lo corrigieron hacia delante el maestro, que ahora publica las limitaciones y
-el contrato que el runtime deriva (`e10aeb26`), y la captura, regenerada con
-la paginación de la búsqueda de contenido (`76432bff`). Medido sobre esta
-punta: `python3 scripts/product/test_product_tool_catalog.py` en verde, con
-`test_committed_catalog_is_self_consistent_and_schema_valid` incluida;
-`python3 scripts/product/test_schema_validation.py` en verde, con
-`test_every_published_document_validates` incluida; y
-`python3 scripts/ci/test_conditional_write_contracts.py` con sus 17
-comprobaciones en verde, con
+Y los contratos de producto están en rojo en este árbol, y el rojo es de
+TASK-300 (`b9776403`): el campo `latency_basis` —el que dice de dónde sale el
+número de latencia— se publica en el catálogo maestro (`/tools/58` y
+`/tools/73`) y el esquema publicado no lo declara, así que la comprobación
+responde «Additional properties are not allowed ('latency_basis' was
+unexpected)»; y la captura del runtime (`product/tool-catalog-runtime.json`)
+sigue con la latencia anterior —20 ms para `list_files` y 40 ms para
+`search_content`, donde el maestro dice 1 000—. Quedan en rojo cuatro
+aserciones: `test_committed_catalog_is_self_consistent_and_schema_valid`,
+`test_every_published_document_validates`,
 `test_the_runtime_metadata_agrees_with_the_capture` y
-`test_the_committed_master_is_synchronized` incluidas. La captura publica hoy
-1 000 ms y su `latency_basis` en las dos herramientas.
+`test_the_committed_master_is_synchronized`. La suite entera da rc=1.
 
 Entre cierres de bloque sólo se afirma que cada tarea cumple su criterio, no
 que `main` esté verde.

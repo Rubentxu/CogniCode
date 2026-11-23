@@ -34,6 +34,13 @@
 //! (`git grep "architecture.application_no_infrastructure"`) and
 //! reviewable: a maintainer can see the full backlog in one screen.
 //!
+//! Every entry is **production** drift: the evaluator tells production
+//! code from test code, so an entry that forgave a dependency that only
+//! exists under `#[cfg(test)]` would forgive nothing. The
+//! `every_entry_is_production_debt` test in this module asks the
+//! evaluator's own parser which scope each dependency lives in, so the
+//! question has one answer and one owner.
+//!
 //! `file_path` matches what the architecture evaluator emits for the
 //! `architecture_self_host_e2e` test: relative to the crate's `src/`,
 //! so it begins with `application/...` (not `src/application/...`).
@@ -76,60 +83,25 @@ use crate::domain::architecture::TemporaryException;
 pub fn exceptions() -> Vec<TemporaryException> {
     vec![
         // ====================================================================
-        // application_no_infrastructure — ST-01 (FileOperations seams)
+        // application_no_infrastructure — ST-01 and ST-02
         // ====================================================================
-        // ST-01 CLOSED for production code, 2026-09-30.
+        // The four entries these two slices carried are gone. ST-01's three
+        // (`file_operations.rs`) survived only because the `#[cfg(test)]`
+        // module composed the real adapters — behaviour tests wire the
+        // actual tree-sitter and verifier implementations by design — and
+        // ST-02's one (`workspace_session.rs :: infrastructure::persistence::`)
+        // was that file's last test-only import.
         //
-        // The ports injection moved the service's tree-sitter and verifier
-        // use behind `SyntaxAnalysis`, and deleted the never-read
-        // `vfs: VirtualFileSystem` field outright. So of the four entries
-        // this file carried, ONE is genuinely gone (`infrastructure::vfs::`)
-        // and the other three survive only because the `#[cfg(test)]` module
-        // composes the real adapters — behaviour tests wire the actual
-        // tree-sitter and verifier implementations by design.
+        // The evaluator now tells production code from test code, so a rule
+        // that asks for production only does not report them, and an
+        // exception that forgives a test-only dependency has nothing left
+        // to forgive. The regression they used to guard is now the
+        // evaluator's own: a production import of any of those paths fails
+        // the self-host.
         //
-        // The three survivors are the regression guard, not leftover debt.
-        // Each carries the rule: a match on a non-test line means ST-01
-        // regressed. Two of them name the ONE adapter the tests compose,
-        // exactly (see `TemporaryException::matches`): a production import
-        // of any other `infrastructure::parser` item in this file is no
-        // longer suppressed, so the gate itself reports it. They used to be
-        // `infrastructure::parser` and `interface::mcp::security`, which
-        // prefix-matched and silenced the whole subtree.
-        ex(
-            "application_no_infrastructure",
-            "application/services/file_operations.rs",
-            "infrastructure::parser::syntax_analysis::TreeSitterSyntaxAnalysis",
-            "team:st-01",
-            "cfg(test)-only: behaviour tests compose the real tree-sitter adapter. This gate CANNOT see line numbers, so it suppresses that import anywhere in this file; the real guard is `cfg_test_only_entries_really_have_no_production_import`.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/file_operations.rs",
-            "infrastructure::verification::",
-            "team:st-01",
-            "cfg(test)-only: behaviour tests compose the real RustVerifier. This gate CANNOT see line numbers, so it suppresses any import in this file; the real guard is `cfg_test_only_entries_really_have_no_production_import`.",
-        ),
-        ex(
-            "application_no_interface",
-            "application/services/file_operations.rs",
-            "interface::mcp::security::InputValidator",
-            "team:st-01",
-            "cfg(test)-only: behaviour tests compose InputValidator directly. Production path validation goes through the PathPolicy port (ST-01). This gate CANNOT see line numbers, so it suppresses that import anywhere in this file; the real guard is `cfg_test_only_entries_really_have_no_production_import`.",
-        ),
-        // application_no_infrastructure — ST-02 (WorkspaceSession composition)
-        // ====================================================================
-        // `infrastructure::graph::` and `infrastructure::parser::` used to sit
-        // here and no longer do — slices 3 and 2 retired them. What each cost is
-        // written down in the inventory test, because a deleted entry with no
-        // record of why is indistinguishable from one deleted by accident.
-        ex(
-            "application_no_infrastructure",
-            "application/workspace_session.rs",
-            "infrastructure::persistence::",
-            "team:st-02",
-            "ST-02: persistence via port (InMemoryGraphStore).",
-        ),
+        // What each entry cost is written down in the inventory test, because
+        // a deleted entry with no record of why is indistinguishable from one
+        // deleted by accident.
         // ====================================================================
         // application_no_infrastructure — ST-03 (AnalysisService mega-split)
         // ====================================================================
@@ -218,13 +190,6 @@ pub fn exceptions() -> Vec<TemporaryException> {
         ex(
             "application_no_infrastructure",
             "application/services/analysis_service.rs",
-            "infrastructure::graph::PetGraphStore::new",
-            "team:st-03",
-            "cfg(test)-only: one unit test builds a real PetGraphStore. This gate CANNOT see line numbers, so it suppresses that path anywhere in this file; the real guard is `cfg_test_only_entries_really_have_no_production_import`.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/analysis_service.rs",
             "infrastructure::parser::TreeSitterParser",
             "team:st-03",
             "ST-03: the parser behind a port (TreeSitterParser).",
@@ -280,27 +245,6 @@ pub fn exceptions() -> Vec<TemporaryException> {
         ),
         ex(
             "application_no_infrastructure",
-            "application/services/impact_analysis.rs",
-            "infrastructure::graph::project_call_graph",
-            "team:st-03",
-            "cfg(test)-only: the unit tests compare the service against the real projection, so they compose the real adapter by design. The path is the adapter alone, so a production import of anything else under the graph module still fails the gate. The real guard is `cfg_test_only_entries_really_have_no_production_import`.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/graph_analytics.rs",
-            "infrastructure::graph::project_call_graph",
-            "team:st-03",
-            "cfg(test)-only: the unit tests run the algorithms over the real projection, so they compose the real adapter by design. The path is the adapter alone, so a production import of anything else under the graph module still fails the gate. The real guard is `cfg_test_only_entries_really_have_no_production_import`.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/services/graph_insights.rs",
-            "infrastructure::graph::project_call_graph",
-            "team:st-03",
-            "cfg(test)-only: the unit tests run the insights over the real projection, so they compose the real adapter by design. The path is the adapter alone, so a production import of anything else under the graph module still fails the gate. The real guard is `cfg_test_only_entries_really_have_no_production_import`.",
-        ),
-        ex(
-            "application_no_infrastructure",
             "application/services/relation_candidates.rs",
             "infrastructure::graph::analytics::community_detector::",
             "team:st-03",
@@ -325,20 +269,6 @@ pub fn exceptions() -> Vec<TemporaryException> {
         // ====================================================================
         ex(
             "application_no_infrastructure",
-            "application/fact_bridge/batch_builder.rs",
-            "infrastructure::parser::language_config::",
-            "team:st-04",
-            "ST-04: parser config injection.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/fact_bridge/production_grounding.rs",
-            "infrastructure::evidence_kernel",
-            "team:st-04",
-            "ST-04: kernel via port.",
-        ),
-        ex(
-            "application_no_infrastructure",
             "application/fact_bridge/production_grounding.rs",
             "infrastructure::parser::language_config::",
             "team:st-04",
@@ -346,38 +276,10 @@ pub fn exceptions() -> Vec<TemporaryException> {
         ),
         ex(
             "application_no_infrastructure",
-            "application/fact_bridge/tree_sitter_facts.rs",
-            "infrastructure::parser::language_config::",
-            "team:st-04",
-            "ST-04: parser config injection.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/findings/grounded_finding_flow.rs",
-            "infrastructure::evidence_kernel",
-            "team:st-04",
-            "ST-04: kernel via port.",
-        ),
-        ex(
-            "application_no_infrastructure",
             "application/findings/grounded_finding_flow.rs",
             "infrastructure::parser::language_config::",
             "team:st-04",
             "ST-04: parser config injection.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/findings/grounded_ast_projection.rs",
-            "infrastructure::parser::language_config::",
-            "team:st-04",
-            "ST-04: parser config injection.",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/findings/grounded_ast_projection.rs",
-            "infrastructure::evidence_kernel",
-            "team:st-04",
-            "ST-04: kernel via port.",
         ),
         ex(
             "application_no_infrastructure",
@@ -413,13 +315,6 @@ pub fn exceptions() -> Vec<TemporaryException> {
             "infrastructure::graph::snapshot_provider::",
             "team:st-04",
             "ST-04: snapshot-provider via port (SnapshotProvider).",
-        ),
-        ex(
-            "application_no_infrastructure",
-            "application/intelligence_log/recorder.rs",
-            "infrastructure::intelligence_log::",
-            "team:st-04",
-            "ST-04: EventLog via port.",
         ),
         ex(
             "application_no_infrastructure",
@@ -464,40 +359,28 @@ pub fn exceptions() -> Vec<TemporaryException> {
             "team:st-02",
             "PathPolicy is reached inline instead of through the port. ST-02 owns the walk policy seam: the call sites that name `crate::infrastructure::walk_policy::` must go through the port that ST-02 wires.",
         ),
-        // application_no_interface — 1 entry here, re-measured 2026-10-01.
-        //
-        // These drifts existed all along: `LayerId` did not model
-        // `interface`, so `crate::interface::...` imports resolved to
-        // `Unknown` and this constraint could never fire — the previous
-        // revision of this section documented "zero drifts", which the
-        // audit of 2026-09-30 disproved. With `LayerId::Interface` the
-        // evaluator sees them.
-        //
-        // ST-02 slice 1 rewired the composition: `WorkspaceSession::new`
-        // became `with_path_policy`, and the code that names
-        // `InputValidator` moved to the two `interface/cli/commands.rs`
-        // call sites, which may legally name an interface type. The only
-        // remaining import in this crate's `application` layer is the
-        // `#[cfg(test)]` convenience constructor that composes the REAL
-        // validator for the 75 behavioural tests in that module.
-        //
-        // So this entry is no longer production debt: it is a regression
-        // guard, exactly like the three `file_operations.rs` entries above.
-        // It does NOT disappear, and that is the measured fact, not an
-        // oversight: the evaluator reads source lines, so a `#[cfg(test)]`
-        // import still matches. N+69.3 predicted 39 -> 38 entries; the
-        // self-host run says otherwise and the count stays 39.
-        //
-        // With both entries being test-only guards, no PRODUCTION
-        // `application -> interface` coupling remains in the codebase.
         // ====================================================================
-        ex(
-            "application_no_interface",
-            "application/workspace_session.rs",
-            "interface::",
-            "team:st-02",
-            "cfg(test)-only after ST-02 slice 1: the 75 behavioural tests in this module compose the REAL validator, verifier and parser by design, and ask the interface layer to assemble them. Production path validation goes through the PathPolicy port, wired by interface/cli/commands.rs via interface/composition.rs. The prefix was widened from `interface::mcp::security` to `interface::` when the test constructor started calling `interface::composition::default_capabilities` instead of re-assembling the parts itself: this gate cannot see line numbers, so it suppresses any interface import in this file either way, and one entry for the file is truer than two that say the same thing. The real guard is `cfg_test_only_entries_really_have_no_production_import`.",
-        ),
+        // application_no_interface — no entries left
+        // ====================================================================
+        //
+        // This rule has no entry in the inventory: there is no PRODUCTION
+        // `application -> interface` coupling in the codebase.
+        //
+        // It had one until the evaluator learned to tell production code
+        // from test code. `LayerId` did not model `interface` at first, so
+        // `crate::interface::...` imports resolved to `Unknown` and this
+        // constraint could never fire; the audit of 2026-09-30 disproved the
+        // "zero drifts" the previous revision of this section documented. With
+        // `LayerId::Interface` the evaluator saw them, and the only one left
+        // in the `application` layer was the `#[cfg(test)]` convenience
+        // constructor that composes the REAL validator for the behavioural
+        // tests in `workspace_session.rs`.
+        //
+        // That import is test code, so a rule that examines production code
+        // only does not report it, and the exception that forgave it has
+        // nothing left to forgive. A production import of any interface path
+        // in the `application` layer now fails the self-host on its own.
+        // ====================================================================
     ]
 }
 
@@ -519,122 +402,6 @@ fn ex(
         // the corresponding ST-XX slice closes.
         expiry: "2026-12-31".into(),
     }
-}
-
-/// Classify every line containing `needle` as inside or outside a
-/// `#[cfg(test)]` scope.
-///
-/// Returns `(lineno, trimmed_line, is_test_only)` for each hit.
-///
-/// A dependency can be named in two spellings, and both count as a
-/// production import when they are outside a test scope:
-///
-/// - a `use` statement — `use crate::infrastructure::parser::Language;`
-/// - an inline path — `crate::infrastructure::parser::Language::new(..)`
-///
-/// The architectural guard reports both spellings, so this classification
-/// has to read both: a drift the guard calls production cannot be filed as
-/// test-only here. Comment lines are not hits; a path written in prose is
-/// not a dependency.
-///
-/// A `#[cfg(test)]` attribute is only test-gating the *item it annotates*,
-/// not the rest of the file, so the scope is the brace-balanced span that
-/// follows the attribute. Concretely:
-///
-/// - `#[cfg(test)] mod tests { … }` — the span is the whole module.
-/// - `#[cfg(test)] fn helper() { … }` — the span is that function's body.
-///
-/// The scan records the brace depth at which each `#[cfg(test)]` attribute
-/// appears, and treats every subsequent line as test-only until the depth
-/// returns below that point. Lines that are not inside any such span are
-/// production, which is the case this guard exists to catch.
-///
-/// A `#[cfg(test)]` with no braces (a `use` or a `const`) applies to that one
-/// item only, and the depth scan terminates on the first newline that closes
-/// it. This is a source scanner, not a parser: it does not attempt to be
-/// Rust-aware, so string literals containing braces would skew it. The two
-/// files it is pointed at are not written that way, and the guard fails
-/// loudly on a violation rather than silently, which is the property that
-/// matters here.
-#[cfg(test)]
-fn classify_imports<'a>(source: &'a str, needle: &str) -> Vec<(usize, &'a str, bool)> {
-    let mut hits = Vec::new();
-    // Brace depth at which each open `#[cfg(test)]` scope started. Signed,
-    // because a closing `}` moves the depth down and a `u32` would wrap.
-    let mut test_scopes: Vec<i32> = Vec::new();
-    let mut depth: i32 = 0;
-    let mut pending_cfg_test = false;
-
-    for (idx, raw) in source.lines().enumerate() {
-        let lineno = idx + 1;
-        let trimmed = raw.trim();
-
-        // The attribute gates the item that comes after it, so it only
-        // opens a scope on the following line.
-        if trimmed == "#[cfg(test)]" {
-            pending_cfg_test = true;
-            continue;
-        }
-
-        if trimmed.contains(needle) && !trimmed.starts_with("//") {
-            hits.push((lineno, trimmed, test_scopes.iter().any(|d| *d < depth)));
-        }
-
-        if pending_cfg_test {
-            test_scopes.push(depth);
-            pending_cfg_test = false;
-        }
-
-        // Count this line's braces BEFORE closing scopes. The line that opens
-        // a `#[cfg(test)] mod tests {` is where the scope becomes real, so
-        // filtering first would drop the scope on the same line it was added
-        // (its opening depth equals the current depth, not less than it).
-        depth += count_braces(trimmed);
-
-        // A scope stays open while the depth is strictly greater than the
-        // depth at which it opened, and closes once we return to it.
-        test_scopes.retain(|d| *d < depth);
-    }
-
-    hits
-}
-
-/// Net brace delta for a line, ignoring braces inside string literals and
-/// character literals so that a `"{"` in a message does not open a scope.
-#[cfg(test)]
-fn count_braces(line: &str) -> i32 {
-    let mut delta = 0i32;
-    let mut in_str = false;
-    let mut in_char = false;
-    let mut escaped = false;
-    let bytes = line.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        let c = bytes[i];
-        if escaped {
-            escaped = false;
-        } else if c == b'\\' && (in_str || in_char) {
-            escaped = true;
-        } else if in_str {
-            if c == b'"' {
-                in_str = false;
-            }
-        } else if in_char {
-            if c == b'\'' {
-                in_char = false;
-            }
-        } else {
-            match c {
-                b'"' => in_str = true,
-                b'\'' => in_char = true,
-                b'{' => delta += 1,
-                b'}' => delta -= 1,
-                _ => {}
-            }
-        }
-        i += 1;
-    }
-    delta
 }
 
 #[cfg(test)]
@@ -802,10 +569,33 @@ mod tests {
         // * `lsp_proxy_service.rs` named the concrete composite provider.
         //   The service holds the port it asks for its questions, and the
         //   provider is injected by the caller that composed it.
+        //
+        // 48 -> 32 (CGH-198). Sixteen entries retired, none added. Every one
+        // of them forgave a dependency that only exists under `cfg(test)`, so
+        // none of them forgave anything now: the evaluator tells production
+        // code from test code, and the canonical layer rules examine
+        // production code only. The sixteen were the three `file_operations.rs`
+        // entries (the behaviour tests compose the real adapters), the
+        // `workspace_session.rs :: infrastructure::persistence::` entry (the
+        // file's last test-only import), the `workspace_session.rs ::
+        // interface::` entry (the `#[cfg(test)]` constructor that composes the
+        // real validator), the three `project_call_graph` entries and the
+        // `PetGraphStore::new` one (unit tests that run the real projection),
+        // the three `language_config::` entries, the three
+        // `infrastructure::evidence_kernel` entries, and the
+        // `intelligence_log::` one.
+        //
+        // The three entries that name a dependency no file imports any more
+        // (`analysis_service.rs :: infrastructure::parser::language_config::`,
+        // `analysis_service.rs :: infrastructure::walk_policy::` and
+        // `refactor_service.rs :: infrastructure::walk_policy::`) are NOT
+        // among the sixteen: they forgive nothing because the dependency is
+        // gone, not because it is test code. They stay until the audit that
+        // reconciles the inventory with the source retires them.
         assert_eq!(
             list.len(),
-            48,
-            "expected exactly 48 entries; if you removed/added a drift \
+            32,
+            "expected exactly 32 entries; if you removed/added a drift \
              without updating this counter, the allowlist is out of sync \
              with the source. Update both the allowlist and this test in \
              the same commit."
@@ -964,121 +754,69 @@ mod tests {
         }
     }
 
-    /// Makes the "cfg(test)-only" rationale actually enforceable.
+    /// Every entry must forgive **production** debt.
     ///
-    /// Four allowlist entries claim they exist only because the test module
-    /// composes real adapters, and that a production regression would be
-    /// caught. **Measured 2026-10-01: the gate does not catch it.**
-    /// Reintroducing `use crate::interface::mcp::security::InputValidator;`
-    /// at the top of `workspace_session.rs` left `architecture_self_host_e2e`
-    /// at 6/6 green.
+    /// The inventory forgives a dependency in a file. A dependency that
+    /// only exists under `#[cfg(test)]` is not architecture debt: it does
+    /// not ship, and a rule that examines production code does not report
+    /// it. An entry that forgave one would forgive nothing — and it would
+    /// hide the case the inventory exists to hide, because
+    /// `TemporaryException::matches` ignores line numbers: one entry
+    /// forgives every occurrence of the path in that file.
     ///
-    /// The reason is `TemporaryException::matches`: it compares
-    /// `constraint_id`, `file_path` and a `dependency_path` prefix, and has
-    /// no notion of line numbers. One entry therefore suppresses every
-    /// occurrence in that file — the test import we mean, and a production
-    /// import we would not. That is the N+66 ghost-filter shape: an entry
-    /// promising to protect something the filter cannot see.
+    /// That hole was measured on 2026-10-01: reintroducing
+    /// `use crate::interface::mcp::security::InputValidator;` at the top of
+    /// `workspace_session.rs` left the self-host green, because the entry
+    /// that forgave the test import forgave the production one too. The
+    /// sixteen entries that only covered test code are gone, and this test
+    /// is what keeps them gone.
     ///
-    /// So the claim gets a test instead of staying prose.
-    ///
-    /// Scope: this asserts that every forbidden import in the file is inside
-    /// a `#[cfg(test)]` scope, which is what the rationale claims and is the
-    /// only sound reading of it.
-    ///
-    /// Earlier this test cut the scan at the FIRST `#[cfg(test)]` marker and
-    /// stopped there, on the argument that "everything before the first marker
-    /// is unconditionally compiled into production". That argument was sound
-    /// for the region it covered and silent about the rest, and the silence
-    /// was load-bearing: measured 2026-10-01, planting a production
-    /// `use crate::interface::mcp::security::InputValidator` at line 2174 of
-    /// `workspace_session.rs` — after that marker, before `mod tests`, 1983
-    /// lines of real production code — left this test green. The CR-06 gate
-    /// does not catch it either, for the reason above: the allowlist entry
-    /// suppresses the whole file.
-    ///
-    /// So a "cfg(test)-only" entry could be made a lie anywhere past the first
-    /// marker and the only mechanism meant to catch it would agree. That is
-    /// the N+66 ghost-filter shape again, one level down, in the test that
-    /// exists to resolve it.
-    ///
-    /// The fix is to classify each import by whether it sits inside a
-    /// `#[cfg(test)]` scope, rather than by whether it sits before the first
-    /// marker: walk the file tracking brace depth, and treat the span from a
-    /// `#[cfg(test)]` attribute to the item it applies to as test-only. An
-    /// import outside every such span is a production import.
+    /// The question "is this dependency test code?" has one owner: the
+    /// parser. This test asks it, instead of re-implementing the answer
+    /// in a second place.
     #[test]
-    fn cfg_test_only_entries_really_have_no_production_import() {
-        /// (file_path, dependency_path) for every entry whose rationale says
-        /// "cfg(test)-only". Keep in step with `exceptions()`.
-        const GUARDED: &[(&str, &str)] = &[
-            (
-                "application/services/file_operations.rs",
-                "infrastructure::parser::syntax_analysis::TreeSitterSyntaxAnalysis",
-            ),
-            (
-                "application/services/file_operations.rs",
-                "infrastructure::verification::",
-            ),
-            (
-                "application/services/file_operations.rs",
-                "interface::mcp::security::InputValidator",
-            ),
-            (
-                "application/services/analysis_service.rs",
-                "infrastructure::graph::PetGraphStore::new",
-            ),
-            // Prefix widened from `interface::mcp::security` to `interface::`
-            // in ST-02 slice 1, in step with `exceptions()`. Two things caught
-            // that this pair has to be kept in step with: the Rust test walks
-            // these paths to prove they are genuinely test-only, and
-            // `scripts/ci/test_ratchets.py` parses this very constant and
-            // cross-checks it against the inventory. When only `exceptions()`
-            // was widened the ratchet went RED with "the Rust guard lists ...
-            // but this contract cannot find it in the inventory" — which is
-            // the drift it exists to report, caught on the commit that made it.
-            ("application/workspace_session.rs", "interface::"),
-            (
-                "application/services/impact_analysis.rs",
-                "infrastructure::graph::project_call_graph",
-            ),
-            (
-                "application/services/graph_analytics.rs",
-                "infrastructure::graph::project_call_graph",
-            ),
-            (
-                "application/services/graph_insights.rs",
-                "infrastructure::graph::project_call_graph",
-            ),
-        ];
+    fn every_entry_is_production_debt() {
+        use crate::domain::architecture::{DependencyScope, parse_dependency_paths};
 
         let cargo_manifest =
             std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR not set");
         let src_root = std::path::Path::new(&cargo_manifest).join("src");
 
-        for (file_path, dep) in GUARDED {
-            let path = src_root.join(file_path);
+        for entry in exceptions() {
+            let path = src_root.join(&entry.file_path);
             let source = std::fs::read_to_string(&path)
                 .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+            let dependencies = parse_dependency_paths(&source, &entry.file_path)
+                .unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()));
 
-            assert!(
-                source.lines().any(|l| l.trim() == "#[cfg(test)]"),
-                "{file_path} declares a cfg(test)-only allowlist entry \
-                 but has no `#[cfg(test)]` marker, so the rationale \
-                 cannot mean anything"
-            );
-
-            let forbidden = format!("crate::{dep}");
-            for (lineno, trimmed, in_test_scope) in classify_imports(&source, &forbidden) {
-                assert!(
-                    in_test_scope,
-                    "production import of a cfg(test)-only dependency at \
-                     {file_path}:{lineno} — `{trimmed}`. The CR-06 gate will \
-                     NOT catch this: TemporaryException::matches ignores line \
-                     numbers, so the allowlist entry suppresses it silently. \
-                     Move the import into test-only code or put it behind a port.",
-                );
+            let mut production = 0usize;
+            let mut test_only = 0usize;
+            for dependency in &dependencies {
+                let covered = if entry.dependency_path.ends_with("::") {
+                    dependency.path.starts_with(&entry.dependency_path)
+                } else {
+                    dependency.path == entry.dependency_path
+                };
+                if !covered {
+                    continue;
+                }
+                match dependency.scope {
+                    DependencyScope::Production => production += 1,
+                    DependencyScope::Test => test_only += 1,
+                }
             }
+            assert!(
+                !(test_only > 0 && production == 0),
+                "the CR-06 entry {} @ {} forgives a dependency that is only \
+                 imported under `cfg(test)`: {test_only} test-scoped \
+                 dependency(ies) and no production one. The evaluator does \
+                 not report test code, so this entry forgives nothing — and \
+                 it hides a production import of the same path, because a \
+                 temporary exception forgives every occurrence in the file. \
+                 Remove the entry instead.",
+                entry.constraint_id,
+                entry.dependency_path,
+            );
         }
     }
 }

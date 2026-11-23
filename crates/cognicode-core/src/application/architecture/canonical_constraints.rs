@@ -37,6 +37,22 @@
 //! load-bearing property of the admission flow (see
 //! [`ArchitectureAdmissionService::admit`](crate::application::architecture::admission::ArchitectureAdmissionService::admit)).
 //!
+//! ## The scope of the rules
+//!
+//! The four `LayerDependency` rules examine **production code only**
+//! ([`RuleScope::ProductionOnly`]): a dependency that only compiles
+//! under `cfg(test)` is not part of the architecture they guard, and
+//! reporting it would report a drift that does not exist.
+//!
+//! The `NamespaceBoundary` rule examines everything, as it always did:
+//! the scope belongs to the layer rules, and narrowing a rule family
+//! that has no test-only drift today would change a verdict nobody
+//! asked to change.
+//!
+//! A rule that says nothing about the scope sees everything
+//! ([`RuleScope::All`]), so every consumer that builds its own rules —
+//! Guard, for one — keeps the verdict it had.
+//!
 //! ## Stability
 //!
 //! Each constraint id is a string literal in the form
@@ -47,7 +63,7 @@
 
 use crate::domain::architecture::{
     Admitter, AdmitterRole, ArchitectureConstraintId, ArchitectureConstraintKind,
-    ConstraintCandidate, LayerDependencyRule, LayerId, NamespaceBoundaryRule,
+    ConstraintCandidate, LayerDependencyRule, LayerId, NamespaceBoundaryRule, RuleScope,
 };
 
 /// Build the canonical CogniCode architecture constraints.
@@ -63,6 +79,7 @@ pub fn canonical_constraints() -> Vec<ConstraintCandidate> {
             kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Infrastructure],
+                scope: RuleScope::ProductionOnly,
                 rationale: "domain has no I/O and must not import infrastructure".into(),
             }),
             adr_ref: Some("ADR-046".into()),
@@ -74,6 +91,7 @@ pub fn canonical_constraints() -> Vec<ConstraintCandidate> {
             kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
                 from_layer: LayerId::Domain,
                 forbidden_targets: vec![LayerId::Application],
+                scope: RuleScope::ProductionOnly,
                 rationale: "domain must not depend on orchestration".into(),
             }),
             adr_ref: Some("ADR-046".into()),
@@ -91,6 +109,7 @@ pub fn canonical_constraints() -> Vec<ConstraintCandidate> {
             kind: ArchitectureConstraintKind::LayerDependency(LayerDependencyRule {
                 from_layer: LayerId::Application,
                 forbidden_targets: vec![LayerId::Infrastructure],
+                scope: RuleScope::ProductionOnly,
                 rationale: "application composes use-cases and must not import infrastructure \
                             adapters directly; reach concrete adapters through ports."
                     .into(),
@@ -114,6 +133,7 @@ pub fn canonical_constraints() -> Vec<ConstraintCandidate> {
                 // once mis-classified, and application importing the binary
                 // entrypoint is a violation regardless.
                 forbidden_targets: vec![LayerId::Interface, LayerId::Bin],
+                scope: RuleScope::ProductionOnly,
                 rationale: "application must not import the MCP/interface layer; RPC handlers \
                             depend on application, not the reverse."
                     .into(),
@@ -226,6 +246,30 @@ mod tests {
                 "expected LayerDependency rule, got {:?}",
                 std::mem::discriminant(other)
             ),
+        }
+    }
+
+    /// The canonical layer rules examine production code only: a
+    /// dependency that only compiles under `cfg(test)` is not part of
+    /// the architecture they guard.
+    ///
+    /// The scope is part of the shape of the rule, so it is pinned
+    /// here: a rule that quietly went back to examining everything
+    /// would report the test-only imports as drift again, and the
+    /// inventory would have to grow to hide them.
+    #[test]
+    fn the_canonical_layer_rules_examine_production_code_only() {
+        let cs = canonical_constraints();
+        for candidate in &cs {
+            let ArchitectureConstraintKind::LayerDependency(rule) = &candidate.kind else {
+                continue;
+            };
+            assert_eq!(
+                rule.scope,
+                RuleScope::ProductionOnly,
+                "the canonical layer rule {} must examine production code only",
+                candidate.id.as_str()
+            );
         }
     }
 }
