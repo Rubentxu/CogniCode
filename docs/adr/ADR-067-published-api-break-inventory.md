@@ -433,41 +433,100 @@ That call is the published arity: six arguments, no extractor.
 
 #### The mechanism of the measurement
 
-The measurement of the explorer was made by the worker of attempt 2, on
-**2026-11-23**, and it is reproduced here as it was measured. The
-mechanism, and its limit, are these:
+The redirection of CGH-192 (`scripts/use-local-core.sh`) is built on
+cargo's `[patch]` table, and **cargo matches a `[patch]` entry by URL and
+by the precise reference of the dependency**. Explorer's dependency
+carries the tag `v0.102.1`, so the `[patch]` entry the script writes —
+which names the URL only — is **not used by cargo for Explorer**. That is
+not an assumption; it is what cargo says when the graph is resolved with
+the script's own `--config`:
 
-* the redirection of CGH-192 (`scripts/use-local-core.sh`) is built on
-  cargo's `[patch]` table, and **cargo matches a `[patch]` entry by URL
-  **and** by the precise reference of the dependency**. Explorer's
-  dependency carries the tag `v0.102.1`, so the `[patch]` entry written
-  by the script — which names the URL only — is **not used by cargo for
-  Explorer**, and the script cannot patch Explorer as it is written;
-* the exposure was therefore measured with a **temporary local override
-  in the explorer checkout**: the workspace dependency of
-  `cognicode-core` was pointed at the sibling core's `crates/cognicode-core`
-  by path, the explorer was compiled against it, and the override was
-  **reverted afterwards**. The explorer's checkout was left exactly as it
-  was found: no committed change, no change to its published declaration,
-  clean `git status`.
+```
+warning: patch `cognicode-core v0.107.0 (/…/crates/cognicode-core)` was not used in the crate graph
+```
+
+and the core the graph resolves is still
+`git+https://github.com/Rubentxu/CogniCode?tag=v0.102.1`.
+
+The exposure was therefore measured with a **local path override**, and
+the override was made in a **copy** of the explorer's tree
+(`git archive HEAD` into a scratch directory), so the explorer's own
+checkout was never written to at all. The override is the workspace
+dependency table of the copy:
+
+```toml
+# the copy's Cargo.toml, temporarily
+cognicode-core    = { path = "…/crates/cognicode-core" }
+cognicode-ladybug = { path = "…/crates/cognicode-ladybug" }
+```
+
+Both crates are overridden together on purpose: `cognicode-ladybug`
+`v0.102.1` depends on the core **by path inside its own git checkout**,
+so overriding the core alone would put **two copies of the core** in the
+graph. That mixed graph is the third row of the table below, and it is
+where the trait-bound errors come from.
+
+The measurement is `cargo check -p cognicode-runtime --lib`:
+`cognicode-runtime` is the crate that calls the published seam, and
+`--lib` is needed because the explorer's checkout does not carry the
+sources of its two binaries (`crates/cognicode-runtime/src/bin/api.rs`
+and `…/mcp.rs` are absent from the repository — a pre-existing condition
+of the explorer, unrelated to the core).
 
 #### The error counts, step by step
 
-| step | errors | what it shows |
+Every row below was measured on **2026-11-23**, in the copy described
+above, with the command `cargo check -p cognicode-runtime --lib`.
+
+| configuration | errors | what it shows |
 | --- | --- | --- |
-| explorer against the core of `v0.102.1` (its own pin) | 3 | the baseline: the explorer does not compile cleanly even against the core it pins |
-| explorer against the core at the tip of the chain | 3 + 37 | the 37 extra errors are the auto-trait regression of the chain's own types, not the published breaks |
-| explorer against the core with the compatibility seam | **0** | with the published API in place, the explorer compiles against the sibling core without a single change to its own source |
+| explorer against the core of `v0.102.1` (its own pin, nothing overridden) | **0** | the explorer is green against the core it pins today |
+| explorer against the core at the tip of the chain (`2a5ec3ea`), both crates overridden | **3** | the chain breaks the explorer in exactly three places |
+| explorer against the core of this branch, with `cognicode-ladybug` still on `v0.102.1` (the mixed graph) | **10** | two copies of the core in one graph: every bound of the old `LadybugStore` against the new core's ports fails |
+| explorer against the core of this branch (both crates overridden) | **0** | with the published API in place, the explorer compiles against the sibling core without a single change to its own source |
 
-The 37 errors of the second row are a regression of the **chain's** types
-(auto-trait bounds), and the seam is what removes them: the seam restores
-the published shapes, and the auto-trait bounds come back with them.
+The three errors of the second row are the breaks the inventory names,
+and nothing else:
 
-**The numbers of this table were measured once, on 2026-11-23, by the
-worker of attempt 2; they were not re-measured in attempt 3.** What
-attempt 3 verified is the *final state*: the explorer checkout is
-byte-identical to how it was found, with the published declaration
-untouched and a clean `git status`.
+```
+error[E0432]: unresolved import `cognicode_core::domain::ports::NodePropertyRepository`
+  --> crates/cognicode-explorer/src/adapters/call_graph_repository.rs:11:5
+error[E0432]: unresolved import `cognicode_core::application::ingest::workspace_id_for_path`
+ --> crates/cognicode-explorer/src/facades/workspace.rs:9:68
+error[E0405]: cannot find trait `NodePropertyRepository` in module `cognicode_core::domain::ports`
+  --> crates/cognicode-explorer/src/dto.rs:375:55
+```
+
+The ten errors of the third row are the trait-bound regression of the
+**mixed graph**, not of the published API:
+
+```
+error[E0277]: the trait bound `LadybugStore: QualityStore` is not satisfied
+error[E0277]: the trait bound `LadybugStore: ViewSpecStore` is not satisfied
+error[E0277]: the trait bound `LadybugStore: cognicode_core::domain::ports::CallGraphStore` is not satisfied
+… (10 in all)
+```
+
+The worker of attempt 2 reported this class as "37 errors (auto-trait
+regression)"; this attempt measured **10** of them on the
+`cognicode-runtime` library. The class is the same one — a bound of the
+old `LadybugStore` against the new core's ports — and the count depends
+on how much of the explorer is compiled. The number this document carries
+is the one this attempt measured.
+
+#### The final state of the explorer
+
+The explorer was never written to: the override lived in a copy. The
+checkout itself is as it was found.
+
+| what | state |
+| --- | --- |
+| `git status --porcelain` | empty — the checkout is clean |
+| `git rev-parse HEAD` | `de03340b47921aff2f3e89885ae3446dda3326d2` |
+| the published declaration (`Cargo.toml`) | `cognicode-core = { git = "https://github.com/Rubentxu/CogniCode", tag = "v0.102.1" }` — untouched |
+| a leftover `[patch]` section | none |
+| `sha256sum Cargo.toml` | `328a9b136ade6d1bdafc66766d97bd9ffc0a3d4e336adbd71a048076bd62f363` |
+| `sha256sum Cargo.lock` | `295f4fc65b2035c7cfdfb04353f617a0d1945368b16a1ef418fe7f044777a0e7` |
 
 ---
 
