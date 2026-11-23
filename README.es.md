@@ -17,7 +17,7 @@ lenguajes de serie: 20 con evidencia de aceptación completa y 11 experimentales
 
 ## Características
 
-- **95 herramientas MCP** — 78 herramientas y los 17 goals que las responden: grafos de llamadas, análisis de impacto, búsqueda difusa de símbolos, refactorización segura, métricas de complejidad y más
+- **96 herramientas MCP** — 78 herramientas y los 18 goals que las responden: grafos de llamadas, análisis de impacto, búsqueda difusa de símbolos, refactorización segura, métricas de complejidad y más
 - **31 lenguajes** — 20 `supported` (Rust, Python, TypeScript, JavaScript, Java, Go, C, C++, C#, Ruby, PHP, Swift, Scala, Haskell, Lua, Bash, JSON, YAML, Kotlin, Groovy) y 11 `experimental`, todos mediante Tree-sitter. El desglose exacto, con la evidencia de cada nivel, está en [`product/languages.json`](product/languages.json)
 - **3 estrategias de grafo** — `full`, `lightweight`, `on_demand`
 - **Caché persistente** — RedbGraphStore sobrevive entre sesiones (base de datos embebida `redb`)
@@ -139,7 +139,7 @@ Añade CogniCode como servidor MCP en la configuración de tu cliente de IA:
 
 ## Herramientas MCP
 
-CogniCode publica **95 herramientas MCP**: 78 herramientas y los 17 goals que
+CogniCode publica **96 herramientas MCP**: 78 herramientas y los 18 goals que
 las responden. Las tablas siguientes son una
 **selección curada**, agrupada por la capacidad que más le importa al lector,
 no la superficie completa. La lista autoritativa, generada desde el código y
@@ -505,7 +505,7 @@ trazado de rutas de ejecución** y mucho más.
   (inventario de Cargo, comparación con un SBOM CycloneDX, feed OSV fijado),
   consultas tipadas y acotadas sobre el grafo, búsqueda de símbolos por
   candidatos, ámbitos de lectura por fichero y envío de detectores para quien
-  usa la librería (95 herramientas MCP, 17 de ellas goals). Los assets
+  usa la librería (96 herramientas MCP, 18 de ellas goals). Los assets
   binarios se generan con la release factory desde el mismo árbol. Los cuatro
   crates de librería del SDK siguen publicados en crates.io en `0.103.1`;
   se publican en `0.107.0` con el procedimiento de release del SDK, una
