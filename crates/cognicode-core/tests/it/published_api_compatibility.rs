@@ -180,6 +180,29 @@ fn the_published_facts_adapter_path_still_answers() {
     let _: fn(&mut FactBatchBuilder, &ExtractionResult) = collect;
 }
 
+/// The published path of the interface re-exports still answers.
+///
+/// The published paths (`interface::symbol_identity`, `interface::intent`,
+/// `interface::catalog`, `interface::mcp::schemas::ViewDescriptor`) stay as
+/// re-exports so older consumers keep compiling.
+#[test]
+fn the_published_interface_paths_still_resolve() {
+    let id = cognicode_core::interface::symbol_identity::Precision::Lsp;
+    let same = cognicode_core::domain::symbol_identity::Precision::Lsp;
+    assert_eq!(id.as_str(), same.as_str());
+    let _ = cognicode_core::interface::intent::route_intent;
+    let _ = cognicode_core::interface::catalog::load_tool_catalog;
+    let view = cognicode_core::interface::mcp::schemas::ViewDescriptor {
+        id: "x".into(),
+        title: "t".into(),
+        view_kind: String::new(),
+        is_builtin: true,
+        source: None,
+    };
+    let same: cognicode_core::schemas::view_descriptor::ViewDescriptor = view;
+    assert_eq!(same.id, "x");
+}
+
 /// A reader of one revision with one file.
 ///
 /// The equivalence below needs a revision to read; the core's own fake
