@@ -39,7 +39,7 @@ Two runs of it are the evidence of this document:
 | run | tree probed | unresolved published paths |
 | --- | --- | --- |
 | at the tip of the chain | `2a5ec3ea` (CGH-196) | **855** |
-| with the compatibility seam | the tree of this branch | **500** |
+| with the compatibility seam | the tree of the seam (`f256a46d`) | **500** |
 
 Each unresolved path is one rustc error, and the kind of the error says
 the cause: `E0603` — the module is private now; `E0433` — the module is
@@ -105,7 +105,7 @@ of row 7 of ADR-067.
 
 ### The breaks that no consumer of this repository names
 
-Sixteen of the twenty-two breaks are named by no consumer: the core is
+Eleven of the twenty-two breaks are named by no consumer: the core is
 published, so its API is consumed by people whose code is not in this
 workspace. They are listed anyway, because a published API is a promise
 to every consumer, not only to the ones that live next door.
@@ -129,8 +129,15 @@ The question the reachability probe answers is the one a consumer meets:
 | --- | --- | --- |
 | the module exists but is **private** now | 347 | 62 |
 | the module is **gone** from the crate | 421 | 107 |
-| the module is there but the **item** is not published any more | 87 | 29 |
+| the module is there, but the **item** does not resolve | 87 | 29 |
 | **total** | **855** | |
+
+The third class is the one the compiler reports as an unresolved import
+that is not a module import: the item was deleted, renamed, or left
+behind a feature the default build does not ask for. It also collects the
+items of a module that is still in the source but is no longer published
+(private, or behind a feature), because for all of them the compiler
+says the same thing.
 
 ADR-067 groups the third class under "the module is gone" (it reads
 347 / 498 / 10). The two readings count the same 855 paths; they differ
@@ -313,7 +320,7 @@ what the compiler's own verdict names.
 - `infrastructure::github::octocrab_client`
 - `infrastructure::graph::generic_graph_projection`
 
-### The modules whose item is not published any more — 29 modules, 87 paths
+### The modules whose item does not resolve — 29 modules, 87 paths
 
 - `application::behaviors::clock`
 - `application::dependency_inventory`
