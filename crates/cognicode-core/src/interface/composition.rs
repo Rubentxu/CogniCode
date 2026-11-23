@@ -31,6 +31,7 @@ use crate::domain::traits::code_verifier::CodeVerifier;
 use crate::domain::value_objects::WorkspaceTrust;
 use crate::infrastructure::complexity::TreeSitterComplexity;
 use crate::infrastructure::graph::GraphCache;
+use crate::infrastructure::graph::project_graph::ProjectGraphBuilder;
 use crate::infrastructure::lsp::providers::composite::{CompositeProvider, TierPolicy};
 use crate::infrastructure::lsp::trust::trust_from_environment;
 use crate::infrastructure::parser::syntax_analysis::TreeSitterSyntaxAnalysis;
@@ -120,5 +121,22 @@ pub fn default_capabilities(
         symbol_search,
         symbol_source,
         text_index: default_text_index_config(root),
+    }
+}
+
+/// The analysis service a deployment gets when nobody names another one.
+///
+/// The adapters are chosen **here**, in the composition root: the
+/// application layer names no infrastructure, and this is the one place
+/// that says which implementation the product ships. The service's own
+/// `new` asks for this one, so a caller that never composes anything
+/// still gets a service that builds the graph the way the product builds
+/// it — with the one pipeline, and not with a second copy of it.
+impl Default for crate::application::services::analysis_service::AnalysisService {
+    fn default() -> Self {
+        crate::application::services::analysis_service::AnalysisService::with_ports(
+            Arc::new(ProjectGraphBuilder::new()),
+            Arc::new(GraphCache::new()),
+        )
     }
 }

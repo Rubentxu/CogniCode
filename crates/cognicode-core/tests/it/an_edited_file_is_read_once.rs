@@ -42,6 +42,7 @@
 use cognicode_core::application::services::analysis_service::AnalysisService;
 use cognicode_core::domain::aggregates::{CallGraph, Symbol};
 use cognicode_core::domain::value_objects::{Location, SymbolKind};
+use cognicode_core::infrastructure::graph::project_graph::ProjectGraphBuilder;
 use cognicode_core::infrastructure::graph::semantic_layer::read_file_facts;
 use cognicode_core::interface::mcp::handlers::aix_handlers::handle_reparse_on_edit;
 use cognicode_core::interface::mcp::handlers::consolidated_handlers::handle_smart_search;
@@ -104,20 +105,22 @@ impl Reads {
 /// the source has.
 fn counting_service(reads: &Reads) -> AnalysisService {
     let reads = reads.clone();
-    AnalysisService::new().with_facts_reader(move |language, source, path| {
-        *reads.0.lock().unwrap().entry(path.to_string()).or_default() += 1;
-        let mut facts = read_file_facts(language, source, path)?;
-        let file = Path::new(path)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(path);
-        facts.symbols.push(Symbol::new(
-            declared_only_by_the_graph(file),
-            SymbolKind::Function,
-            Location::new(path, 1, 1),
-        ));
-        Ok(facts)
-    })
+    AnalysisService::new().with_graph_build(Arc::new(ProjectGraphBuilder::new().with_facts_reader(
+        move |language, source, path| {
+            *reads.0.lock().unwrap().entry(path.to_string()).or_default() += 1;
+            let mut facts = read_file_facts(language, source, path)?;
+            let file = Path::new(path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(path);
+            facts.symbols.push(Symbol::new(
+                declared_only_by_the_graph(file),
+                SymbolKind::Function,
+                Location::new(path, 1, 1),
+            ));
+            Ok(facts)
+        },
+    )))
 }
 
 /// A workspace of `files` Rust files, built into a graph and ready to be

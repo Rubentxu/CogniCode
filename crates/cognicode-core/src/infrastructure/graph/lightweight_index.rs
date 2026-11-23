@@ -4,101 +4,19 @@
 //! to their locations without storing graph edges. It's optimized for quick
 //! lookups like "find all definitions of symbol X" or "find all symbols in file Y".
 
-use crate::domain::value_objects::{Location, SymbolKind};
 use crate::infrastructure::graph::per_file_graph::SkippedFile;
 use crate::infrastructure::graph::source_files;
 use crate::infrastructure::parser::{Language, TreeSitterParser};
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-/// Represents a location of a symbol in source code
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct SymbolLocation {
-    /// The name the declaration was written with.
-    ///
-    /// The name is part of what a location is: the lookup compares it
-    /// with the name that was searched, and a declaration spelled `ok` is
-    /// not the declaration spelled `Ok` in a language that tells them
-    /// apart. A location that did not carry its name could not answer
-    /// that question.
-    pub name: String,
-    /// Path to the source file
-    pub file: String,
-    /// Line number (0-indexed)
-    pub line: u32,
-    /// Column number (0-indexed)
-    pub column: u32,
-    /// Kind of symbol (function, class, variable, etc.)
-    pub symbol_kind: SymbolKind,
-}
-
-impl SymbolLocation {
-    /// Creates a new SymbolLocation
-    pub fn new(
-        name: impl Into<String>,
-        file: impl Into<String>,
-        line: u32,
-        column: u32,
-        symbol_kind: SymbolKind,
-    ) -> Self {
-        Self {
-            name: name.into(),
-            file: file.into(),
-            line,
-            column,
-            symbol_kind,
-        }
-    }
-
-    /// Creates a SymbolLocation from the name a declaration was written
-    /// with, a Location and a SymbolKind
-    pub fn of(name: &str, location: &Location, symbol_kind: SymbolKind) -> Self {
-        Self {
-            name: name.to_string(),
-            file: location.file().to_string(),
-            line: location.line(),
-            column: location.column(),
-            symbol_kind,
-        }
-    }
-
-    /// Whether this declaration answers to a name, as the language that
-    /// wrote it reads the two.
-    ///
-    /// The language of the file that holds the declaration is the one
-    /// that says whether the spelling matters: a language that folds the
-    /// case answers with the declaration however it is spelled, and a
-    /// language that tells the case apart —and a file whose language the
-    /// product does not know— answers only with the declaration spelled
-    /// the way the name is spelled.
-    pub fn answers_to(&self, name: &str) -> bool {
-        match Language::from_path(Path::new(&self.file)) {
-            Some(language) => language.answers_to(&self.name, name),
-            None => self.name == name,
-        }
-    }
-
-    /// Returns the file path
-    pub fn file(&self) -> &str {
-        &self.file
-    }
-
-    /// Returns the line number
-    pub fn line(&self) -> u32 {
-        self.line
-    }
-
-    /// Returns the column number
-    pub fn column(&self) -> u32 {
-        self.column
-    }
-
-    /// Returns the symbol kind
-    pub fn kind(&self) -> &SymbolKind {
-        &self.symbol_kind
-    }
-}
+/// Where a declaration of the project is.
+///
+/// The type is the domain's: it is a value object that does no I/O, and
+/// the index that collects it is not the only thing that answers "where is
+/// this declared?". It is re-exported here under the name this module
+/// always used, so the consumers that already spelled it keep compiling.
+pub use crate::domain::value_objects::SymbolLocation;
 
 /// Lightweight index mapping symbol names to their locations
 ///
@@ -410,6 +328,7 @@ impl Default for LightweightIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::value_objects::SymbolKind;
 
     #[test]
     fn test_lightweight_index_empty() {

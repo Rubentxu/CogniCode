@@ -218,6 +218,7 @@ mod the_core_has_no_command_line;
 mod the_declaration_knows_where_it_is;
 mod the_fact_path_does_not_invent_the_place_of_a_declaration;
 mod the_feedback_set_of_a_real_project_answers;
+mod the_filtered_route_and_the_async_route_say_the_same;
 mod the_filtered_route_says_what_it_covered;
 mod the_find_goal_compares_names_the_way_the_language_reads;
 mod the_goals_that_read_the_tree_publish_its_freshness;
@@ -236,6 +237,8 @@ mod the_ledger_knows_what_the_manifest_says;
 mod the_native_comparison_adds_features_and_git_sources;
 mod the_npm_inventory_matches_native_resolution;
 mod the_observed_layer_crosses_declared_and_resolved;
+
+mod the_parser_and_the_repository_see_the_relations_of_a_real_file;
 mod the_partial_warning_is_a_summary;
 mod the_product_observes_one_set_of_files;
 mod the_product_publishes_the_name_a_symbol_carries;
