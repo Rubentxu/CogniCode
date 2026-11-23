@@ -18,35 +18,12 @@ use crate::domain::aggregates::{CallGraph, SymbolId};
 use crate::infrastructure::graph::CallGraphProjection;
 use cognicode_graph_algos;
 
-/// A detected community of symbols.
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct Community {
-    /// Sequential community ID (0-based, deterministic).
-    pub id: u32,
-    /// Human-readable label derived from the most common file prefix.
-    pub label: String,
-    /// Symbols in this community.
-    pub nodes: Vec<SymbolId>,
-    /// Number of internal edges (within community).
-    pub internal_edges: usize,
-    /// Number of external edges (to other communities).
-    pub external_edges: usize,
-    /// Cohesion score: internal / (internal + external). 1.0 = fully cohesive.
-    pub cohesion: f64,
-}
-
-/// Result of community detection.
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct CommunityResult {
-    /// Detected communities, sorted by size descending.
-    pub communities: Vec<Community>,
-    /// Map from SymbolId to community ID.
-    pub node_communities: HashMap<String, u32>,
-    /// Number of iterations until convergence.
-    pub iterations: usize,
-    /// Whether the algorithm converged.
-    pub converged: bool,
-}
+// The vocabulary is the domain's: the adapter publishes the domain's
+// types, and the application asks for them through the
+// `CommunityDetectionPort` port. They are re-exported here under the names
+// this module always published, so the consumers that already spelled
+// them keep compiling unchanged.
+pub use crate::domain::value_objects::{Community, CommunityResult};
 
 /// Detect communities in a call graph using Label Propagation.
 pub struct CommunityDetector;

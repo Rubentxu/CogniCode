@@ -6,6 +6,7 @@
 //! `id_to_index()`) beyond the port surface. They are exempt from the
 //! domain/application → infrastructure dependency rule by location.
 
+pub mod community_detection;
 pub mod community_detector;
 pub mod ranking_stats;
 pub mod search_ranker;

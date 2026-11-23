@@ -190,7 +190,11 @@ fn measure_analyze(spec: TierSpec) -> (u128, usize) {
     // what the caller pays for; measuring only the analysis would let the
     // budget drift upwards without anybody noticing.
     let projection = project_call_graph(&graph);
-    let report = GraphInsightsService::analyze(&graph, projection.as_ref());
+    let report = GraphInsightsService::analyze(
+        &graph,
+        projection.as_ref(),
+        &cognicode_core::infrastructure::graph::analytics::community_detection::LabelPropagationDetection,
+    );
     let elapsed = started.elapsed();
     // Touch the report so a future compiler can't elide the call.
     // health_score is the cheapest field; we just need a use that

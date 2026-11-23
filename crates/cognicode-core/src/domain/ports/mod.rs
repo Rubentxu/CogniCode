@@ -31,6 +31,7 @@
 pub mod adr_repository;
 pub mod call_graph_projection;
 pub mod call_graph_store;
+pub mod community_detection;
 pub mod compact_adjacency;
 pub mod doc_repository;
 pub mod evidence_store;
@@ -43,9 +44,11 @@ pub mod ingest_commit_port;
 pub mod manifest_store;
 pub mod narrative_store;
 pub mod quality_store;
+pub mod refactor;
 pub mod report_store;
 pub mod revision_store;
 pub mod session_store;
+pub mod source_inventory;
 pub mod source_metrics;
 pub mod view_spec_store;
 
@@ -61,6 +64,7 @@ pub use call_graph_projection::{
     ProjectionError, SubgraphDirection, SubgraphEdge, SubgraphView,
 };
 pub use call_graph_store::{CallGraphError, CallGraphStore};
+pub use community_detection::CommunityDetectionPort;
 pub use compact_adjacency::{CompactAdjacency, CompactEdge, EdgeSide, VisitedNodes};
 pub use doc_repository::{DocError, DocRepository, DocSummary};
 pub use evidence_store::{EvidenceError, EvidenceKind, EvidenceStore, EvidenceSummary};
@@ -80,8 +84,10 @@ pub use quality_store::{
     IssueFilter, NewIssue, QualityError, QualityGateSummary, QualityIssue, QualityStore,
     RuleSummary, UpsertSummary,
 };
+pub use refactor::{RefactorParser, RefactorStrategies, SourceEditor};
 pub use report_store::{ReportError, ReportStore, ReportSummary};
 pub use revision_store::{RevisionError, RevisionStore};
 pub use session_store::{SessionError, SessionRow, SessionStore};
+pub use source_inventory::{SourceFileEntry, SourceInventoryPort};
 pub use source_metrics::SourceMetrics;
 pub use view_spec_store::{ViewSpecPayload, ViewSpecStore, ViewSpecStoreError};
