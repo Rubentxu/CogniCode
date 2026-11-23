@@ -38,7 +38,6 @@ default-members = [
     "crates/cognicode-ladybug",
 ]
 exclude = [
-    "crates/spike-ladybug",
     # The SCIP fixture is the project the index in `tests/data/scip` was
     # produced from. It travels with the index so the fixture can be
     # reproduced; it is not a package of this workspace.

@@ -29,9 +29,9 @@ advanced-analytics-evidence-gate:
 ladybug-graph-schema:
   status: verified
   evidence_path: crates/cognicode-ladybug/src/lib.rs (schema DDL tests)
-ladybug-spike-validation:
+ladybug-validation:
   status: verified
-  evidence_path: crates/cognicode-ladybug tests (S1-S6 evidence)
+  evidence_path: crates/cognicode-ladybug/README.md (S1-S6 validation conclusion)
 knowledge-layer-ports:
   status: verified
   evidence_path: crates/cognicode-core/src/domain/ports/ + e13-wave2 tests
