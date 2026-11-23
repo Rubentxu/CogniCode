@@ -1,34 +1,52 @@
 //! Deterministic content search and its revision-bound continuation.
 
 use super::*;
+use crate::application::services::indexed_search::stamp_of;
+use crate::domain::findings::digest::DigestStream;
 
+/// The identity of the tree, from its metadata.
+///
+/// A cursor is bound to the tree it was issued for, and the revision is what
+/// names that tree. It is computed from the files the walk saw and their
+/// metadata — how big each one is and when it last changed — and never from
+/// their content: a revision that had to open every file of the tree read
+/// the whole corpus on every search, which is exactly what the text index
+/// exists to avoid.
+///
+/// The revision is therefore about the tree, not about the answer: a file
+/// that the answer leaves out (a binary, a file the glob filters away) still
+/// counts, because a cursor that ignored it would survive a change that the
+/// next page would see.
 fn tree_revision(
     entries: &[ignore::DirEntry],
     root: &Path,
     bound: Option<&Bound>,
 ) -> Option<String> {
-    use sha2::{Digest, Sha256};
-    let mut hash = Sha256::new();
+    let mut stream = DigestStream::new();
     for entry in entries {
         if bound.is_some_and(Bound::reached) {
             return None;
         }
-        if entry.file_type().is_some_and(|kind| kind.is_file()) {
-            let name = entry
-                .path()
-                .strip_prefix(root)
-                .unwrap_or(entry.path())
-                .to_string_lossy();
-            hash.update((name.len() as u64).to_le_bytes());
-            hash.update(name.as_bytes());
-            let bytes = fs::read(entry.path()).ok()?;
-            hash.update((bytes.len() as u64).to_le_bytes());
-            hash.update(bytes);
+        if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+            continue;
         }
+        let name = entry
+            .path()
+            .strip_prefix(root)
+            .unwrap_or(entry.path())
+            .to_string_lossy();
+        let metadata = entry.metadata().ok()?;
+        let stamp = stamp_of(&metadata);
+        stream.update((name.len() as u64).to_le_bytes());
+        stream.update(name.as_bytes());
+        stream.update(stamp.len.to_le_bytes());
+        stream.update(stamp.modified_ns.to_le_bytes());
+        stream.update(stamp.changed_ns.to_le_bytes());
     }
-    Some(format!("{:x}", hash.finalize()))
+    Some(stream.finish_hex())
 }
 
+/// The identity of the tree as it is now: the same walk, taken again.
 fn current_revision(walker: &WalkBuilder, root: &Path, bound: Option<&Bound>) -> Option<String> {
     let mut entries = Vec::new();
     for entry in walker.build() {
@@ -53,14 +71,14 @@ impl FileOperationsService {
         input: SearchContentRequest,
         bound: Option<Bound>,
     ) -> AppResult<SearchContentResult> {
-        self.search_content_with_hook(input, bound, || {})
+        self.search_content_with_hook(input, bound, |_| {})
     }
 
     fn search_content_with_hook(
         &self,
         input: SearchContentRequest,
         bound: Option<Bound>,
-        after_revision: impl FnOnce(),
+        mut on_revision: impl FnMut(&str),
     ) -> AppResult<SearchContentResult> {
         let search_path = input
             .path
@@ -123,13 +141,23 @@ impl FileOperationsService {
         }
         entries.sort_by(|a, b| a.path().cmp(b.path()));
 
-        // Revision captures content, not metadata; incomplete walks have no cursor.
-        let revision = if walk_errors.is_empty() && !bound.as_ref().is_some_and(Bound::reached) {
-            tree_revision(&entries, Path::new(&search_path), bound.as_ref())
-        } else {
-            None
+        // The revision is the identity of the tree a cursor is bound to, and
+        // it is computed only when this call needs one: a request that
+        // carries a cursor has to be checked against the tree the cursor was
+        // issued for, and a truncated answer publishes a cursor that carries
+        // the identity of the tree it was cut from. An answer that fits in
+        // its limit publishes no cursor, and computes no revision at all.
+        //
+        // An incomplete walk has no cursor either: the tree it saw is not
+        // the tree the answer is about.
+        let revision = match input.cursor {
+            Some(_) if walk_errors.is_empty() && !bound.as_ref().is_some_and(Bound::reached) => {
+                let revision = tree_revision(&entries, Path::new(&search_path), bound.as_ref());
+                revision.as_deref().map(|revision| on_revision(revision));
+                revision
+            }
+            _ => None,
         };
-        after_revision();
         let definition = sha256_hex(
             format!(
                 "{:?}",
@@ -146,8 +174,23 @@ impl FileOperationsService {
         );
         let start = if let Some(cursor) = &input.cursor {
             let parts: Vec<_> = cursor.split(':').collect();
-            if parts.len() != 4 || parts[0] != "v1" {
+            if parts.len() != 4 {
                 return Err(AppError::InvalidParameter("invalid search cursor".into()));
+            }
+            // A cursor of the first version carries the hash of the content
+            // of the tree; this one carries the hash of its metadata. The
+            // two can never be equal, so that cursor cannot be continued:
+            // saying so is more honest than calling it a tree that changed.
+            match parts[0] {
+                "v2" => {}
+                "v1" => {
+                    return Err(AppError::InvalidParameter(
+                        "this search cursor was issued for a content-hash revision and cannot be \
+                         continued: start the search again"
+                            .into(),
+                    ));
+                }
+                _ => return Err(AppError::InvalidParameter("invalid search cursor".into())),
             }
             if revision.as_deref() != Some(parts[1]) {
                 return Err(AppError::InvalidParameter(
@@ -189,7 +232,9 @@ impl FileOperationsService {
             )
         };
 
-        for entry in entries {
+        // The entries are walked by reference: the revision a truncated
+        // answer publishes is computed from them after the search.
+        for entry in &entries {
             if matches.len() >= limit {
                 truncation = Some(truncation_reason());
                 break;
@@ -205,7 +250,7 @@ impl FileOperationsService {
                 break;
             }
 
-            if let Some(hole) = declined_symlink(&entry) {
+            if let Some(hole) = declined_symlink(entry) {
                 unread.push(hole);
                 continue;
             }
@@ -271,6 +316,10 @@ impl FileOperationsService {
         if has_more {
             truncation = Some(truncation_reason());
         }
+        // The tree may have changed while the search was reading it: the
+        // page would then hold matches of two different trees. The revision
+        // is about the metadata, so a change that keeps the size and the
+        // timestamps of a file is not one this check can see.
         if let Some(before) = revision.as_ref()
             && !bound.as_ref().is_some_and(Bound::reached)
             && current_revision(&walker, Path::new(&search_path), bound.as_ref()).as_ref()
@@ -280,12 +329,19 @@ impl FileOperationsService {
                 "search tree revision changed during search".into(),
             ));
         }
-        let next_cursor = revision
-            .as_ref()
-            .filter(|_| {
-                has_more && unread.is_empty() && !bound.as_ref().is_some_and(Bound::reached)
-            })
-            .map(|revision| format!("v1:{revision}:{definition}:{end}"));
+        let next_cursor =
+            if has_more && unread.is_empty() && !bound.as_ref().is_some_and(Bound::reached) {
+                // The answer is cut and the caller brought no cursor: the cursor
+                // it will read carries the identity of the tree this search saw.
+                let revision = revision.or_else(|| {
+                    let revision = tree_revision(&entries, Path::new(&search_path), bound.as_ref());
+                    revision.as_deref().map(|revision| on_revision(revision));
+                    revision
+                });
+                revision.map(|revision| format!("v2:{revision}:{definition}:{end}"))
+            } else {
+                None
+            };
         let matches: Vec<_> = matches.into_iter().skip(start).take(max_results).collect();
         let total = matches.len();
 
@@ -318,27 +374,136 @@ mod tests {
     use crate::infrastructure::verification::RustVerifier;
     use crate::interface::mcp::security::InputValidator;
     use std::sync::Arc;
+    use std::time::Duration;
 
+    /// A service over `root`, with the workspace it may read.
+    fn service_over(root: &Path) -> FileOperationsService {
+        FileOperationsService::new(
+            root.to_string_lossy().to_string(),
+            Arc::new(InputValidator::new().with_workspace(vec![root.to_path_buf()])),
+            Arc::new(RustVerifier::new()),
+            Arc::new(TreeSitterSyntaxAnalysis::new()),
+        )
+    }
+
+    /// A search for a literal, with the limit that cuts it.
+    fn request(max_results: usize) -> SearchContentRequest {
+        let mut request = SearchContentRequest::new("beta");
+        request.regex = Some(false);
+        request.max_results = Some(max_results);
+        request
+    }
+
+    /// The tree changed between the revision and the search: the page would
+    /// hold matches of two trees, and the answer refuses it.
     #[test]
     fn mutation_between_revision_and_search_is_rejected() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().to_path_buf();
         let path = root.join("a.rs");
         fs::write(&path, "beta beta").unwrap();
-        let service = FileOperationsService::new(
-            root.to_string_lossy().to_string(),
-            Arc::new(InputValidator::new().with_workspace(vec![root])),
-            Arc::new(RustVerifier::new()),
-            Arc::new(TreeSitterSyntaxAnalysis::new()),
-        );
-        let mut request = SearchContentRequest::new("beta");
-        request.regex = Some(false);
-        request.max_results = Some(1);
+        let service = service_over(&root);
+
+        // The first page is cut, so it publishes the cursor that binds the
+        // search to this tree.
+        let first = service
+            .search_content_until(request(1), None)
+            .expect("the first page answers");
+        let cursor = first.next_cursor.expect("a cut page publishes a cursor");
+
+        // The second page: the tree changes between the revision and the
+        // search, and the answer says so instead of publishing a page of
+        // two trees.
+        let mut continuation = request(1);
+        continuation.cursor = Some(cursor);
         let error = service
-            .search_content_with_hook(request, None, || {
+            .search_content_with_hook(continuation, None, |_| {
                 fs::write(&path, "zeta beta").unwrap();
             })
             .unwrap_err();
         assert!(error.to_string().contains("revision"), "{error}");
+    }
+
+    /// A search that fits in its limit publishes no cursor, so it computes
+    /// no revision: the tree is not measured for a token nobody reads.
+    #[test]
+    fn a_search_that_fits_in_its_limit_computes_no_revision() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_path_buf();
+        fs::write(root.join("a.rs"), "beta").unwrap();
+        let service = service_over(&root);
+
+        let mut revisions = 0;
+        let result = service
+            .search_content_with_hook(request(10), None, |_| revisions += 1)
+            .expect("the search answers");
+        assert_eq!(revisions, 0, "an answer with no cursor measures no tree");
+        assert!(result.next_cursor.is_none());
+    }
+
+    /// The revision is about the metadata of the tree, not about its
+    /// content: a file the search never opens does not stop the cursor from
+    /// being published.
+    #[test]
+    fn the_revision_does_not_read_the_files_the_search_leaves_out() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_path_buf();
+        fs::write(root.join("a.rs"), "beta beta").unwrap();
+        // A file the glob leaves out, and that cannot be opened at all.
+        let sealed = root.join("sealed.txt");
+        fs::write(&sealed, "beta").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&sealed, fs::Permissions::from_mode(0o000)).expect("sealed");
+        }
+        if fs::File::open(&sealed).is_ok() {
+            // Running with a privilege that opens it anyway: nothing to see.
+            return;
+        }
+        let service = service_over(&root);
+
+        let mut query = request(1);
+        query.file_glob = Some("*.rs".to_string());
+        let result = service.search_content(query).expect("the search answers");
+        assert!(
+            result.next_cursor.is_some(),
+            "a revision that reads no content binds the cursor over a file \
+             that cannot be opened: {result:?}"
+        );
+    }
+
+    /// The text index decides which files a search reads, and the revision
+    /// does not undo that: the files the index discarded are not read, and
+    /// the cursor is published all the same.
+    #[test]
+    fn the_revision_does_not_read_the_files_the_text_index_discarded() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_path_buf();
+        // The file that cannot hold a match comes first, so the walk reaches
+        // it before the limit stops the search.
+        fs::write(root.join("a_gamma.rs"), "gamma gamma").unwrap();
+        fs::write(root.join("b_beta.rs"), "beta beta").unwrap();
+        let service = service_over(&root).with_text_index(TextIndexConfig {
+            quiet_period: Duration::ZERO,
+            ..TextIndexConfig::default()
+        });
+
+        // The first search reads the whole tree and builds the index; the
+        // second one is warm and the index discards the file that cannot
+        // hold a match.
+        service
+            .search_content(request(10))
+            .expect("the cold search");
+        let result = service.search_content(request(1)).expect("the warm search");
+        let report = result
+            .text_index
+            .as_ref()
+            .expect("an indexed service reports");
+        assert_eq!(report.skipped, 1, "the index discarded one file");
+        assert!(
+            result.next_cursor.is_some(),
+            "the cursor is published over a tree the index did not read whole: {result:?}"
+        );
     }
 }

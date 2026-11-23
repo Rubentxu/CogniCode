@@ -189,11 +189,13 @@ pub struct EditFileResult {
 
 /// Request for searching file content.
 ///
-/// Each page walks the search tree and normally reads its regular files twice
-/// to check the content revision, in addition to reads needed for matching.
-/// Reads within a search are sequential; concurrent requests can multiply this
-/// cost. Revision checks detect changes between their observations but do not
-/// provide an atomic filesystem snapshot.
+/// Each page walks the search tree and reads the files it has to match in.
+/// The revision that binds a cursor to a tree is computed from the metadata
+/// of the files, so no file is read a second time for it, and a page that
+/// publishes no cursor computes no revision at all. Reads within a search
+/// are sequential; concurrent requests can multiply this cost. Revision
+/// checks detect changes between their observations but do not provide an
+/// atomic filesystem snapshot.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchContentRequest {
     pub pattern: String,
