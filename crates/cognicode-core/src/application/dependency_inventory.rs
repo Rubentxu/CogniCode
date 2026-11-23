@@ -14,19 +14,30 @@
 //! answers through this one function. The answer states which ecosystems it
 //! covers and which it does not: a coverage is never inferred from a lockfile
 //! that happens to be in the tree.
+//!
+//! The native resolution of a unit is the one thing here that leaves the
+//! bytes of the revision: it asks the package manager itself what it
+//! resolved, and only when the operator asked for it, authorised it and an
+//! isolation-capable backend can serve it. It is an enrichment of the
+//! resolved layer with a coverage of its own, never a replacement of it.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use crate::application::artifact_sbom::{DistributionAnswer, DistributionQuery, distribute};
+use crate::application::dependency_inventory_native::{NativeRequest, resolve as resolve_native};
+use crate::application::portable_execution::ExecutionBackend;
 use crate::domain::dependency_inventory::ecosystem::{self, EcosystemAdapter, EcosystemCoverage};
+use crate::domain::dependency_inventory::native::parse as parse_native;
 use crate::domain::dependency_inventory::observed::apply as apply_observed_layer;
 use crate::domain::dependency_inventory::sbom::SbomLimits;
 use crate::domain::dependency_inventory::{
-    DependentsReport, Discrepancy, DiscrepancyKind, InventoryDelta, LockFreshness, SourceFile,
-    WorkspaceInventory, dependents_of, diff_inventories, diff_packages,
+    DependentsReport, Discrepancy, DiscrepancyKind, InventoryDelta, LockFreshness, NativeLayer,
+    SourceFile, WorkspaceInventory, dependents_of, diff_inventories, diff_packages,
 };
 use crate::domain::scm::{BlobRead, PathKey, RevisionReader, ScmError, SourceRef, SourceRevision};
+use crate::refactor::apply::AuthorizationToken;
 
 mod observed;
 
@@ -49,6 +60,30 @@ impl Default for InventoryLimits {
             sbom: SbomLimits::default(),
         }
     }
+}
+
+/// What the host offers the native resolution of a unit: the backend that
+/// may serve it, the workspace it runs in, the unit it applies to and the
+/// authorisation of the operator.
+///
+/// The context is what the *host* offers; what the operator asked for is in
+/// the same place, because the two cannot be separated: without an
+/// authorisation the tool is never launched, and without an
+/// isolation-capable backend the tool is never launched either.
+pub struct NativeContext {
+    /// The backend that may serve the resolution. Only an
+    /// isolation-capable backend may serve it: the spec demands
+    /// isolation, and a backend that cannot isolate the work answers
+    /// `UnavailableCapability` instead of running it unisolated.
+    pub backend: Box<dyn ExecutionBackend>,
+    /// The workspace the resolution runs in. The sandbox sees this
+    /// directory and nothing else.
+    pub workspace: PathBuf,
+    /// The unit root, relative to the workspace. An empty value or `.` is
+    /// the workspace root.
+    pub unit_root: String,
+    /// The authorisation of the operator.
+    pub authorisation: AuthorizationToken,
 }
 
 /// What a consumer asks.
@@ -459,12 +494,47 @@ fn compare_units(base: &[WorkspaceInventory], head: &[WorkspaceInventory]) -> Ve
         .collect()
 }
 
+/// The native resolution of the unit the operator named.
+///
+/// The resolution belongs to the unit it was run in: the packages of the
+/// publication are matched with the packages of the inventory by name,
+/// version and source. The layer is the one of the unit, with its own
+/// coverage: it says when it was not collected and why, so the absence of
+/// the facts is never read as their absence in the unit.
+fn fill_native_layer(units: &mut [WorkspaceInventory], context: &NativeContext) {
+    let root = normalise_root(&context.unit_root);
+    let Some(unit) = units
+        .iter_mut()
+        .find(|unit| normalise_root(&unit.root) == root)
+    else {
+        return;
+    };
+    let request = NativeRequest {
+        unit_root: root.to_string(),
+        authorisation: context.authorisation.clone(),
+    };
+    let layer = match resolve_native(
+        context.backend.as_ref(),
+        &context.workspace,
+        &request,
+        chrono::Utc::now(),
+    ) {
+        Ok(bytes) => match parse_native(&bytes, &unit.packages) {
+            Ok(layer) => layer,
+            Err(error) => NativeLayer::not_collected(&error.to_string()),
+        },
+        Err(failure) => NativeLayer::not_collected(&failure.reason()),
+    };
+    unit.native = Some(layer);
+}
+
 /// Answers `query` over the revisions the reader serves.
 pub fn answer(
     reader: &dyn RevisionReader,
     source: &SourceRef,
     query: &InventoryQuery,
     limits: &InventoryLimits,
+    native: Option<&NativeContext>,
 ) -> Result<DependencyInventoryAnswer, ScmError> {
     let head = collect(reader, source, &query.revision, limits, true)?;
     let base = query
@@ -488,6 +558,9 @@ pub fn answer(
         }
     });
     let mut units: Vec<WorkspaceInventory> = head.units.into_iter().filter(|u| keep(u)).collect();
+    if let Some(context) = native {
+        fill_native_layer(&mut units, context);
+    }
     let distributed = query
         .distribution
         .as_ref()
@@ -627,6 +700,7 @@ mod tests {
             &source(),
             &query("head"),
             &InventoryLimits::default(),
+            None,
         )
         .expect("answer");
 
@@ -649,7 +723,7 @@ mod tests {
             ..InventoryLimits::default()
         };
 
-        let answer = answer(&reader, &source(), &query("head"), &limits).expect("answer");
+        let answer = answer(&reader, &source(), &query("head"), &limits, None).expect("answer");
 
         assert!(!answer.coverage.complete);
         assert_eq!(answer.coverage.skipped[0].path, "Cargo.lock");
@@ -673,7 +747,8 @@ mod tests {
             ..query("head")
         };
 
-        let answer = answer(&reader, &source(), &ask, &InventoryLimits::default()).expect("answer");
+        let answer =
+            answer(&reader, &source(), &ask, &InventoryLimits::default(), None).expect("answer");
 
         let comparison = answer.comparison.expect("comparison");
         assert_eq!(comparison.base.revision, "rev-base");
@@ -696,7 +771,8 @@ mod tests {
             ..query("head")
         };
 
-        let answer = answer(&reader, &source(), &ask, &InventoryLimits::default()).expect("answer");
+        let answer =
+            answer(&reader, &source(), &ask, &InventoryLimits::default(), None).expect("answer");
 
         let unit = &answer.comparison.expect("comparison").units[0];
         assert_eq!(unit.change, UnitChange::Added);
@@ -710,7 +786,8 @@ mod tests {
             dependents: Some("serde".into()),
             ..query("head")
         };
-        let known = answer(&reader, &source(), &ask, &InventoryLimits::default()).expect("answer");
+        let known =
+            answer(&reader, &source(), &ask, &InventoryLimits::default(), None).expect("answer");
         let unknown = answer(
             &reader,
             &source(),
@@ -719,6 +796,7 @@ mod tests {
                 ..query("head")
             },
             &InventoryLimits::default(),
+            None,
         )
         .expect("answer");
 
@@ -747,6 +825,7 @@ mod tests {
             &source(),
             &query("nope"),
             &InventoryLimits::default(),
+            None,
         );
 
         assert!(matches!(result, Err(ScmError::ReferenceNotFound { .. })));
@@ -803,6 +882,7 @@ mod tests {
             &source(),
             &query("head"),
             &InventoryLimits::default(),
+            None,
         )
         .expect("answer");
 
@@ -833,6 +913,7 @@ mod tests {
             &source(),
             &query("head"),
             &InventoryLimits::default(),
+            None,
         )
         .expect("answer");
 
@@ -858,6 +939,7 @@ mod tests {
             &source(),
             &query("head"),
             &InventoryLimits::default(),
+            None,
         )
         .expect("answer");
 
@@ -889,6 +971,7 @@ mod tests {
             &source(),
             &query("head"),
             &InventoryLimits::default(),
+            None,
         )
         .expect("answer");
 

@@ -1,0 +1,24 @@
+[package]
+name = "app"
+version = "0.4.0"
+edition = "2021"
+build = "build.rs"
+
+[dependencies]
+# A Git source: the lockfile pins a commit, and no checksum covers it.
+once_cell = { git = "https://github.com/matklad/once_cell", tag = "v1.21.4" }
+# A crate that is itself the parent of edges between two packages that are
+# not members: `blake3` declares `cc` as a build dependency and `cpufeatures`
+# for two architectures, and a lockfile says neither.
+blake3 = "1"
+# A feature the resolution enables: a lockfile does not record it.
+smallvec = { version = "1", features = ["union"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+itoa = "1"
+
+[build-dependencies]
+cc = "1"

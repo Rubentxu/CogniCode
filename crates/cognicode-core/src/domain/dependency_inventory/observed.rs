@@ -439,6 +439,7 @@ mod tests {
             layers: Vec::new(),
             resolved_digest: String::new(),
             observed: Vec::new(),
+            native: None,
         }
     }
 

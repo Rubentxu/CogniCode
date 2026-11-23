@@ -228,6 +228,7 @@ mod the_impact_names_the_tests_it_reaches;
 mod the_index_reads_a_file_the_way_the_graph_does;
 mod the_latency_the_catalog_publishes_is_a_ceiling;
 mod the_ledger_knows_what_the_manifest_says;
+mod the_native_comparison_adds_features_and_git_sources;
 mod the_npm_inventory_matches_native_resolution;
 mod the_observed_layer_crosses_declared_and_resolved;
 mod the_partial_warning_is_a_summary;

@@ -320,3 +320,55 @@ fn the_published_limits_say_the_distributed_layer_is_a_claim() {
             .any(|limit| limit.contains("producer") && limit.contains("never verified"))
     );
 }
+
+#[test]
+fn a_native_resolution_without_an_authorisation_is_refused_and_nothing_runs() {
+    let repo = repository();
+    let ask = DependenciesInput {
+        native: Some(NativeAuthorisation {
+            unit: String::new(),
+            token: String::new(),
+            issued_at: "2026-11-21T12:00:00Z".to_string(),
+        }),
+        ..input()
+    };
+
+    let answer = dependencies(repo.path(), &ask).expect("answer");
+
+    let native = answer.inventory.units[0]
+        .native
+        .as_ref()
+        .expect("the layer says why it was not collected");
+    assert_eq!(native.status, CoverageStatus::NotCollected);
+    assert!(native.note.contains("not authorised"), "{}", native.note);
+    assert!(native.packages.is_empty());
+    assert!(native.edges.is_empty());
+}
+
+#[test]
+fn without_the_native_resolution_the_answer_carries_no_native_layer() {
+    let repo = repository();
+
+    let answer = dependencies(repo.path(), &input()).expect("answer");
+    let value = serde_json::to_value(&answer).expect("serialisable");
+
+    assert!(answer.inventory.units[0].native.is_none());
+    assert!(value.get("native").is_none(), "{value}");
+}
+
+#[test]
+fn a_native_resolution_of_a_unit_the_answer_does_not_carry_is_refused() {
+    let repo = repository();
+    let ask = DependenciesInput {
+        native: Some(NativeAuthorisation {
+            unit: "not-a-unit".to_string(),
+            token: "cgt-native".to_string(),
+            issued_at: chrono::Utc::now().to_rfc3339(),
+        }),
+        ..input()
+    };
+
+    let error = dependencies(repo.path(), &ask).expect_err("refused");
+
+    assert!(error.contains("is not a unit of this answer"), "{error}");
+}
