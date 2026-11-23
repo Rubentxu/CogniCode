@@ -153,7 +153,9 @@ impl FileOperationsService {
         let revision = match input.cursor {
             Some(_) if walk_errors.is_empty() && !bound.as_ref().is_some_and(Bound::reached) => {
                 let revision = tree_revision(&entries, Path::new(&search_path), bound.as_ref());
-                revision.as_deref().map(|revision| on_revision(revision));
+                if let Some(revision) = revision.as_deref() {
+                    on_revision(revision);
+                }
                 revision
             }
             _ => None,
@@ -335,7 +337,9 @@ impl FileOperationsService {
                 // it will read carries the identity of the tree this search saw.
                 let revision = revision.or_else(|| {
                     let revision = tree_revision(&entries, Path::new(&search_path), bound.as_ref());
-                    revision.as_deref().map(|revision| on_revision(revision));
+                    if let Some(revision) = revision.as_deref() {
+                        on_revision(revision);
+                    }
                     revision
                 });
                 revision.map(|revision| format!("v2:{revision}:{definition}:{end}"))
