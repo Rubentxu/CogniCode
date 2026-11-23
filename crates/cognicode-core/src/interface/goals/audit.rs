@@ -11,12 +11,10 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::Path;
 
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, coverage_line, graph_basis};
-use crate::interface::project_graph::service_with_graph;
 
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `audit` goal
@@ -66,10 +64,11 @@ pub struct DeadSymbol {
 }
 
 /// La respuesta del goal `audit` para ese workspace.
-pub fn audit(workspace: &Path, cache_root: Option<&Path>) -> Result<GoalAudit, String> {
-    let (service, built) = service_with_graph(workspace, cache_root)?;
-    let dead = service.detect_dead_code();
-    let cycles = service.check_cycles(&built.graph);
+pub fn audit(ctx: &GoalEnvironment) -> Result<GoalAudit, String> {
+    let graph = ctx.graph()?;
+    let built = &graph.graph;
+    let dead = graph.service.detect_dead_code();
+    let cycles = graph.service.check_cycles(&built.graph);
 
     let dead_code: Vec<DeadSymbol> = dead
         .dead_code
@@ -99,16 +98,15 @@ pub fn audit(workspace: &Path, cache_root: Option<&Path>) -> Result<GoalAudit, S
         symbols_in_cycles: cycles.symbols_in_cycles(),
         total_sccs: cycles.total_sccs,
         coverage: CoverageInfo::of(&built.coverage),
-        basis: graph_basis(workspace, &built),
+        basis: graph_basis(ctx.workspace, built),
     })
 }
 
 /// La implementación del goal: lee sus argumentos y devuelve su respuesta.
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
-    let workspace = ctx.workspace;
     serde_json::from_value::<AuditInput>(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `audit` are not valid: {error}"))?;
-    let answer = audit(workspace, ctx.cache_root)?;
+    let answer = audit(ctx)?;
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer of the goal `audit` is not serialisable: {error}"))
 }
@@ -139,7 +137,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("main.rs"), "fn helper() {}\nfn main() {}").expect("write");
 
-        let answer = audit(dir.path(), None).expect("the goal answers");
+        let answer = audit(&GoalEnvironment::new(dir.path(), None)).expect("the goal answers");
 
         assert_eq!(answer.goal, "audit");
         assert_eq!(answer.symbols, 2);
@@ -172,7 +170,7 @@ mod tests {
         }
     }
 
-    fn env(workspace: &Path) -> GoalEnvironment<'_> {
+    fn env(workspace: &std::path::Path) -> GoalEnvironment<'_> {
         GoalEnvironment::new(workspace, None)
     }
 }

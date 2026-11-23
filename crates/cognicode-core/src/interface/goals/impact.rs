@@ -13,13 +13,11 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::Path;
 
 use crate::application::services::analysis_service::AnalysisService;
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, graph_basis};
-use crate::interface::project_graph::service_with_graph;
 
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `impact` goal
@@ -65,12 +63,9 @@ pub struct GoalImpact {
 }
 
 /// La respuesta del goal `impact` para ese símbolo.
-pub fn impact(
-    workspace: &Path,
-    cache_root: Option<&Path>,
-    symbol: &str,
-) -> Result<GoalImpact, String> {
-    let (_service, built) = service_with_graph(workspace, cache_root)?;
+pub fn impact(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalImpact, String> {
+    let graph = ctx.graph()?;
+    let built = &graph.graph;
     // The refusal names the symbol, and for a homonym it names the
     // candidates: the caller writes the identity it means and asks again.
     let impact =
@@ -99,16 +94,15 @@ pub fn impact(
         files: impact.files,
         risk,
         coverage: CoverageInfo::of(&built.coverage),
-        basis: graph_basis(workspace, &built),
+        basis: graph_basis(ctx.workspace, built),
     })
 }
 
 /// La implementación del goal: lee sus argumentos y devuelve su respuesta.
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
-    let workspace = ctx.workspace;
     let input: ImpactInput = serde_json::from_value(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `impact` are not valid: {error}"))?;
-    let answer = impact(workspace, ctx.cache_root, &input.symbol)?;
+    let answer = impact(ctx, &input.symbol)?;
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer of the goal `impact` is not serialisable: {error}"))
 }
@@ -135,7 +129,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("main.rs"), "fn main() {}").expect("write");
 
-        let answer = impact(dir.path(), None, "nowhere");
+        let answer = impact(&GoalEnvironment::new(dir.path(), None), "nowhere");
 
         assert!(
             answer.is_err(),

@@ -1,169 +1,3 @@
-//! El registro de goals: una declaración, cuatro superficies.
-//!
-//! Un goal es lo que un consumidor **pide** (`status`, `find`, `trace`), no
-//! lo que el producto **calcula** (`find_usages`, `trace_path`). Hoy esas dos
-//! cosas son la misma, y por eso un nombre de tool es un nombre de propósito
-//! y una tool nueva obliga a elegir un nombre nuevo sin que nadie sepa qué
-//! nombres existen.
-//!
-//! El registro separa las dos. Cada goal declara **una vez** su nombre, su
-//! título, su descripción con ejemplos, su autoridad, su fase mínima, su
-//! dueño y sus argumentos; y de esa declaración salen las cuatro superficies
-//! por las que un consumidor puede ver al goal:
-//!
-//! | Superficie | Quién la ve | De dónde sale |
-//! |---|---|---|
-//! | el esquema MCP | el cliente MCP | [`mcp_descriptor`] |
-//! | el comando clap | quien escribe en la terminal | `clap_command` (en `cognicode-cli`) |
-//! | la entrada de `product/tools.json` | quien lee el catálogo | [`tools_json_entry`] |
-//! | la ayuda | quien escribe `cognicode --help` | [`help_text`] |
-//!
-//! ## Los argumentos tienen un dueño
-//!
-//! El struct que lee los argumentos **es** la declaración de los
-//! argumentos: de él se deriva el `inputSchema` que el MCP publica, y ese
-//! mismo esquema es el que el comando clap expone y el que el catálogo publica.
-//! El registro no vuelve a escribir los argumentos: si los escribiera, el
-//! esquema tendría dos dueños y podría mentir.
-//!
-//! ## Lo que este registro NO es
-//!
-//! - **No es el mecanismo de publicación.** El registro declara los goals;
-//!   qué se publica en cada cable lo decide
-//!   [`crate::interface::surface`] (los perfiles `default`, `full` y
-//!   `legacy`).
-//! - **No retira ninguna tool publicada.** Un goal se publica *además* de las
-//!   tools en el perfil `full`, y en el perfil `legacy` las tools se
-//!   publican como alias con el aviso que nombra al goal que las sustituye.
-
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
-use std::path::Path;
-
-use crate::interface::catalog::ToolDescriptor;
-use crate::interface::project_graph::GraphSession;
-
-/// Lo que un goal puede hacer con el workspace.
-///
-/// El vocabulario es el del catálogo (`read` | `mutating`), no uno nuevo: un
-/// cliente que ya lee la autoridad de una tool lee aquí la misma palabra.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GoalAuthority {
-    /// Sólo lee.
-    Read,
-    /// Escribe en el workspace.
-    Mutating,
-}
-
-impl GoalAuthority {
-    /// La palabra que el catálogo y el cable ya usan.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            GoalAuthority::Read => "read",
-            GoalAuthority::Mutating => "mutating",
-        }
-    }
-}
-
-/// La fase del producto en la que un goal ya puede responder.
-///
-/// Las fases son las del producto (`discover`, `index`, `link`, `analyze`):
-/// un goal declara la más temprana en la que su respuesta es verdad, y no
-/// una más temprana — un goal que se apoya en el grafo no puede responder en
-/// `discover` aunque el fichero esté ahí.
-///
-/// El orden de las fases es el del producto, y el perfil por defecto lo usa:
-/// publica los goals que responden antes del análisis completo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum GoalPhase {
-    /// Se ven los ficheros y los símbolos que declaran.
-    Discover,
-    /// El índice responde: los símbolos se buscan sin recorrer el árbol.
-    Index,
-    /// Las aristas están unidas: se sabe quién llama a quién.
-    Link,
-    /// El análisis completo responde: impacto, calidad y caminos.
-    Analyze,
-}
-
-impl GoalPhase {
-    /// Las fases del producto, en orden.
-    pub const ALL: [GoalPhase; 4] = [
-        GoalPhase::Discover,
-        GoalPhase::Index,
-        GoalPhase::Link,
-        GoalPhase::Analyze,
-    ];
-
-    /// El nombre de la fase.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            GoalPhase::Discover => "discover",
-            GoalPhase::Index => "index",
-            GoalPhase::Link => "link",
-            GoalPhase::Analyze => "analyze",
-        }
-    }
-
-    /// Lo que la fase significa, en una frase.
-    pub fn description(self) -> &'static str {
-        match self {
-            GoalPhase::Discover => "Se ven los ficheros del workspace y los símbolos que declaran.",
-            GoalPhase::Index => {
-                "El índice responde: los símbolos se buscan por nombre sin recorrer el árbol."
-            }
-            GoalPhase::Link => "Las aristas están unidas: se sabe quién llama a quién.",
-            GoalPhase::Analyze => {
-                "El análisis completo responde: impacto, calidad y caminos calientes."
-            }
-        }
-    }
-}
-
-/// El contexto en el que un goal se ejecuta.
-///
-/// Un goal necesita dos cosas del mundo: el workspace que analiza y **dónde
-/// guarda el producto lo que deriva de él**. Las dos vienen aquí, así que el
-/// goal no adivina ninguna de las dos y la terminal y el cable le dan el
-/// mismo contexto.
-///
-/// La caché es `None` cuando el entorno no dice dónde hay una: el producto
-/// entonces no guarda nada en vez de escribir en un sitio inventado.
-///
-/// Un servidor de larga vida añade lo que ya guarda entre llamadas: la
-/// [`GraphSession`]. Sin ella (la terminal, las recetas) cada llamada
-/// decide su grafo de cero.
-#[derive(Debug, Clone, Copy)]
-pub struct GoalEnvironment<'a> {
-    /// El workspace que se analiza.
-    pub workspace: &'a Path,
-    /// Dónde guarda el producto lo que deriva del workspace.
-    pub cache_root: Option<&'a Path>,
-    /// Lo que la sesión comparte entre llamadas, cuando hay sesión.
-    pub session: Option<&'a GraphSession>,
-    /// La señal de cancelación de esta petición, si la superficie la tiene.
-    pub cancellation: Option<&'a std::sync::Arc<std::sync::atomic::AtomicBool>>,
-}
-
-impl<'a> GoalEnvironment<'a> {
-    /// El contexto de un goal.
-    pub fn new(workspace: &'a Path, cache_root: Option<&'a Path>) -> Self {
-        Self {
-            workspace,
-            cache_root,
-            session: None,
-            cancellation: None,
-        }
-    }
-
-    /// El mismo contexto, sobre el estado que comparte una sesión.
-    pub fn with_session(self, session: &'a GraphSession) -> Self {
-        Self {
-            session: Some(session),
-            ..self
-        }
-    }
-
     /// El mismo contexto, con la señal de cancelación de la petición.
     pub fn with_cancellation(
         self,
@@ -173,6 +7,19 @@ impl<'a> GoalEnvironment<'a> {
             cancellation: Some(cancellation),
             ..self
         }
+}
+
+    /// El grafo de este goal, y el servicio que lo sostiene.
+    ///
+    /// Un goal que necesita el grafo del workspace lo pide aquí y en
+    /// ningún otro sitio: este método decide si el grafo es el que la
+    /// sesión ya tiene —y entonces no lo vuelve a construir— o el que
+    /// esta llamada tiene que construir de cero. La ruta de una sola
+    /// llamada (la terminal, las recetas) sigue siendo la de siempre:
+    /// el grafo se construye para esta llamada y se acaba con ella.
+    pub fn graph(&self) -> Result<GoalGraph, String> {
+        crate::interface::project_graph::goal_graph(self.workspace, self.cache_root, self.session)
+}
     }
 }
 
@@ -954,6 +801,9 @@ pub mod security;
 pub mod status;
 pub mod trace;
 pub mod verify;
+
+#[cfg(test)]
+mod session_differential;
 
 #[cfg(test)]
 mod tests {

@@ -12,12 +12,10 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::Path;
 
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, graph_basis};
-use crate::interface::project_graph::service_with_graph;
 
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `overview` goal
@@ -69,9 +67,10 @@ pub struct LanguageCount {
 }
 
 /// La respuesta del goal `overview` para ese workspace.
-pub fn overview(workspace: &Path, cache_root: Option<&Path>) -> Result<GoalOverview, String> {
-    let (service, built) = service_with_graph(workspace, cache_root)?;
-    let stats = service.get_graph_stats();
+pub fn overview(ctx: &GoalEnvironment) -> Result<GoalOverview, String> {
+    let graph = ctx.graph()?;
+    let built = &graph.graph;
+    let stats = graph.service.get_graph_stats();
 
     let mut languages: Vec<LanguageCount> = stats
         .language_breakdown
@@ -97,16 +96,15 @@ pub fn overview(workspace: &Path, cache_root: Option<&Path>) -> Result<GoalOverv
         files: stats.file_count,
         languages,
         coverage: CoverageInfo::of(&built.coverage),
-        basis: graph_basis(workspace, &built),
+        basis: graph_basis(ctx.workspace, built),
     })
 }
 
 /// La implementación del goal: lee sus argumentos y devuelve su respuesta.
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
-    let workspace = ctx.workspace;
     serde_json::from_value::<OverviewInput>(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `overview` are not valid: {error}"))?;
-    let answer = overview(workspace, ctx.cache_root)?;
+    let answer = overview(ctx)?;
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer of the goal `overview` is not serialisable: {error}"))
 }
@@ -140,7 +138,7 @@ mod tests {
         )
         .expect("write");
 
-        let answer = overview(dir.path(), None).expect("the goal answers");
+        let answer = overview(&GoalEnvironment::new(dir.path(), None)).expect("the goal answers");
 
         assert_eq!(answer.goal, "overview");
         assert_eq!(answer.symbols, 2);
@@ -172,8 +170,8 @@ mod tests {
         std::fs::write(dir.path().join("main.rs"), "fn main() {}").expect("write");
         std::fs::write(dir.path().join("app.py"), "def main():\n    pass\n").expect("write");
 
-        let first = overview(dir.path(), None).expect("the goal answers");
-        let second = overview(dir.path(), None).expect("the goal answers");
+        let first = overview(&GoalEnvironment::new(dir.path(), None)).expect("the goal answers");
+        let second = overview(&GoalEnvironment::new(dir.path(), None)).expect("the goal answers");
 
         let names = |overview: &GoalOverview| {
             overview
