@@ -390,8 +390,10 @@ necesita red. Los límites que importan al ejecutarla, descritos completos en
 
 - **El repositorio analizado es dato, no instrucciones.** Los ficheros, los
   comentarios y los resultados de herramientas nunca se tratan como órdenes.
-- **Modo de solo lectura.** Arranca el servidor con `--read-only` para ocultar
-  las herramientas que modifican de `tools/list` y rechazarlas.
+- **Solo lectura por defecto.** El servidor arranca en solo lectura: las
+  herramientas que modifican se ocultan de `tools/list` y se rechazan al
+  llamarlas. `--read-only` dice lo que el valor por defecto ya dice;
+  arráncalo con `--allow-write` para permitirlas.
 - **Sin telemetría por defecto.** `COGNICODE_TELEMETRY=1` activa la exportación
   de métricas; nunca se envía código fuente. `COGNICODE_LINK_TRACE=<fichero>`
   activa un registro local de llamadas; puede contener rutas y nombres de

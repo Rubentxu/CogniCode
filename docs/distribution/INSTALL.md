@@ -185,10 +185,18 @@ Arguments, as declared by the clap definition in `crates/cognicode-mcp/src/main.
 - `--cwd <dir>` (short `-c`): the project root to analyse. The default is the
   current directory of the client process, which is rarely the project, so set
   it. The server exits with an error if the directory does not exist.
-- `--read-only`: hide the mutating tools from `tools/list` and reject them.
+- `--read-only`: run in read-only mode. This is the default posture, so the
+  flag only says what the default already says; it cannot be combined with
+  `--allow-write`.
+- `--allow-write`: let the server run the tools that mutate the workspace
+  (`change`, `edit_file`, `reparse_on_edit`, `write_file`). Without it the
+  server is read-only, the mutating tools are hidden from `tools/list`, and
+  a call to one is refused with the typed `ReadOnly` error.
 - `--profile <name>`: the surface announced in `tools/list`. The accepted
   values are `default`, `full` and `legacy`; any other value makes the server
   exit with status 2. This is not the install profile of `cogh install`.
+  A tool the active surface does not publish is refused when it is called,
+  with the typed `NotAnnounced` error.
 
 Environment:
 

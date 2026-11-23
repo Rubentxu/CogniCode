@@ -60,5 +60,11 @@
       ],
       "evidence": "release_contract.rs::PUBLISHED_PROFILES lists this id; release_contract.rs::COMPONENTS.publishable entries whose profiles include this id determine components"
     }
-  ]
+  ],
+  "server_defaults": {
+    "mcp": {
+      "mutating": false,
+      "write_flag": "--allow-write"
+    }
+  }
 }

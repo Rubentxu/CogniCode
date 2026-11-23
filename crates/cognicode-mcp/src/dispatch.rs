@@ -19,7 +19,7 @@ use opentelemetry::KeyValue;
 use rmcp::model::CallToolRequestParams;
 use std::time::Instant;
 
-use crate::rmcp_adapter::{lookup_category, tool_is_mutating};
+use crate::rmcp_adapter::lookup_category;
 
 /// The text of this module, for the parity oracle.
 ///
@@ -90,10 +90,12 @@ pub async fn call_tool_handler_with_window(
     // runs. Error is typed/honest (isError text), not a silent success.
     // Authority comes from the declared `cognicode.authority` field (primary oracle),
     // with no second list to fall back to.
-    if tool_is_mutating(tool_name) && ctx.is_read_only() {
-        return Err(InterfaceError::ReadOnly {
-            tool: tool_name.to_string(),
-        });
+    //
+    // The rule itself lives in `crate::authority`, the one place that
+    // decides what this server may serve, so the MCP border and this
+    // dispatch cannot drift apart.
+    if let Some(refusal) = crate::authority::read_only_refusal(tool_name, ctx.is_read_only()) {
+        return Err(refusal);
     }
 
     // UAT 2026-08-10 DEFECT-1: BC layer for parameter naming.

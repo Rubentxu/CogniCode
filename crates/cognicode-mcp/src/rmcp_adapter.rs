@@ -12,6 +12,7 @@ use cognicode_core::application::services::file_operations::FileOperationsServic
 use cognicode_core::infrastructure::verification::RustVerifier;
 use cognicode_core::interface::daemon::DaemonOracle;
 use cognicode_core::interface::mcp::handlers::HandlerContext;
+use cognicode_core::interface::mcp::handlers::retired;
 use cognicode_core::interface::surface::SurfaceProfile;
 use rmcp::handler::server::ServerHandler;
 use rmcp::model::{
@@ -469,6 +470,17 @@ pub fn resolve_tool_authority(tool_name: &str) -> String {
     if let Some(declared) = tool_authority_map().get(tool_name) {
         return declared.clone();
     }
+    // A retired name is served but not advertised, so the catalogue does
+    // not declare it. The alias module that serves it declares what it
+    // is; without that declaration the oracle below would fail it closed
+    // and a read-only posture would refuse a computation that writes
+    // nothing.
+    if let Some((_, authority)) = retired::RETIRED_ALIASES
+        .iter()
+        .find(|(name, _)| *name == tool_name)
+    {
+        return (*authority).to_string();
+    }
     "mutating".to_string()
 }
 
@@ -832,6 +844,18 @@ impl ServerHandler for CogniCodeHandler {
             // The name is needed after the request is consumed: it says
             // which answer is being published.
             let tool_name = request.name.to_string();
+
+            // The authority of the server: the tool has to be published by
+            // the active surface and permitted by the posture. The check
+            // runs before any handler, and the refusal is typed — the
+            // client reads why, not silence.
+            if let Some(refusal) = crate::authority::authority_refusal(
+                &tool_name,
+                self.profile,
+                self.ctx.is_read_only(),
+            ) {
+                return Ok(crate::tool_response::error_result(&refusal));
+            }
 
             // The context al que se anclan los handles: el workspace que
             // este servidor atiende y la cabeza del grafo.

@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 /// Spawn MCP, run build_graph, shut down. Returns the parsed
 /// JSON payload the tool returned.
 async fn build(ws: &Path, cache: &Path) -> Value {
-    let mut s = McpSession::spawn_with_cache(ws, cache)
+    let mut s = McpSession::spawn_with_cache_and_flags(ws, cache, &["--profile", "full"])
         .await
         .expect("spawn");
     let p = s

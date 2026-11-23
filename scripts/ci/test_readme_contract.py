@@ -1150,7 +1150,10 @@ class ReadmeContract(unittest.TestCase):
 
 
     def test_both_readmes_state_the_security_boundaries_and_limitations(self):
-        flags = {"--read-only"} & clap_flags([MCP_MAIN])
+        # Both postures the binary offers: the flag that says the default
+        # and the flag that lifts it. A README that documents one and
+        # leaves the other unsaid does not describe the posture.
+        flags = {"--read-only", "--allow-write"} & clap_flags([MCP_MAIN])
         env = set(re.findall(r'var\("(COGNICODE_\w+)"\)', MCP_MAIN.read_text(encoding="utf-8")))
         env.add(re.search(r'LINK_TRACE_VARIABLE: &str = "(\w+)"', LINK_TRACE_RS.read_text(encoding="utf-8")).group(1))
         self.assertTrue(flags and len(env) >= 2, "flags or environment not read: the check would be vacuous")

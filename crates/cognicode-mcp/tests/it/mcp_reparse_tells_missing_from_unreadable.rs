@@ -91,7 +91,10 @@ async fn a_deleted_file_is_removed_and_an_unreadable_one_is_a_failure() {
         return;
     }
 
-    let mut session = McpSession::spawn(workspace.path()).await.expect("spawn");
+    let mut session =
+        McpSession::spawn_with_flags(workspace.path(), &["--profile", "full", "--allow-write"])
+            .await
+            .expect("spawn");
     let built = session
         .request(
             "tools/call",
