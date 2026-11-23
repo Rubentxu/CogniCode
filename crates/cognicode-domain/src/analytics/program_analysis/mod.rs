@@ -16,7 +16,7 @@
 
 use std::sync::LazyLock;
 
-use crate::domain::analytics::descriptor::{AlgorithmId, AnalyticsError, RunOutput};
+use crate::analytics::descriptor::{AlgorithmId, AnalyticsError, RunOutput};
 
 // ============================================================================
 // M5 Algorithm IDs (LazyLock because AlgorithmId::from_static is non-const)
@@ -67,7 +67,7 @@ pub fn m5_algorithm_ids() -> Vec<AlgorithmId> {
 // ============================================================================
 
 /// Stable scope identifier for a function-shaped body.
-pub type FunctionId = crate::domain::aggregates::SymbolId;
+pub type FunctionId = crate::aggregates::SymbolId;
 
 // ============================================================================
 // Generic algorithm-result error

@@ -8,15 +8,15 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::architecture::use_parser::DependencyScope;
-use crate::domain::findings::namespaced::NamespacedName;
+use crate::architecture::use_parser::DependencyScope;
+use crate::findings::namespaced::NamespacedName;
 
 // ============================================================================
 // Identifiers
 // ============================================================================
 
 /// Stable id of an architecture constraint. Same `namespace.name`
-/// semantics as [`FindingKind`](crate::domain::findings::FindingKind) so
+/// semantics as [`FindingKind`](crate::findings::FindingKind) so
 /// the id can be referenced from outside (ADR text, tests, manifests).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -486,7 +486,7 @@ impl std::error::Error for ConstraintError {}
 pub struct TemporaryException {
     /// Constraint id this exception applies to (e.g.
     /// `"architecture.application_no_infrastructure"`). Must match the
-    /// `constraint_id` of a [`crate::domain::architecture::ArchitectureViolation`].
+    /// `constraint_id` of a [`crate::architecture::ArchitectureViolation`].
     pub constraint_id: String,
     /// Exact `file_path` of the drift. Must match
     /// `ArchitectureViolation.file_path` byte-for-byte (relative to
@@ -530,7 +530,7 @@ impl TemporaryException {
     /// "whatever is under `infrastructure::graph`" also covers every
     /// module that will ever be added there, and the coupling then grows
     /// without the inventory noticing.
-    pub fn matches(&self, violation: &crate::domain::architecture::ArchitectureViolation) -> bool {
+    pub fn matches(&self, violation: &crate::architecture::ArchitectureViolation) -> bool {
         if self.constraint_id != violation.constraint_id.as_str() {
             return false;
         }
@@ -559,8 +559,8 @@ impl TemporaryException {
 #[cfg(test)]
 mod temporary_exception_tests {
     use super::*;
-    use crate::domain::architecture::ArchitectureViolation;
-    use crate::domain::findings::FindingKind;
+    use crate::architecture::ArchitectureViolation;
+    use crate::findings::FindingKind;
 
     fn sample_violation(
         constraint_id: &str,
@@ -568,7 +568,7 @@ mod temporary_exception_tests {
         dependency_path: &str,
     ) -> ArchitectureViolation {
         ArchitectureViolation {
-            id: crate::domain::architecture::ViolationId::compute(
+            id: crate::architecture::ViolationId::compute(
                 &ArchitectureConstraintId::new(constraint_id).unwrap(),
                 file_path,
                 1,
