@@ -23,10 +23,6 @@ pub mod watcher;
 pub mod codeowners;
 #[cfg(feature = "ownership")]
 pub use codeowners::CodeOwnersMap;
-#[cfg(feature = "ownership")]
-pub mod blame;
-#[cfg(feature = "ownership")]
-pub use blame::enrich_with_blame;
 
 pub use controller::{StaticWorkspaceResolver, WorkspaceResolver};
 pub mod controller;

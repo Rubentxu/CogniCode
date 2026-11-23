@@ -590,7 +590,17 @@ fn lingering_batch_git(dir: &Path, reply: &str) -> (std::path::PathBuf, std::pat
     let program = dir.join("lingering-git");
     let script = format!(
         "#!/bin/sh\n\
-         if [ \"$3\" = \"cat-file\" ] && [ \"$4\" = \"--batch\" ]; then\n\
+         skip=0\n\
+         first=\"\"\n\
+         second=\"\"\n\
+         for a in \"$@\"; do\n\
+         if [ \"$skip\" = 1 ]; then skip=0; continue; fi\n\
+         case \"$a\" in -c|-C) skip=1; continue ;; esac\n\
+         if [ -z \"$first\" ]; then first=\"$a\"; continue; fi\n\
+         second=\"$a\"\n\
+         break\n\
+         done\n\
+         if [ \"$first\" = cat-file ] && [ \"$second\" = --batch ]; then\n\
          echo $$ > '{pid}'\n\
          echo '{reply}'\n\
          exec sleep 60\n\
@@ -639,15 +649,26 @@ fn a_batch_that_fails_midway_leaves_no_git_process_behind() {
 // ----- one ls-tree per revision, however many files are read ----------
 
 /// A git stand-in that appends the subcommand of every invocation to a
-/// log, then defers to the real binary. The adapter always calls
-/// `git -C <repo> <subcommand> ...`, so the subcommand is `$3`.
+/// log, then defers to the real binary. The constructor puts the global
+/// options (`-c <value>`, `-C <path>`) before the subcommand, so the
+/// stand-in shifts past them to find it.
 #[cfg(unix)]
 fn counting_git(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     use std::os::unix::fs::PermissionsExt;
     let log = dir.join("calls.log");
     let program = dir.join("counting-git");
     let script = format!(
-        "#!/bin/sh\necho \"$3\" >> '{log}'\nexec /usr/bin/git \"$@\"\n",
+        "#!/bin/sh\n\
+         skip=0\n\
+         sub=\"\"\n\
+         for a in \"$@\"; do\n\
+         if [ \"$skip\" = 1 ]; then skip=0; continue; fi\n\
+         case \"$a\" in -c|-C) skip=1; continue ;; esac\n\
+         sub=\"$a\"\n\
+         break\n\
+         done\n\
+         echo \"$sub\" >> '{log}'\n\
+         exec /usr/bin/git \"$@\"\n",
         log = log.display(),
     );
     fs::write(&program, script).expect("write the git stand-in");

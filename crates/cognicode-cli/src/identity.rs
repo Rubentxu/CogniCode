@@ -93,9 +93,8 @@ pub fn print(w: &mut dyn Write) -> io::Result<()> {
     // El source URL es lo que el contrato B1.W2 espera como segunda
     // pieza de identidad. Para builds desde este repo, el remote
     // origen esta en `git config --get remote.origin.url`.
-    let origin = std::process::Command::new("git")
-        .args(["config", "--get", "remote.origin.url"])
-        .output()
+    let origin = cognicode_core::infrastructure::git::GitCommand::new()
+        .output(&["config", "--get", "remote.origin.url"])
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())

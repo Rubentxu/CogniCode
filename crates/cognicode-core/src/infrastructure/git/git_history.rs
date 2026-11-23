@@ -6,7 +6,8 @@
 use crate::domain::value_objects::file_time::measured_seconds;
 use anyhow::Result;
 use std::path::Path;
-use std::process::Command;
+
+use super::git_command::GitCommand;
 
 /// Get the last modified time of a file from git history.
 ///
@@ -25,10 +26,10 @@ pub fn git_log_mtime(path: &Path) -> Result<Option<i64>> {
     // Try to get git commit time: git log --follow --format=%ct -1 -- <path>
     let path_str = path.to_string_lossy();
 
-    let output = Command::new("git")
-        .args(["log", "--follow", "--format=%ct", "-1", "--"])
-        .arg(&*path_str)
-        .output();
+    // The ONE hardened constructor. The path is a PATHSPEC, so it goes
+    // behind `--`: Git reads it as data, never as an option.
+    let output = GitCommand::new()
+        .output_with_paths(&["log", "--follow", "--format=%ct", "-1"], &[&*path_str]);
 
     match output {
         Ok(output) if output.status.success() => {
