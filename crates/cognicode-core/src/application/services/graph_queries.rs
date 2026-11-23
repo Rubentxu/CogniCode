@@ -40,6 +40,9 @@ use crate::application::services::analysis_service::AnalysisService;
 use crate::application::services::graph_operators::{
     Explain, QueryError, Relation, Target, TypedQuery, run,
 };
+use crate::application::services::graph_query::{
+    GraphQueryAnswer, GraphQueryRequest, TraversalFilter,
+};
 use crate::domain::aggregates::Symbol;
 use crate::domain::aggregates::call_graph::{CallGraph, MermaidOptions, SymbolId};
 use crate::domain::services::resolve_target;
@@ -723,6 +726,20 @@ impl AnalysisService {
         max_sections: usize,
     ) -> CommunityCallflow {
         self::community_callflow(graph, detection, max_sections)
+    }
+
+    /// The traversal a question in words walks.
+    ///
+    /// The MCP publishes `graph_query` and the CLI publishes
+    /// `graph query`. Both ask this, so both walk the same traversal: a
+    /// surface that walked its own would answer a second time, and the
+    /// reader would get whichever one it happened to ask.
+    pub fn graph_query(
+        graph: &CallGraph,
+        request: &GraphQueryRequest,
+        filter: &TraversalFilter,
+    ) -> GraphQueryAnswer {
+        crate::application::services::graph_query::graph_query(graph, request, filter)
     }
 }
 

@@ -219,6 +219,7 @@ cognicode index symbol-code <file> <line> <col>
 cognicode graph full [--rebuild] [path]
 cognicode graph hot-paths [-n 10] [path]
 cognicode graph trace-path <from> <to> [path]
+cognicode graph query <question> [path]
 cognicode graph mermaid [path] [--format svg|txt]
 cognicode graph complexity [path]
 cognicode graph impact <symbol> [path]

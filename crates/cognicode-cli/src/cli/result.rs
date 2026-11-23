@@ -666,6 +666,37 @@ pub enum GraphResult {
         coverage: cognicode_core::interface::coverage::CoverageInfo,
         elapsed_ms: u128,
     },
+    /// `cognicode graph query --question "..." <path>`
+    ///
+    /// The traversal the question walked, and what it was cut by.
+    ///
+    /// The nodes and the edges are the owner's: the CLI asked the same
+    /// application use case the MCP asks, so both publish the same
+    /// traversal for the same graph.
+    GraphQuery {
+        question: String,
+        max_depth: usize,
+        budget: usize,
+        nodes: Vec<cognicode_core::application::services::graph_query::GraphQueryNode>,
+        edges: Vec<cognicode_core::application::services::graph_query::GraphQueryEdge>,
+        /// Whether something the walk could reach was left out.
+        truncated: bool,
+        /// Why: `budget` when the answer reached the budget, `max_depth`
+        /// when the walk reached the depth it was given.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        truncation_reason: Option<String>,
+        /// Whether the budget cut the answer and a next page exists.
+        ///
+        /// The CLI publishes no cursor — the cursor is anchored to a
+        /// workspace and to a revision, and that is the MCP surface's
+        /// business — but the traversal is prefix-stable: a bigger budget
+        /// continues exactly where this answer stopped, so the reader can
+        /// resume it here.
+        has_more: bool,
+        /// How many elements (nodes plus edges) the answer holds.
+        budget_used: usize,
+        elapsed_ms: u128,
+    },
 }
 
 impl GraphResult {
