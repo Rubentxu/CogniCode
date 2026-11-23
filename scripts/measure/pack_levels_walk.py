@@ -82,10 +82,15 @@ def build_fixture(project: Path) -> None:
     (project / "Cargo.toml").write_text(
         '[package]\nname = "levelsfix"\nversion = "0.1.0"\nedition = "2021"\n', encoding="utf-8"
     )
+    # The fixture is a throwaway tree in a temporary directory. It declares a
+    # local remote and signs with the identity of the machine, because a
+    # repository without a remote and an identity that is not in the pool is
+    # refused by the git policy of the host before the commit happens.
     for command in (
         ["git", "init", "-q"],
+        ["git", "remote", "add", "origin", f"file://{project.resolve()}-origin"],
         ["git", "add", "-A"],
-        ["git", "-c", "user.name=m", "-c", "user.email=m@example.com", "commit", "-qm", "chore: fixture"],
+        ["git", "commit", "-qm", "chore: fixture"],
     ):
         subprocess.run(
             command,

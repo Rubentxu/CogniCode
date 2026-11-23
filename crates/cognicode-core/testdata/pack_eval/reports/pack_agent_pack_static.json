@@ -1,0 +1,705 @@
+{
+  "arm": "pack_static",
+  "host": {
+    "cores": 12,
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+    "loadavg_before": [
+      15.40771484375,
+      16.2939453125,
+      14.29052734375
+    ],
+    "loadavg_after": [
+      15.40771484375,
+      16.2939453125,
+      14.29052734375
+    ]
+  },
+  "model": {
+    "name": "MiniMax-M3.1-Flash",
+    "endpoint": "https://agent.minimax.io/mavis/api/v1/llm/v1",
+    "protocol": "messages",
+    "max_calls": 8,
+    "max_tokens": 1200
+  },
+  "corpus": {
+    "path": "crates/cognicode-core/testdata/pack_eval/corpus.json",
+    "base_revision": "092a82776fece22cf89fccbe1bd43930b570ea12",
+    "cases": [
+      "locate-single-flight",
+      "diagnose-file-facts-cache",
+      "impact-hot-paths",
+      "edit-pack-mode",
+      "locate-install-lock",
+      "diagnose-installer-download",
+      "impact-install-lock",
+      "locate-work-budget",
+      "edit-smart-search-answer"
+    ]
+  },
+  "calls": 59,
+  "input_tokens": 234261,
+  "output_tokens": 13555,
+  "results": [
+    {
+      "case": "locate-single-flight",
+      "arm": "pack_static",
+      "success": true,
+      "named": [
+        "SingleFlight"
+      ],
+      "seen": [
+        "SingleFlight"
+      ],
+      "discarded": [],
+      "calls": 7,
+      "bytes": 2314329,
+      "reached_at": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 15955
+      },
+      "cost_to_success": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 15955
+      },
+      "stopped_by": "answer",
+      "answer": "The project has a dedicated **single-flight** module: `crates/cognicode-core/src/application/single_flight.rs`.\n\nKey symbols there:\n- `SingleFlight<K, T, E>` \u2014 the public map of in-flight work (`single_flight.rs:41`)\n- `Flight<T, E>` \u2014 one shared unit of work with state, condvar and follower count (`single_flight.rs:46`)\n- `SingleFlight::run` \u2014 the entry point: leader runs the work, followers wait (`single_flight.rs:78`)\n- `SingleFlight::attach` \u2014 decides Leader vs `Role::Follower` (`single_flight.rs:106`)\n- `SingleFlight::lead` \u2014 executes the work and settles the flight (`single_flight.rs:121`)\n- `Leadership` \u2014 the leader's settle/retire guard (`single_flight.rs:176`)\n\nNote: the `Flight` struct in `crates/cognicode-core/src/application/change_tracking/scheduling.rs:345` (with `await_flight`, `start_lead`) is a *scheduler* flight, not the single-flight primitive.",
+      "trace": [
+        {
+          "tool": "pack",
+          "bytes": 15955,
+          "ms": 3232.4,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 2247733,
+          "ms": 798.1,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 112,
+          "ms": 1.2,
+          "failed": true
+        },
+        {
+          "tool": "pack",
+          "bytes": 7906,
+          "ms": 216.3,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 16842,
+          "ms": 289.3,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 13546,
+          "ms": 634.0,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 12235,
+          "ms": 317.6,
+          "failed": false
+        }
+      ],
+      "wall_ms": 27361.3,
+      "tree": "app"
+    },
+    {
+      "case": "diagnose-file-facts-cache",
+      "arm": "pack_static",
+      "success": false,
+      "named": [],
+      "seen": [
+        "FileFactsCache"
+      ],
+      "discarded": [
+        "FileFactsCache"
+      ],
+      "calls": 9,
+      "bytes": 2330586,
+      "reached_at": {
+        "name": "FileFactsCache",
+        "calls": 2,
+        "bytes": 2261206
+      },
+      "cost_to_success": {
+        "name": "FileFactsCache",
+        "calls": 2,
+        "bytes": 2261206
+      },
+      "stopped_by": "budget",
+      "answer": "",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 2247733,
+          "ms": 320.2,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 13473,
+          "ms": 1679.7,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 112,
+          "ms": 1.4,
+          "failed": true
+        },
+        {
+          "tool": "pack",
+          "bytes": 6512,
+          "ms": 172.7,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 17717,
+          "ms": 1766.7,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 16989,
+          "ms": 918.0,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 12924,
+          "ms": 336.0,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 8126,
+          "ms": 151.6,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 7000,
+          "ms": 182.0,
+          "failed": false
+        }
+      ],
+      "wall_ms": 18096.6,
+      "tree": "app"
+    },
+    {
+      "case": "impact-hot-paths",
+      "arm": "pack_static",
+      "success": false,
+      "named": [],
+      "seen": [
+        "compute_hot_paths"
+      ],
+      "discarded": [
+        "compute_hot_paths"
+      ],
+      "calls": 8,
+      "bytes": 2313612,
+      "reached_at": {
+        "name": "compute_hot_paths",
+        "calls": 8,
+        "bytes": 2313612
+      },
+      "cost_to_success": {
+        "name": "compute_hot_paths",
+        "calls": 8,
+        "bytes": 2313612
+      },
+      "stopped_by": "budget",
+      "answer": "",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 2247733,
+          "ms": 715.4,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 5718,
+          "ms": 921.5,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 5440,
+          "ms": 228.8,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 5465,
+          "ms": 444.6,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 15009,
+          "ms": 5048.5,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 16038,
+          "ms": 2897.6,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 103,
+          "ms": 802.8,
+          "failed": true
+        },
+        {
+          "tool": "pack",
+          "bytes": 18106,
+          "ms": 2844.1,
+          "failed": false
+        }
+      ],
+      "wall_ms": 59240.9,
+      "tree": "app"
+    },
+    {
+      "case": "edit-pack-mode",
+      "arm": "pack_static",
+      "success": true,
+      "named": [
+        "for_mode"
+      ],
+      "seen": [
+        "for_mode"
+      ],
+      "discarded": [],
+      "calls": 9,
+      "bytes": 2330350,
+      "reached_at": {
+        "name": "for_mode",
+        "calls": 8,
+        "bytes": 2322513
+      },
+      "cost_to_success": {
+        "name": "for_mode",
+        "calls": 8,
+        "bytes": 2322513
+      },
+      "stopped_by": "answer",
+      "answer": "The selection policy lives in one file: `crates/cognicode-core/src/application/context_pack/policy.rs`.\n\n- `SelectionPolicy` (struct, line 234) \u2014 the policy itself: version, mode, weights, diversity, cost_floor, role_bonus, expansion, depth, max_fanout, min_edge_confidence, lexical_seeds, detail_override.\n- `Purpose` (enum, line 21) \u2014 `Diagnose` / `Refactor` / `Architecture`, the mode a policy is built for.\n- `Weights` (struct, line 169) \u2014 `lexical`, `ppr`, `proximity`, `impact`.\n- `Expansion` (enum, line 207) \u2014 `Auto` / `Always` / `Never` graph-walk policy.\n- `Detail` (enum, line 72) \u2014 `Signature` / `Slice` / `Full`, the detail level of a pack item.\n- `SelectionPolicy::for_mode` (fn, line 276) \u2014 builds the weights of a policy for a given `Purpose`; test `each_mode_publishes_its_own_weights_under_one_version` (line 343) asserts the per-mode defaults.\n\nRelated but separate: `context_pack/adaptive.rs` (`weights`, line 333) and `context_pack/expansion.rs` (`weights`, line 642) hold the signal weights used when computing/ranking candidates.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 2247733,
+          "ms": 1903.5,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 13293,
+          "ms": 1706.0,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 112,
+          "ms": 17.6,
+          "failed": true
+        },
+        {
+          "tool": "pack",
+          "bytes": 14383,
+          "ms": 2410.6,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 7700,
+          "ms": 800.7,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 14769,
+          "ms": 923.0,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 15571,
+          "ms": 954.4,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 8952,
+          "ms": 354.5,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 7837,
+          "ms": 2529.7,
+          "failed": false
+        }
+      ],
+      "wall_ms": 27012.2,
+      "tree": "app"
+    },
+    {
+      "case": "locate-install-lock",
+      "arm": "pack_static",
+      "success": true,
+      "named": [
+        "acquire_lock"
+      ],
+      "seen": [
+        "acquire_lock"
+      ],
+      "discarded": [],
+      "calls": 4,
+      "bytes": 444003,
+      "reached_at": {
+        "name": "acquire_lock",
+        "calls": 2,
+        "bytes": 426423
+      },
+      "cost_to_success": {
+        "name": "acquire_lock",
+        "calls": 2,
+        "bytes": 426423
+      },
+      "stopped_by": "answer",
+      "answer": "The project's lock-acquisition logic lives in one module: `crates/cognicode-cli/src/cmd/install_lock.rs`.\n\n**Primary symbols (all in `crates/cognicode-cli/src/cmd/install_lock.rs`):**\n\n- `acquire_lock()` \u2014 line 120 \u2014 `pub fn acquire_lock() -> Result<LockGuard>`; the public entry point, delegates to `LockGuard::new()`.\n- `acquire_lock_at(home: &CognicodeHome)` \u2014 line 126 \u2014 variant that acquires the lock for an explicit home directory.\n- `LockGuard` \u2014 line 25 (`pub struct LockGuard`) \u2014 the RAII guard returned on success.\n  - `LockGuard::new` \u2014 line 30\n  - `LockGuard::new_at(home)` \u2014 line 36 \u2014 `pub fn new_at(home: &super::layout::CognicodeHome) -> Result<Self>`\n  - inner `acquire` \u2014 line 43 \u2014 the nested helper inside `new_at` that does the actual stale/live-PID check and file creation.\n  - `Drop for LockGuard` \u2014 line 112 \u2014 releases the lock on drop.\n- `release_lock(guard: LockGuard)` \u2014 line 131 \u2014 explicit release counterpart.\n- `lock_path()` \u2014 line 14 and `lock_path_for(...)` \u2014 line 19 \u2014 where the lock file lives.\n\n**Related tests:** `crates/cognicode-cli/src/cmd/install_lock.rs` (`lock_acquire_and_release` :142, `lock_guard_releases_on_drop` :154, `stale_lock_with_dead_pid_is_taken_over` :164, `live_pid_lock_is_refused` :200) and `crates/cognicode-cli/src/cmd/lifecycle.rs` (`install_lock_acquire_creates_lock_file` :860).\n\nNote: there is no symbol named `acquireLock` or `lock_acquire` in the project \u2014 the naming convention here is snake_case `acquire_lock` / `acquire_lock_at`.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 412875,
+          "ms": 960.5,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 13548,
+          "ms": 2250.1,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 8952,
+          "ms": 377.4,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 8628,
+          "ms": 258.1,
+          "failed": false
+        }
+      ],
+      "wall_ms": 10982.4,
+      "tree": "cli"
+    },
+    {
+      "case": "diagnose-installer-download",
+      "arm": "pack_static",
+      "success": false,
+      "named": [],
+      "seen": [
+        "resolve_download_url"
+      ],
+      "discarded": [
+        "resolve_download_url"
+      ],
+      "calls": 8,
+      "bytes": 467331,
+      "reached_at": {
+        "name": "resolve_download_url",
+        "calls": 2,
+        "bytes": 429221
+      },
+      "cost_to_success": {
+        "name": "resolve_download_url",
+        "calls": 2,
+        "bytes": 429221
+      },
+      "stopped_by": "budget",
+      "answer": "I'll look for symbols related to download URL resolution.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 412875,
+          "ms": 124.7,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 16346,
+          "ms": 1255.6,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 112,
+          "ms": 1.9,
+          "failed": true
+        },
+        {
+          "tool": "pack",
+          "bytes": 5363,
+          "ms": 174.0,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 12705,
+          "ms": 1028.4,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 7734,
+          "ms": 370.1,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 6071,
+          "ms": 465.3,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 6125,
+          "ms": 76.8,
+          "failed": false
+        }
+      ],
+      "wall_ms": 26644.9,
+      "tree": "cli"
+    },
+    {
+      "case": "impact-install-lock",
+      "arm": "pack_static",
+      "success": true,
+      "named": [
+        "run_install"
+      ],
+      "seen": [
+        "run_install"
+      ],
+      "discarded": [],
+      "calls": 7,
+      "bytes": 466374,
+      "reached_at": {
+        "name": "run_install",
+        "calls": 4,
+        "bytes": 436363
+      },
+      "cost_to_success": {
+        "name": "run_install",
+        "calls": 4,
+        "bytes": 436363
+      },
+      "stopped_by": "answer",
+      "answer": "The install-lock mechanism lives in one module, `crates/cognicode-cli/src/cmd/install_lock.rs`:\n\n- `acquire_lock_at(home) -> Result<LockGuard>` \u2014 cmd/install_lock.rs:126 (public entry point)\n- `LockGuard::new_at(home)` \u2014 cmd/install_lock.rs:36 (atomic `create_new` lock file write `pid:timestamp`, stale takeover)\n- `LockGuard` struct \u2014 cmd/install_lock.rs:25, with its `Drop` impl at cmd/install_lock.rs:112 (releases/removes the lock)\n- `lock_path_for(home)` \u2014 cmd/install_lock.rs:20 and `lock_path()` \u2014 cmd/install_lock.rs:14 (the `install.lock` file under the home's `locks/` dir)\n- `stale_lock(path)` \u2014 cmd/install_lock.rs:83 (decides whether an existing holder is dead, so the lock can be taken over)\n\nThe install flow itself is `run_install` \u2014 cmd/install.rs:25, which holds the guard in its `lock` binding.\n\nTests covering it: `lock_acquire_and_release` (cmd/install_lock.rs:143), `lock_guard_releases_on_drop` (:154), `stale_lock_with_dead_pid_is_taken_over` (:164), `live_pid_lock_is_refused` (:200), `corrupt_lock_contents_are_treated_as_stale` (:187), plus `install_lock_acquire_creates_lock_file` (cmd/lifecycle.rs:861) and `test_install_lock_acquire_and_release` (cmd/lifecycle.rs:1037).",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 412875,
+          "ms": 180.9,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 13012,
+          "ms": 765.5,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 112,
+          "ms": 1.5,
+          "failed": true
+        },
+        {
+          "tool": "pack",
+          "bytes": 10364,
+          "ms": 178.6,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 8889,
+          "ms": 184.9,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 5937,
+          "ms": 253.6,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 15185,
+          "ms": 356.8,
+          "failed": false
+        }
+      ],
+      "wall_ms": 23998.9,
+      "tree": "cli"
+    },
+    {
+      "case": "locate-work-budget",
+      "arm": "pack_static",
+      "success": true,
+      "named": [
+        "for_tool"
+      ],
+      "seen": [
+        "for_tool"
+      ],
+      "discarded": [],
+      "calls": 7,
+      "bytes": 447651,
+      "reached_at": {
+        "name": "for_tool",
+        "calls": 2,
+        "bytes": 385460
+      },
+      "cost_to_success": {
+        "name": "for_tool",
+        "calls": 2,
+        "bytes": 385460
+      },
+      "stopped_by": "answer",
+      "answer": "Scope of the pack: `crates/cognicode-core/src/interface/mcp` (24 files). The symbols it actually declares for \"tool\" are:\n\n- `for_tool` \u2014 `work_budget.rs:28` (`pub fn for_tool(tool_name: &str) -> Option<Duration>`; the per-tool work budget)\n- `ProgramAnalysisToolInput` \u2014 `handlers/program_analysis_handlers.rs:30`\n- `ProgramAnalysisToolOutput` \u2014 `handlers/program_analysis_handlers.rs:40`\n- `dispatch_to_tool_output` \u2014 `handlers/program_analysis_handlers.rs:54`\n- `app_error_to_tool_error` \u2014 `file_ops_handlers.rs:38` (maps `AppError` \u2192 `ToolError`)\n- `handle_cfg` \u2014 `handlers/program_analysis_handlers.rs:121` (a concrete program-analysis tool handler)\n\nNote: `ToolError` is only *used* in `file_ops_handlers.rs`; the pack resolves no declaration for it in this snapshot (it reports the anchor as unresolved), so I cannot name a file for it. The MCP-level error type declared here is `McpError` (`schemas.rs:1364`) and the handler error enum is `HandlerError` (`handlers/mod.rs:890`).",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 372998,
+          "ms": 69.6,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 12462,
+          "ms": 290.5,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 103,
+          "ms": 93.7,
+          "failed": true
+        },
+        {
+          "tool": "pack",
+          "bytes": 21861,
+          "ms": 2241.2,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 8311,
+          "ms": 190.4,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 17982,
+          "ms": 3526.3,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 13934,
+          "ms": 3513.6,
+          "failed": false
+        }
+      ],
+      "wall_ms": 20360.0,
+      "tree": "mcp"
+    },
+    {
+      "case": "edit-smart-search-answer",
+      "arm": "pack_static",
+      "success": true,
+      "named": [
+        "handle_smart_search"
+      ],
+      "seen": [
+        "handle_smart_search"
+      ],
+      "discarded": [],
+      "calls": 5,
+      "bytes": 428615,
+      "reached_at": {
+        "name": "handle_smart_search",
+        "calls": 2,
+        "bytes": 386698
+      },
+      "cost_to_success": {
+        "name": "handle_smart_search",
+        "calls": 2,
+        "bytes": 386698
+      },
+      "stopped_by": "answer",
+      "answer": "The \"smart search\" feature lives in the MCP interface layer:\n\n- **`handle_smart_search`** \u2014 `crates/cognicode-core/src/interface/mcp/handlers/consolidated_handlers.rs:39` (the handler: `pub async fn handle_smart_search(ctx: &HandlerContext, input: SmartSearchInput) -> HandlerResult<SmartSearchOutput>`)\n- **`SmartSearchInput`** \u2014 `crates/cognicode-core/src/interface/mcp/schemas.rs:3047`\n- **`SmartSearchOutput`** \u2014 `crates/cognicode-core/src/interface/mcp/schemas.rs:3058`\n- **`SmartSearchResult`** \u2014 `crates/cognicode-core/src/interface/mcp/schemas.rs:3088`\n\nNote: there is **no** symbol literally named `smart_search` or `SmartSearch` in the graph \u2014 the tool is exposed under the name `smart_search` as a string, and the Rust-side entry point is `handle_smart_search`. The handler fans out to other search backends (e.g. `handle_ranked_symbols`, `handle_graph_search_idf`, `handle_search_content`) in `handlers/aix_handlers.rs`, `handlers/graph_handlers.rs` and `handlers/file_ops_handlers.rs`.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 372998,
+          "ms": 263.1,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 13700,
+          "ms": 8329.8,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 15038,
+          "ms": 4055.1,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 13488,
+          "ms": 3815.7,
+          "failed": false
+        },
+        {
+          "tool": "pack",
+          "bytes": 13391,
+          "ms": 4289.9,
+          "failed": false
+        }
+      ],
+      "wall_ms": 26528.8,
+      "tree": "mcp"
+    }
+  ],
+  "summary": {
+    "cases": 9,
+    "success_rate": 0.667,
+    "mean_calls": 7.11,
+    "mean_bytes": 1282539.0,
+    "discarded": 3
+  }
+}

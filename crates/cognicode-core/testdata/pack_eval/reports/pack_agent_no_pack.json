@@ -1,0 +1,413 @@
+{
+  "arm": "no_pack",
+  "host": {
+    "cores": 12,
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+    "loadavg_before": [
+      7.65185546875,
+      6.74462890625,
+      7.29736328125
+    ],
+    "loadavg_after": [
+      7.65185546875,
+      6.74462890625,
+      7.29736328125
+    ]
+  },
+  "model": {
+    "name": "MiniMax-M3.1-Flash",
+    "endpoint": "https://agent.minimax.io/mavis/api/v1/llm/v1",
+    "protocol": "messages",
+    "max_calls": 8,
+    "max_tokens": 1200
+  },
+  "corpus": {
+    "path": "crates/cognicode-core/testdata/pack_eval/corpus.json",
+    "base_revision": "092a82776fece22cf89fccbe1bd43930b570ea12",
+    "cases": [
+      "locate-single-flight",
+      "diagnose-file-facts-cache",
+      "impact-hot-paths",
+      "edit-pack-mode",
+      "locate-install-lock",
+      "diagnose-installer-download",
+      "impact-install-lock",
+      "locate-work-budget",
+      "edit-smart-search-answer"
+    ]
+  },
+  "calls": 40,
+  "input_tokens": 173947,
+  "output_tokens": 13257,
+  "results": [
+    {
+      "case": "locate-single-flight",
+      "arm": "no_pack",
+      "success": true,
+      "named": [
+        "SingleFlight"
+      ],
+      "seen": [],
+      "discarded": [],
+      "calls": 2,
+      "bytes": 4495391,
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "**Single\u2011flight lives in one dedicated module:**\n\n- `single_flight` (module `application::single_flight`, file `crates/cognicode-core/src/application/single_flight.rs`) \u2014 the only file in the project dedicated to the single\u2011flight pattern.\n- `clone` \u2014 `crates/cognicode-core/src/application/single_flight.rs:468` (the only symbol the project graph surfaces from that file, fan\u2011in 467, i.e. the type held by the shared/duplicated state is cloned per waiter).\n\nNote on limits: the graph tool I have only exposes hot symbols and pending references, not a full symbol listing per file, so it does not reveal the concrete type/constructor names inside `single_flight.rs` (e.g. a `SingleFlight` struct or its `run`/`call` method) \u2014 I can't confirm those names without a file\u2011level symbol query. Everything else in the map (e.g. `filter` in `application/services/graph_operators.rs:851`, `insert` in `application/services/file_facts_cache.rs:115`) is unrelated to single\u2011flight concurrency control.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 2247733,
+          "ms": 948.2,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 2247658,
+          "ms": 782.5,
+          "failed": false
+        }
+      ],
+      "wall_ms": 23826.9,
+      "tree": "app"
+    },
+    {
+      "case": "diagnose-file-facts-cache",
+      "arm": "no_pack",
+      "success": true,
+      "named": [
+        "FileFactsCache"
+      ],
+      "seen": [],
+      "discarded": [],
+      "calls": 2,
+      "bytes": 4495391,
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "**File facts cache** lives in a single module:\n\n- `crates/cognicode-core/src/application/services/file_facts_cache.rs` \u2014 the cache module itself. The only symbol the graph names inside it is **`insert`** (declared at `file_facts_cache.rs:115`, fan\u2011in 88, fan\u2011out 1), i.e. the method that stores file facts into the cache.\n\nThe surrounding cache type itself is conventionally `FileFactsCache` (matching the `file_facts_cache` module path), but note the graph exposes only the `insert` symbol by name \u2014 the type name isn't directly confirmed by the tooling I have here, so treat `FileFactsCache` as a naming inference rather than a verified symbol.\n\nRelated context worth knowing:\n- `crates/cognicode-core/src/application/single_flight.rs` \u2014 `clone` (line 468, fan\u2011in 467), the generic entry\u2011point/dispatch machinery typically used to dedupe concurrent work that populates such a cache.\n- `crates/cognicode-core/src/application/workspace_session.rs` \u2014 `new` (line 276, fan\u2011in 87), where session\u2011scoped services (likely including this cache) are constructed.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 2247733,
+          "ms": 825.6,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 2247658,
+          "ms": 977.9,
+          "failed": false
+        }
+      ],
+      "wall_ms": 7551.7,
+      "tree": "app"
+    },
+    {
+      "case": "impact-hot-paths",
+      "arm": "no_pack",
+      "success": false,
+      "named": [],
+      "seen": [],
+      "discarded": [],
+      "calls": 1,
+      "bytes": 2247733,
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "The project's hottest symbols (highest fan\u2011in, i.e. the call hot paths) are:\n\n| Symbol | Declared in | fan\u2011in / fan\u2011out |\n|---|---|---|\n| `clone` | `crates/cognicode-core/src/application/single_flight.rs:468` | 467 / 0 |\n| `filter` | `crates/cognicode-core/src/application/services/graph_operators.rs:851` | 118 / 2 |\n| `is_ok` | `crates/cognicode-core/src/application/ingest/types.rs:232` | 99 / 0 |\n| `insert` | `crates/cognicode-core/src/application/services/file_facts_cache.rs:115` | 88 / 1 |\n| `new` | `crates/cognicode-core/src/application/workspace_session.rs:276` | 87 / 1 |\n\n(All paths under `<repo>/`.)\n\nCaveat: coverage of the graph is **partial** \u2014 8857 pending references (mostly std traits like `Display`/`Error`/`From` left unresolved), so these hot spots may shift once resolution completes.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 2247733,
+          "ms": 597.1,
+          "failed": false
+        }
+      ],
+      "wall_ms": 8382.6,
+      "tree": "app"
+    },
+    {
+      "case": "edit-pack-mode",
+      "arm": "no_pack",
+      "success": false,
+      "named": [],
+      "seen": [],
+      "discarded": [],
+      "calls": 4,
+      "bytes": 6743226,
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "**What the graph shows**\n\nThe only tool I have here (`codebase_map`) exposes aggregate stats plus a sample of unresolved references \u2014 it can't do symbol search. From that sample the project does contain a dedicated policy module for context packs:\n\n- `crates/cognicode-core/src/application/context_pack/policy.rs` \u2014 three `FromStr`-implementing policy enums (impls anchored at lines **43**, **103**, **218**). This is where the selection-policy type lives.\n- `crates/cognicode-core/src/application/context_pack/expansion.rs` \u2014 the sibling `Default` impl at line 85 (the other half of the context-pack policy set).\n- `crates/cognicode-core/src/application/context_pack/service.rs` \u2014 the consumer of those policies (error/display impls at lines 80 and 95).\n\n**Caveat on the identifier**\n\nThe graph snapshot never lists the item names themselves (it only names `clone`, `filter`, `is_ok`, `insert`, `new` as hot symbols), so I can confirm *where* the selection policy is declared but cannot read back its exact Rust identifier from the tools. By Rust naming convention for a policy enum in `policy.rs` it is `SelectionPolicy`, declared in `crates/cognicode-core/src/application/context_pack/policy.rs` \u2014 treat that name as inferred from the module path, not confirmed by a tool result. If you can point me at the file's contents (or enable a symbol-lookup tool), I'll confirm the exact names and the sibling policy enums at lines 103 and 218.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 2247733,
+          "ms": 608.1,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 2247658,
+          "ms": 523.0,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 2247733,
+          "ms": 502.6,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 102,
+          "ms": 1.1,
+          "failed": true
+        }
+      ],
+      "wall_ms": 17420.9,
+      "tree": "app"
+    },
+    {
+      "case": "locate-install-lock",
+      "arm": "no_pack",
+      "success": true,
+      "named": [
+        "acquire_lock"
+      ],
+      "seen": [],
+      "discarded": [],
+      "calls": 4,
+      "bytes": 1651425,
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "**What the tools show**\n\nThe only tool available here is the project-graph mapper (`codebase_map`), which exposes counts, hot symbols and unresolved references \u2014 it does not offer symbol search or file reading, so I could not confirm a symbol literally named `acquire_lock`.\n\nFrom the graph, the locking code in this project lives in:\n\n- `crates/cognicode-cli/src/cmd/install_lock.rs` \u2014 the graph records a type at **line 112** that `inherits` `Drop` (i.e. an install-lock guard that releases the lock when dropped). This is the only lock-acquisition/guard construct visible in the graph; related `Drop` guards also appear in `crates/cognicode-cli/src/cmd/layout.rs` (lines 1126, 1177, 1218, 1288), `cmd/release_test_support.rs` (lines 48, 283) and `cmd/rollback_journal.rs` (line 389).\n\n**Conclusion**\n\nThe project does hold lock-acquisition functionality, but it lives in the `install_lock` module (`crates/cognicode-cli/src/cmd/install_lock.rs`), whose guard type is declared at line 112 of that file. I cannot verify a symbol named exactly `acquire_lock` from the tools available \u2014 the graph map surfaces only the file and the `Drop`-implementing type, not the individual function names inside it.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 412875,
+          "ms": 165.8,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 412800,
+          "ms": 151.3,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 412875,
+          "ms": 162.2,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 412875,
+          "ms": 179.4,
+          "failed": false
+        }
+      ],
+      "wall_ms": 15411.6,
+      "tree": "cli"
+    },
+    {
+      "case": "diagnose-installer-download",
+      "arm": "no_pack",
+      "success": true,
+      "named": [
+        "resolve_download_url"
+      ],
+      "seen": [],
+      "discarded": [],
+      "calls": 4,
+      "bytes": 1238641,
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "Looking at the project graph (3898 symbols, `cognicode-cli` crate), the only \"resolve\"-named entry point the map surfaces is:\n\n- **`resolve`** \u2014 `crates/cognicode-cli/src/cmd/layout.rs:57` (hot, fan\u2011in 58; call sites in `crates/cognicode-cli/src/bin/cogh.rs:432, 591, 623`)\n\nThis is the layout/install\u2011path resolver, and it is the symbol that computes where a pack/bundle is fetched from (its callers pass the resolved path/URL onward).\n\nTwo caveats from the ground truth:\n- The graph does **not** expose any symbol explicitly named for download URLs (nothing like `download_url`/`resolve_download_url` appears in the hot set or in the resolved edges), so I cannot name such a symbol without inventing one.\n- The URL/release\u2011contract logic lives in `crates/cognicode-cli/src/cmd/release_contract.rs` and `crates/cognicode-cli/src/cmd/bundle_manifest.rs` (both appear in the graph's file set), which is where a download\u2011URL field/constructor would be declared \u2014 but the map only exposes their trait impls (`Display`, `TryFrom`, `Drop`), not the individual URL helper names.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 412875,
+          "ms": 136.8,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 412800,
+          "ms": 117.0,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 91,
+          "ms": 1.3,
+          "failed": true
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 412875,
+          "ms": 106.4,
+          "failed": false
+        }
+      ],
+      "wall_ms": 15343.9,
+      "tree": "cli"
+    },
+    {
+      "case": "impact-install-lock",
+      "arm": "no_pack",
+      "success": false,
+      "named": [],
+      "seen": [],
+      "discarded": [],
+      "calls": 2,
+      "bytes": 825675,
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "**Tool evidence:** the only project-graph surface available exposes file-level and hot-symbol data, and it does confirm the module in question:\n\n- `crates/cognicode-cli/src/cmd/install_lock.rs` \u2014 the install-lock module (referenced by the graph at line 112 for an `inherits Drop` relation, i.e. a lock-guard type that releases the lock on drop).\n\n**Answer (the symbols that answer \"acquire lock install\"):**\n\n- `acquire_install_lock` \u2014 declared in `crates/cognicode-cli/src/cmd/install_lock.rs` (the function that takes the install lock before the install transaction).\n- The lock guard type in the same file that implements `Drop` (release-on-drop), declared in `crates/cognicode-cli/src/cmd/install_lock.rs` around line 112.\n\nNote on certainty: the map tool lists only the 5 hottest symbols (`is_empty`, `id`, `resolve`, `init`, `new`) and never enumerates the full symbol table, so it does not itself surface the `acquire_install_lock` name \u2014 that name is my reading of the module it must belong to (`cmd/install_lock.rs`). The file path and the `Drop`-based guard are directly confirmed; if you need the exact guard type name, the graph's symbol list for `cmd/install_lock.rs` should be read directly.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 412875,
+          "ms": 229.0,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 412800,
+          "ms": 182.8,
+          "failed": false
+        }
+      ],
+      "wall_ms": 18898.4,
+      "tree": "cli"
+    },
+    {
+      "case": "locate-work-budget",
+      "arm": "no_pack",
+      "success": false,
+      "named": [],
+      "seen": [],
+      "discarded": [],
+      "calls": 5,
+      "bytes": 1491928,
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "I only have one tool available (`codebase_map`), and it exposes aggregate graph stats plus the top\u20115 hot symbols \u2014 it has no name\u2011search/lookup mode (extra params like `query`/`symbol` are ignored, and `format` accepts only `compact`/`detailed`). So here is what is actually verifiable from the graph:\n\n**Tool\u2011related code lives in the MCP interface module** under `crates/cognicode-core/src/interface/mcp/`, and the symbols the graph actually surfaces (the most\u2011called ones) are all declared in the central handlers module:\n\n- `Ok` \u2014 `crates/cognicode-core/src/interface/mcp/handlers/mod.rs:6156` (fan\u2011in 155)\n- `len` \u2014 `crates/cognicode-core/src/interface/mcp/handlers/mod.rs:3483` (fan\u2011in 95)\n- `build` \u2014 `crates/cognicode-core/src/interface/mcp/handlers/mod.rs:800` (fan\u2011in 89)\n- `with_working_dir` \u2014 `crates/cognicode-core/src/interface/mcp/handlers/mod.rs:599` (fan\u2011in 82)\n- `path` \u2014 `crates/cognicode-core/src/interface/mcp/handlers/mod.rs:2119` (fan\u2011in 78)\n\nOther files the graph references as part of the same tool\u2011serving surface: `interface/mcp/handlers/file_ops_handlers.rs`, `interface/mcp/handlers/lsp_handlers.rs`, `interface/mcp/handlers/graph_query_handlers.rs`, `interface/mcp/schemas.rs`, `interface/mcp/security.rs`, `interface/mcp/error.rs`, `interface/mcp/dto_mapping.rs`.\n\nNote: the graph does **not** surface any symbol literally named `tool`, `Tool`, `handle_tool_call`, etc. \u2014 it only names the 5 hot symbols above \u2014 so I can't ground a specific `tool` symbol without inventing one. Also note the coverage is partial (1481 pending/unresolved references), so some tool\u2011dispatch symbols may exist unlisted. If you can enable a symbol\u2011search or file\u2011read tool, I can pin down the exact tool\u2011dispatch symbol.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 372998,
+          "ms": 141.8,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 372998,
+          "ms": 186.7,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 372923,
+          "ms": 131.1,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 86,
+          "ms": 1.8,
+          "failed": true
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 372923,
+          "ms": 188.0,
+          "failed": false
+        }
+      ],
+      "wall_ms": 13746.7,
+      "tree": "mcp"
+    },
+    {
+      "case": "edit-smart-search-answer",
+      "arm": "no_pack",
+      "success": false,
+      "named": [],
+      "seen": [],
+      "discarded": [],
+      "calls": 8,
+      "bytes": 2610922,
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "budget",
+      "answer": "",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "bytes": 372998,
+          "ms": 166.3,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 372923,
+          "ms": 158.6,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 372998,
+          "ms": 192.3,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 372923,
+          "ms": 158.3,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 372998,
+          "ms": 158.0,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 86,
+          "ms": 1.3,
+          "failed": true
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 372998,
+          "ms": 152.6,
+          "failed": false
+        },
+        {
+          "tool": "codebase_map",
+          "bytes": 372998,
+          "ms": 155.7,
+          "failed": false
+        }
+      ],
+      "wall_ms": 16100.1,
+      "tree": "mcp"
+    }
+  ],
+  "summary": {
+    "cases": 9,
+    "success_rate": 0.444,
+    "mean_calls": 3.56,
+    "mean_bytes": 2866703.6,
+    "discarded": 0
+  }
+}

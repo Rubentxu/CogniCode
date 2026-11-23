@@ -1,0 +1,436 @@
+{
+  "corpus_version": "pack-eval-corpus/v1",
+  "description": "Frozen corpus for the retrieval evaluation of the Context Pack. Every case is written by hand against the tree of the revision named in base_revision: the symbol it expects to land on, the lines it declares, and the test that confirms it on the ground. A negative case is one whose correct answer is that the tree holds nothing about the request.",
+  "base_revision": "092a82776fece22cf89fccbe1bd43930b570ea12",
+  "repo": ".",
+  "rules": {
+    "freeze": "The corpus names the revision it was written at. The harness compares it with the HEAD of the checkout and refuses to score a corpus that does not describe the tree it runs on.",
+    "style": "identifier: the request names the words of the symbol, the way a person who knows the domain writes it. natural: the request is a full sentence that only shares the vocabulary of the domain, and no name-weight ranker is expected to find it alone.",
+    "anchor": "The symbol the request names, when it names one. It is given to the pack as the symbol the pack is about, and it is never part of the ground truth: the ground truth is what the answer has to carry that the request did not name.",
+    "expected": "The symbols the answer has to carry. Their declared lines are the range of the declaration at the frozen revision. A case may expect more symbols than a ranker can name: the pack is measured on whether the walk of the graph reaches them.",
+    "tests": "The tests that confirm the truth on the ground: an integration test of the repository, or the unit test module of the file that declares the symbol."
+  },
+  "trees": [
+    {
+      "id": "app",
+      "path": "crates/cognicode-core/src/application",
+      "label": "the application layer of cognicode-core: the use cases, the services and the context pack",
+      "language": "rust"
+    },
+    {
+      "id": "cli",
+      "path": "crates/cognicode-cli/src",
+      "label": "the command line surface of CogniCode: the commands, the installer and the presenter",
+      "language": "rust"
+    },
+    {
+      "id": "mcp",
+      "path": "crates/cognicode-core/src/interface/mcp",
+      "label": "the MCP surface of cognicode-core: the handlers, the schemas and the wire mapping",
+      "language": "rust"
+    }
+  ],
+  "cases": [
+    {
+      "id": "locate-pack-weights",
+      "tree": "app",
+      "task_type": "locate",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "selection policy",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "SelectionPolicy", "file": "context_pack/policy.rs", "lines": [235, 263]},
+          {"name": "for_mode", "file": "context_pack/policy.rs", "lines": [276, 311]},
+          {"name": "Weights", "file": "context_pack/policy.rs", "lines": [170, 179]}
+        ],
+        "required": ["SelectionPolicy"]
+      },
+      "tests": ["crates/cognicode-core/tests/it/adaptive_context_pack.rs"],
+      "note": "The policy is data: the mode picks the weights, and the answer publishes them. Only the policy carries the words of the request; the weights and the function that picks them are its neighbours."
+    },
+    {
+      "id": "locate-pack-selection",
+      "tree": "app",
+      "task_type": "locate",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "select",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "select", "file": "context_pack/selection.rs", "lines": [385, 455]},
+          {"name": "Candidate", "file": "context_pack/selection.rs", "lines": [175, 183]},
+          {"name": "Reason", "file": "context_pack/selection.rs", "lines": [49, 110]}
+        ],
+        "required": ["select"]
+      },
+      "tests": ["crates/cognicode-core/tests/it/adaptive_context_pack.rs"],
+      "note": "The selection is the ranking of the candidates and the reason each one carries; the candidate and the reason are the types it works with."
+    },
+    {
+      "id": "locate-single-flight",
+      "tree": "app",
+      "task_type": "locate",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "single flight",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "SingleFlight", "file": "single_flight.rs", "lines": [41, 43]}
+        ],
+        "required": ["SingleFlight"]
+      },
+      "tests": ["crates/cognicode-core/src/application/single_flight.rs:237"],
+      "note": "The request is in words; the identifier that answers it is SingleFlight."
+    },
+    {
+      "id": "diagnose-file-facts-cache",
+      "tree": "app",
+      "task_type": "diagnose",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "file facts cache",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "FileFactsCache", "file": "services/file_facts_cache.rs", "lines": [66, 68]}
+        ],
+        "required": ["FileFactsCache"]
+      },
+      "tests": ["crates/cognicode-core/src/application/services/file_facts_cache.rs:145"],
+      "note": "The suspect is the cache of the facts read per file; the code that exercises it is the service that owns it."
+    },
+    {
+      "id": "diagnose-usage-search",
+      "tree": "app",
+      "task_type": "diagnose",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "usage search",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "UsageSearch", "file": "services/usage_search.rs", "lines": [127, 138]},
+          {"name": "find_symbol_usages", "file": "services/usage_search.rs", "lines": [174, 176]},
+          {"name": "find_symbol_usages_with_coverage", "file": "services/usage_search.rs", "lines": [187, 279]}
+        ],
+        "required": ["UsageSearch"]
+      },
+      "tests": ["crates/cognicode-core/tests/it/a_usage_search_is_bounded_and_says_what_it_covered.rs"],
+      "note": "The search of the usages and the coverage it publishes are the same service; the two methods are its doors."
+    },
+    {
+      "id": "impact-hot-paths",
+      "tree": "app",
+      "task_type": "impact",
+      "style": "identifier",
+      "mode": "refactor",
+      "query": "hot paths",
+      "anchor": "hot_paths",
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "compute_hot_paths", "file": "ingest/analyzer.rs", "lines": [134, 147]},
+          {"name": "get_hot_paths", "file": "workspace_session.rs", "lines": [1290, 1318]}
+        ],
+        "required": ["compute_hot_paths"]
+      },
+      "tests": ["crates/cognicode-cli/tests/it/graph_cli_mcp_equivalence.rs"],
+      "note": "The request names the symbol; the answer has to carry the dependents of it."
+    },
+    {
+      "id": "edit-pack-mode",
+      "tree": "app",
+      "task_type": "edit",
+      "style": "identifier",
+      "mode": "refactor",
+      "query": "selection policy",
+      "anchor": "SelectionPolicy",
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "Purpose", "file": "context_pack/policy.rs", "lines": [22, 30]},
+          {"name": "for_mode", "file": "context_pack/policy.rs", "lines": [276, 311]},
+          {"name": "detail_for", "file": "context_pack/policy.rs", "lines": [314, 328]}
+        ],
+        "required": ["for_mode"]
+      },
+      "tests": ["crates/cognicode-core/tests/it/adaptive_context_pack.rs"],
+      "note": "A change of the policy touches the purpose, the weights of the mode and the detail each role gets; none of the three carries the words of the request."
+    },
+    {
+      "id": "diagnose-single-flight-natural",
+      "tree": "app",
+      "task_type": "diagnose",
+      "style": "natural",
+      "mode": "diagnose",
+      "query": "which code runs the same work only once when several callers ask for it at the same time",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "SingleFlight", "file": "single_flight.rs", "lines": [41, 43]}
+        ],
+        "required": ["SingleFlight"]
+      },
+      "tests": ["crates/cognicode-core/src/application/single_flight.rs:237"],
+      "note": "The same question as the locate case, asked in a sentence: this is where a name-weight ranker is expected to be weakest."
+    },
+    {
+      "id": "negative-kubernetes-operator",
+      "tree": "app",
+      "task_type": "locate",
+      "style": "natural",
+      "mode": "diagnose",
+      "query": "the code that reconciles the kubernetes deployment of the service",
+      "anchor": null,
+      "negative": true,
+      "ground_truth": {"symbols": [], "required": []},
+      "tests": [],
+      "note": "The tree holds no kubernetes and no operator: the correct answer is that there is nothing to find."
+    },
+    {
+      "id": "negative-thumbnail",
+      "tree": "app",
+      "task_type": "locate",
+      "style": "natural",
+      "mode": "diagnose",
+      "query": "the code that renders a thumbnail image of the call graph",
+      "anchor": null,
+      "negative": true,
+      "ground_truth": {"symbols": [], "required": []},
+      "tests": [],
+      "note": "Nothing in the tree renders an image."
+    },
+    {
+      "id": "locate-install-lock",
+      "tree": "cli",
+      "task_type": "locate",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "acquire lock",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "acquire_lock", "file": "cmd/install_lock.rs", "lines": [120, 122]},
+          {"name": "release_lock", "file": "cmd/install_lock.rs", "lines": [131, 133]}
+        ],
+        "required": ["acquire_lock"]
+      },
+      "tests": ["crates/cognicode-cli/src/cmd/lifecycle.rs:861"],
+      "note": "The lock of the installer and the guard that releases it."
+    },
+    {
+      "id": "diagnose-installer-download",
+      "tree": "cli",
+      "task_type": "diagnose",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "resolve download url",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "resolve_download_url", "file": "cmd/installer_transaction.rs", "lines": [54, 56]},
+          {"name": "resolve_download_url_into", "file": "cmd/installer_transaction.rs", "lines": [78, 132]}
+        ],
+        "required": ["resolve_download_url"]
+      },
+      "tests": ["crates/cognicode-cli/src/cmd/installer_transaction.rs"],
+      "note": "The url is resolved before anything is downloaded; the digest check comes after."
+    },
+    {
+      "id": "diagnose-installer-url-natural",
+      "tree": "cli",
+      "task_type": "diagnose",
+      "style": "natural",
+      "mode": "diagnose",
+      "query": "the installer resolves the wrong url for the release",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "resolve_download_url", "file": "cmd/installer_transaction.rs", "lines": [54, 56]}
+        ],
+        "required": ["resolve_download_url"]
+      },
+      "tests": ["crates/cognicode-cli/src/cmd/installer_transaction.rs"],
+      "note": "The same question as the identifier case, asked in a sentence."
+    },
+    {
+      "id": "impact-install-lock",
+      "tree": "cli",
+      "task_type": "impact",
+      "style": "identifier",
+      "mode": "refactor",
+      "query": "acquire lock install",
+      "anchor": "acquire_lock",
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "run_install", "file": "cmd/install.rs", "lines": [25, 134]},
+          {"name": "install_lock_acquire_creates_lock_file", "file": "cmd/lifecycle.rs", "lines": [861, 902]}
+        ],
+        "required": ["run_install"]
+      },
+      "tests": ["crates/cognicode-cli/src/cmd/lifecycle.rs:861"],
+      "note": "The install command takes the lock and releases it on every path; the test that exercises it is part of the answer."
+    },
+    {
+      "id": "negative-sqlite-migration",
+      "tree": "cli",
+      "task_type": "impact",
+      "style": "natural",
+      "mode": "refactor",
+      "query": "the migration that adds the users table to the sqlite database",
+      "anchor": null,
+      "negative": true,
+      "ground_truth": {"symbols": [], "required": []},
+      "tests": [],
+      "note": "The CLI keeps no database; the correct answer is that there is nothing to migrate."
+    },
+    {
+      "id": "locate-work-budget",
+      "tree": "mcp",
+      "task_type": "locate",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "for tool",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "for_tool", "file": "work_budget.rs", "lines": [28, 33]}
+        ],
+        "required": ["for_tool"]
+      },
+      "tests": ["crates/cognicode-core/src/interface/mcp/work_budget.rs:35"],
+      "note": "The bridge names the tool of the wire and answers with the longest its work may take. The request names the words of the bridge."
+    },
+    {
+      "id": "diagnose-reparse-cost",
+      "tree": "mcp",
+      "task_type": "diagnose",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "reparse outcome",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "ReparseOutcome", "file": "handlers/aix_handlers/reparse.rs", "lines": [45, 68]}
+        ],
+        "required": ["ReparseOutcome"]
+      },
+      "tests": ["crates/cognicode-core/src/interface/mcp/handlers/aix_handlers/reparse.rs"],
+      "note": "The outcome of the incremental reindex is what says which kind of rebuild it was."
+    },
+    {
+      "id": "impact-read-file",
+      "tree": "mcp",
+      "task_type": "impact",
+      "style": "identifier",
+      "mode": "refactor",
+      "query": "read file",
+      "anchor": "handle_read_file",
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "ReadFileOutput", "file": "schemas.rs", "lines": [1892, 1931]}
+        ],
+        "required": ["ReadFileOutput"]
+      },
+      "tests": ["crates/cognicode-core/src/interface/mcp/handlers/consolidated_handlers.rs:1416"],
+      "note": "The answer of the reader is a wire schema: a change of the reader changes the schema."
+    },
+    {
+      "id": "edit-smart-search-answer",
+      "tree": "mcp",
+      "task_type": "edit",
+      "style": "identifier",
+      "mode": "refactor",
+      "query": "smart search",
+      "anchor": "SmartSearchInput",
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {"name": "handle_smart_search", "file": "handlers/consolidated_handlers.rs", "lines": [40, 227]},
+          {"name": "SmartSearchOutput", "file": "schemas.rs", "lines": [3059, 3085]}
+        ],
+        "required": ["handle_smart_search"]
+      },
+      "tests": ["crates/cognicode-core/src/interface/mcp/handlers/consolidated_handlers.rs:1416"],
+      "note": "The handler that reads the request and the schema of the answer are the two places a new field touches."
+    },
+    {
+      "id": "diff-text-index-policy",
+      "tree": "app",
+      "task_type": "edit",
+      "style": "identifier",
+      "mode": "refactor",
+      "query": "text index policy",
+      "anchor": null,
+      "negative": false,
+      "change": {
+        "change_scope": "commit",
+        "head": "12945c909ba9f40be6bb9dd208dd1458aa6db20c"
+      },
+      "ground_truth": {
+        "symbols": [
+          {"name": "TextIndexPolicy", "file": "services/text_index_policy.rs", "lines": [122, 129]},
+          {"name": "TextIndexDecision", "file": "services/text_index_policy.rs", "lines": [113, 118]},
+          {"name": "CorpusMeasurement", "file": "services/text_index_policy.rs", "lines": [55, 60]}
+        ],
+        "required": ["TextIndexPolicy"]
+      },
+      "tests": ["crates/cognicode-core/src/application/services/text_index_policy.rs"],
+      "note": "The commit is an ancestor of the frozen revision: the tree already holds what the commit introduced, and the pack is seeded by the change itself."
+    },
+    {
+      "id": "diff-release-platforms",
+      "tree": "cli",
+      "task_type": "edit",
+      "style": "identifier",
+      "mode": "refactor",
+      "query": "platform candidates",
+      "anchor": null,
+      "negative": false,
+      "change": {
+        "change_scope": "commit",
+        "head": "3c96a90dca9b93778898f701420f1c7d34cccd54"
+      },
+      "ground_truth": {
+        "symbols": [
+          {"name": "platform_candidates", "file": "cmd/release_contract.rs", "lines": [126, 131]},
+          {"name": "ALL_PLATFORMS", "file": "cmd/release_contract.rs", "lines": [71, 101]},
+          {"name": "TIER1_PLATFORMS", "file": "cmd/release_contract.rs", "lines": [89, 101]}
+        ],
+        "required": ["platform_candidates"]
+      },
+      "tests": ["crates/cognicode-cli/src/cmd/release_contract.rs"],
+      "note": "The commit is an ancestor of the frozen revision: the tree already holds what the commit introduced, and the pack is seeded by the change itself."
+    },
+    {
+      "id": "negative-graphql",
+      "tree": "mcp",
+      "task_type": "diagnose",
+      "style": "natural",
+      "mode": "diagnose",
+      "query": "the code that serves the graphql subscriptions of the explorer",
+      "anchor": null,
+      "negative": true,
+      "ground_truth": {"symbols": [], "required": []},
+      "tests": [],
+      "note": "The MCP surface speaks JSON-RPC; it holds no graphql."
+    }
+  ]
+}
