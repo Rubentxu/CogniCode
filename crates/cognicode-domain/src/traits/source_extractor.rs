@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use async_trait::async_trait;
 use thiserror::Error;
 
-use crate::domain::aggregates::generic_graph::{GraphEdge, GraphNode};
+use crate::aggregates::generic_graph::{GraphEdge, GraphNode};
 
 /// Where to look for the source bytes / artifacts to extract.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,12 +146,12 @@ pub trait SourceExtractor: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::generic_graph::{GraphEdge, GraphNode, NodeId};
-    use crate::domain::value_objects::dependency_type::DependencyType;
-    use crate::domain::value_objects::edge_kind::EdgeKind;
-    use crate::domain::value_objects::node_kind::NodeKind;
-    use crate::domain::value_objects::provenance::Provenance;
-    use crate::domain::value_objects::symbol_kind::SymbolKind;
+    use crate::aggregates::generic_graph::{GraphEdge, GraphNode, NodeId};
+    use crate::value_objects::dependency_type::DependencyType;
+    use crate::value_objects::edge_kind::EdgeKind;
+    use crate::value_objects::node_kind::NodeKind;
+    use crate::value_objects::provenance::Provenance;
+    use crate::value_objects::symbol_kind::SymbolKind;
     use std::path::PathBuf;
 
     /// A trivial extractor used to prove the trait is dyn-compatible

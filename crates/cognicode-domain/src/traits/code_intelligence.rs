@@ -4,8 +4,8 @@
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
 #![allow(dead_code)]
 
-use crate::domain::aggregates::Symbol;
-use crate::domain::value_objects::{Location, Provenance, SourceRange, SymbolKind};
+use crate::aggregates::Symbol;
+use crate::value_objects::{Location, Provenance, SourceRange, SymbolKind};
 use async_trait::async_trait;
 use std::fmt;
 use std::str::FromStr;
@@ -126,7 +126,7 @@ pub trait CodeIntelligenceProvider: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CallHierarchyItem {
     pub name: String,
-    pub kind: crate::domain::value_objects::SymbolKind,
+    pub kind: crate::value_objects::SymbolKind,
     /// Where the symbol's name is.
     pub location: Location,
     pub detail: Option<String>,
@@ -574,7 +574,7 @@ pub struct DocumentSymbol {
     /// The kind of document symbol
     pub document_kind: DocumentSymbolKind,
     /// Range in the source
-    pub range: crate::domain::value_objects::SourceRange,
+    pub range: crate::value_objects::SourceRange,
     /// Children (for nested symbols)
     pub children: Vec<DocumentSymbol>,
 }
@@ -685,7 +685,7 @@ pub enum HoverKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::value_objects::SourceRange;
+    use crate::value_objects::SourceRange;
 
     struct MockCodeIntelligence;
 

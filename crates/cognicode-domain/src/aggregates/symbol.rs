@@ -8,7 +8,7 @@ use std::fmt;
 use super::super::value_objects::{Declaration, Location, SymbolKind};
 // Un-gated: the identity grammar is shared by the legacy path and the fact
 // path (E38.1 CP-1), so `SymbolFqn` compiles unconditionally.
-use crate::domain::evidence_kernel::SymbolFqn;
+use crate::evidence_kernel::SymbolFqn;
 
 /// Aggregate Root representing a code symbol
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

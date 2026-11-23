@@ -26,9 +26,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::domain::value_objects::edge_kind::EdgeKind;
-use crate::domain::value_objects::node_kind::NodeKind;
-use crate::domain::value_objects::provenance::Provenance;
+use crate::value_objects::edge_kind::EdgeKind;
+use crate::value_objects::node_kind::NodeKind;
+use crate::value_objects::provenance::Provenance;
 
 // ============================================================================
 // NodeId
@@ -462,8 +462,8 @@ impl GraphNodeBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::value_objects::dependency_type::DependencyType;
-    use crate::domain::value_objects::symbol_kind::SymbolKind;
+    use crate::value_objects::dependency_type::DependencyType;
+    use crate::value_objects::symbol_kind::SymbolKind;
     // Used only by the multimodal-gated tests below (`Utc.with_ymd_and_hms`).
     #[cfg(feature = "multimodal")]
     use chrono::TimeZone;
