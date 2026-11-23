@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Contrato del gate: el radio que mide y el paso de mutantes que corre.
+"""Contrato del gate: el radio que mide, el paso de mutantes que corre y la
+guarda de bundle que ejecuta.
 
-Dos contratos que vigilan la misma cosa, `scripts/test-gate.sh`: que lo que el
-gate dice haber medido sea lo que midió.
+Tres contratos que vigilan la misma cosa, `scripts/test-gate.sh`: que lo que
+el gate dice haber medido sea lo que midió, y que las guardas que lo mantienen
+honesto sobre la corrida sigan ahi.
 
 ## Parte 1: el radio del gate (`scripts/gate_scope.py`)
 
@@ -19,6 +21,17 @@ against a hand-written list of dependencies: the whole point is that cargo
 decides who depends on whom.
 
 ## Parte 2: el paso de mutantes mide de uno en uno y cabe en la máquina
+
+
+## Parte 3: la guarda del presupuesto de bundle de explorer-ui
+
+Un presupuesto que nadie ejecuta no es una puerta: es un número que se
+pudre. CGH-164 encontró el presupuesto de bundle de explorer-ui en rojo por
+un factor de ~4 y fuera de todo paso del gate. La parte 3 fija que el gate
+ejecuta la guarda, que el comando invocado se basta a sí mismo (construye
+antes de medir, para que el veredicto sea sobre el árbol actual) y que los
+techos siguen la regla de redondeo declarada (múltiplos de 50 KiB derivados
+de una medición escrita, no una foto del presente).
 
 
 ## Lo que está en juego
@@ -88,6 +101,16 @@ REPO = Path(__file__).resolve().parents[2]
 SELECTOR = REPO / "scripts" / "gate_scope.py"
 GATE = REPO / "scripts" / "test-gate.sh"
 RUNNER = REPO / "scripts/mem-capped-runner.sh"
+
+# The explorer-ui bundle budget: the npm script the gate invokes, and the
+# script whose declared ceilings the gate measures (CGH-164).
+EXPLORER_UI_PKG = REPO / "apps/explorer-ui/package.json"
+BUDGET_CHECK = REPO / "apps/explorer-ui/scripts/check-bundle-size.mjs"
+
+# The witness that watches the tree the gate runs in: the bundle-budget step
+# builds the frontend inside the tree, so the witness has to know that build
+# is the harness's own output (CGH-164).
+WITNESS = REPO / "scripts" / "ci" / "tree_witness.py"
 
 # The owner of the budget: one file, so the numbers that decide how much
 # memory the mutation step may ask for have one place to live.
@@ -2023,6 +2046,59 @@ def test_an_empty_half_passes_and_a_radius_without_tests_fails() -> None:
                     f"del radio: {proc.stdout.strip().splitlines()[-3:]}",
                 )
 
+def test_the_explorer_ui_bundle_budget_is_a_gate_step() -> None:
+    """A budget nobody runs is a budget that rots in red.
+
+    CGH-164 found the explorer-ui bundle budget missed by a factor of ~4
+    with nothing in the gate executing it. This contract fixes three things:
+    the gate invokes the budget as a run_step guard, the npm script it
+    invokes is self-contained (it builds before it checks, so the verdict is
+    measured on the current tree and not on a stale `dist/`), and the
+    ceilings follow the rounding rule declared in the script — multiples of
+    50 KiB derived from a written-down measurement — so the budget stays a
+    limit that stops growth instead of a photograph of the present.
+    """
+    gate_text = GATE.read_text(encoding="utf-8")
+    check(
+        'run_step "explorer-ui bundle budget" npm run build:check-bundle --prefix apps/explorer-ui'
+        in gate_text,
+        "scripts/test-gate.sh no ejecuta el presupuesto de bundle de "
+        "explorer-ui: el rojo volveria a vivir sin quien lo corra (CGH-164)",
+    )
+
+    pkg = json.loads(EXPLORER_UI_PKG.read_text(encoding="utf-8"))
+    build_check = pkg.get("scripts", {}).get("build:check-bundle", "")
+    check(
+        "npm run build" in build_check and "check-bundle-size.mjs" in build_check,
+        "apps/explorer-ui/package.json: build:check-bundle debe construir y "
+        "comprobar en un solo comando, para que el gate mida el arbol actual "
+        f"y no un dist/ viejo: {build_check!r}",
+    )
+
+    budget_text = BUDGET_CHECK.read_text(encoding="utf-8")
+    caps = re.findall(r"(?:jsTotal|jsChunk|cssTotal):\s*(\d+)\s*\*\s*1024", budget_text)
+    check(
+        len(caps) == 3,
+        "scripts/check-bundle-size.mjs: se esperaban tres techos (jsTotal, "
+        f"jsChunk, cssTotal) declarados como N * 1024; leidos: {caps}",
+    )
+    for cap in caps:
+        check(
+            int(cap) % 50 == 0,
+            f"scripts/check-bundle-size.mjs: un techo de {cap} KiB no respeta "
+            "la regla declarada: multiplo de 50 KiB hacia arriba desde la "
+            "medicion (un techo exacto es una foto, no un limite)",
+        )
+
+    witness_text = WITNESS.read_text(encoding="utf-8")
+    check(
+        '"apps/explorer-ui/dist/"' in witness_text,
+        "scripts/ci/tree_witness.py: el paso de bundle del gate construye "
+        "apps/explorer-ui/dist/ dentro del arbol, y el chivato lo veria como "
+        "residuo: el gate se pondria en rojo por su propio paso (CGH-164)",
+    )
+
+
 def main() -> int:
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
@@ -2035,7 +2111,9 @@ def main() -> int:
     print(
         "PASS — el radio del gate es el cierre inverso, falla cerrado y el "
         "calendario dispara; el paso de mutantes pide memoria dentro de su "
-        "presupuesto y mide de uno en uno"
+        "presupuesto y mide de uno en uno; la guarda del presupuesto de "
+        "bundle de explorer-ui corre en el gate con techos derivados de la "
+        "medicion"
     )
     return 0
 

@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # scripts/test-gate.sh
 #
-# The gate. Three things, and nothing else:
+# The gate. Three measured things, and nothing else measured:
 #
 #   1. unit tests        — cargo nextest run --profile gate, over the radius
 #   2. integration tests — cargo nextest run --profile gate, over the radius
 #   3. mutants           — cargo mutants, over the crates the batch can break
+#
+# Alongside the three measurements the script carries the guards that keep
+# the gate honest about the run itself: the tree witness (what the run left
+# behind) and the explorer-ui bundle budget (what the shipped bundle costs).
+# A guard is not a fourth measurement of the code; it is a step whose red
+# stops the gate, because a budget nobody runs is a budget that rots in red
+# (CGH-164: the bundle budget lived red for weeks outside these steps).
 #
 # There is no CI lane behind this script. It was retired on 2026-11-04 with the
 # rest of the gate apparatus, and what replaced it is the tests themselves plus
@@ -597,6 +604,23 @@ if $RUN_MUTANTS; then
     fi
   fi
 fi
+
+# THE BUNDLE BUDGET GUARD (CGH-164). The explorer-ui budget in
+# apps/explorer-ui/scripts/check-bundle-size.mjs was red for weeks because
+# nothing ran it: the three steps above are cargo, and the frontend lived
+# outside them, in an npm script nobody invoked. The gate now runs the
+# budget on every pass — the script is self-contained (`build:check-bundle`
+# builds first), so the verdict is measured on this tree and not on a stale
+# dist/. The cost is one vite build (seconds), paid once per gate run and
+# not forty times per suite (AGENTS.md rule 6: a guarantee that matters
+# lives where the gate runs it once). A missing node_modules is
+# infrastructure, not a regression: `npm ci --prefix apps/explorer-ui`.
+if [ ! -x apps/explorer-ui/node_modules/.bin/vite ]; then
+  printf 'AVISO: node_modules de explorer-ui no esta instalado.\n'
+  printf '      Es infraestructura, no una regresión. Instala con:\n'
+  printf '        npm ci --prefix apps/explorer-ui\n\n'
+fi
+run_step "explorer-ui bundle budget" npm run build:check-bundle --prefix apps/explorer-ui
 
 run_step "tree witness" python3 scripts/ci/tree_witness.py compare "${TREE_WITNESS_DIR}/before.json"
 
