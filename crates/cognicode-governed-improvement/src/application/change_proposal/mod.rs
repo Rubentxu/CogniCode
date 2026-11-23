@@ -21,19 +21,16 @@
 //! [`ChangeProposal`]: crate::application::change_proposal::proposal::ChangeProposal
 //! [`TrialEvidence`]: crate::application::change_proposal::trial::TrialEvidence
 
-#[cfg(feature = "evidence-kernel")]
 pub mod executor;
-#[cfg(feature = "evidence-kernel")]
 pub mod proposal;
-#[cfg(feature = "evidence-kernel")]
 pub mod trial;
 
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "executor_tests.rs"]
 mod executor_tests;
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "proposal_tests.rs"]
 mod proposal_tests;
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "trial_tests.rs"]
 mod trial_tests;
