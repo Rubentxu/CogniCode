@@ -7851,6 +7851,10 @@
                 "$ref": "#/$defs/FilteredOut",
                 "description": "What the filters excluded from the walk."
               },
+              "has_more": {
+                "description": "Whether the budget cut the answer and a cursor continues it.\n\nA cut by `max_depth` is not a continuation: the traversal is over,\nwhat sits beyond the depth is not in it. Only a cut by `budget`\nmeans \"there is a next page\".",
+                "type": "boolean"
+              },
               "limits": {
                 "$ref": "#/$defs/GraphQueryLimits",
                 "description": "The limits the walk ran under and how much of them it used."
@@ -7858,6 +7862,13 @@
               "mode": {
                 "description": "What the answer is: always `traversal`, the nodes reached from the\nseeds and the edges followed, as opposed to the subgraph induced by\nthe returned nodes.",
                 "type": "string"
+              },
+              "next_continuation_token": {
+                "description": "The cursor to pass back as `continuation_token` for the next page.\n\nOpaque, and anchored to this workspace and to the revision of the\ngraph this page was read from: the same traversal resumes exactly\nwhere this page stopped, and a cursor from another revision is\nrefused with its typed error, never reinterpreted. Published only\nwhen `has_more` is true.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "nodes": {
                 "description": "The nodes reached: the seeds first, then the nodes the walk\ndiscovered, in discovery order.",
@@ -7903,6 +7914,7 @@
               "unexpanded_nodes",
               "limits",
               "coverage",
+              "has_more",
               "applied_filters",
               "filtered_out"
             ],

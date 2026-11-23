@@ -193,6 +193,73 @@ fn collect_differences(left: &Value, right: &Value, path: &str, out: &mut Vec<St
     }
 }
 
+/// The capture carries the derived contracts, not a copy of them.
+///
+/// The capture is a real `tools/list`: the wire publishes the contract the
+/// runtime derives from the type that serialises the answer, so the copy the
+/// capture holds of that contract is a copy of a derived contract — and a
+/// copy is the one that rots. It rotted once: `graph_query_filtered` lost
+/// `has_more` and `next_continuation_token` while the type that carries
+/// them kept publishing them.
+///
+/// The publication refreshes the capture from the same derivation the
+/// catalogue is refreshed from
+/// (`scripts/product/sync_tool_catalog_with_the_capture.py
+/// --output-contracts`), and this contract is what says so before a stale
+/// capture proves nothing.
+#[test]
+fn the_capture_carries_the_derived_contracts() {
+    let capture = capture_output_schemas();
+    for tool in tools_with_output_schema() {
+        let derived = Value::Object(output_schema_for(tool).expect("derived contract"));
+        let published = capture
+            .get(tool)
+            .unwrap_or_else(|| panic!("{tool} carries no contract in the capture"));
+        let differences = differing_paths(&derived, published);
+        assert!(
+            differences.is_empty(),
+            "{tool}: the capture carries a contract that differs from the \
+             derived one. These paths differ: {differences:?} — refresh the \
+             capture with the derived contracts"
+        );
+    }
+}
+
+/// The contracts the runtime capture carries, by tool name.
+fn capture_output_schemas() -> std::collections::BTreeMap<String, Value> {
+    let path = capture_path();
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("cannot read capture file {:?}: {e}", path));
+    let v: Value = serde_json::from_str(&text)
+        .unwrap_or_else(|e| panic!("capture file {:?} is not valid JSON: {e}", path));
+    v.as_array()
+        .unwrap_or_else(|| panic!("capture file {:?} is not an array", path))
+        .iter()
+        .filter_map(|t| {
+            let name = t.get("name").and_then(|n| n.as_str())?;
+            let schema = t.get("outputSchema")?;
+            if schema.is_null() {
+                return None;
+            }
+            Some((name.to_string(), schema.clone()))
+        })
+        .collect()
+}
+
+fn capture_path() -> std::path::PathBuf {
+    let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    for ancestor in manifest.ancestors() {
+        let candidate = ancestor.join("product/tool-catalog-runtime.json");
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    panic!(
+        "could not locate product/tool-catalog-runtime.json above {:?}",
+        manifest
+    );
+}
+
 /// The contracts the catalogue publishes, by tool name.
 fn catalog_output_schemas() -> std::collections::BTreeMap<String, Value> {
     let path = catalog_path();
