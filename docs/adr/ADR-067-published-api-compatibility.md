@@ -96,6 +96,21 @@ infrastructure. The crate root has no layer in the architecture model
 recorded dependency of the application layer is `compat`, not
 `infrastructure`, and the CR-06 inventory stays at zero.
 
+### Why the seam cannot live inside the application layer
+
+The obvious other place for a shim is the application layer itself: the
+published path re-exports the infrastructure extractor from there. It
+does not work, and the reason is measured, not assumed.
+
+A `pub use` **is** an edge. The evaluator's `use` parser wants a line
+that starts with `use `, and a `pub use` does not — but the
+inline-path scan of the same line finds the `crate::` path anyway, so
+the dependency is recorded and the CR-06 rule fires on it. A shim that
+re-exports an infrastructure adapter from inside `application` is
+therefore not invisible to the gate, however innocent it looks. The
+check that pins this is
+`crates/cognicode-core/tests/it/compatibility_seam_is_outside_the_layer_model.rs`.
+
 ### The decision per break
 
 | # | break | who broke it | decision | why |
