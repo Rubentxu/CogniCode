@@ -13,23 +13,23 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::domain::dependency_inventory::declared::{
+use crate::dependency_inventory::declared::{
     DeclaredDependency, DeclaredOrigin, DependencyKind,
 };
-use crate::domain::dependency_inventory::model::{
+use crate::dependency_inventory::model::{
     CoverageStatus, DeclaredUse, DependencyLayer, Discrepancy, DiscrepancyKind, FileAnchor,
     Integrity, LayerStatus, LockFreshness, MemberSummary, MultipleVersions, ResolvedPackage,
     WorkspaceInventory,
 };
-use crate::domain::dependency_inventory::npm::lock::{NpmLock, NpmLockEntry};
-use crate::domain::dependency_inventory::npm::manifest::{NpmDeclaration, NpmManifest};
-use crate::domain::dependency_inventory::purl::npm_purl;
-use crate::domain::dependency_inventory::source::PackageSource;
-use crate::domain::dependency_inventory::units::{
+use crate::dependency_inventory::npm::lock::{NpmLock, NpmLockEntry};
+use crate::dependency_inventory::npm::manifest::{NpmDeclaration, NpmManifest};
+use crate::dependency_inventory::purl::npm_purl;
+use crate::dependency_inventory::source::PackageSource;
+use crate::dependency_inventory::units::{
     SourceFile, UnitInput, directory_of, join_normalised,
 };
-use crate::domain::dependency_inventory::version_req::{RequirementMatch, npm_requirement_matches};
-use crate::domain::scm::ContentDigest;
+use crate::dependency_inventory::version_req::{RequirementMatch, npm_requirement_matches};
+use crate::scm::ContentDigest;
 
 /// The ecosystem this module reads.
 const ECOSYSTEM: &str = "npm";
@@ -715,7 +715,7 @@ fn layers(declared_complete: bool, has_members: bool, lock: Option<&NpmLock>) ->
             status: resolved.0,
             note: resolved.1.to_string(),
         },
-        crate::domain::dependency_inventory::observed::not_collected(
+        crate::dependency_inventory::observed::not_collected(
             "the sources of this unit were not read, so no import was observed",
         ),
         LayerStatus {

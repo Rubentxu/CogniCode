@@ -18,7 +18,7 @@ use super::compare::{
     identify,
 };
 use super::model::ParsedSbom;
-use crate::domain::dependency_inventory::model::WorkspaceInventory;
+use crate::dependency_inventory::model::WorkspaceInventory;
 
 /// The most edges listed individually per kind; the totals are always given.
 const MAX_LISTED_EDGES: usize = 200;

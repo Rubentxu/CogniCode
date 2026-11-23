@@ -13,10 +13,7 @@ use super::model::{
     ComponentScope, ParsedSbom, SbomComponent, SbomDiagnosticKind, SbomError, SbomFormat,
     SbomLimits, SbomStage, SbomSubject,
 };
-<<<<<<< HEAD
 use super::read::{Diagnostics, bounded, ignored_sections, is_sha256, load, non_empty};
-=======
->>>>>>> f80794a0b62d7350722e214cd6b621c73e2ee240
 use crate::dependency_inventory::purl::parse_purl;
 
 /// The CycloneDX versions this reader covers, as the document writes them.

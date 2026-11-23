@@ -13,8 +13,8 @@
 //! publishes is stamped by the domain's confidence rules —the only place
 //! that assigns one. This type carries the class; it does not decide it.
 
-use crate::domain::services::ExtractionContext;
-use crate::domain::value_objects::DependencyType;
+use crate::services::ExtractionContext;
+use crate::value_objects::DependencyType;
 
 /// What a graph edge carries: the relation it states, and the class that
 /// says how it was obtained.

@@ -15,13 +15,13 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::domain::vex::model::{Reachability, ReachabilityGap, SearchCoverage};
+use crate::vex::model::{Reachability, ReachabilityGap, SearchCoverage};
 
 /// What the search found for one package.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReachabilityFinding {
     /// The path the search found, when it found one.
-    pub path: Option<crate::domain::vex::model::ReachabilityPath>,
+    pub path: Option<crate::vex::model::ReachabilityPath>,
     /// What the search covered.
     pub coverage: SearchCoverage,
 }

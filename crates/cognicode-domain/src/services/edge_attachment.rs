@@ -12,14 +12,9 @@
 //! A relation travels with its class: the offer says what the relation
 //! is and how it was obtained, and the graph publishes both.
 
-<<<<<<< HEAD:crates/cognicode-core/src/domain/services/edge_attachment.rs
-use crate::domain::aggregates::call_graph::SymbolId;
-use crate::domain::traits::DependencyRepository;
-use crate::domain::value_objects::{EdgeWeight, RejectedRelation};
-=======
 use crate::aggregates::call_graph::SymbolId;
-use crate::value_objects::{DependencyType, RejectedRelation};
->>>>>>> 05a7f99da4a735c2be4921120afe26ed9de55e6b:crates/cognicode-domain/src/services/edge_attachment.rs
+use crate::traits::DependencyRepository;
+use crate::value_objects::{EdgeWeight, RejectedRelation};
 
 /// Offers every relation and returns the ones the graph refused to take.
 ///
