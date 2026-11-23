@@ -111,7 +111,7 @@ impl ArchitectureClock for SystemArchitectureClock {
 /// [`ArchitectureRegistry::with_date_clock`](crate::application::architecture::ArchitectureRegistry::with_date_clock)).
 /// Production code uses [`SystemArchitectureDateClock`], which reads
 /// the system clock.
-pub trait ArchitectureDateClock: std::fmt::Debug {
+pub trait ArchitectureDateClock: std::fmt::Debug + Send + Sync {
     /// Today's civil date, ISO-8601 `YYYY-MM-DD`.
     fn today_iso(&self) -> String;
 }
