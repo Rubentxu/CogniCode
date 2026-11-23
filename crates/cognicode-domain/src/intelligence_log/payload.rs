@@ -67,7 +67,7 @@ impl ContentDigest {
     pub fn of(bytes: &[u8]) -> Self {
         Self(format!(
             "sha256:{}",
-            crate::domain::findings::sha256_hex(bytes)
+            crate::findings::sha256_hex(bytes)
         ))
     }
 
