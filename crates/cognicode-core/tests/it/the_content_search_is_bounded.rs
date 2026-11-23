@@ -37,7 +37,7 @@ use cognicode_core::infrastructure::verification::RustVerifier;
 use cognicode_core::interface::mcp::handlers::{HandlerContext, handle_search_content};
 use cognicode_core::interface::mcp::schemas::SearchContentInput;
 use cognicode_core::interface::mcp::security::InputValidator;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -74,10 +74,10 @@ fn workspace(count: usize) -> (tempfile::TempDir, PathBuf) {
 
 /// The service the product gives this workspace, with the index the policy
 /// grants it.
-fn service_over(root: &PathBuf) -> Arc<FileOperationsService> {
+fn service_over(root: &Path) -> Arc<FileOperationsService> {
     let service = FileOperationsService::new(
         root.to_string_lossy().to_string(),
-        Arc::new(InputValidator::new().with_workspace(vec![root.clone()])),
+        Arc::new(InputValidator::new().with_workspace(vec![root.to_path_buf()])),
         Arc::new(RustVerifier::new()),
         Arc::new(TreeSitterSyntaxAnalysis::new()),
     );
