@@ -11,7 +11,7 @@
 //! a consumer that is told "a call could not be tied" without knowing
 //! which one cannot do anything with the fact.
 
-use crate::domain::aggregates::call_graph::SymbolId;
+use crate::aggregates::call_graph::SymbolId;
 
 /// A call, as the reader saw it.
 #[derive(Debug, Clone, PartialEq, Eq)]

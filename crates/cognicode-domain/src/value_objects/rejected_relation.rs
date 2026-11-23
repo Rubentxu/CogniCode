@@ -10,14 +10,14 @@
 //! joins, what kind of relation it is, and what the repository said
 //! when it refused.
 //!
-//! It is not a [`PendingReference`](crate::domain::value_objects::PendingReference):
+//! It is not a [`PendingReference`](crate::value_objects::PendingReference):
 //! that one is a reference whose far end could not be *identified*,
 //! and this one is a relation whose ends are known and that the
 //! repository still did not take. Two different holes, two different
 //! names.
 
-use crate::domain::aggregates::call_graph::SymbolId;
-use crate::domain::value_objects::DependencyType;
+use crate::aggregates::call_graph::SymbolId;
+use crate::value_objects::DependencyType;
 use serde::{Deserialize, Serialize};
 
 /// A relation the repository refused to attach.
