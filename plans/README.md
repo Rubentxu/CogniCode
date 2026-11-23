@@ -22,6 +22,14 @@ honor its STOP conditions, and update your row when done.
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale — finding fixed independently or approach abandoned)
 
+## Superseded plans (012-021)
+
+Plans 012 to 021, and `cognicode-capability-readiness-assessment-2026-07-29.md`,
+describe the Explorer frontend that now lives in the `cognicode-explorer`
+repository. Its tree was removed from this repository on 2026-11-23
+(CGH-212.01), so the paths those plans name no longer exist here and they are
+provenance, not instructions executable against this repository.
+
 ## Dependency notes
 
 - 007 requires 001 because sandbox must compile before main.rs can be refactored
