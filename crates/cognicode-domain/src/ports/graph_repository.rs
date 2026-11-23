@@ -26,12 +26,12 @@
 //! preserves `Send + Sync` and all method signatures verbatim; only the
 //! calling convention changed from sync `fn` to `async fn` with `#[async_trait]`.
 
-use crate::domain::aggregates::SymbolId;
-use crate::domain::aggregates::generic_graph::{GraphEdge, GraphNode, NodeId};
-use crate::domain::example_block::ExampleBlock;
-use crate::domain::ports::graph_error::GraphResult;
-use crate::domain::value_objects::edge_kind::EdgeKind;
-use crate::domain::value_objects::node_kind::NodeKind;
+use crate::aggregates::SymbolId;
+use crate::aggregates::generic_graph::{GraphEdge, GraphNode, NodeId};
+use crate::example_block::ExampleBlock;
+use crate::ports::graph_error::GraphResult;
+use crate::value_objects::edge_kind::EdgeKind;
+use crate::value_objects::node_kind::NodeKind;
 
 use async_trait::async_trait;
 

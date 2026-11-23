@@ -2,7 +2,7 @@
 //!
 //! The capability — reading the properties of a node — did not leave the
 //! core: it is the synchronous
-//! [`node_properties`](crate::domain::traits::graph_query_port::GraphQueryPort::node_properties)
+//! [`node_properties`](crate::traits::graph_query_port::GraphQueryPort::node_properties)
 //! of the graph query port. What changed is the *name* of the async port
 //! that carried it for the consumers that had one.
 //!
@@ -13,7 +13,7 @@
 
 use async_trait::async_trait;
 
-use crate::domain::aggregates::SymbolId;
+use crate::aggregates::SymbolId;
 use std::collections::HashMap;
 
 /// Async port for reading node properties (ownership attribution).

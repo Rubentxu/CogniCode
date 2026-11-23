@@ -25,13 +25,13 @@
 
 use async_trait::async_trait;
 
-use crate::domain::ports::manifest_store::ScanManifest;
-use crate::domain::ports::report_store::ReportSummary;
-use crate::domain::value_objects::{RevisionId, WorkspaceId};
+use crate::ports::manifest_store::ScanManifest;
+use crate::ports::report_store::ReportSummary;
+use crate::value_objects::{RevisionId, WorkspaceId};
 
 // GraphDelta types — gated multimodal
 #[cfg(feature = "multimodal")]
-use crate::domain::aggregates::generic_graph::{GraphEdge, GraphNode, NodeId};
+use crate::aggregates::generic_graph::{GraphEdge, GraphNode, NodeId};
 
 // ---------------------------------------------------------------------------
 // Domain delta types
@@ -89,7 +89,7 @@ pub trait IngestCommitPort: Send + Sync {
         graph: GraphDelta,
         manifest: ManifestDelta,
         report: ReportIntent,
-    ) -> Result<crate::domain::value_objects::RevisionId, CommitError>;
+    ) -> Result<crate::value_objects::RevisionId, CommitError>;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,13 +104,13 @@ pub trait IngestCommitPort: Send + Sync {
 #[derive(Debug, thiserror::Error)]
 pub enum CommitError {
     #[error("graph stage error: {0}")]
-    Graph(#[from] crate::domain::ports::graph_error::GraphError),
+    Graph(#[from] crate::ports::graph_error::GraphError),
 
     #[error("manifest stage error: {0}")]
-    Manifest(#[from] crate::domain::ports::manifest_store::ManifestError),
+    Manifest(#[from] crate::ports::manifest_store::ManifestError),
 
     #[error("report stage error: {0}")]
-    Report(#[from] crate::domain::ports::report_store::ReportError),
+    Report(#[from] crate::ports::report_store::ReportError),
 }
 
 // ---------------------------------------------------------------------------

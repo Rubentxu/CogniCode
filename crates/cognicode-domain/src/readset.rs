@@ -18,7 +18,7 @@
 //! - No external persistence — finalization hands the owned [`ReadSet`] to
 //!   the caller; persistence adapter is a future-cycle concern.
 
-use crate::domain::kernel_ids::FactId;
+use crate::kernel_ids::FactId;
 use std::collections::HashSet;
 use std::num::NonZeroUsize;
 

@@ -10,7 +10,7 @@
 
 use async_trait::async_trait;
 
-use crate::domain::value_objects::{Space, SpaceId};
+use crate::value_objects::{Space, SpaceId};
 
 /// Port for federation space persistence.
 #[async_trait]
