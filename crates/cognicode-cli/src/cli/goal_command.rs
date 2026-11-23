@@ -11,6 +11,8 @@
 //! que se ejecuta es la misma implementación que ejecuta el MCP.
 
 use clap::{CommandFactory, FromArgMatches};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::cli::commands::{Cli, CommandExecutor, Format};
 use crate::cli::result::CommandOutput;
@@ -124,9 +126,21 @@ impl CommandExecutor {
         format: Format,
     ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
         let values = crate::cli::goals_clap::arguments_from_matches(goal, arguments);
-        let context = cognicode_core::interface::goals::GoalEnvironment::new(workspace, cache_root);
-        let answer = (goal.run)(&context, &values)
-            .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
+        let answer = if goal.name == "pack" && values.get("mode").is_some() {
+            run_cancellable_goal(
+                goal.run,
+                values.clone(),
+                workspace,
+                cache_root,
+                tokio::signal::ctrl_c(),
+            )
+            .await?
+        } else {
+            let context =
+                cognicode_core::interface::goals::GoalEnvironment::new(workspace, cache_root);
+            (goal.run)(&context, &values)
+                .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?
+        };
 
         let text = match format {
             // El mismo sobre que el MCP publica: el dueño del sobre es el
@@ -148,5 +162,121 @@ impl CommandExecutor {
             Format::Text => (goal.render)(&answer),
         };
         Ok(CommandOutput::rendered(format!("{text}\n")))
+    }
+}
+
+async fn run_cancellable_goal<F>(
+    run: fn(
+        &cognicode_core::interface::goals::GoalEnvironment,
+        &serde_json::Value,
+    ) -> Result<serde_json::Value, String>,
+    values: serde_json::Value,
+    workspace: &std::path::Path,
+    cache_root: Option<&std::path::Path>,
+    signal: F,
+) -> Result<serde_json::Value, Box<dyn std::error::Error>>
+where
+    F: std::future::Future<Output = std::io::Result<()>> + Send + 'static,
+{
+    let cancellation = Arc::new(AtomicBool::new(false));
+    let worker_cancellation = Arc::clone(&cancellation);
+    let workspace = workspace.to_path_buf();
+    let cache_root = cache_root.map(std::path::Path::to_path_buf);
+    let mut task = tokio::task::spawn_blocking(move || {
+        let context = cognicode_core::interface::goals::GoalEnvironment::new(
+            &workspace,
+            cache_root.as_deref(),
+        )
+        .with_cancellation(&worker_cancellation);
+        run(&context, &values)
+    });
+    tokio::select! {
+        biased;
+        signal = cancel_on_signal(Arc::clone(&cancellation), signal) => {
+            signal?;
+            task.await
+                .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?
+                .map_err(|error| -> Box<dyn std::error::Error> { error.into() })
+        }
+        result = &mut task => result
+            .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?
+            .map_err(|error| -> Box<dyn std::error::Error> { error.into() }),
+    }
+}
+
+async fn cancel_on_signal<F>(cancellation: Arc<AtomicBool>, signal: F) -> std::io::Result<()>
+where
+    F: std::future::Future<Output = std::io::Result<()>>,
+{
+    signal.await?;
+    cancellation.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cli_signal_cancels_pack_and_matches_mcp_at_the_same_point() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        std::fs::create_dir_all(workspace.path().join("src")).expect("src");
+        std::fs::write(
+            workspace.path().join("src/lib.rs"),
+            "pub fn run() { helper(); }\npub fn helper() {}\n",
+        )
+        .expect("source");
+        let goal = cognicode_core::interface::goals::find("pack").expect("pack goal");
+        let request = serde_json::json!({
+            "symbols": ["run"],
+            "mode": "diagnose",
+            "expansion": "always"
+        });
+
+        let cli_answer =
+            run_cancellable_goal(goal.run, request.clone(), workspace.path(), None, async {
+                Ok(())
+            })
+            .await
+            .expect("CLI goal response");
+        let cancellation = Arc::new(AtomicBool::new(true));
+        let mcp_context = cognicode_core::interface::mcp::handlers::HandlerContext::builder()
+            .with_working_dir(workspace.path())
+            .with_cancellation_token(cancellation)
+            .build();
+        let mcp_answer = cognicode_core::interface::mcp::handlers::goal::handle_goal(
+            &mcp_context,
+            goal,
+            request,
+        )
+        .await
+        .expect("MCP goal response");
+
+        assert_eq!(
+            cli_answer["adaptive"]["expansion"]["status"],
+            mcp_answer["adaptive"]["expansion"]["status"]
+        );
+        let selected_ids = |answer: &serde_json::Value| {
+            answer["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| item["id"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(selected_ids(&cli_answer), selected_ids(&mcp_answer));
+        assert_eq!(cli_answer["adaptive"]["expansion"]["status"], "cancelled");
+        assert_eq!(cli_answer["items"].as_array().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn cli_signal_sets_the_shared_cancellation_flag() {
+        let cancellation = Arc::new(AtomicBool::new(false));
+
+        cancel_on_signal(Arc::clone(&cancellation), async { Ok(()) })
+            .await
+            .unwrap();
+
+        assert!(cancellation.load(Ordering::SeqCst));
     }
 }
