@@ -52,7 +52,7 @@ pub mod replay;
 pub mod report;
 pub mod split;
 
-#[cfg(all(test, feature = "evidence-kernel"))]
+#[cfg(test)]
 #[path = "historical_replay_tests.rs"]
 mod historical_replay_tests;
 

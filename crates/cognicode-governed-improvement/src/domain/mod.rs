@@ -5,14 +5,7 @@
 //! `cognicode-core` so the intra-loop paths stay stable.
 
 pub use cognicode_core::domain::{
-    architecture,
-    evidence_kernel,
-    execution,
-    findings,
-    kernel_ids,
-    naming,
-    readset,
-    value_objects,
+    architecture, evidence_kernel, execution, findings, kernel_ids, naming, readset, value_objects,
 };
 
 pub mod ai;
