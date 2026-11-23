@@ -24,8 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
 
-use crate::application::services::analysis_service::TreeState;
-use crate::infrastructure::graph::source_files::inventory;
+use crate::infrastructure::graph::source_files::{inventory, tree_state};
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, coverage_of_inventory, tree_basis};
@@ -83,7 +82,7 @@ pub fn context(input: &ContextInput, workspace: &Path) -> GoalContext {
     // Un solo recorrido, y de él sale todo lo que contesta este goal: los
     // ficheros que leyó, los agujeros que dejó y el digest que lo fecha.
     let inventory = inventory(workspace);
-    let tree = TreeState::of(&inventory);
+    let tree = tree_state(&inventory);
     let files = inventory.source_files().count();
     let languages: Vec<String> = detect_languages(workspace)
         .iter()

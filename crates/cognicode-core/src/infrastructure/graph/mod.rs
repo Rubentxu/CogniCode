@@ -57,6 +57,7 @@ pub use package::ManifestHole;
 pub(crate) mod pending;
 pub mod per_file_graph;
 mod pet_graph_store;
+pub mod project_graph;
 pub mod projection_cache;
 /// What the last build already proved, and what a change invalidates.
 pub mod reuse;

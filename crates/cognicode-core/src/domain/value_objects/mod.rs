@@ -12,6 +12,7 @@ pub mod edge_metadata;
 pub mod edge_weight;
 pub mod file_manifest;
 pub mod file_time;
+pub mod identifier_occurrence;
 pub mod language;
 pub mod lexical_path;
 pub mod location;
@@ -26,6 +27,7 @@ pub mod snapshot_key;
 pub mod source_range;
 pub mod symbol_delta;
 pub mod symbol_kind;
+pub mod symbol_location;
 pub mod symbol_search;
 pub mod target_resolution;
 pub mod traversal_direction;
@@ -53,6 +55,7 @@ pub use edge_kind::EdgeKind;
 pub use edge_metadata::EdgeMetadata;
 pub use edge_weight::EdgeWeight;
 pub use file_manifest::{FileEntry, FileManifest};
+pub use identifier_occurrence::IdentifierOccurrence;
 pub use language::{Language, LanguageSymbols, MacroCallShape, NameRule};
 pub use location::{
     Location, PUBLISHED_COLUMN_BASE, PUBLISHED_LINE_BASE, published_column, published_line,
@@ -70,6 +73,7 @@ pub use snapshot_key::{
 pub use source_range::SourceRange;
 pub use symbol_delta::{SymbolCount, SymbolDelta, symbol_delta};
 pub use symbol_kind::SymbolKind;
+pub use symbol_location::SymbolLocation;
 pub use symbol_search::SymbolSearchQuery;
 pub use target_resolution::TargetResolution;
 pub use traversal_direction::TraversalDirection;
