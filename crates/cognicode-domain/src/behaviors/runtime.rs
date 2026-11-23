@@ -45,9 +45,7 @@ use crate::budgets::{self, BudgetAuthorizer, BudgetExhausted, BudgetState};
 use crate::execution::ExecutionContext;
 use crate::intelligence_log::event::{EventTime, IntelligenceEvent, NewIntelligenceEvent};
 use crate::intelligence_log::kind::{ActorRef, EventKind, EventKinds};
-use crate::intelligence_log::payload::{
-    BoundedEventPayload, EventPayloadRef, PayloadError,
-};
+use crate::intelligence_log::payload::{BoundedEventPayload, EventPayloadRef, PayloadError};
 use crate::intelligence_log::store::{EventStoreError, IntelligenceEventStore};
 use crate::kernel_ids::{EntityId, EventId, SnapshotId};
 
