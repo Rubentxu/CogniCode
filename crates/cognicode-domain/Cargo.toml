@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license = "MIT OR Apache-2.0"
+# Not a shipped surface yet: the build script reaches the core's by path, so
+# `cargo package` refuses the crate. The published surface stays
+# `cognicode_core::domain` until the packaging unit lands.
+publish = false
 repository.workspace = true
 homepage.workspace = true
 rust-version.workspace = true

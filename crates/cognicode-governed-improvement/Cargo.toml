@@ -2,6 +2,8 @@
 name = "cognicode-governed-improvement"
 description = "The governed-improvement loop, outside cognicode-core"
 version.workspace = true
+# The loop runs inside this workspace; it is not a surface for anyone else.
+publish = false
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
