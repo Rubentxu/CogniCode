@@ -65,10 +65,7 @@ pub struct ContentDigest(String);
 impl ContentDigest {
     /// The digest of `bytes`.
     pub fn of(bytes: &[u8]) -> Self {
-        Self(format!(
-            "sha256:{}",
-            crate::findings::sha256_hex(bytes)
-        ))
+        Self(format!("sha256:{}", crate::findings::sha256_hex(bytes)))
     }
 
     /// Parse a `sha256:<64 hex>` digest.

@@ -59,11 +59,7 @@ pub trait Parser<Tree = ()>: Send + Sync {
 /// survives for a scanner that walks no tree.
 pub trait AstScanner<Tree = (), Node = ()>: Send + Sync {
     /// Traverses the AST starting from a node and applies the visitor pattern.
-    fn scan<'a>(
-        &self,
-        root: &'a Tree,
-        source: &str,
-    ) -> ParseResult<Vec<ScannedNode<'a>>>;
+    fn scan<'a>(&self, root: &'a Tree, source: &str) -> ParseResult<Vec<ScannedNode<'a>>>;
 
     /// Finds all nodes of a specific type in the AST.
     fn find_nodes_by_type<'a>(

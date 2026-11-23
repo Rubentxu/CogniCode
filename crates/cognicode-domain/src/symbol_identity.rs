@@ -200,9 +200,7 @@ pub fn default_provider_for_tool(tool: &str) -> &'static str {
 ///
 /// `default_provider_for_tool` names the chain; this names the link that
 /// served, so an agent can tell a language-server answer from a heuristic one.
-pub fn provider_for_tier(
-    tier: crate::traits::code_intelligence::PrecisionTier,
-) -> &'static str {
+pub fn provider_for_tier(tier: crate::traits::code_intelligence::PrecisionTier) -> &'static str {
     use crate::traits::code_intelligence::PrecisionTier::*;
     match tier {
         S0 => "tree-sitter",
