@@ -82,6 +82,162 @@ fn a_rust_homonym_is_ambiguous_and_its_id_resolves_with_evidence() {
 }
 
 #[test]
+fn structured_response_obeys_its_complete_byte_budget() {
+    let dir = rust_project();
+    let answer = run_pack(dir.path(), json!({"symbols": ["run"]})).unwrap();
+    let bytes = serde_json::to_vec(&answer).unwrap().len();
+    assert!(
+        bytes <= DEFAULT_MAX_RESPONSE_BYTES,
+        "{bytes} bytes: {answer}"
+    );
+    assert!(
+        answer["items"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty())
+    );
+    assert_eq!(answer["response_budget"]["used_bytes"], bytes);
+    assert_eq!(
+        answer["response_budget"]["limit_bytes"],
+        DEFAULT_MAX_RESPONSE_BYTES
+    );
+
+    let refusal = run_pack(
+        dir.path(),
+        json!({"symbols": ["run"], "max_response_bytes": 10}),
+    )
+    .unwrap_err();
+    assert!(refusal.contains("max_response_bytes"), "{refusal}");
+}
+
+#[test]
+fn the_byte_cap_never_loweres_the_budget_the_caller_asked_for() {
+    let dir = rust_project();
+    let answer = run_pack(dir.path(), json!({"symbols": ["run"], "max_tokens": 1500}))
+        .expect("a default-sized pack is not refused by its byte cap");
+    assert_eq!(
+        answer["budget"]["limit"], 1500,
+        "the byte cap rewritten the token budget of the caller: {answer}"
+    );
+    assert!(!answer["items"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn a_response_over_its_cap_refuses_with_the_size_it_measured() {
+    let dir = rust_project();
+    let answer = run_pack(dir.path(), json!({"symbols": ["run"]})).unwrap();
+    let bytes = serde_json::to_vec(&answer).unwrap().len();
+
+    let refusal = run_pack(
+        dir.path(),
+        json!({"symbols": ["run"], "max_response_bytes": 1}),
+    )
+    .expect_err("a pack of two symbols does not fit in one byte");
+    assert!(
+        refusal.contains("over its max_response_bytes of 1"),
+        "the refusal did not name the cap it was measured against: {refusal}"
+    );
+    assert!(
+        refusal.contains("no response is returned"),
+        "the refusal did not say it returned nothing: {refusal}"
+    );
+    let measured = refusal
+        .split("the pack response is ")
+        .nth(1)
+        .and_then(|rest| rest.split(" bytes").next())
+        .and_then(|size| size.parse::<usize>().ok())
+        .unwrap_or_else(|| panic!("the refusal did not name the size it measured: {refusal}"));
+    // The refusal names the size of the payload it is holding back. The only
+    // thing that differs between the two answers is how many digits the cap
+    // and the measurement are written with, so the number must sit within a
+    // few bytes of the answer the default cap returned - an invented or a
+    // stale size would not.
+    assert!(
+        measured.abs_diff(bytes) <= 8,
+        "the refusal measured {measured} bytes over an answer of {bytes}: {refusal}"
+    );
+
+    let under = run_pack(
+        dir.path(),
+        json!({"symbols": ["run"], "max_response_bytes": bytes + 64}),
+    )
+    .unwrap();
+    assert_eq!(
+        under["response_budget"]["limit_bytes"],
+        bytes + 64,
+        "a cap of the caller's own is not the one the answer reports: {under}"
+    );
+    assert_eq!(under["budget"]["limit"], DEFAULT_MAX_TOKENS);
+}
+
+/// The default cap is a bound on a runaway answer, not a second budget that
+/// binds an ordinary one: every symbol of a two-file project, asked for by
+/// name at the default token budget, is delivered under it.
+#[test]
+fn the_default_cap_holds_a_default_request_over_every_symbol() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut first = String::new();
+    let mut second = String::new();
+    for index in 0..6 {
+        first.push_str(&format!(
+            "pub fn parse_{index}(input: &str) -> u32 {{\n    input.len() as u32 + {index}\n}}\n\n"
+        ));
+        second.push_str(&format!(
+            "pub fn render_{index}(value: u32) -> String {{\n    format!(\"{{value}} #{index}\")\n}}\n\n"
+        ));
+    }
+    write(dir.path(), "src/a.rs", &first);
+    write(dir.path(), "src/b.rs", &second);
+
+    let symbols: Vec<String> = (0..6).map(|index| format!("parse_{index}")).collect();
+    let answer = run_pack(dir.path(), json!({"symbols": symbols, "intent": "parse"}))
+        .expect("a default request must not be refused by the default byte cap");
+    let bytes = serde_json::to_vec(&answer).unwrap().len();
+    assert!(
+        bytes <= DEFAULT_MAX_RESPONSE_BYTES,
+        "a default request measured {bytes} bytes over a cap of {DEFAULT_MAX_RESPONSE_BYTES}: \
+         the cap binds ordinary answers"
+    );
+}
+
+#[test]
+fn the_default_cap_holds_the_ambiguity_of_the_repo_corpus() {
+    // The default cap is measured against the repo's own corpus, not against
+    // a guess: the corpus declares one name 51 times, and the answer that
+    // names the ambiguity carries one absolute-path id per homonym. It is the
+    // largest answer the repo's own fixtures can produce.
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/massive_collision_corpus");
+    let answer = run_pack(&corpus, json!({"symbols": ["init"]}))
+        .expect("the default byte cap refuses the ambiguity of the repo's own corpus");
+    let bytes = serde_json::to_vec(&answer).unwrap().len();
+    assert!(
+        bytes <= DEFAULT_MAX_RESPONSE_BYTES,
+        "the ambiguity of the corpus measured {bytes} bytes over a cap of \
+         {DEFAULT_MAX_RESPONSE_BYTES}: the cap binds an ordinary answer"
+    );
+    let candidates = answer["ambiguities"][0]["candidates"].as_array().unwrap();
+    assert_eq!(
+        candidates.len(),
+        51,
+        "the corpus declares the name 51 times: {answer}"
+    );
+}
+
+#[test]
+fn response_size_measurement_converges_across_digit_boundary() {
+    let mut value = json!({
+        "padding": "",
+        "response_budget": {"used_bytes": 0}
+    });
+    let empty_size = serde_json::to_vec(&value).unwrap().len();
+    value["padding"] = Value::String("x".repeat(9_998 - empty_size));
+    assert_eq!(serde_json::to_vec(&value).unwrap().len(), 9_998);
+
+    let bounded = bounded_response(value, 10_100).unwrap();
+    let final_size = serde_json::to_vec(&bounded).unwrap().len();
+    assert_eq!(bounded["response_budget"]["used_bytes"], final_size);
+}
+
+#[test]
 fn the_text_the_budget_measured_is_the_text_the_goal_renders() {
     let dir = rust_project();
     let answer = run_pack(dir.path(), json!({"intent": "parse", "max_tokens": 400})).unwrap();
@@ -453,6 +609,30 @@ mod adaptive {
 
         assert!(answer.get("adaptive").is_none(), "{answer}");
         assert!(!render(&answer).contains("selection: mode="));
+    }
+
+    #[test]
+    fn default_byte_budget_keeps_adaptive_items_usable() {
+        let dir = chain_project();
+        let answer = run_pack(
+            dir.path(),
+            json!({"symbols": ["decode"], "mode": "diagnose"}),
+        )
+        .unwrap();
+
+        assert!(!answer["items"].as_array().unwrap().is_empty(), "{answer}");
+        assert_eq!(answer["adaptive"]["policy"]["mode"], "diagnose");
+        assert!(
+            answer["selection"]["retrieval"]
+                .as_str()
+                .is_some_and(|text| text.contains("personalized PageRank")),
+            "the byte cap rewrote how the selection says it was found: {}",
+            answer["selection"]["retrieval"]
+        );
+        assert!(
+            serde_json::to_vec(&answer).unwrap().len() <= DEFAULT_MAX_RESPONSE_BYTES,
+            "{answer}"
+        );
     }
 
     #[test]

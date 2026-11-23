@@ -18,11 +18,23 @@
 //!   certain that count is. Without a configured tokenizer the count is an
 //!   upper bound that is never called exact.
 //!
-//! ## What the budget measures
+//! ## What the budgets measure
 //!
-//! The text that `--format text` prints, header and trailer included. The
-//! structured answer carries the same items with their evidence fields and
-//! is not measured; the budget says so in `scope`.
+//! Two budgets, two payloads, neither derived from the other. `max_tokens`
+//! bounds the rendered text the way the renderer has always bounded it.
+//! `max_response_bytes` bounds the complete serialized answer, which is the
+//! larger of the two: the same items carry their ids, digests and evidence
+//! fields, and the envelope carries the reports around them.
+//!
+//! A response over its cap is refused with the size it measured. The pack
+//! never answers a request by quietly lowering the caller's own token budget:
+//! an answer with fewer symbols than the caller asked for, under a budget the
+//! caller never named, would be a different answer wearing the old answer's
+//! numbers.
+//!
+//! The default byte cap is measured, not chosen: the instrument that measures
+//! it is `scripts/measure/pack_response_bytes.py`, and the constant below says
+//! what it measured.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -57,6 +69,18 @@ use self::navigation::{OpenGaps, navigation_of};
 /// The budget a pack gets when the caller names none.
 pub const DEFAULT_MAX_TOKENS: u64 = 2000;
 
+/// Maximum serialized size of a goal-pack response when the caller names none.
+///
+/// The default is measured, not guessed. `scripts/measure/pack_response_bytes.py`
+/// measures the complete serialized answer over the repo's own fixtures and
+/// over the source tree of the core crate: the envelope alone costs about
+/// 3.5 KB, an ordinary default request costs about 13 KB, and the largest
+/// default request measured is 67,006 bytes — the answer to a name that 354
+/// symbols declare, where the ambiguity report carries one absolute-path id
+/// per homonym. 128 KiB is the smallest power of two that holds that
+/// measurement; 64 KiB does not.
+pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 131_072;
+
 /// The largest budget a caller can ask for.
 pub const MAX_TOKENS_LIMIT: u64 = 200_000;
 
@@ -76,6 +100,12 @@ pub struct PackInput {
     /// answer names. Defaults to 2000.
     #[serde(default)]
     pub max_tokens: Option<u64>,
+    /// Maximum bytes of the complete serialized structured answer. Defaults
+    /// to 131072. A pack that cannot fit is refused with the size it measured;
+    /// the answer is never shrunk to fit a cap the selection was not asked to
+    /// meet.
+    #[serde(default)]
+    pub max_response_bytes: Option<usize>,
     /// The tokenizer to count with. Only `lexical-v1` is shipped and its
     /// count is exact for itself; without it the count is a declared upper
     /// bound, never an exact count.
@@ -129,6 +159,18 @@ pub struct PackInput {
     /// on how far it got, so it is not reproducible.
     #[serde(default)]
     pub time_ms: Option<u64>,
+}
+
+/// Measured boundary for the complete structured response.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+pub struct ResponseBudgetReport {
+    /// The limit this answer was measured against, in bytes.
+    pub limit_bytes: usize,
+    /// The size of the complete serialized answer, including this report.
+    pub used_bytes: usize,
+    /// What was measured: `serialized_goal_pack` is the structured answer,
+    /// never the rendered text the `budget` report counts.
+    pub scope: String,
 }
 
 /// How much of the candidate list a page delivered.
@@ -264,6 +306,8 @@ pub struct GoalPack {
     pub semantic_coverage: SemanticCoverage,
     /// The budget and what the rendered text costs.
     pub budget: BudgetReport,
+    /// The byte limit and measured size of this complete serialized response.
+    pub response_budget: ResponseBudgetReport,
     /// The snapshot the pack is frozen on.
     pub snapshot: SnapshotInfo,
     /// The way on: what expanding each delivered symbol reaches, and an
@@ -564,6 +608,13 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         basis: graph_basis(workspace, &built),
         change: change_report,
         adaptive: built_pack.adaptive,
+        response_budget: ResponseBudgetReport {
+            limit_bytes: input
+                .max_response_bytes
+                .unwrap_or(DEFAULT_MAX_RESPONSE_BYTES),
+            used_bytes: 0,
+            scope: "serialized_goal_pack".to_string(),
+        },
     })
 }
 
@@ -586,9 +637,34 @@ fn measure_label(kind: &MeasureKind) -> String {
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
     let input: PackInput = serde_json::from_value(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `pack` are not valid: {error}"))?;
+    let limit = input
+        .max_response_bytes
+        .unwrap_or(DEFAULT_MAX_RESPONSE_BYTES);
     let answer = pack(ctx, &input)?;
-    serde_json::to_value(answer)
-        .map_err(|error| format!("the answer of the goal `pack` is not serialisable: {error}"))
+    let value = serde_json::to_value(answer)
+        .map_err(|error| format!("the answer of the goal `pack` is not serialisable: {error}"))?;
+    bounded_response(value, limit)
+}
+
+/// The answer bounded by its own measured size.
+///
+/// `used_bytes` is part of the payload it measures, so the size is written
+/// and re-measured until the number describes the bytes it lives in.
+fn bounded_response(mut value: Value, limit: usize) -> Result<Value, String> {
+    loop {
+        let serialized = serde_json::to_vec(&value).map_err(|error| error.to_string())?;
+        let used = serialized.len();
+        if value["response_budget"]["used_bytes"].as_u64() == Some(used as u64) {
+            if used > limit {
+                return Err(format!(
+                    "the pack response is {used} bytes, over its max_response_bytes of {limit}: \
+                     raise `max_response_bytes` or lower `max_tokens`; no response is returned"
+                ));
+            }
+            return Ok(value);
+        }
+        value["response_budget"]["used_bytes"] = Value::from(used);
+    }
 }
 
 /// The answer of the goal `pack` as text.
