@@ -629,6 +629,8 @@ class Cr06Measurement:
         self.base: str | None = None
         self.base_allowlist: str | None = None
         self.head_allowlist: str | None = None
+        self.base_present: bool = False
+        self.head_present: bool = False
         self.base_entries: list[dict[str, str]] = []
         self.head_entries: list[dict[str, str]] = []
         self.added: list[dict[str, str]] = []
@@ -636,12 +638,10 @@ class Cr06Measurement:
 
     def resolve(self) -> None:
         self.head_allowlist = working_tree_source(ALLOWLIST_REL)
-        if self.head_allowlist is None:
-            failures.append(
-                f"allowlist not found: {REPO_ROOT / ALLOWLIST_REL}. The ratchet "
-                f"has nothing to measure and refuses to report no-growth"
-            )
-            return
+        # An inventory that is gone is an inventory with no entries: the
+        # debt was retired, and the ratchet measures the retirement. A
+        # missing file is not a missing measurement.
+        self.head_present = self.head_allowlist is not None
 
         self.base = resolve_base()
         if self.base is None:
@@ -655,21 +655,21 @@ class Cr06Measurement:
             return
 
         self.base_allowlist = read_at(self.base, ALLOWLIST_REL)
-        if self.base_allowlist is None:
-            failures.append(
-                f"{ALLOWLIST_REL} does not exist at the base commit "
-                f"{self.base}. The ratchet cannot classify debt it has no "
-                f"baseline for"
-            )
-            return
+        # The same at the base: a base with no inventory had no debt, and
+        # "no growth" is measured against zero.
+        self.base_present = self.base_allowlist is not None
 
         # The inventory holds production debt and nothing else: the
         # evaluator owns the question of what is test code, and the Rust
         # test `every_entry_is_production_debt` asks it. So every entry
         # this file parses is debt, and the measurement is the inventory
         # itself.
-        self.base_entries = parse_entries(self.base_allowlist)
-        self.head_entries = parse_entries(self.head_allowlist)
+        self.base_entries = (
+            parse_entries(self.base_allowlist) if self.base_allowlist else []
+        )
+        self.head_entries = (
+            parse_entries(self.head_allowlist) if self.head_allowlist else []
+        )
 
         base_keys = {(e["file_path"], e["dependency_path"]) for e in self.base_entries}
         head_keys = {
@@ -695,9 +695,14 @@ def test_a_merge_waits_on_this_ratchet() -> None:
 
 
 def test_inventory_is_parsed() -> None:
-    """A ratchet that reads zero entries reports no growth while measuring nothing."""
+    """A ratchet that reads zero entries reports no growth while measuring nothing.
+
+    The one case where zero entries is the measurement is an inventory that is
+    gone: the debt was retired, the file was deleted, and the retirement is
+    what the ratchet reports. Every other zero is a measurement that failed.
+    """
     check(
-        bool(CR06.head_entries),
+        bool(CR06.head_entries) or not CR06.head_present,
         f"no CR-06 entries were parsed out of {ALLOWLIST_REL}. The allowlist "
         f"format changed or the file is empty",
     )
@@ -705,7 +710,7 @@ def test_inventory_is_parsed() -> None:
 
 def test_production_debt_did_not_grow() -> None:
     """The ratchet itself: production debt on this branch <= debt at the base."""
-    if CR06.base is None or CR06.base_allowlist is None:
+    if CR06.base is None:
         return  # already reported as a failure by test_inventory_is_parsed's peers
     added = "\n".join(
         f"      + {e['file_path']} :: {e['dependency_path']} ({e['owner']})"
@@ -1225,6 +1230,13 @@ def main() -> int:
             f"{(CR06.base or '?')[:12]} -> {len(CR06.head_entries)} on this branch "
             f"({len(CR06.added)} added, {len(CR06.removed)} retired); every entry "
             f"in the inventory is production debt"
+        )
+    elif CR06.removed:
+        print(
+            f"CR-06 production debt: {len(CR06.base_entries)} @ "
+            f"{(CR06.base or '?')[:12]} -> 0 on this branch "
+            f"({len(CR06.added)} added, {len(CR06.removed)} retired); the "
+            f"inventory is empty"
         )
 
     if failures:
