@@ -7,6 +7,7 @@
 
 pub mod adaptive;
 pub mod change;
+mod declaration_memo;
 pub mod detail;
 // The context delta: what a session keeps, and what changes when the tree
 // changes. It is gated by the evidence kernel because it resolves the

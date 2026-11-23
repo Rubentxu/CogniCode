@@ -117,6 +117,15 @@ impl AdaptiveReport {
             line.push_str(&format!(" ({})", self.expansion.reason));
         }
         let mut notes = vec![line];
+        if self.pool > self.reranked {
+            notes.push(format!(
+                "selection: {} of {} candidates are unranked: costed and re-ordered by value \
+                 per token only the best {}; the rest follow in value order and carry no priority",
+                self.pool - self.reranked,
+                self.pool,
+                self.reranked
+            ));
+        }
         if let Some(degraded) = &self.degraded_to {
             notes.push(format!("selection: degraded to {degraded} signals only"));
         }
