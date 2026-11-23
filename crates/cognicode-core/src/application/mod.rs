@@ -4,6 +4,7 @@
 //! domain logic and provide use case implementations.
 
 pub mod advisory_correlation;
+pub mod advisory_snapshot;
 pub mod architecture;
 pub mod artifact_sbom;
 pub mod behaviors;

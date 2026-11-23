@@ -294,3 +294,37 @@ fn an_updated_or_withdrawn_advisory_changes_the_verdict_without_touching_the_loc
         fixed.advisories.feed.digest
     );
 }
+
+#[test]
+fn a_fetched_snapshot_is_read_by_the_goal_unchanged_and_pinned_by_its_digest() {
+    use crate::application::advisory_snapshot::{FeedTransport, SnapshotRequest, fetch_snapshot};
+    struct Offline(Vec<u8>);
+    impl FeedTransport for Offline {
+        fn get(&self, _: &SnapshotRequest) -> Result<Vec<u8>, String> {
+            Ok(self.0.clone())
+        }
+    }
+    let repo = repository();
+    let archive = crate::application::advisory_snapshot::tests::zip(&[(
+        "RUSTSEC-2099-0001.json",
+        crate::application::advisory_snapshot::tests::RECORD_A,
+        true,
+    )]);
+    let request = SnapshotRequest::new("crates.io").expect("request");
+    let stored = fetch_snapshot(
+        &Offline(archive),
+        &request,
+        repo.path(),
+        PUBLISHED,
+        &FeedLimits::default(),
+    )
+    .expect("stored");
+    let mut args = input(Some("osv-crates.io.json"));
+    args.expected_digest = Some(stored.meta.digest.clone());
+
+    let answer = advisories_at(repo.path(), &args, PUBLISHED).expect("answer");
+
+    assert_eq!(state(&answer, "serde"), PackageState::Affected);
+    assert_eq!(answer.advisories.feed.status, FeedStatus::Usable);
+    assert!(answer.advisories.feed.pinned);
+}
