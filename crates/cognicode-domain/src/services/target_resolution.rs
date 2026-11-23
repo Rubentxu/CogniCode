@@ -33,8 +33,8 @@
 //! consumer could not tell a stable fact from an accident. Sorting by
 //! identity makes the answer stable.
 
-use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
-use crate::domain::value_objects::TargetResolution;
+use crate::aggregates::call_graph::{CallGraph, SymbolId};
+use crate::value_objects::TargetResolution;
 
 /// Resolves a name against the symbols of a graph.
 ///
@@ -117,8 +117,8 @@ fn decide(name: String, mut candidates: Vec<SymbolId>) -> TargetResolution {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::symbol::Symbol;
-    use crate::domain::value_objects::{Location, SymbolKind};
+    use crate::aggregates::symbol::Symbol;
+    use crate::value_objects::{Location, SymbolKind};
 
     /// A graph holding one symbol per `(file, name, line)`.
     fn graph_of(symbols: &[(&str, &str, u32)]) -> CallGraph {

@@ -9,8 +9,8 @@
 //! them here, so the build paths and the merge path cannot drift into
 //! different answers about what was refused.
 
-use crate::domain::aggregates::call_graph::SymbolId;
-use crate::domain::value_objects::{DependencyType, RejectedRelation};
+use crate::aggregates::call_graph::SymbolId;
+use crate::value_objects::{DependencyType, RejectedRelation};
 
 /// Offers every relation and returns the ones the graph refused to take.
 ///

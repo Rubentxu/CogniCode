@@ -10,7 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::domain::aggregates::{CallGraph, SymbolId};
+use crate::aggregates::{CallGraph, SymbolId};
 
 /// Service for detecting cycles in call graphs
 pub struct CycleDetector;
@@ -221,8 +221,8 @@ impl Cycle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::{CallGraph, Symbol};
-    use crate::domain::value_objects::{DependencyType, Location, SymbolKind};
+    use crate::aggregates::{CallGraph, Symbol};
+    use crate::value_objects::{DependencyType, Location, SymbolKind};
 
     /// The cycles are published in a deterministic order.
     ///

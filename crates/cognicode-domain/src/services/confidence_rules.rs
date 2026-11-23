@@ -25,7 +25,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::domain::value_objects::Provenance;
+use crate::value_objects::Provenance;
 
 /// How a call-graph edge was obtained.
 ///
