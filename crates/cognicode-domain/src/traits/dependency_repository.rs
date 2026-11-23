@@ -6,8 +6,8 @@
 
 use std::collections::HashSet;
 
-use crate::domain::aggregates::{CallGraph, Symbol, SymbolId};
-use crate::domain::value_objects::DependencyType;
+use crate::aggregates::{CallGraph, Symbol, SymbolId};
+use crate::value_objects::DependencyType;
 
 /// Repository for managing symbol dependencies
 pub trait DependencyRepository: Send + Sync {
@@ -63,8 +63,8 @@ pub trait DependencyRepository: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::{CallGraph, Symbol, SymbolId};
-    use crate::domain::value_objects::{DependencyType, Location, SymbolKind};
+    use crate::aggregates::{CallGraph, Symbol, SymbolId};
+    use crate::value_objects::{DependencyType, Location, SymbolKind};
     use std::collections::{HashMap, HashSet};
 
     struct MockDependencyRepository {

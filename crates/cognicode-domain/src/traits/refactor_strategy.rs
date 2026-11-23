@@ -5,9 +5,9 @@
 #![allow(dead_code)]
 
 #[allow(unused_imports)]
-use crate::domain::aggregates::Symbol;
-use crate::domain::aggregates::{Refactor, RefactorKind};
-use crate::domain::value_objects::Location;
+use crate::aggregates::Symbol;
+use crate::aggregates::{Refactor, RefactorKind};
+use crate::value_objects::Location;
 
 /// Strategy for performing refactoring operations
 pub trait RefactorStrategy: Send + Sync {
@@ -128,7 +128,7 @@ pub enum ValidationErrorCode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedEdits {
     /// The edits to apply
-    pub edits: Vec<crate::domain::aggregates::RefactorParameters>,
+    pub edits: Vec<crate::aggregates::RefactorParameters>,
     /// Files to modify
     pub files_to_modify: Vec<std::path::PathBuf>,
     /// Files to create
@@ -227,8 +227,8 @@ impl RefactorResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::{RefactorParameters, Symbol};
-    use crate::domain::value_objects::{Location, SymbolKind};
+    use crate::aggregates::{RefactorParameters, Symbol};
+    use crate::value_objects::{Location, SymbolKind};
 
     struct MockRefactorStrategy {
         validation_result: RefactorValidation,
