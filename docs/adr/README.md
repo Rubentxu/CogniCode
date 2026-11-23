@@ -64,6 +64,13 @@ This directory holds the architecture decision records (ADRs) for the CogniCode 
 | [ADR-067](./ADR-067-text-index-backend-comparison.md) | El índice de texto se queda en trigramas: un motor de búsqueda real, medido y descartado | EXECUTED | 2026-11-22 |
 | [ADR-068](./ADR-068-what-a-built-artifact-can-prove-offline.md) | What a built artifact can prove offline | ACCEPTED | 2026-11-21 |
 
+ADR-067 carries a companion document — [the published-API break
+inventory](./ADR-067-published-api-break-inventory.md) — which holds the
+break-by-break inventory (route, old and new signature, the commit that
+broke it, the consumer it breaks), the reachability breakdown with the
+module list of each cause, and the measured exposure of the two
+consumers that live outside this repository.
+
 ## Format
 
 Each ADR follows the standard structure:
