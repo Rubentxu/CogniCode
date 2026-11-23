@@ -9,6 +9,7 @@
 #   just test             → Ejecuta todos los tests
 #   just doc              → Abre la documentación
 #   just fmt-check        → Formato: cargo fmt --all --check (M0.7)
+#   just fast             → El carril de un minuto: fmt + contratos, veredicto en una línea
 #   just docs-check       → Auditoría de rustdoc: cargo doc --no-deps (M0.8 audit)
 #
 # ============================================================================
@@ -245,6 +246,18 @@ test-ignored:
 test-lifecycle:
     @echo "🧪 Running lifecycle tests..."
     bld rust cargo test -p cognicode-cli --bin cogh lifecycle -- --test-threads=1
+
+# ─── Fast lane ────────────────────────────────────────────────────────────────
+
+# The one-minute lane every merge has to pass: the format check and the
+# contract suite. Its last line is the verdict (`GATE fast PASS|FAIL <short
+# sha> <failed checks>`) and its exit code is that verdict; when something
+# fails, only the failing contracts are printed.
+#
+# It does NOT replace `just gate`: the gate is the background gate (an hour),
+# this one fits in a merge.
+fast:
+    bash scripts/ci/fast-gate.sh
 
 # ─── Docs ──────────────────────────────────────────────────────────────────────
 
