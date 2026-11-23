@@ -4,6 +4,7 @@
 
 use crate::domain::aggregates::refactor::{Refactor, RefactorKind, RefactorParameters};
 use crate::domain::aggregates::symbol::FunctionSignature;
+use crate::domain::safety::{OperationType, SafetyGate, SafetyOperation};
 use crate::domain::traits::refactor_strategy::{
     PreparedEdits, RefactorError, RefactorStrategy, RefactorValidation, ValidationError,
     ValidationErrorCode,
@@ -11,7 +12,6 @@ use crate::domain::traits::refactor_strategy::{
 use crate::domain::value_objects::{Location, SourceRange};
 use crate::infrastructure::parser::naming;
 use crate::infrastructure::parser::{Language, TreeSitterParser};
-use crate::infrastructure::safety::{OperationType, SafetyGate, SafetyOperation};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;

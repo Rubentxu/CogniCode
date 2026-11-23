@@ -27,6 +27,7 @@ use crate::application::services::usage_search::FileOccurrences;
 use crate::application::single_flight::SingleFlight;
 use crate::domain::aggregates::CallGraph;
 use crate::domain::aggregates::call_graph::SymbolId;
+use crate::domain::ports::community_detection::CommunityDetectionPort;
 use crate::domain::services::{ComplexityCalculator, CycleDetector};
 use crate::domain::value_objects::{Language, SymbolLocation};
 use std::path::{Path, PathBuf};
@@ -152,6 +153,12 @@ pub struct AnalysisService {
     freshness_oracle: std::sync::OnceLock<Arc<dyn crate::application::freshness::FreshnessOracle>>,
     /// The graph builds in progress, by tree: concurrent callers share one.
     graph_builds: SingleFlight<PathBuf, LoadedGraph, AppError>,
+    /// The capability that finds the communities of a graph.
+    ///
+    /// The service does not know which algorithm finds them: it asks
+    /// the port, and the port's adapter is named by the composition
+    /// root.
+    community_detection: Arc<dyn CommunityDetectionPort>,
 }
 
 impl AnalysisService {
@@ -175,12 +182,14 @@ impl AnalysisService {
     pub(crate) fn with_ports(
         graph_build: Arc<dyn GraphBuild>,
         graph_cache: Arc<dyn SharedGraph>,
+        community_detection: Arc<dyn CommunityDetectionPort>,
     ) -> Self {
         Self {
             complexity_calculator: ComplexityCalculator::new(),
             cycle_detector: CycleDetector::new(),
             graph_cache,
             graph_build,
+            community_detection,
             symbol_index: Mutex::new(std::collections::HashMap::new()),
             coverage_metrics: Mutex::new(None),
             last_build_report: Mutex::new(None),
@@ -944,7 +953,7 @@ impl AnalysisService {
         use crate::application::services::relation_candidates::CandidateFinder;
 
         let graph = self.get_project_graph();
-        CandidateFinder::find_candidates(&graph, symbol_id)
+        CandidateFinder::find_candidates(&graph, symbol_id, self.community_detection.as_ref())
     }
 
     /// Detects module-level dependencies and cycles in the call graph.

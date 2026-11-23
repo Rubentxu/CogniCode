@@ -1,13 +1,13 @@
 //! Rename Strategy - Strategy pattern implementation for rename refactoring
 
 use crate::domain::aggregates::refactor::{Refactor, RefactorKind, RefactorParameters, TextEdit};
+use crate::domain::safety::{OperationType, SafetyGate, SafetyOperation};
 use crate::domain::traits::refactor_strategy::{
     PreparedEdits, RefactorError, RefactorStrategy, RefactorValidation, ValidationError,
     ValidationErrorCode,
 };
 use crate::domain::value_objects::{Location, SourceRange};
 use crate::infrastructure::parser::TreeSitterParser;
-use crate::infrastructure::safety::{OperationType, SafetyGate, SafetyOperation};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;

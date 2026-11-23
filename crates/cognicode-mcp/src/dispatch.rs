@@ -223,6 +223,7 @@ pub async fn call_tool_handler_with_window(
                     cognicode_core::application::services::graph_insights::GraphInsightsService::analyze(
                         &graph,
                         projection.as_ref(),
+                        &cognicode_core::infrastructure::graph::analytics::community_detection::LabelPropagationDetection,
                     )
                         .health_score;
                     if let Some(m) = &metrics {

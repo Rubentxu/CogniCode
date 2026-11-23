@@ -68,6 +68,7 @@ pub mod snapshot_provider;
 /// The files a graph is built from, decided once: the builder and the
 /// manifest that says whether the graph is still fresh both ask this.
 pub mod source_files;
+pub mod source_inventory;
 mod strategy;
 mod symbol_index;
 
