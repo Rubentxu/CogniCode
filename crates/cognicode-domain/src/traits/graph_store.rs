@@ -10,9 +10,9 @@
 
 use std::sync::Arc;
 
-use crate::domain::aggregates::call_graph::CallGraph;
-use crate::domain::value_objects::CheckpointId;
-use crate::domain::value_objects::file_manifest::FileManifest;
+use crate::aggregates::call_graph::CallGraph;
+use crate::value_objects::CheckpointId;
+use crate::value_objects::file_manifest::FileManifest;
 
 /// Error type for graph store operations
 #[derive(Debug, thiserror::Error)]
@@ -122,10 +122,10 @@ pub trait GraphStore: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::aggregates::call_graph::CallGraph;
-    use crate::domain::aggregates::symbol::Symbol;
-    use crate::domain::value_objects::file_manifest::FileManifest;
-    use crate::domain::value_objects::{Location, SymbolKind};
+    use crate::aggregates::call_graph::CallGraph;
+    use crate::aggregates::symbol::Symbol;
+    use crate::value_objects::file_manifest::FileManifest;
+    use crate::value_objects::{Location, SymbolKind};
     use std::path::PathBuf;
     use std::sync::Mutex;
 

@@ -9,9 +9,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use super::symbol::Symbol;
-use crate::domain::events::GraphEvent;
-use crate::domain::services::{ConfidenceRules, ExtractionContext};
-use crate::domain::value_objects::{DependencyType, MermaidFormat, Provenance, SymbolCount};
+use crate::events::GraphEvent;
+use crate::services::{ConfidenceRules, ExtractionContext};
+use crate::value_objects::{DependencyType, MermaidFormat, Provenance, SymbolCount};
 
 /// Represents a call entry in traversal results
 ///
@@ -617,7 +617,7 @@ impl CallGraph {
     /// The traversal follows the edges of the exact id and nothing else: a
     /// symbol that merely shares the NAME of `id` is another symbol, and its
     /// callers are not dependents of this one. Resolving a name to an id is
-    /// [`crate::domain::services::resolve_target`]'s job, before this call.
+    /// [`crate::services::resolve_target`]'s job, before this call.
     pub fn find_all_dependents(&self, id: &SymbolId) -> HashSet<SymbolId> {
         let mut result = HashSet::new();
         let mut to_visit: Vec<SymbolId> = vec![id.clone()];
@@ -1359,9 +1359,9 @@ pub enum CallGraphError {
     SymbolAlreadyExists(SymbolId),
 
     /// The extraction context (typically a `Heuristic` score) was rejected
-    /// by [`crate::domain::services::ConfidenceRules`].
+    /// by [`crate::services::ConfidenceRules`].
     #[error("invalid confidence: {0}")]
-    InvalidConfidence(#[source] crate::domain::services::ConfidenceError),
+    InvalidConfidence(#[source] crate::services::ConfidenceError),
 }
 
 // ---------------------------------------------------------------------------
@@ -2321,7 +2321,7 @@ mod tests {
         assert!(!graph.has_path(&id1, &id2));
     }
 
-    use crate::domain::value_objects::{Location, SymbolKind};
+    use crate::value_objects::{Location, SymbolKind};
 
     #[test]
     fn test_call_graph_roots_and_leaves() {
@@ -2388,8 +2388,8 @@ mod tests {
     // New metadata-aware tests (Phase 2 of the explorer-graph-foundation slice)
     // -------------------------------------------------------------------------
 
-    use crate::domain::services::ExtractionContext;
-    use crate::domain::value_objects::Provenance;
+    use crate::services::ExtractionContext;
+    use crate::value_objects::Provenance;
 
     fn build_three_node_graph() -> (CallGraph, SymbolId, SymbolId, SymbolId) {
         let mut graph = CallGraph::new();
@@ -2507,7 +2507,7 @@ mod tests {
         assert!(matches!(
             result,
             Err(CallGraphError::InvalidConfidence(
-                crate::domain::services::ConfidenceError::NotANumber
+                crate::services::ConfidenceError::NotANumber
             ))
         ));
         // The edge must not be inserted.
@@ -2526,7 +2526,7 @@ mod tests {
         assert!(matches!(
             result,
             Err(CallGraphError::InvalidConfidence(
-                crate::domain::services::ConfidenceError::OutOfRange(_)
+                crate::services::ConfidenceError::OutOfRange(_)
             ))
         ));
         assert!(graph.callees(&a).is_empty());
