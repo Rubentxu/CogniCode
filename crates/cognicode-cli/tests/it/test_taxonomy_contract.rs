@@ -4,17 +4,15 @@
 //
 // There are two classes of test and two only:
 //
-//   1. Unit tests          — `#[cfg(test)]` in the crate; `*.test.ts(x)` in
-//                            `apps/explorer-ui/src/`.
-//   2. Integration tests   — `crates/*/tests/*.rs`; `apps/explorer-ui/src/**`
-//                            with MSW. Real pieces working together, with the
-//                            borders (network, binary, clock) replaced by
-//                            deterministic doubles.
+//   1. Unit tests          — `#[cfg(test)]` in the crate.
+//   2. Integration tests   — `crates/*/tests/*.rs`. Real pieces working
+//                            together, with the borders (network, binary,
+//                            clock) replaced by deterministic doubles.
 //
 // There was a third class and it is gone: the browser end-to-end suite
-// (`apps/explorer-ui/e2e/`, Playwright) and the UAT class (`*_uat.rs`, retired
-// earlier under ADR-TH-006). There were also CI lanes, merge gates and
-// release gates, gone on 2026-11-04.
+// (Playwright, in the Explorer repository, which owns the frontend) and the
+// UAT class (`*_uat.rs`, retired earlier under ADR-TH-006). There were also
+// CI lanes, merge gates and release gates, gone on 2026-11-04.
 //
 // A removal that only exists in a commit message is a removal that comes back
 // the first time somebody needs a test they cannot write, or the first time a
@@ -38,9 +36,6 @@ use std::path::{Path, PathBuf};
 /// not a reason it cannot be removed twice.
 const RETIRED_PATHS: &[&str] = &[
     // The browser e2e suite.
-    "apps/explorer-ui/e2e",
-    "apps/explorer-ui/playwright.config.ts",
-    "apps/explorer-ui/playwright.config.js",
     "tests/e2e",
     // The UAT class.
     "crates/cognicode-core/tests/prf_cli_01_uat.rs",

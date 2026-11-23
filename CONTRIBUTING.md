@@ -89,7 +89,6 @@ bash scripts/test-gate.sh                        # the three steps, together
 cargo nextest run --profile gate --workspace --lib                     # 1. unit
 cargo nextest run --profile gate --workspace --tests                    # 2. integration with mocks
 cargo mutants                                     # 3. mutants
-npm test --prefix apps/explorer-ui                # unit + integration with MSW
 ```
 
 The third step has a **scope**, and the scope lives in `scripts/test-gate.sh`

@@ -79,8 +79,8 @@ Este proyecto tiene **dos clases de test y solo dos**:
 
 | Clase | Qué es | Dónde vive |
 |---|---|---|
-| **Unitario** | Una función o tipo, sin red, sin proceso, sin fichero externo. | `#[cfg(test)]` en el crate; `*.test.ts(x)` en `apps/explorer-ui/src/`. |
-| **Integración con mocks** | Varias piezas reales trabajando juntas, con los bordes (red, binario, reloj) sustituidos por mocks deterministas. | `crates/*/tests/*.rs`; `apps/explorer-ui/src/**/*.test.ts(x)` con MSW. |
+| **Unitario** | Una función o tipo, sin red, sin proceso, sin fichero externo. | `#[cfg(test)]` en el crate. |
+| **Integración con mocks** | Varias piezas reales trabajando juntas, con los bordes (red, binario, reloj) sustituidos por mocks deterministas. | `crates/*/tests/*.rs`. |
 
 **No existen otras clases.** No hay UAT, no hay e2e de navegador, no hay recorridos
 manuales, no hay puertas de merge, no hay lanes de CI. Una capacidad que no se puede
@@ -195,8 +195,7 @@ regla sobre dónde viven los tests.
 
 1. **Un test es determinista o no es un test.** Sin red, sin `sleep` para sincronizar, sin
    dependencia del orden entre tests, sin acceso a `/tmp` compartido. El reloj, el sistema de
-   ficheros y la red se sustituyen por dobles inyectados; MSW es el doble de red del
-   explorer-ui.
+   ficheros y la red se sustituyen por dobles inyectados.
 2. **TDD red → green → refactor.** El test que falla ANTES y pasa DESPUÉS es la prueba de
    que el cambio hizo algo.
 3. **Un test filtrado no es evidencia**: un run con `--filter` acota el feedback, no
@@ -286,8 +285,6 @@ varios minutos), usa su propio directorio de destino bajo `/tmp`, y no lee ni mo
 | Doc-tests | `cargo test --workspace --doc` |
 | Lint de formato | `cargo fmt --all --check` |
 | Lint de tipos/lints | `cargo clippy --workspace --all-targets -- -D warnings` |
-| Unitarios + integración del explorer-ui (MSW) | `npm test --prefix apps/explorer-ui` |
-| Coste de un layout del explorer-ui (fuera de la suite, a propósito) | `npm run bench:layout --prefix apps/explorer-ui` |
 | Contratos de producto (manifiestos, catálogos, esquemas) | `bash scripts/ci/run-all-contracts.sh` |
 
 **Cómo se decide qué probar** (regla dura, no recomendación):
@@ -308,8 +305,7 @@ varios minutos), usa su propio directorio de destino bajo `/tmp`, y no lee ni mo
   difiere, cómo se cierra un bloque y qué pasa si sale rojo— está en «Flujo de trabajo: bloques
   de 10 tareas», más abajo.
 - Antes de dar un bloque por cerrado (y de pedir la review del bloque): `bash scripts/test-gate.sh`
-  + `npm test --prefix apps/explorer-ui` deben terminar con `rc=0`. Los tres pasos del gate, los
-  tres verdes.
+  debe terminar con `rc=0`. Los tres pasos del gate, los tres verdes.
 - **Cada tarea termina integrada en el remoto.** El operador autoriza el `push` de la rama de
   trabajo y la fusión de su PR en cuanto su prueba focal está verde, `guard` pasa y su
   `finalSummary` está escrito en Backlog.md: **no hay que esperar al gate del bloque** (es lo que
@@ -376,8 +372,7 @@ background gate of the block.
 
 **Fuera del camino de una tarea** (se paga al cerrar el bloque, no antes): `bash scripts/test-gate.sh`
 y su paso de mutantes, `cargo nextest` de la clausura de dependencias o del workspace,
-`cargo clippy --workspace`, `npm test --prefix
-apps/explorer-ui` y la entrada del `JOURNAL`. La excepción es la tarea cuyo producto es ese
+`cargo clippy --workspace` y la entrada del `JOURNAL`. La excepción es la tarea cuyo producto es ese
 mecanismo (cambia el gate, un contrato o un ratchet): su prueba es ejecutar de verdad el camino que
 cambió, no el gate entero.
 
@@ -387,7 +382,6 @@ de destino de cargo es compartido y dos corridas se contaminan):
 
 ```bash
 GATE_BASE=<base> bash scripts/test-gate.sh        # unitarios, integración y mutantes del lote
-npm test --prefix apps/explorer-ui
 bash scripts/ci/run-all-contracts.sh
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 ```
@@ -457,7 +451,7 @@ Antes `AGENTS.md` estaba ignorado en `.gitignore`; ahora **solo el AGENTS.md ra�
 | ¿Es esto un programa ya cerrado? | Si la unidad no está en `docs/roadmap/`, no es roadmap activo. Si la pregunta es sobre evidencia ya certificada, ver `docs/roadmap/certifications/` y el `JOURNAL`. |
 | ¿Hay puertas de merge o lanes de CI? | No. Se retiraron el 2026-11-04: no hay `merge-gate`, ni UAT, ni e2e de navegador. `main` conserva solo los topes de seguridad (no force-push, no borrado, admins incluidos) y el requisito de PR. |
 | ¿Qué es el gate? | Tres pasos, y los tres verdes: tests unitarios, tests de integración con mocks, y mutantes. `bash scripts/test-gate.sh` los agrupa. La autoridad de un cambio es esa suite en verde, revisada por una persona. |
-| ¿Qué verifico antes de dar algo por terminado? | **Una tarea**: su prueba focal y `guard` en verde, y el `finalSummary` en Backlog.md. **Un bloque de 10**: `GATE_BASE=<base> bash scripts/test-gate.sh` + `npm test --prefix apps/explorer-ui` + los contratos en verde, y el recibo del bloque en el `JOURNAL`. |
+| ¿Qué verifico antes de dar algo por terminado? | **Una tarea**: su prueba focal y `guard` en verde, y el `finalSummary` en Backlog.md. **Un bloque de 10**: `GATE_BASE=<base> bash scripts/test-gate.sh` + los contratos en verde, y el recibo del bloque en el `JOURNAL`. |
 | ¿Cómo se trabaja el día a día? | Por bloques de 10 tareas: prueba focal por tarea, verificación completa al cerrar el bloque. Ver «Flujo de trabajo: bloques de 10 tareas». |
 
 ## Compilar con reparto de recursos

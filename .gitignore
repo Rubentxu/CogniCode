@@ -175,15 +175,6 @@ sandbox/fixtures/**/Cargo.lock
 sandbox/fixtures/tierc
 sandbox/fixtures/tier-c/
 
-# Test artifacts (screenshots, traces, videos from test runs). These are
-# generated each test run and should NOT be committed. The browser e2e suite
-# was retired on 2026-11-04, but the tool that produced these directories can
-# still be run locally, so they stay ignored.
-apps/explorer-ui/test-results/screenshots/
-apps/explorer-ui/test-results/traces/
-apps/explorer-ui/test-results/videos/
-apps/explorer-ui/playwright-report/
-
 # Golden images SHOULD be committed (in __snapshots__/), but temp screenshots not
 **/test-results/*.png
 **/playwright-report/**/*.png

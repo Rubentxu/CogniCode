@@ -5,7 +5,6 @@
 # Uso:
 #   just                  → Muestra todos los comandos disponibles
 #   just build            → Build completo del workspace
-#   just build-wasm       → Build del frontend del Explorer
 #   just test             → Ejecuta todos los tests
 #   just doc              → Abre la documentación
 #   just fmt-check        → Formato: cargo fmt --all --check (M0.7)
@@ -19,8 +18,6 @@
 set dotenv-load
 set positional-arguments := false
 
-EXPLORER_UI_DIR := "apps/explorer-ui"
-EXPLORER_PORT := env_var_or_default("EXPLORER_PORT", "5180")
 PROJECT_PATH := env_var_or_default("COGNICODE_PROJECT_PATH", "")
 version := env_var_or_default("COGNICODE_VERSION", `sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1`)
 
@@ -36,11 +33,6 @@ default:
 build:
     @echo "🔨 Building the workspace..."
     bld rust cargo build --workspace
-
-# Build only the Explorer frontend
-build-wasm:
-    @echo "🔨 Building Explorer frontend..."
-    cd {{ EXPLORER_UI_DIR }} && npm ci && npm run build
 
 # Build the standalone lane: statically linked against musl, so the artifact
 # runs on any Linux x86_64 whatever glibc the host carries.
@@ -143,7 +135,6 @@ build-release:
 clean:
     @echo "🧹 Cleaning..."
     cargo clean
-    rm -rf {{ EXPLORER_UI_DIR }}/dist
     echo "Cleaned"
 
 # ─── Check ────────────────────────────────────────────────────────────────────
@@ -270,7 +261,7 @@ doc:
 # Take screenshots for documentation
 docs-screenshots:
     @echo "📸 Taking screenshots..."
-    @echo "Screenshot capture is manual: run 'just explorer-dev' and capture with playwright-cli."
+    @echo "Screenshot capture is manual: run the Explorer from its own repository and capture with playwright-cli."
 
 # ─── Docker ────────────────────────────────────────────────────────────────────
 
@@ -304,8 +295,7 @@ push:
 status:
     @echo "📊 Project Status"
     @echo "================"
-    @echo "Explorer UI (mocks): just explorer-dev → http://localhost:{{ EXPLORER_PORT }}"
-    @echo "Explorer API:        construida y servida desde Rubentxu/cognicode-explorer"
+    @echo "Explorer (UI y API): en Rubentxu/cognicode-explorer"
     @echo ""
 
 # Install dependencies
@@ -315,68 +305,10 @@ install:
     npx playwright install chromium 2>/dev/null || true
     @echo "Dependencies installed"
 
-# Open dashboard in browser
-open:
-    @echo "🌐 Opening Explorer..."
-    @xdg-open http://localhost:{{ EXPLORER_PORT }} 2>/dev/null || \
-     open http://localhost:{{ EXPLORER_PORT }} 2>/dev/null || \
-     echo "Open http://localhost:{{ EXPLORER_PORT }} in your browser"
-
 # Full setup from scratch
 setup: install build
     @echo "✅ Setup complete!"
-    @echo "UI con mocks: just explorer-dev → http://localhost:{{ EXPLORER_PORT }}"
-    @echo "Explorer API: se construye y sirve desde Rubentxu/cognicode-explorer"
-
-# ============================================================================
-# Explorer UI (React + TypeScript)
-# ============================================================================
-
-# Quick start with mock data (no PG, no API needed)
-explorer-mock:
-    @echo "🚀 Starting Explorer UI with mock data (no backend)..."
-    cd {{ EXPLORER_UI_DIR }} && npm run dev:mock
-
-# Stop the Explorer UI dev server
-explorer-stop:
-    @echo "🛑 Stopping Explorer UI..."
-    @fuser -k {{ EXPLORER_PORT }}/tcp 2>/dev/null || true
-    @echo "✅ Explorer UI stopped"
-
-# Dev mode: frontend with MSW mocks (no backend needed)
-explorer-dev:
-    @echo "🚀 Starting Explorer UI with mock data..."
-    cd {{ EXPLORER_UI_DIR }} && npm run dev:mock
-
-# Build Explorer frontend for production
-explorer-build:
-    @echo "📦 Building Explorer UI..."
-    cd {{ EXPLORER_UI_DIR }} && npm ci && npm run build
-
-# Run Explorer unit tests
-explorer-test:
-    @echo "🧪 Running Explorer UI tests..."
-    cd {{ EXPLORER_UI_DIR }} && npm test
-
-explorer-lint:
-    @echo "🔍 Linting Explorer UI..."
-    cd {{ EXPLORER_UI_DIR }} && npm run lint
-
-# Explorer: run all checks (lint + unit)
-explorer-check: explorer-lint explorer-test
-
-# Explorer: measure the cost of a layout. It lives outside the suite on
-# purpose — a threshold on a clock is not a deterministic test — and it
-# is asked for when the cost of a re-layout matters.
-explorer-layout-bench:
-    @echo "⏱️  Measuring the cost of an Explorer layout..."
-    cd {{ EXPLORER_UI_DIR }} && npm run bench:layout
-
-# Explorer: capture screenshots for docs
-explorer-screenshots:
-    @echo "📸 Capturing Explorer screenshots..."
-    @test -d docs/explorer-ui/screenshots || mkdir -p docs/explorer-ui/screenshots
-    @echo "Run 'just explorer-dev' first, then use playwright-cli to capture."
+    @echo "Explorer (UI y API): se construye y se sirve desde Rubentxu/cognicode-explorer"
 
 # ─── Performance budget ──────────────────────────────────────────────────────
 

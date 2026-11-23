@@ -1423,7 +1423,6 @@ C2, C3 y C4 salieron en las PR #400, #401 y #402.
 |---|---|---|
 | gate | `bash scripts/test-gate.sh` | al cerrar un lote de diez tareas, y antes de pedir review |
 | contratos | `bash scripts/ci/run-all-contracts.sh` | aparte del gate: los contratos de producto (manifiestos, catálogos, esquemas) |
-| explorer-ui | `npm test --prefix apps/explorer-ui` | aparte del gate: los tests de la UI (vitest: unitarios e integración con MSW) |
 
 El gate son **tres pasos, y los tres verdes**: unitarios, integración con mocks
 y mutantes. Los corre `cargo nextest`, una invocación por paso. No hay `fast`,

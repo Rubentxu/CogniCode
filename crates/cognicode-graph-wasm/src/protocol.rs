@@ -4,8 +4,9 @@
 //! WASM module. They mirror the Rust algorithm output structs and are designed
 //! to round-trip through serde_json without data loss.
 //!
-//! IMPORTANT: These must stay in sync with the TypeScript types in
-//! `apps/explorer-ui/src/api/types.ts`.
+//! IMPORTANT: These must stay in sync with the TypeScript types of the
+//! Explorer frontend, which lives in its own repository
+//! (`cognicode-explorer`, `apps/explorer-ui/src/api/types.ts`).
 
 use serde::{Deserialize, Serialize};
 
