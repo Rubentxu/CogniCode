@@ -198,9 +198,13 @@ mod tests {
     }
 
     /// CR-06 T1: the application_no_infrastructure constraint is a
-    /// `LayerDependency` rule. This test pins the rule's shape so a
+    /// layer dependency rule. This test pins the rule's shape so a
     /// future rename of `LayerId` or `ArchitectureConstraintKind`
     /// breaks loudly, instead of silently deactivating the gate.
+    ///
+    /// The rule is read through [`ArchitectureConstraintKind::layer_rule`],
+    /// so the assertion does not depend on *which* variant carries it:
+    /// the published rule and the scoped one state the same rule.
     #[test]
     fn application_no_infrastructure_has_layer_dependency_shape() {
         let cs = canonical_constraints();
@@ -208,25 +212,25 @@ mod tests {
             .iter()
             .find(|c| c.id.as_str() == "architecture.application_no_infrastructure")
             .expect("application_no_infrastructure must be canonical");
-        match &c.kind {
-            ArchitectureConstraintKind::LayerDependency(rule) => {
-                assert_eq!(rule.from_layer, LayerId::Application);
-                assert!(
-                    rule.forbidden_targets.contains(&LayerId::Infrastructure),
-                    "application_no_infrastructure must forbid LayerId::Infrastructure"
-                );
-            }
-            other => panic!(
-                "expected LayerDependency rule, got {:?}",
-                std::mem::discriminant(other)
-            ),
-        }
+        let (from_layer, forbidden_targets, _scope) = c
+            .kind
+            .layer_rule()
+            .expect("application_no_infrastructure must be a layer dependency rule");
+        assert_eq!(*from_layer, LayerId::Application);
+        assert!(
+            forbidden_targets.contains(&LayerId::Infrastructure),
+            "application_no_infrastructure must forbid LayerId::Infrastructure"
+        );
     }
 
-    /// CR-06 T2: the application_no_interface constraint is a
-    /// `LayerDependency` rule protecting application from reaching the
+    /// CR-06 T2: the application_no_interface constraint is a layer
+    /// dependency rule protecting application from reaching the
     /// interface/MCP layer (currently classified as `LayerId::Bin`).
     /// Pinning the shape prevents future silent rule re-shaping.
+    ///
+    /// The rule is read through [`ArchitectureConstraintKind::layer_rule`],
+    /// so the assertion does not depend on *which* variant carries it:
+    /// the published rule and the scoped one state the same rule.
     #[test]
     fn application_no_interface_has_layer_dependency_shape() {
         let cs = canonical_constraints();
@@ -234,19 +238,15 @@ mod tests {
             .iter()
             .find(|c| c.id.as_str() == "architecture.application_no_interface")
             .expect("application_no_interface must be canonical");
-        match &c.kind {
-            ArchitectureConstraintKind::LayerDependency(rule) => {
-                assert_eq!(rule.from_layer, LayerId::Application);
-                assert!(
-                    !rule.forbidden_targets.is_empty(),
-                    "application_no_interface must forbid at least one target layer"
-                );
-            }
-            other => panic!(
-                "expected LayerDependency rule, got {:?}",
-                std::mem::discriminant(other)
-            ),
-        }
+        let (from_layer, forbidden_targets, _scope) = c
+            .kind
+            .layer_rule()
+            .expect("application_no_interface must be a layer dependency rule");
+        assert_eq!(*from_layer, LayerId::Application);
+        assert!(
+            !forbidden_targets.is_empty(),
+            "application_no_interface must forbid at least one target layer"
+        );
     }
 
     /// The canonical layer rules examine production code only: a
