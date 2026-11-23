@@ -10,6 +10,8 @@
 //! * An SBOM supplied as a workspace file is compared with the inventory the
 //!   same way on both, and a pinned digest that does not match refuses it on
 //!   both.
+//! * An SPDX JSON SBOM goes through the same comparison on both surfaces and
+//!   reports what it cannot resolve.
 //! * Asking leaves the workspace tree and Git exactly as they were.
 
 use crate::common;
@@ -270,4 +272,45 @@ async fn asking_with_an_sbom_leaves_the_workspace_as_it_was() {
     mcp_answer(repo.path(), &json!({ "sbom": SBOM })).await;
 
     assert_eq!(tree(repo.path()), tree_before);
+}
+
+const SPDX: &str = "external-image.spdx.json";
+
+fn spdx_question() -> Value {
+    json!({
+        "sbom": SPDX,
+        "sbom_member": "app",
+        "artifact_digest": "1".repeat(64),
+    })
+}
+
+#[tokio::test]
+async fn an_spdx_sbom_is_compared_the_same_way_on_both_surfaces() {
+    let repo = repository();
+    let bytes = std::fs::read(Path::new(FIXTURE).join("..").join(SPDX)).expect("the SPDX fixture");
+    std::fs::write(repo.path().join(SPDX), &bytes).expect("sbom");
+
+    let from_cli = cli_answer(repo.path(), &spdx_question());
+    let from_mcp = mcp_answer(repo.path(), &spdx_question()).await;
+
+    assert_eq!(from_cli, from_mcp, "the two surfaces publish one answer");
+    let distributed = &from_cli["distributed"];
+    assert_eq!(distributed["status"], "usable");
+    assert_eq!(distributed["document"]["digest"], json!(sha256_hex(&bytes)));
+    let report = &distributed["units"][0]["report"];
+    assert_eq!(report["claim"]["format"], "spdx");
+    assert_eq!(report["artifact_binding"]["state"], "agrees");
+    let kinds: Vec<&str> = report["claim"]["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .iter()
+        .filter_map(|diagnostic| diagnostic["kind"].as_str())
+        .collect();
+    for expected in [
+        "missing_purl",
+        "duplicate_spdx_id",
+        "unresolved_relationship",
+    ] {
+        assert!(kinds.contains(&expected), "{expected} in {kinds:?}");
+    }
 }

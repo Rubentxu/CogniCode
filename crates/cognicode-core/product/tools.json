@@ -1945,7 +1945,7 @@
           },
           "sbom": {
             "default": null,
-            "description": "A CycloneDX JSON SBOM of a built artifact: a file inside the\nworkspace, read and never fetched. The resolved inventory of the one\nworkspace unit in scope is compared with it and the distributed layer\nis filled as a claim of the SBOM producer, never as verified build\ntruth. Several units in scope are not compared: narrow with `path`.",
+            "description": "A CycloneDX or SPDX JSON SBOM of a built artifact: a file inside the\nworkspace, read and never fetched. The resolved inventory of the one\nworkspace unit in scope is compared with it and the distributed layer\nis filled as a claim of the SBOM producer, never as verified build\ntruth. Several units in scope are not compared: narrow with `path`.",
             "type": [
               "string",
               "null"
@@ -1996,7 +1996,7 @@
       "precision_floor": "ast-heuristic",
       "limitations": [
         "Reads tracked Cargo.toml and Cargo.lock bytes offline: resolved features and the kind of edges between non-member packages are not reported.",
-        "The observed layer is not collected and the distributed layer comes only from an SBOM the operator supplies, as a producer claim: only the Cargo ecosystem and CycloneDX JSON are read."
+        "The observed layer is not collected and the distributed layer comes only from an SBOM the operator supplies, as a producer claim: only the Cargo ecosystem and CycloneDX or SPDX JSON are read."
       ]
     },
     {

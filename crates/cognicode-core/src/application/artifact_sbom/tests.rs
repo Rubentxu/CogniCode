@@ -155,15 +155,46 @@ fn a_document_that_could_not_be_read_leaves_the_layer_uncollected() {
 
 #[test]
 fn a_format_that_is_not_read_is_refused_with_its_name_and_anchored_to_its_bytes() {
-    let spdx = json!({"spdxVersion": "SPDX-2.3", "SPDXID": "SPDXRef-DOCUMENT"});
+    let spdx = json!({"spdxVersion": "SPDX-3.0", "SPDXID": "SPDXRef-DOCUMENT"});
     let mut units = vec![unit("")];
 
     let answer = distribute(&mut units, &query(supplied(&spdx)), &SbomLimits::default());
 
     assert_eq!(answer.status, SbomStatus::Refused);
-    assert!(answer.problem.expect("a problem").contains("spdx"));
+    assert!(answer.problem.expect("a problem").contains("SPDX-3.0"));
     assert!(answer.document.is_some());
     assert_eq!(distributed_layer(&units), CoverageStatus::NotCollected);
+}
+
+#[test]
+fn an_spdx_document_is_compared_like_a_cyclonedx_one_and_fills_the_layer_as_a_claim() {
+    let spdx = json!({
+        "spdxVersion": "SPDX-2.3",
+        "SPDXID": "SPDXRef-DOCUMENT",
+        "name": "app",
+        "documentNamespace": "https://sbom.example.test/app",
+        "packages": [{
+            "SPDXID": "SPDXRef-serde",
+            "name": "serde",
+            "versionInfo": "1.0.5",
+            "checksums": [{"algorithm": "SHA256", "checksumValue": SUM}],
+            "externalRefs": [{
+                "referenceCategory": "PACKAGE-MANAGER",
+                "referenceType": "purl",
+                "referenceLocator": "pkg:cargo/serde@1.0.5",
+            }],
+        }],
+    });
+    let mut units = vec![unit("")];
+
+    let answer = distribute(&mut units, &query(supplied(&spdx)), &SbomLimits::default());
+
+    assert_eq!(answer.status, SbomStatus::Usable, "{:?}", answer.problem);
+    let report = answer.units[0].report.as_ref().expect("compared");
+    assert_eq!(report.claim.format, "spdx");
+    assert_eq!(report.counts.listed, 1);
+    assert_eq!(report.counts.digest_agrees, 1);
+    assert_eq!(distributed_layer(&units), CoverageStatus::Partial);
 }
 
 #[test]
