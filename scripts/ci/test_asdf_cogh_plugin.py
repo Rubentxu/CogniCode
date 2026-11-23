@@ -28,10 +28,10 @@ PLUGIN = ROOT / "scripts" / "distribution" / "asdf-cogh" / "bin"
 TARGET = "x86_64-unknown-linux-gnu"
 DEADLINE_SECONDS = 60
 GIT_IDENTITY = {
-    "GIT_AUTHOR_NAME": "Ruben",
-    "GIT_COMMITTER_NAME": "Ruben",
-    "GIT_AUTHOR_EMAIL": "rubentxu74@gmail.com",
-    "GIT_COMMITTER_EMAIL": "rubentxu74@gmail.com",
+    "GIT_AUTHOR_NAME": "fixture",
+    "GIT_COMMITTER_NAME": "fixture",
+    "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+    "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
 }
 
 
