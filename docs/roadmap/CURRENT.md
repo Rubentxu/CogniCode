@@ -5,7 +5,7 @@
 > de estado: donde este documento y el ROADMAP diverjan, manda el ROADMAP y
 > este snapshot se considera obsoleto hasta su próxima regeneración.
 >
-> **Snapshot**: 2026-11-23, sobre `67c1ddc0f232ae6399a47abf6837be0d67c513e1` (el corte v0.107.0 entrega el context pack —el goal `pack` elige
+> **Snapshot**: 2026-11-23, sobre `af12cd95ea60ec54bacfa6cade49369a9e628d0b` (desde el corte anterior el árbol trae la búsqueda de contenido acotada —el recorrido declara su cota, la publica y dice lo que no cubrió en vez de agotar la ventana—, el realineamiento de los contratos publicados con el producto que se envía —el catálogo, la matriz de capacidades y los esquemas—, y dos retiros: el fork obsoleto del frontend de Explorer, que ahora vive en el repositorio `cognicode-explorer`, y el pico de validación E29 de LadybugDB, cuya conclusión queda junto al adaptador que la continúa; el corte v0.107.0 entrega el context pack —el goal `pack` elige
 > los símbolos que una tarea necesita y publica por qué los eligió, con su
 > presupuesto y la cobertura que de verdad midió—, los goals que leen el
 > árbol sin red —el inventario de dependencias del lockfile, la correlación
@@ -494,9 +494,9 @@
 > este repositorio —la ruta del índice no pierde ninguna arista por un alias
 > de otro fichero, la ruta sin índice pierde 1 937 candidatas de las que 7 son
 > aristas reales, y el mismo juicio evita 1 526 aristas falsas—; el dueño de
-> un `impl` conserva el camino del módulo (`6681979e`), que se lee por
-> ámbitos, y el mapa de dueños dice lo que el código escribe (`665fc694`);
-> y el hueco de la ruta sin índice se ve en la cobertura (`e6e2140e`): una
+> un `impl` conserva el camino del módulo (`0b06063f`), que se lee por
+> ámbitos, y el mapa de dueños dice lo que el código escribe (`0e670ebf`);
+> y el hueco de la ruta sin índice se ve en la cobertura (`1f24b675`): una
 > llamada que el fichero declara y no puede atar deja una referencia detrás
 > con la clase `Unresolved`, y el hueco se cuenta. Los goals que leen el
 > árbol lo fechan sin construir el grafo (`5a8246e5`): el recorrido son 80 ms,
@@ -504,7 +504,7 @@
 > 1,4% de lo que cuesta el grafo —y los dos digests son la misma cadena,
 > byte a byte—, con el contrato de esa frescura actualizado a la garantía
 > nueva (`a55d0c4e`). Y la latencia que el catálogo publica es un techo, no
-> un coste (`b9776403`): el catálogo declaraba 40 ms para `search_content` y
+> un coste (`9ee8c2c9`): el catálogo declaraba 40 ms para `search_content` y
 > 20 ms para `list_files`, y las dos hacen el mismo recorrido del árbol, que
 > sobre este repositorio lee 3 057 ficheros y tarda 645 ms; ahora las dos
 > publican 1 000 ms, y el campo `latency_basis` dice de dónde sale el número.
@@ -520,21 +520,28 @@
 >
 > **La historia vive en el Journal**; aquí sólo vive el estado.
 
-## Qué cambió desde el snapshot anterior (`3c96a90dca9b93778898f701420f1c7d34cccd54` → `dcdf91718138f9b950f43d9f736133114c2be0d6`)
+## Qué cambió desde el snapshot anterior (`67c1ddc0f232ae6399a47abf6837be0d67c513e1` → `af12cd95ea60ec54bacfa6cade49369a9e628d0b`)
 
-Entre una punta y otra entraron **284 commits** (`git rev-list --count 3c96a90dca9b93778898f701420f1c7d34cccd54..dcdf91718138f9b950f43d9f736133114c2be0d6`).
+Entre una punta y otra entraron **36 commits** (`git rev-list --count 67c1ddc0f232ae6399a47abf6837be0d67c513e1..af12cd95ea60ec54bacfa6cade49369a9e628d0b`).
 
-La base de esta comparación es el corte anterior (`3c96a90d`), que sí existe en
+La base de esta comparación es el corte anterior (`67c1ddc0`), que sí existe en
 la historia. Lo que sigue no es una lista de intenciones: cada fila dice qué se
 movió y en qué commits está; la medición de cada unidad está en su tarea de
 Backlog y, cuando la hay, en su recibo del `JOURNAL`. La tabla lleva las
-unidades de este bloque; las del bloque anterior se conservan debajo, con su
-propia base y su propio corte, porque son la historia de lo que el corte
-anterior traía.
+unidades que entraron desde el corte anterior; las del corte anterior se
+conservan debajo, con su propia base y su propio corte, porque son la historia
+de lo que el corte anterior traía.
 
 | Qué cambió | Commit | Lo que se midió |
 |---|---|---|
-| El corte sube el workspace a la v0.107.0 y no publica nada todavía | `cfd8788f`, `2e2835be` (corte v0.107.0) | 284 commits entre el corte v0.105.0 (`3c96a90d`) y éste (`git rev-list --count 3c96a90d..dcdf9171`); el catálogo publica 95 herramientas MCP, 17 de ellas goals. El corte se prepara sin publicar: `v0.106.0` tiene tag y nunca se publicó, y este tampoco trae release de GitHub, assets ni crates.io. El recibo del corte está en el `JOURNAL`. |
+| La búsqueda de contenido declara su cota y la publica en la respuesta | `b4898b80`, `b8cc703a`, `444567c9`, `8648b1e7`, `33ffda38`, `305bd0c6` (CGH-208) | El recorrido que no declaraba cota ahora la declara en la capa que hace el trabajo (`SEARCH_CONTENT_BUDGET`), y el servidor la lee por la interfaz y la publica: `work_budget_ms` 10000 y `work_budget_files` 50000. Medido sobre el mismo corpus y la misma máquina con `scripts/measure/bounded_content_search.py`, que habla el transporte MCP real: 50 001 ficheros de 65 B, por encima del umbral de 2 MiB del índice. ANTES (el binario de `main`): en frío 3,786 s, `coverage=complete`, 50 001 ficheros leídos. DESPUÉS (host tranquilo): en frío 3,718 s, `coverage=partial`, 50 000 ficheros leídos y el hueco nombrado —«the file budget (50000) was exhausted»—; en el host cargado: en frío 10,088 s, `coverage=partial`, 23 946 ficheros leídos, con el mismo motivo. Los dos brazos responden (`answered=true`), sin timeout. Lo que la respuesta ya no afirma: una búsqueda cortada responde `partial` con el hueco que dejó, nunca `complete`. La evidencia queda en `evidence/cgh-208-bounded-search/`; el corpus no se versiona. |
+| Los contratos publicados vuelven a ser el espejo del producto que se envía | `c11f8fdd`, `f8d53f0c`, `c8ef7776`, `b1f2b935`, `0343d165`, `c3b9015d`, `73aac2c3`, `50a534ae`, `31eedc82`, `ff3c7bf0` (CGH-211) | El catálogo pasó a 96 herramientas de runtime —78 tools y 18 goals— con el registro de goals, y los dos README seguían anunciando 95; ahora los dos anuncian 96. Tres contratos estaban en rojo antes de esta corrección y están en verde después: la comparación entre el maestro y la captura (`b1f2b935`), la matriz de capacidades del tool `vex` (`c8ef7776`) y los fixtures del SBOM (`f8d53f0c`). Medido en esta punta: `python3 scripts/product/test_product_tool_catalog.py` en verde con `test_committed_catalog_is_self_consistent_and_schema_valid` incluida; `python3 scripts/product/test_schema_validation.py` en verde con `test_every_published_document_validates` incluida; `python3 scripts/ci/test_conditional_write_contracts.py` en verde con sus 17 comprobaciones, con `test_the_runtime_metadata_agrees_with_the_capture` y `test_the_committed_master_is_synchronized` incluidas. El ratchet de homónimos estaba en rojo en `main` —sus rutas de dueño nombraban ficheros que CGH-195 movió al crate del dominio— y ahora lee ese crate por `DOMAIN_SRC`; los crates `cognicode-domain` y `cognicode-governed-improvement` quedan declarados internos y no publicables hasta que lleguen sus unidades de empaquetado. |
+| El dueño del camino más corto sigue a los agregados al crate del dominio | `0fe389a8`, `9d91620d` (CGH-195) | El dueño se movió con los agregados, y el pack del cambio llega ahora a la pregunta por el recorrido del cono inverso. Medido en el segundo commit: el caso exhaustivo de los dominadores corre a ~1 s aislado pero rebasó dos veces el plazo de 5 s de reloj de pared con cargas medias por encima de 20 en las corridas completas del gate, así que de ese plazo sólo cambia el margen; el propósito —que un cuelgue se ponga rojo— sigue en pie. El primer commit no registra ninguna medición en su mensaje, así que aquí no se cita ninguna. |
+| El MCP declara en el cable la arista que el SBOM no declara | `526c6046` (CGH-147) | Un SBOM que no declara aristas de dependencia responde con el hallazgo `edges_not_stated` en las dos superficies, y el test del cable seguía esperando el silencio anterior. El commit no registra ninguna medición en su mensaje, así que aquí no se cita ninguna. |
+| El contrato de entrada publicado del goal `vex` se deriva del tipo | `1a9851aa` (CGH-107) | El catálogo publica el esquema derivado de `VexInput`, pero la tool no estaba registrada entre los contratos derivados, así que el cable y la declaración podían divergir. El commit no registra ninguna medición en su mensaje, así que aquí no se cita ninguna. |
+| El fork obsoleto del frontend de Explorer sale de este repositorio | `3348e3df`, `b912846a`, `d3e50827`, `0e3adfc5`, `e59cd072`, `76857eb8`, `21e7ecfd`, `da209c80`, `63ed730c`, `fadf7a26` (CGH-212.01) | El frontend que se había quedado en este repositorio se va: `apps/explorer-ui` ya no está en el árbol, y con él se retiraron el presupuesto del bundle y los contratos que lo vigilaban, y las referencias que quedaban al fork. Lo que se comprueba en el árbol es que `apps/explorer-ui` no existe y que el frontend vive ahora en el repositorio `cognicode-explorer` —los planes superados lo dicen y quedan como procedencia, no como instrucciones ejecutables aquí—. Los mensajes de estos commits no registran ninguna medición, así que aquí no se cita ninguna. |
+| El pico de validación E29 de LadybugDB se retira y su conclusión se queda | `a43df588`, `4f19db64`, `af12cd95` (CGH-212.02) | El pico que validó `lbug` 0.19 de punta a punta —bootstrap, esquema, concurrencia, recuperación tras caída, latencia y compatibilidad con Cypher— sale del árbol: la carpeta `crates/spike-ladybug`, las doce recetas de `just` que la construían y la entrada de exclusión del workspace. Su conclusión no se pierde: queda en el README del adaptador que la continúa, `crates/cognicode-ladybug/README.md`, y en el registro del roadmap. Medido por el propio pico y recogido allí: nueve criterios contra la superficie de consulta de Phase 1, ocho en verde y uno con la limitación documentada del MAP —`[]` resuelve a `LIST_EXTRACT`—, con las desviaciones D1, D2 y D3 nombradas. |
+| El corte sube el workspace a la v0.107.0 y no publica nada todavía | `cfd8788f`, `2e2835be` (corte v0.107.0) | 284 commits entre el corte v0.105.0 (`3c96a90d`) y éste (`git rev-list --count 3c96a90d..dcdf9171`); en aquel corte el catálogo publicaba 95 herramientas MCP, 17 de ellas goals. El corte se prepara sin publicar: `v0.106.0` tiene tag y nunca se publicó, y este tampoco trae release de GitHub, assets ni crates.io. El recibo del corte está en el `JOURNAL`. |
 | El goal `pack` entrega símbolos con identidad inequívoca, motivo y snapshot | `89af27f3`, `7813ec47`, `7553f266` (CGH-086, #973) | Medido con `scripts/measure/context_pack_ab.py` (9 casos, 15 muestras por caso): la recuperación por nombre de identificador en los 10 primeros es pack 6/6, smart_search en forma de identificador 6/6, smart_search por frase 0/6 y codebase_map 2/9. p50 en caliente: smart_search 41-73 ms, codebase_map 0,39-0,44 s y pack 3,6-4,4 s, porque el pack reconstruye el grafo por llamada. Texto leído: pack 9,6-10,7 KB, smart_search 1,3-2,5 KB, codebase_map 1,05 MB. No se afirma mejora de relevancia ni de latencia: el pack añade evidencia e identidad inequívoca. |
 | La selección del pack se adapta al propósito y al nivel de detalle | `23d1b6b5`, `092e01cf`, `32e3b40a` (CGH-087, #981) | Evaluado sobre un corpus fijo y determinista con presupuesto 1500: el híbrido gana en recall y precisión a IDF solo, a PPR solo y al pack plano, con 0 redundancia. Los pesos se buscaron sólo para `diagnose` (check sobre tenido fuera); `refactor` y `architecture` quedan declarados y la proximidad no muestra efecto medido. La superficie del goal no puede alcanzar `cancelled` (el plazo es sólo `time_ms`): CGH-149. |
 | El pack de un cambio parte de las líneas exactas y trae sus consumidores | `0afef8f5`, `880d71e4` (CGH-088, #976) | Medido con `change_pack_ab.py` sobre una verdad construida a mano: firma de API, pack 1863 B y 1 llamada, recall 0,667 (0,889 con `--max-tokens 6000`) y precisión 1,0, frente a `git diff` 394 B con recall 0,125 y a grep más lectura de ficheros 1978 B en 9 llamadas con recall 0,75 y precisión 0,857; cuerpo privado, pack 1621 B, recall 0,667 (0,833 con presupuesto ancho) y precisión 1,0 frente a 2106 B en 14 llamadas con 2 no deseados. p50 en caliente 55-110 ms y en frío 60-190 ms: más lento que diff o grep (3-25 ms) porque cada ejecución construye el grafo. |
@@ -584,10 +591,10 @@ anterior traía.
 | Los fixtures del contrato de superficies no dependen de la máquina | `566702d7` (TASK-316, #903) | En `main` (9dc7fc04) `python3 scripts/ci/test_sdk_surfaces.py` fallaba 5 de 52 tests, y el fallo no era de este árbol: era la máquina —el wrapper de git, los hooks y la política de identidades—. El fixture neutraliza ahora la configuración global y de sistema: 52/52, donde antes 5/52 estaban en rojo, y los mismos 5 en rojo en `main`. |
 | Los goals que leen el árbol lo fechan sin construir el grafo | `5a8246e5` (TASK-317, #904) | La frescura no es un dato del grafo: es el digest del manifiesto de las fuentes, y el manifiesto describe el árbol. Medido sobre este repositorio (release, 2 668 ficheros con lenguaje, 20,3 MiB): el recorrido son 80 ms, el manifiesto son 155 ms y el grafo son 11,1 s —la frescura sin grafo es el 1,4% de lo que cuesta el grafo, y de esos 155 ms sólo 28 ms son el disco—. Los dos digests son la misma cadena, byte a byte; lo que se publica sin grafo es `graph_source: null`, y `state_of` —la cobertura— no se toca. |
 | El contrato de la frescura de los goals que leen el árbol se actualiza | `a55d0c4e` (TASK-321, #905) | El gate del bloque salió rojo en `a_goal_that_does_not_load_the_graph_publishes_no_freshness`, que fijaba el contrato anterior —`status` y `context` no cargan el grafo, así que no publicaban frescura—. Lo que se retira es la afirmación vieja, no la garantía que la sostenía: ahora la afirma algo más fuerte —el digest que publica un goal sin grafo es el mismo que publica el goal que sí carga el grafo—, y ese contrato tiene un solo dueño. |
-| El dueño de un `impl` conserva el camino del módulo | `6681979e` (TASK-318, #906) | El dueño de un `impl` se reducía a su último segmento y el calificador de la llamada también es un nombre desnudo: dos tipos homónimos en dos módulos colisionaban, y la ruta sin índice unía la llamada `b::Widget::new(7)` al método de `a::Widget`. Ahora el dueño conserva el camino con el que está escrito, la llamada lleva el camino de su calificador y los dos se comparan por segmentos, con el mapa de dueños leído por ámbito. GREEN: `an_impl_owner_keeps_the_path_of_its_type` → 6/6; el contrato de TASK-280 → 21/21; los unitarios de `naming` → 57/57 (4 nuevos). |
-| El mapa de dueños de `impl` dice lo que el código escribe | `665fc694` (TASK-320, #907) | El defecto D6 —un `impl` anidado en un cuerpo de función concedía propiedad a todo el fichero— quedó resuelto por el recorrido por ámbitos de TASK-318, y este commit lo pina con un test de integración y con el motivo escrito. RED con el recorrido antiguo (`left: ["call_it"], right: []`); GREEN: 2/2; el contrato de TASK-318 → 6/6; los unitarios de `naming` → 58/58. El defecto D5 queda DECIDIDO, no implementado, y el doc lo dice con esas palabras. |
-| El hueco de la ruta sin índice se ve en la cobertura | `e6e2140e` (TASK-319, #908) | La ruta sin índice rechazaba llamadas que la ruta con índice publica, y lo peor no era el rechazo: era que no dejaba rastro. RED: las referencias pendientes del fichero eran `[]`; el control —una llamada que el fichero no nombra— y la ruta con índice pasaban antes y después. GREEN: `the_hole_of_the_file_route_is_visible` → 3/3; el contrato de TASK-280 → 21/21; los unitarios de `pending_reference` → 5/5 (tres nuevos). |
-| La latencia que el catálogo publica es un techo, no un coste | `b9776403` (TASK-300, #909) | `estimated_latency_ms` no decía qué era: el catálogo declaraba 40 ms para `search_content` y 20 ms para `list_files`, y las dos herramientas hacen el MISMO recorrido del árbol, que sobre este repositorio lee 3 057 ficheros y tarda 645 ms. El número es el techo que el producto concede al trabajo de la herramienta, y ahora significa lo mismo para todas; las dos publican 1 000 ms y `latency_basis` dice de dónde sale el número. RED: los tres tests nuevos fallaban; GREEN: `the_latency_the_catalog_publishes_is_a_ceiling` → 3/3, el contrato del plazo del despacho → verde, la paridad del catálogo → 5/5, el esquema del hilo → 11/11. |
+| El dueño de un `impl` conserva el camino del módulo | `0b06063f` (TASK-318, #906) | El dueño de un `impl` se reducía a su último segmento y el calificador de la llamada también es un nombre desnudo: dos tipos homónimos en dos módulos colisionaban, y la ruta sin índice unía la llamada `b::Widget::new(7)` al método de `a::Widget`. Ahora el dueño conserva el camino con el que está escrito, la llamada lleva el camino de su calificador y los dos se comparan por segmentos, con el mapa de dueños leído por ámbito. GREEN: `an_impl_owner_keeps_the_path_of_its_type` → 6/6; el contrato de TASK-280 → 21/21; los unitarios de `naming` → 57/57 (4 nuevos). |
+| El mapa de dueños de `impl` dice lo que el código escribe | `0e670ebf` (TASK-320, #907) | El defecto D6 —un `impl` anidado en un cuerpo de función concedía propiedad a todo el fichero— quedó resuelto por el recorrido por ámbitos de TASK-318, y este commit lo pina con un test de integración y con el motivo escrito. RED con el recorrido antiguo (`left: ["call_it"], right: []`); GREEN: 2/2; el contrato de TASK-318 → 6/6; los unitarios de `naming` → 58/58. El defecto D5 queda DECIDIDO, no implementado, y el doc lo dice con esas palabras. |
+| El hueco de la ruta sin índice se ve en la cobertura | `1f24b675` (TASK-319, #908) | La ruta sin índice rechazaba llamadas que la ruta con índice publica, y lo peor no era el rechazo: era que no dejaba rastro. RED: las referencias pendientes del fichero eran `[]`; el control —una llamada que el fichero no nombra— y la ruta con índice pasaban antes y después. GREEN: `the_hole_of_the_file_route_is_visible` → 3/3; el contrato de TASK-280 → 21/21; los unitarios de `pending_reference` → 5/5 (tres nuevos). |
+| La latencia que el catálogo publica es un techo, no un coste | `9ee8c2c9` (TASK-300, #909) | `estimated_latency_ms` no decía qué era: el catálogo declaraba 40 ms para `search_content` y 20 ms para `list_files`, y las dos herramientas hacen el MISMO recorrido del árbol, que sobre este repositorio lee 3 057 ficheros y tarda 645 ms. El número es el techo que el producto concede al trabajo de la herramienta, y ahora significa lo mismo para todas; las dos publican 1 000 ms y `latency_basis` dice de dónde sale el número. RED: los tres tests nuevos fallaban; GREEN: `the_latency_the_catalog_publishes_is_a_ceiling` → 3/3, el contrato del plazo del despacho → verde, la paridad del catálogo → 5/5, el esquema del hilo → 11/11. |
 ## Release: la última publicada es la v0.103.1
 
 | Tag | Estado | Por qué |
@@ -772,7 +779,7 @@ construcción del grafo, la caché, la resolución y las métricas dejen de vivi
 en un mismo archivo— es el único candidato de la cola de la misión
 (`goal-compass.json`), y ni el bloque 5 ni el bloque 6 lo cerraron. Lo que
 cerraron es una parte del camino que `C23` promete: la ruta sin índice ya no
-se traga el hueco que deja (`e6e2140e`). El resto de su criterio **no está
+se traga el hueco que deja (`1f24b675`). El resto de su criterio **no está
 verificado en este árbol**: que las tres rutas publiquen la misma cobertura, las
 mismas relaciones y los mismos huecos sobre el mismo corpus, con un test que lo
 compruebe, sigue pendiente, y el servicio de análisis continúa siendo un módulo
@@ -1204,7 +1211,7 @@ uno: el cambio de semántica está escrito en cada uno, y dos expectativas
 dormidas resultaron estar equivocadas —no el producto—: una pedía que el hueco
 nombrase un fichero que es una exclusión legítima, y otra afirmaba `Complete`
 sobre un corpus cuyo hueco real son dos llamadas ambiguas. Lo que este corte
-NO cubría, y que la regla del ámbito ya cuenta (TASK-319, `e6e2140e`): la ruta
+NO cubría, y que la regla del ámbito ya cuenta (TASK-319, `1f24b675`): la ruta
 sin índice —la que usa un lector de dominio, como Terraform o Ansible— seguía
 sin publicar sus llamadas no resueltas, porque su lector no tiene índice del
 proyecto y no podía distinguir una llamada ambigua de una que vive fuera del
@@ -1336,13 +1343,19 @@ ejecuta `test --workspace --lib --quiet`, `test -p cognicode-core --test
 prf_demo` y clippy. El camino `changed` no cambia.
 Y el hueco del que el `fallback` no puede salir se DECLARA, porque un wrapper que
 no puede decir que no, aquí, no puede decir nada: si no se ha corrido ningún
-target de integración, el `fallback` lo dice. MEDIDO sobre `cargo metadata`: de
-213 targets de integración en 11 miembros, el selector mapea 197 —`core` (131),
-`cli` (33), `mcp` (17), `explorer` (16), `ladybug` (0)— y quedan 16 sin mapear
-—`cognicode` (7), `cognicode-runtime` (5), `cognicode-graph-algos` (2),
-`cognicode-graph-wasm` (1), `cognicode-macros` (1), `cognicode-sandbox` (0)—; el
-`full` los corre: desde el 2026-11-23 ya no queda ningún target de integración
-sin carril de cargo.
+target de integración, el `fallback` lo dice. Aquello se midió sobre
+`cargo metadata` en el árbol de aquel día: de 213 targets de integración en 11
+miembros, el selector mapeaba 197 —`core` (131), `cli` (33), `mcp` (17),
+`explorer` (16), `ladybug` (0)— y quedaban 16 sin mapear —`cognicode` (7),
+`cognicode-runtime` (5), `cognicode-graph-algos` (2), `cognicode-graph-wasm`
+(1), `cognicode-macros` (1), `cognicode-sandbox` (0)—; el `full` los corría.
+Ese árbol ya no es este: `cognicode-explorer` y `cognicode-runtime` salieron
+del workspace (`ef07632b`) y entraron `cognicode-domain` (`1cedbeb3`) y
+`cognicode-governed-improvement` (`a2a4ab74`); el script al que pertenecía ese
+selector ya no está en el árbol. Medido en esta punta sobre los ficheros de
+test de integración de cada miembro: 406 en 11 miembros —`core` (272), `cli`
+(69), `mcp` (48), `sandbox` (9), `macros` (5), `graph-algos` (2), `graph-wasm`
+(1), y los otros cuatro sin ninguno—.
 El ciclo queda cerrado en el remoto: el pull request `#499` —la rama
 `fix/fast-fallback-runs-touched-target`— se fusionó por squash como `6404a84b`,
 con el `merge-gate` verde sobre `dcfdedb` —58 etapas, ninguna en rojo, y el
@@ -1429,12 +1442,14 @@ y mutantes. Los corre `cargo nextest`, una invocación por paso. No hay `fast`,
 ni `full`, ni `merge-gate`: se retiraron el 2026-11-04 (`67c474e2`) junto con
 las puertas de merge, las lanes de CI y la suite E2E de navegador, porque
 medían superficies que ya no existen. Lo que queda detrás del gate es la suite
-en verde más una persona que lee el diff.
+en verde más una persona que lee el diff. La UI tampoco es un gate de este
+repositorio: su frontend salió del árbol con el fork obsoleto (`CGH-212.01`) y
+vive ahora en el repositorio `cognicode-explorer`.
 
-Los otros dos comandos **no los corre el gate**: los contratos y la UI son
-gates aparte, y también tienen que estar verdes antes de pedir review —medido
-el 2026-11-05: el gate sobre `14f71609` salió rc=0 con los contratos en rojo,
-porque el ratchet del snapshot es un contrato y no un paso del gate—. Ese rojo
+Los contratos **no los corre el gate**: son un gate aparte, y también tienen que
+estar verdes antes de pedir review —medido el 2026-11-05: el gate sobre
+`14f71609` salió rc=0 con los contratos en rojo, porque el ratchet del snapshot
+es un contrato y no un paso del gate—. Ese rojo
 era deriva de ritmo —el snapshot declaraba un árbol 56 commits por detrás de la
 punta— y lo cerró TASK-126; el gate del lote de diez, medido en serie el
 2026-11-06 sobre `a3b8b862`, dio rc=0 con los tres pasos: 4701 unitarios, 6794 de
@@ -1494,23 +1509,30 @@ escrito en su recibo: el radio de mutación quedó vacío y el crate del
 calendario no estaba en su turno, así que no se escribe línea de ancla; su
 recibo está en el Journal (`a07f2bff`).
 
-El sexto bloque está en vuelo en este árbol: su gate salió rojo en un test —el
+El sexto bloque cerró en verde: su gate salió rojo en un test —el
 contrato que fijaba la frescura de los goals que leen el árbol, que TASK-317
-cambió a propósito— y lo corrigió TASK-321 (`a55d0c4e`); el recibo del bloque
-lo escribe su cierre.
+cambió a propósito— y lo corrigió TASK-321 (`a55d0c4e`); su recibo está en el
+Journal (`d9c441c4`).
 
-Y los contratos de producto están en rojo en este árbol, y el rojo es de
-TASK-300 (`b9776403`): el campo `latency_basis` —el que dice de dónde sale el
-número de latencia— se publica en el catálogo maestro (`/tools/58` y
-`/tools/73`) y el esquema publicado no lo declara, así que la comprobación
-responde «Additional properties are not allowed ('latency_basis' was
-unexpected)»; y la captura del runtime (`product/tool-catalog-runtime.json`)
-sigue con la latencia anterior —20 ms para `list_files` y 40 ms para
-`search_content`, donde el maestro dice 1 000—. Quedan en rojo cuatro
-aserciones: `test_committed_catalog_is_self_consistent_and_schema_valid`,
-`test_every_published_document_validates`,
+Las cuatro comprobaciones del catálogo que estaban en rojo ya no lo están en
+esta punta, y el rojo era de TASK-300 (`9ee8c2c9`): el campo `latency_basis` —el
+que dice de dónde sale el número de latencia— se publicaba en el catálogo
+maestro (`/tools/58` y `/tools/73`) y el esquema publicado no lo declaraba,
+así que la comprobación respondía «Additional properties are not allowed
+('latency_basis' was unexpected)»; y la captura del runtime
+(`product/tool-catalog-runtime.json`) seguía con la latencia anterior —20 ms
+para `list_files` y 40 ms para `search_content`, donde el maestro dice 1 000—.
+Lo corrigieron hacia delante el maestro, que ahora publica las limitaciones y
+el contrato que el runtime deriva (`e10aeb26`), y la captura, regenerada con
+la paginación de la búsqueda de contenido (`76432bff`). Medido sobre esta
+punta: `python3 scripts/product/test_product_tool_catalog.py` en verde, con
+`test_committed_catalog_is_self_consistent_and_schema_valid` incluida;
+`python3 scripts/product/test_schema_validation.py` en verde, con
+`test_every_published_document_validates` incluida; y
+`python3 scripts/ci/test_conditional_write_contracts.py` con sus 17
+comprobaciones en verde, con
 `test_the_runtime_metadata_agrees_with_the_capture` y
-`test_the_committed_master_is_synchronized`. La suite entera da rc=1.
+`test_the_committed_master_is_synchronized` incluidas.
 
 Entre cierres de bloque sólo se afirma que cada tarea cumple su criterio, no
 que `main` esté verde.
