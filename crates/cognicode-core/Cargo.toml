@@ -29,18 +29,22 @@ exclude = [
 # the workspace default build is rusqlite-free. LadybugDB is the canonical
 # persistence backend (e29-7 full postgres removal); the domain ports are
 # unconditionally available and adapters implement them against lbug.
+#
+# Every feature here is also a feature of `cognicode-domain`, and the
+# core forwards it: the domain carries the gated vocabulary, and a gate
+# that the core turns on but the domain does not would hide half of it.
 default = ["persistence", "evidence-kernel"]
-persistence = []
+persistence = ["cognicode-domain/persistence"]
 # `multimodal` is an opt-in feature that enables the Generic Graph
 # Layer (`NodeKind`, `EdgeKind`, `NodeId`, `GraphNode`, `GraphEdge`)
 # and the docs-source adapter (`SourceExtractor`, `DocsExtractor`,
 # `DocsConfidenceRules`). All new code is feature-gated via
 # `#[cfg(feature = "multimodal")]` so the default build is unchanged.
 # Off by default.
-multimodal = []
+multimodal = ["cognicode-domain/multimodal"]
 # `ownership` enables CODEOWNERS parsing and git-blame authorship enrichment.
 # Uses `git` CLI via std::process::Command — no external git library needed.
-ownership = []
+ownership = ["cognicode-domain/ownership"]
 # `evidence-kernel` is an opt-in feature enabling the LSI evidence kernel
 # (E36 M1): canonical `Fact`/`Evidence`/`ProvenanceRecord`/`SnapshotDescriptor`
 # types in `domain::evidence_kernel` plus the kernel ports and in-memory
@@ -48,30 +52,35 @@ ownership = []
 # `multimodal` precedent (`#[cfg(feature = "evidence-kernel")]`), so the
 # default build's public surface is unchanged with the feature off.
 # Off by default.
-evidence-kernel = []
+evidence-kernel = ["cognicode-domain/evidence-kernel"]
 # `program-analysis-server` enables M5 server-side algorithms (DFG, interprocedural
 # summaries, taint v1) that depend on snapshot-scoped cross-function context.
 # CFG / dominators / slicing remain on the default build (WASM-clean).
 # Off by default.
-program-analysis-server = []
+program-analysis-server = ["cognicode-domain/program-analysis-server"]
 # `contract-store` gates `generate_contract` and `validate_contract`. Both need
 # a store to persist and load truth contracts, and no adapter provides one, so
 # the tools are neither published nor dispatched until a store lands behind this
 # feature. Off by default.
-contract-store = []
+contract-store = ["cognicode-domain/contract-store"]
 # `test-support` enables test utilities that need to be compiled into the
 # library even when running integration tests (where cfg(test) is not active
 # for the library itself). Currently gates `MockClock`.
 # Off by default.
-test-support = []
+test-support = ["cognicode-domain/test-support"]
 # `evidence-cli-ladybug` activates the `cognicode evidence list|search`
 # subcommand on the core CLI side and binds it to the LadybugDB-backed
 # `EvidenceStore` implementation. It is opt-in so the default CLI build
 # stays free of the lbug native dependency. Activated by the `ladybug`
 # feature in `cognicode-cli`.
-evidence-cli-ladybug = []
+evidence-cli-ladybug = ["cognicode-domain/evidence-cli-ladybug"]
 
 [dependencies]
+# The domain layer is a crate of its own. The core re-exports it, so the
+# published path `cognicode_core::domain` keeps answering for the
+# consumers that already spell it.
+cognicode-domain.workspace = true
+
 # Proc macros for tool definitions
 cognicode-macros.workspace = true
 
