@@ -1238,6 +1238,7 @@ pub fn present_navigate_definition(
         column,
         workspace,
         location,
+        note,
     } = result
     {
         // Progress lines — same as commands.rs:1614..1618.
@@ -1259,6 +1260,9 @@ pub fn present_navigate_definition(
             None => {
                 writeln!(w, "No definition found for {}:{}", file, line)?;
             }
+        }
+        if let Some(note) = note {
+            writeln!(w, "Note: {}", note)?;
         }
     } else {
         panic!(
@@ -1295,6 +1299,7 @@ pub fn present_navigate_hover(
         column,
         workspace,
         info,
+        note,
     } = result
     {
         writeln!(
@@ -1322,6 +1327,9 @@ pub fn present_navigate_hover(
             None => {
                 writeln!(w, "No hover information found for {}:{}", file, line)?;
             }
+        }
+        if let Some(note) = note {
+            writeln!(w, "Note: {}", note)?;
         }
     } else {
         panic!(
@@ -1360,6 +1368,7 @@ pub fn present_navigate_references(
         workspace,
         include_declaration: _,
         references,
+        note,
     } = result
     {
         writeln!(
@@ -1386,6 +1395,9 @@ pub fn present_navigate_references(
                     rfile, rline, rcol, kind, container
                 )?;
             }
+        }
+        if let Some(note) = note {
+            writeln!(w, "Note: {}", note)?;
         }
     } else {
         panic!(

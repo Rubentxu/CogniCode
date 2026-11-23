@@ -55,6 +55,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         unsafe { std::env::set_var("RUST_LOG", "debug") };
     }
 
+    // `--trust-workspace` is the statement the process makes about the
+    // workspace it was pointed at: a language server runs the workspace
+    // build, so one only starts when the operator confirmed it. The
+    // environment variable is the single place that says so; the flag
+    // states it for this process.
+    if cli.trust_workspace {
+        // SAFETY: called before any threads are spawned
+        unsafe {
+            std::env::set_var(
+                cognicode_core::infrastructure::lsp::trust::TRUST_ENV_VAR,
+                "1",
+            )
+        };
+    }
+
     let json_capabilities = matches!(
         &cli.command,
         Some(CliCommand::Capabilities { format, json }) if *json || format == "json"

@@ -421,6 +421,51 @@ impl<T> TieredOutcome<T> {
     }
 }
 
+/// An answer and the note that says the language server was not used.
+///
+/// "The answer came from the fallback" and "the language server was asked
+/// and said nothing" are different answers, and a consumer has to be able to
+/// tell them apart: the first is a policy, the second a miss.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LspAnswer<T> {
+    /// The value the query produced.
+    pub value: T,
+    /// The tier that served the value, when a tier served it.
+    pub tier: Option<PrecisionTier>,
+    /// Why the language server was not used, when it was not.
+    pub note: Option<String>,
+}
+
+impl<T> LspAnswer<T> {
+    /// An answer served by `tier` with no note.
+    pub fn served(value: T, tier: PrecisionTier) -> Self {
+        Self {
+            value,
+            tier: Some(tier),
+            note: None,
+        }
+    }
+
+    /// An answer served by `tier` that carries `note`.
+    pub fn served_with_note(value: T, tier: Option<PrecisionTier>, note: Option<String>) -> Self {
+        Self { value, tier, note }
+    }
+}
+
+/// The note that says the language server was not used, and why.
+///
+/// `None` when no language server was attempted: the note is about a tier
+/// that was tried and did not serve, not about a tier that was skipped.
+pub fn lsp_not_used_note(diagnostics: &[ProviderDiagnostic]) -> Option<String> {
+    let language_server = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.attempted_tier == PrecisionTier::S2)?;
+    Some(format!(
+        "the language server was not used: {}",
+        language_server.message
+    ))
+}
+
 /// Additive tiered sibling of [`CodeIntelligenceProvider`].
 ///
 /// Every operation returns a [`TieredOutcome`] declaring the serving tier

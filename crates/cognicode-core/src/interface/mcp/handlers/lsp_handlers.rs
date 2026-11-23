@@ -2,8 +2,7 @@
 #![allow(clippy::needless_borrows_for_generic_args, dead_code)]
 use super::*;
 use crate::domain::traits::code_intelligence::{
-    CodeIntelligenceProvider, PrecisionTier, Reference, TieredCodeIntelligenceProvider,
-    TieredOutcome,
+    CodeIntelligenceProvider, LspAnswer, PrecisionTier, Reference,
 };
 use crate::interface::composition::code_intelligence_provider;
 use crate::interface::mcp::schemas::{RenameEditEntry, RenamePreviewInput, RenamePreviewOutput};
@@ -37,6 +36,70 @@ pub async fn handle_go_to_definition(
         input.line,
         input.column,
     );
+
+    // Without an injected provider the composite chain answers, and it also
+    // says whether the language server was used; an injected provider has no
+    // tier to report.
+    if ctx.code_intelligence_provider.is_none() {
+        let answer = code_intelligence_provider(&ctx.working_dir)
+            .get_definition_with_note(&location)
+            .await;
+        let (definition, note, tier) = match answer {
+            Ok(answer) => (answer.value, answer.note, answer.tier),
+            Err(error) => {
+                return Ok(GoToDefinitionOutput {
+                    found: false,
+                    file: None,
+                    line: None,
+                    column: None,
+                    context: None,
+                    message: Some(error.to_string()),
+                    precision: precision_floor_for_tool("go_to_definition"),
+                    provider: default_provider_for_tool("go_to_definition").to_string(),
+                });
+            }
+        };
+        let provider_label = match tier {
+            Some(tier) => provider_for_tier(tier).to_string(),
+            None => default_provider_for_tool("go_to_definition").to_string(),
+        };
+        let Some(def_loc) = definition else {
+            return Ok(GoToDefinitionOutput {
+                found: false,
+                file: None,
+                line: None,
+                column: None,
+                context: None,
+                message: note.or_else(|| Some("No definition found at this position".to_string())),
+                precision: precision_floor_for_tool("go_to_definition"),
+                provider: provider_label,
+            });
+        };
+        // A definition the provider places outside the workspace is reported
+        // but its source is never read.
+        let source = authorise_file_path(ctx, def_loc.file())
+            .ok()
+            .and_then(|path| std::fs::read_to_string(path).ok());
+        let context = source.as_ref().map(|s| {
+            let lines: Vec<&str> = s.lines().collect();
+            let line_idx = (def_loc.line() as usize).saturating_sub(1);
+            if line_idx < lines.len() {
+                lines[line_idx].to_string()
+            } else {
+                String::new()
+            }
+        });
+        return Ok(GoToDefinitionOutput {
+            found: true,
+            file: Some(def_loc.file().to_string()),
+            line: Some(def_loc.line()),
+            column: Some(def_loc.column()),
+            context,
+            message: note,
+            precision: precision_floor_for_tool("go_to_definition"),
+            provider: provider_label,
+        });
+    }
 
     match provider.get_definition(&location).await {
         Ok(Some(def_loc)) => {
@@ -104,24 +167,55 @@ pub async fn handle_hover(ctx: &HandlerContext, input: HoverInput) -> HandlerRes
         input.column,
     );
 
+    // Without an injected provider the composite chain answers, and it also
+    // says whether the language server was used.
+    if ctx.code_intelligence_provider.is_none() {
+        let answer = code_intelligence_provider(&ctx.working_dir)
+            .hover_with_note(&location)
+            .await;
+        let (hover, note) = match answer {
+            Ok(answer) => (answer.value, answer.note),
+            Err(_) => (None, None),
+        };
+        return Ok(match hover {
+            Some(info) => HoverOutput {
+                found: true,
+                content: Some(info.content),
+                documentation: info.documentation,
+                kind: Some(format!("{:?}", info.kind)),
+                message: note,
+            },
+            None => HoverOutput {
+                found: false,
+                content: None,
+                documentation: None,
+                kind: None,
+                message: note,
+            },
+        });
+    }
+
     match provider.hover(&location).await {
         Ok(Some(info)) => Ok(HoverOutput {
             found: true,
             content: Some(info.content),
             documentation: info.documentation,
             kind: Some(format!("{:?}", info.kind)),
+            message: None,
         }),
         Ok(None) => Ok(HoverOutput {
             found: false,
             content: None,
             documentation: None,
             kind: None,
+            message: None,
         }),
         Err(_) => Ok(HoverOutput {
             found: false,
             content: None,
             documentation: None,
             kind: None,
+            message: None,
         }),
     }
 }
@@ -217,17 +311,16 @@ pub async fn handle_rename_preview(
     Ok(answer(true, prepared.placeholder, edits, skipped, message))
 }
 
-/// Builds the `find_references` answer from a tiered outcome, labelling
-/// `provider` with the tier that actually served the references.
-fn references_output(
-    symbol: String,
-    outcome: TieredOutcome<Vec<Reference>>,
-) -> FindReferencesOutput {
-    let (references, provider) = match outcome {
-        TieredOutcome::Served(tiered) => (tiered.value, provider_for_tier(tiered.tier)),
-        TieredOutcome::Unresolved(_) => (Vec::new(), default_provider_for_tool("find_references")),
+/// Builds the `find_references` answer from a tiered answer, labelling
+/// `provider` with the tier that actually served the references and
+/// carrying the note that says the language server was not used.
+fn references_output(symbol: String, answer: LspAnswer<Vec<Reference>>) -> FindReferencesOutput {
+    let provider = match answer.tier {
+        Some(tier) => provider_for_tier(tier),
+        None => default_provider_for_tool("find_references"),
     };
-    let entries: Vec<ReferenceEntry> = references
+    let entries: Vec<ReferenceEntry> = answer
+        .value
         .iter()
         .map(|r| ReferenceEntry {
             file: r.location.file().to_string(),
@@ -244,6 +337,7 @@ fn references_output(
         total,
         precision: precision_floor_for_tool("find_references"),
         provider: provider.to_string(),
+        message: answer.note,
     }
 }
 
@@ -269,10 +363,16 @@ pub async fn handle_find_references(
     // Without an injected provider the composite chain answers, and its tier
     // says who served; an injected provider has no tier to report.
     if ctx.code_intelligence_provider.is_none() {
-        let outcome = code_intelligence_provider(&ctx.working_dir)
-            .find_references_tiered(&location, input.include_declaration)
+        let answer = code_intelligence_provider(&ctx.working_dir)
+            .find_references_with_note(&location, input.include_declaration)
             .await;
-        return Ok(references_output(input.file_path, outcome));
+        return Ok(match answer {
+            Ok(answer) => references_output(input.file_path, answer),
+            Err(_) => references_output(
+                input.file_path,
+                LspAnswer::served_with_note(Vec::new(), None, None),
+            ),
+        });
     }
     match provider
         .find_references(&location, input.include_declaration)
@@ -296,6 +396,7 @@ pub async fn handle_find_references(
                 total,
                 precision: precision_floor_for_tool("find_references"),
                 provider: default_provider_for_tool("find_references").to_string(),
+                message: None,
             })
         }
         Err(_) => Ok(FindReferencesOutput {
@@ -304,6 +405,7 @@ pub async fn handle_find_references(
             total: 0,
             precision: precision_floor_for_tool("find_references"),
             provider: default_provider_for_tool("find_references").to_string(),
+            message: None,
         }),
     }
 }
@@ -992,22 +1094,42 @@ mod tests {
         }];
         let out = references_output(
             "a.cs".to_string(),
-            TieredOutcome::served(refs.clone(), PrecisionTier::S2),
+            LspAnswer::served_with_note(refs.clone(), Some(PrecisionTier::S2), None),
         );
         assert_eq!(out.provider, "lsp");
         assert_eq!(out.total, 1);
         let heuristic = references_output(
             "a.cs".to_string(),
-            TieredOutcome::served(refs, PrecisionTier::S0),
+            LspAnswer::served_with_note(refs, Some(PrecisionTier::S0), None),
         );
         assert_eq!(heuristic.provider, "tree-sitter");
     }
 
     #[test]
     fn unresolved_references_do_not_claim_a_serving_provider() {
-        let out = references_output("a.cs".to_string(), TieredOutcome::unresolved(Vec::new()));
+        let out = references_output(
+            "a.cs".to_string(),
+            LspAnswer::served_with_note(Vec::new(), None, None),
+        );
         assert_eq!(out.total, 0);
         assert_ne!(out.provider, "lsp");
+    }
+
+    #[test]
+    fn the_answer_carries_the_note_that_names_the_unused_language_server() {
+        let out = references_output(
+            "a.cs".to_string(),
+            LspAnswer::served_with_note(
+                Vec::new(),
+                Some(PrecisionTier::S0),
+                Some("the language server was not used: the workspace is not trusted".to_string()),
+            ),
+        );
+        assert_eq!(out.provider, "tree-sitter");
+        assert_eq!(
+            out.message.as_deref(),
+            Some("the language server was not used: the workspace is not trusted")
+        );
     }
 
     // ========================================================================

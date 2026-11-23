@@ -15,6 +15,9 @@ use tracing::info;
     name = "cognicode-mcp",
     version,
     about = "CogniCode MCP Server — read-only by default; --allow-write enables the tools that mutate the workspace"
+
+    about = "CogniCode MCP Server",
+    long_about = include_str!("help/long_about.txt")
 )]
 struct Args {
     #[arg(short, long, default_value = ".")]
@@ -25,6 +28,14 @@ struct Args {
     /// says what the default already is, and it cannot be combined with
     /// `--allow-write`.
     #[arg(long, default_value_t = false, conflicts_with = "allow_write")]
+
+    /// Trust the workspace: a language server runs the workspace build, so
+    /// one only starts in a workspace that was confirmed.
+    #[arg(long, default_value_t = false)]
+    trust_workspace: bool,
+    /// PRF-SEC-02: run in read-only mode. Mutating tools (write_file,
+    /// edit_file, reparse_on_edit) are hidden from tools/list and rejected.
+    #[arg(long, default_value_t = false)]
     read_only: bool,
     /// Let the server run the tools that mutate the workspace (`change`,
     /// `edit_file`, `reparse_on_edit`, `write_file`). Without this flag the
@@ -48,6 +59,21 @@ struct Args {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
+
+    // `--trust-workspace` is the statement the process makes about the
+    // workspace it was pointed at: a language server runs the workspace
+    // build, so one only starts when the operator confirmed it. The
+    // environment variable is the single place that says so; the flag
+    // states it for this process.
+    if args.trust_workspace {
+        // SAFETY: called before any threads are spawned
+        unsafe {
+            std::env::set_var(
+                cognicode_core::infrastructure::lsp::trust::TRUST_ENV_VAR,
+                "1",
+            )
+        };
+    }
 
     if !args.cwd.exists() {
         eprintln!("Error: Directory '{}' does not exist", args.cwd.display());
