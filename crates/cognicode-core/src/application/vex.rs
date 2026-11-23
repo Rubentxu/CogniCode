@@ -497,6 +497,7 @@ fn proposals_of(
 /// The use case reads the inventory once and correlates it with the feed
 /// once; the proposals are built from what those two say and from the
 /// graph, and nothing else is read.
+#[allow(clippy::too_many_arguments)] // the facts of the answer, one by one
 pub fn answer(
     reader: &dyn RevisionReader,
     source: &SourceRef,
