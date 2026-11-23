@@ -62,10 +62,12 @@
 //! The answer's own order is the same one, so the response does not depend on
 //! which files the budget reached.
 
+use crate::application::analysis_basis::Budget;
 use crate::application::dto::{ContentMatch, UnreadEntry, VerificationStatus, VerifiedMatchDto};
 use crate::domain::traits::code_verifier::{CodeVerifier, CompilationResult};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// How long the whole work of the verification may take.
@@ -101,8 +103,35 @@ pub(crate) fn worst_case() -> Duration {
 /// same place: a second copy of the number in prose is a second number
 /// waiting to drift, and the drift is invisible until a consumer reads
 /// one of them.
+///
+/// This is the wording of a bound with one side, and it is the one the
+/// verification publishes today: changing it would change an answer a
+/// consumer already reads.
 pub(crate) fn budget_exhausted(budget: Duration) -> String {
     format!("the budget of the call ({budget:?}) was exhausted")
+}
+
+/// The words the answer publishes when the time side of the budget is
+/// reached.
+///
+/// A bound with two sides names the side that stopped the work, because
+/// a consumer that knows "the search stopped" cannot tell whether the
+/// tree was too big or the machine was too slow. The wording is the one
+/// the sibling tool publishes for the same side of the same budget
+/// (`application/services/usage_search.rs`): one word for the same fact,
+/// so a consumer that reads both answers reads the same thing in both.
+pub(crate) fn time_budget_exhausted(budget: Duration) -> String {
+    format!("the time budget ({budget:?}) was exhausted")
+}
+
+/// The words the answer publishes when the entity side of the budget is
+/// reached.
+///
+/// An entity is what the work touches: for the content search it is the
+/// file the walk listed. The words name the side that stopped the work,
+/// for the same reason the time side names itself.
+pub(crate) fn file_budget_exhausted(max_entities: usize) -> String {
+    format!("the file budget ({max_entities}) was exhausted")
 }
 
 /// The bound the work of the call answers to.
@@ -116,12 +145,40 @@ pub(crate) fn budget_exhausted(budget: Duration) -> String {
 /// nothing else bounds: a walk of a big repository reads every file of
 /// it, and the dispatch window of the tool would cut the answer while
 /// the walk was still reading.
-#[derive(Debug, Clone)]
+///
+/// A budget has two sides, and the work answers to both: the time it may
+/// take and the entities it may touch. The time side is a deadline; the
+/// entity side is a counter the work increments as it goes. A bound with
+/// only the time side is a bound with one way to stop the work, and the
+/// words that name it say so.
+#[derive(Debug)]
 pub(crate) struct Bound {
     /// The instant at which the work stops.
     deadline: Instant,
+    /// How many entities the work may touch, when the bound declares one.
+    max_entities: Option<usize>,
+    /// The entities the work has touched so far.
+    touched: AtomicUsize,
     /// The bound, in the words the answer publishes.
     detail: String,
+    /// The entity bound, in the words the answer publishes.
+    entity_detail: Option<String>,
+}
+
+impl Clone for Bound {
+    /// A copy of the bound starts its own count.
+    ///
+    /// The counter belongs to the work that owns the bound: a copy is a
+    /// bound of its own, and it counts the entities its own work touches.
+    fn clone(&self) -> Self {
+        Bound {
+            deadline: self.deadline,
+            max_entities: self.max_entities,
+            touched: AtomicUsize::new(self.entities()),
+            detail: self.detail.clone(),
+            entity_detail: self.entity_detail.clone(),
+        }
+    }
 }
 
 impl Bound {
@@ -132,7 +189,30 @@ impl Bound {
             // A bound that cannot be represented is a bound that is
             // already reached: the work stops instead of running free.
             deadline: now.checked_add(budget).unwrap_or(now),
+            max_entities: None,
+            touched: AtomicUsize::new(0),
             detail: budget_exhausted(budget),
+            entity_detail: None,
+        }
+    }
+
+    /// The bound of a call that starts now, with the budget given.
+    ///
+    /// The budget of the domain has two sides, and the work answers to
+    /// both: the time it may take and the entities it may touch. A
+    /// budget with one side leaves the other open, and the answer names
+    /// the side that stopped the work.
+    pub(crate) fn starting_now_within(budget: Budget) -> Self {
+        let now = Instant::now();
+        let max_elapsed = budget.max_elapsed.unwrap_or_default();
+        Bound {
+            // A bound that cannot be represented is a bound that is
+            // already reached: the work stops instead of running free.
+            deadline: now.checked_add(max_elapsed).unwrap_or(now),
+            max_entities: budget.max_entities,
+            touched: AtomicUsize::new(0),
+            detail: time_budget_exhausted(max_elapsed),
+            entity_detail: budget.max_entities.map(file_budget_exhausted),
         }
     }
 
@@ -141,14 +221,49 @@ impl Bound {
         self.deadline.saturating_duration_since(Instant::now())
     }
 
-    /// Whether the bound has been reached.
-    pub(crate) fn reached(&self) -> bool {
+    /// Counts an entity the work touched.
+    ///
+    /// The work counts as it goes, and the bound answers with the count:
+    /// a bound with an entity side is reached by the work that touched
+    /// the last entity it was allowed to touch.
+    pub(crate) fn count_entity(&self) {
+        self.touched.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// How many entities the work has touched.
+    pub(crate) fn entities(&self) -> usize {
+        self.touched.load(Ordering::Relaxed)
+    }
+
+    /// Whether the time side of the bound has been reached.
+    pub(crate) fn time_reached(&self) -> bool {
         self.remaining().is_zero()
     }
 
+    /// Whether the entity side of the bound has been reached.
+    pub(crate) fn entities_reached(&self) -> bool {
+        self.max_entities.is_some_and(|max| self.entities() >= max)
+    }
+
+    /// Whether the bound has been reached.
+    ///
+    /// A bound with two sides is reached by either of them, and the work
+    /// that reached it has stopped.
+    pub(crate) fn reached(&self) -> bool {
+        self.time_reached() || self.entities_reached()
+    }
+
     /// The words the answer publishes when the bound is reached.
+    ///
+    /// The words name the side that reached it: a consumer that reads
+    /// them can tell a tree that was too big from a machine that was too
+    /// slow.
     pub(crate) fn detail(&self) -> &str {
-        &self.detail
+        if self.time_reached() {
+            &self.detail
+        } else {
+            self.entity_detail.as_deref().unwrap_or(&self.detail)
+        }
     }
 }
 

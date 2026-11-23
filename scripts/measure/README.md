@@ -388,3 +388,25 @@ Los contratos del instrumento tienen su prueba:
 python3 -m unittest discover -s scripts/measure -p 'test_pack_levels_walk.py'
 ```
 
+
+## La búsqueda de contenido con la cota que declara
+
+`bounded_content_search.py` mide una búsqueda de contenido por el cable real: arranca
+el servidor MCP, llama a `search_content` y dice lo que costó y lo que respondió —
+el tiempo de reloj, el tiempo de CPU del propio servidor (leído de
+`/proc/<pid>/stat`), el estado de cobertura que publicó la respuesta y si la
+respuesta llegó. Con `--repeat` hace varias llamadas sobre el mismo corpus, que es
+lo que separa el coste en frío (la construcción del índice) del coste caliente.
+
+El instrumento no decide nada: no juzga si una respuesta es buena, sólo la mide. Una
+llamada que no llega es una llamada que no llegó, y se reporta como tal y no como un
+número.
+
+```sh
+python3 scripts/measure/bounded_content_search.py \
+  --server <target>/debug/cognicode-mcp --workspace <corpus> \
+  --pattern <patrón> --repeat 3
+```
+
+Con `--capture` escribe el `tools/list` real a un fichero: es el modo con el que se
+refresca la procedencia del catálogo publicado cuando el runtime publica algo nuevo.

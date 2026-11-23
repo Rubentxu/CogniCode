@@ -684,6 +684,13 @@ fn descriptor_to_tool(d: cognicode_core::interface::catalog::ToolDescriptor) -> 
         d.authority.as_str(),
     );
 
+    // The bound the work of this tool declares, when it declares one.
+    // The number is read from the layer that does the work, so the wire
+    // and the work cannot disagree about the same call: the consumer
+    // reads here what the tool may cost, and the answer names the same
+    // bound when the work stops at it.
+    let budget = cognicode_core::interface::mcp::work_budget::declared_budget(&d.name);
+
     let mut tool = Tool::new(d.name, d.description, Arc::new(input_schema))
         .with_meta(meta)
         // The catalogue says what a tool does; these hints are how that
@@ -709,6 +716,20 @@ fn descriptor_to_tool(d: cognicode_core::interface::catalog::ToolDescriptor) -> 
             "tool_version".to_string(),
             serde_json::json!(env!("CARGO_PKG_VERSION")),
         );
+        if let Some(budget) = budget {
+            if let Some(max_elapsed) = budget.max_elapsed {
+                c.insert(
+                    "work_budget_ms".to_string(),
+                    serde_json::json!(u64::try_from(max_elapsed.as_millis()).unwrap_or(u64::MAX)),
+                );
+            }
+            if let Some(max_entities) = budget.max_entities {
+                c.insert(
+                    "work_budget_files".to_string(),
+                    serde_json::json!(max_entities),
+                );
+            }
+        }
     }
     tool
 }
@@ -1183,6 +1204,35 @@ mod tests {
             "the walk of the workspace ({:?}) is budgeted in the narrowest window the product \
              has: the walk would finish after the deadline that was supposed to replace it",
             crate::robustness::timeout_for_tool("search_content", search)
+        );
+    }
+
+    /// The content search declares a bound, and the window covers it
+    /// without widening the window of its category.
+    ///
+    /// The bound is the primitive and the window is derived from it. The
+    /// window of the `file` category already covers the bound the search
+    /// declares, so the window does not move: a bound that widened the
+    /// window would be a promise the product cannot keep for every
+    /// caller, and the deadline that cuts the work that exceeds its
+    /// window has to stay real.
+    #[test]
+    fn the_window_of_the_content_search_covers_its_bound_without_widening_it() {
+        let search = tool_category_map()
+            .get("search_content")
+            .expect("search_content declares a category");
+        let bound = cognicode_core::interface::mcp::work_budget::for_tool("search_content")
+            .expect("the content search declares the longest its work may take");
+        let window = crate::robustness::timeout_for_tool("search_content", search);
+
+        assert!(
+            window > bound,
+            "the window has to leave room to answer after the work ends: {window:?} vs {bound:?}"
+        );
+        assert_eq!(
+            window,
+            crate::robustness::timeout_for_category(search),
+            "the bound fits inside the window of its category: the dispatch window is not widened"
         );
     }
 

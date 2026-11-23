@@ -52,7 +52,7 @@ use std::sync::Arc;
 /// The retrieval of the candidates and their verification, with the budget
 /// that bounds them.
 pub mod retrieval;
-mod search_content;
+pub(crate) mod search_content;
 
 /// The digest of the content the destination holds, if it holds any.
 ///
@@ -1646,8 +1646,20 @@ impl FileOperationsService {
     ///
     /// Supports literal and regex patterns, case-insensitive search,
     /// and returns matches with surrounding context lines.
+    ///
+    /// The search answers to a bound: the walk of the tree stops when the
+    /// bound is reached, and the answer says that it stopped. The bound is
+    /// the one the product declares for this work
+    /// (`search_content::SEARCH_CONTENT_BUDGET`), so the walk is never
+    /// unbounded work and the answer never claims to have covered a tree
+    /// it did not read.
     pub fn search_content(&self, input: SearchContentRequest) -> AppResult<SearchContentResult> {
-        self.search_content_until(input, None)
+        self.search_content_until(
+            input,
+            Some(Bound::starting_now_within(
+                search_content::SEARCH_CONTENT_BUDGET,
+            )),
+        )
     }
 
     /// Validates a regex pattern before processing
