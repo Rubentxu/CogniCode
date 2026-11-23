@@ -447,6 +447,7 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         workspace,
         cache_root,
         session,
+        cancellation,
     } = *environment;
     let intent = input
         .intent
@@ -454,7 +455,7 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         .map(str::trim)
         .filter(|text| !text.is_empty());
     let scope = scope_of(input)?;
-    let adaptive = adaptive_of(input, scope.is_some())?;
+    let adaptive = adaptive_of(input, scope.is_some(), cancellation.cloned())?;
     if scope.is_none() && input.symbols.is_empty() && intent.is_none() {
         return Err(
             "a pack needs at least one symbol, an intent or a change scope: pass `symbols`, \
