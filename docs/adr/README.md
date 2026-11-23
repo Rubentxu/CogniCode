@@ -62,6 +62,7 @@ This directory holds the architecture decision records (ADRs) for the CogniCode 
 | [ADR-065](./ADR-065-a-snapshot-says-who-produced-it.md) | El snapshot dice quién lo produjo | EXECUTED | 2026-10-25 |
 | [ADR-066](./ADR-066-the-guard-does-not-need-the-network.md) | La guarda del toolchain no pregunta a rustc: el host se resuelve una vez y se pasa | EXECUTED | 2026-10-25 |
 | [ADR-067](./ADR-067-text-index-backend-comparison.md) | El índice de texto se queda en trigramas: un motor de búsqueda real, medido y descartado | EXECUTED | 2026-11-22 |
+| [ADR-068](./ADR-068-what-a-built-artifact-can-prove-offline.md) | What a built artifact can prove offline | ACCEPTED | 2026-11-21 |
 
 ## Format
 
