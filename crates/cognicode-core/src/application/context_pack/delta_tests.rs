@@ -523,6 +523,7 @@ fn delta_state_holds_no_prompt_and_no_path_outside_the_request() {
             "range",
             "reason",
             "score",
+            "signature_digest",
             "source_digest",
         ]
     );

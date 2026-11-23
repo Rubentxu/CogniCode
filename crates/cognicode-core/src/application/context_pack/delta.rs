@@ -106,6 +106,14 @@ pub struct DeltaItem {
     pub source_digest: String,
     /// The digest of the body that was delivered.
     pub body_digest: String,
+    /// The digest of the signature the item was delivered with.
+    ///
+    /// The body digest covers the signature and the body together, so it
+    /// cannot say which of the two changed. This one can: it is what
+    /// proves that a declaration the session holds is still the same
+    /// declaration in the head.
+    #[serde(default)]
+    pub signature_digest: String,
     /// The lines of the declaration, as they were delivered.
     pub range: ItemRange,
     /// The level the body was delivered at.
@@ -200,6 +208,7 @@ impl ContextDelta {
                         updated.range = item.range.clone();
                         updated.source_digest = item.source_digest.clone();
                         updated.body_digest = body_digest(item);
+                        updated.signature_digest = signature_digest(&item.signature);
                     }
                     items.push(updated);
                 }
@@ -240,6 +249,7 @@ fn state_item(item: &PackItem, policy: &str, focus: &str) -> DeltaItem {
         file: item.file.clone(),
         source_digest: item.source_digest.clone(),
         body_digest: body_digest(item),
+        signature_digest: signature_digest(&item.signature),
         range: item.range.clone(),
         detail: item
             .representation
@@ -689,6 +699,16 @@ pub fn body_digest(item: &PackItem) -> String {
         }
     }
     format!("sha256:{}", sha256_hex(text.as_bytes()))
+}
+
+/// The digest of the signature an item declares.
+///
+/// The body digest covers the signature and the lines of the body
+/// together, so it cannot say which of the two changed. This one covers
+/// the signature alone: it is what tells a body that changed from a
+/// declaration that changed.
+pub fn signature_digest(signature: &str) -> String {
+    format!("sha256:{}", sha256_hex(signature.as_bytes()))
 }
 
 /// The word a read reason is published with.
