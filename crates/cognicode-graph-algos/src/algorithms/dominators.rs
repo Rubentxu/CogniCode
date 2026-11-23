@@ -281,8 +281,11 @@ mod tests {
     // ─── Mutation-gate and correctness tests ───────────────────────────────
 
     /// Runs `f` on a worker thread and fails the test if it does not return
-    /// within five seconds. A mutant that stops the BFS cursor advancing
-    /// loops forever; this turns that hang into a red test. The worker is
+    /// within thirty seconds. A mutant that stops the BFS cursor advancing
+    /// loops forever; this turns that hang into a red test. The deadline is
+    /// wide because the exhaustive case is timed against the wall clock on a
+    /// shared host: measured at ~1s isolated, it overran a 5s deadline twice
+    /// under a load average above 20 during a full gate run. The worker is
     /// not killed (std has no way), so the memory ceiling of
     /// `scripts/mem-capped-runner.sh` is what bounds a runaway allocation.
     fn within_deadline<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
@@ -290,8 +293,8 @@ mod tests {
         std::thread::spawn(move || {
             let _ = tx.send(f());
         });
-        rx.recv_timeout(std::time::Duration::from_secs(5))
-            .expect("dominators did not return within 5s")
+        rx.recv_timeout(std::time::Duration::from_secs(30))
+            .expect("dominators did not return within 30s")
     }
 
     #[test]
