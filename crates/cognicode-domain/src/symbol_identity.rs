@@ -201,9 +201,9 @@ pub fn default_provider_for_tool(tool: &str) -> &'static str {
 /// `default_provider_for_tool` names the chain; this names the link that
 /// served, so an agent can tell a language-server answer from a heuristic one.
 pub fn provider_for_tier(
-    tier: crate::domain::traits::code_intelligence::PrecisionTier,
+    tier: crate::traits::code_intelligence::PrecisionTier,
 ) -> &'static str {
-    use crate::domain::traits::code_intelligence::PrecisionTier::*;
+    use crate::traits::code_intelligence::PrecisionTier::*;
     match tier {
         S0 => "tree-sitter",
         S1 => "local-resolver",
@@ -231,7 +231,7 @@ pub const NAVIGATION_TOOLS: &[&str] = &[
 #[cfg(test)]
 mod tier_label_tests {
     use super::provider_for_tier;
-    use crate::domain::traits::code_intelligence::PrecisionTier;
+    use crate::traits::code_intelligence::PrecisionTier;
 
     #[test]
     fn the_language_server_tier_is_labelled_lsp_and_heuristics_are_not() {

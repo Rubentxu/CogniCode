@@ -32,7 +32,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::domain::value_objects::Provenance;
+use crate::value_objects::Provenance;
 
 /// The score a call the reader only **recognised** carries.
 ///
