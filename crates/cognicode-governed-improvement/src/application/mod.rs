@@ -9,6 +9,7 @@ pub use cognicode_core::application::change_tracking;
 
 pub mod ai;
 pub mod change_proposal;
+pub mod dependency_inventory_native;
 pub mod evidence_bundle;
 pub mod governed_improvement;
 pub mod historical_replay;

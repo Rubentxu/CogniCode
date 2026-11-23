@@ -267,6 +267,7 @@ pub fn vex_at(
         &feed_limits,
         projection.as_ref(),
         &coverage,
+        &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .map_err(|error| format!("cannot propose the reach of `{}`: {error}", input.revision))?;
 

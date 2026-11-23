@@ -246,6 +246,7 @@ fn the_three_states_of_the_reach_are_told_apart_on_the_same_fixture() {
         &FeedLimits::default(),
         projection.as_ref(),
         &GraphCoverage::default(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
 
@@ -303,6 +304,7 @@ fn a_hole_in_the_search_turns_a_negative_into_an_unknown() {
         &FeedLimits::default(),
         projection.as_ref(),
         &coverage,
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
 
@@ -339,6 +341,7 @@ fn a_call_the_graph_could_not_tie_to_a_declaration_is_a_hole_in_the_search() {
         &FeedLimits::default(),
         projection.as_ref(),
         &coverage,
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
 
@@ -363,6 +366,7 @@ fn the_path_links_the_package_the_api_the_version_the_target_the_snapshot_and_th
         &FeedLimits::default(),
         projection.as_ref(),
         &GraphCoverage::default(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
 
@@ -438,6 +442,7 @@ fn not_affected_needs_the_justification_the_evidence_the_authorisation_and_the_d
         &FeedLimits::default(),
         projection.as_ref(),
         &GraphCoverage::default(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
     assert_eq!(
@@ -472,6 +477,7 @@ fn not_affected_needs_the_justification_the_evidence_the_authorisation_and_the_d
         &FeedLimits::default(),
         projection.as_ref(),
         &GraphCoverage::default(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
 
@@ -523,6 +529,7 @@ fn a_token_that_is_not_the_operators_authorises_nothing() {
         &FeedLimits::default(),
         projection.as_ref(),
         &GraphCoverage::default(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
 
@@ -548,6 +555,7 @@ fn the_proposal_is_stale_when_the_code_the_lock_or_the_advisory_changes() {
         &feed_limits,
         projection.as_ref(),
         &coverage,
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
     let basis = first.basis.clone();
@@ -567,6 +575,7 @@ fn the_proposal_is_stale_when_the_code_the_lock_or_the_advisory_changes() {
         &feed_limits,
         projection.as_ref(),
         &coverage,
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
     assert!(
@@ -585,6 +594,7 @@ fn the_proposal_is_stale_when_the_code_the_lock_or_the_advisory_changes() {
         &feed_limits,
         projection.as_ref(),
         &coverage,
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
     assert!(
@@ -603,6 +613,7 @@ fn the_proposal_is_stale_when_the_code_the_lock_or_the_advisory_changes() {
         &feed_limits,
         projection.as_ref(),
         &coverage,
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
     assert!(
@@ -640,6 +651,7 @@ fn the_precision_and_the_false_negatives_are_measured_with_the_adversaries() {
         &FeedLimits::default(),
         projection.as_ref(),
         &GraphCoverage::default(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
 
@@ -676,6 +688,7 @@ fn the_bound_of_the_search_is_published_and_never_used_as_a_proof() {
         &FeedLimits::default(),
         projection.as_ref(),
         &GraphCoverage::default(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("the proposals of the fixture");
 

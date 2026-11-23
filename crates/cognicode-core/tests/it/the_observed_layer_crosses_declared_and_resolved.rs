@@ -158,6 +158,7 @@ fn answered() -> DependencyInventoryAnswer {
         &query(),
         &InventoryLimits::default(),
         None,
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("answer")
 }

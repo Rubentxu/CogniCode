@@ -206,6 +206,7 @@ pub fn advisories_at(
         &index_query,
         &InventoryLimits::default(),
         &feed_limits,
+        &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .map_err(|error| {
         format!(

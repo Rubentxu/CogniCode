@@ -25,16 +25,16 @@ use crate::application::artifact_sbom::{
     DistributionAnswer, DistributionEvaluation, DistributionQuery, SbomStatus, SbomSupply,
 };
 use crate::application::dependency_inventory::{
-    DependencyInventoryAnswer, InventoryLimits, InventoryQuery, NativeContext, UnitChange,
-    answer as inventory,
+    DependencyInventoryAnswer, InventoryLimits, InventoryQuery, UnitChange, answer as inventory,
 };
-use crate::application::portable_execution::{PodmanBackend, default_discovery};
+use crate::application::dependency_inventory_native::CollectedNative;
 use crate::domain::dependency_inventory::{CoverageStatus, LockFreshness};
 use crate::domain::scm::SourceRef;
 use crate::infrastructure::git::GitScmAdapter;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{parse_sha256_digest, read_workspace_file};
-use crate::refactor::apply::AuthorizationToken;
+use crate::domain::dependency_inventory::native::NativeLayer;
+use crate::refactor::apply::{ApplyError, AuthorizationToken, validate_authorization_token_at};
 
 fn default_revision() -> String {
     "HEAD".to_string()
@@ -255,14 +255,17 @@ fn distribution_query(
     }))
 }
 
-/// The native resolution the operator asked for, and the host that may
-/// serve it.
+/// The native resolution the operator asked for.
 ///
-/// The backend is the isolation-capable one: the resolution demands
-/// isolation, and a backend that cannot isolate the work answers
-/// `UnavailableCapability` instead of running it unisolated. Nothing is
-/// launched when the operator did not ask for the resolution.
-fn native_context(root: &Path, input: &DependenciesInput) -> Result<Option<NativeContext>, String> {
+/// The resolution leaves the machine: the package manager itself is asked
+/// to resolve the unit, inside a sandbox, under an authorisation. The
+/// machinery that does it needs the execution seam, and that seam lives
+/// in `cognicode-governed-improvement`, which is not a member of this
+/// build — so this surface cannot collect the layer and says so, naming
+/// the reason. The layer is published as *not collected* rather than
+/// omitted, so the absence of the facts is never read as their absence
+/// in the unit.
+fn native_collected(input: &DependenciesInput) -> Result<Option<CollectedNative>, String> {
     let Some(authorisation) = &input.native else {
         return Ok(None);
     };
@@ -271,14 +274,23 @@ fn native_context(root: &Path, input: &DependenciesInput) -> Result<Option<Nativ
             format!("the authorisation of the native resolution is not a valid moment: {error}")
         })?
         .with_timezone(&chrono::Utc);
-    Ok(Some(NativeContext {
-        backend: Box::new(PodmanBackend::new(default_discovery())),
-        workspace: root.to_path_buf(),
+    let token = AuthorizationToken {
+        value: authorisation.token.clone(),
+        created_at: issued_at,
+    };
+    let layer = match validate_authorization_token_at(&token, chrono::Utc::now()) {
+        Ok(()) => NativeLayer::not_collected(
+            "the native resolution is served by cognicode-governed-improvement, \
+             which is not a member of this build",
+        ),
+        Err(ApplyError::AuthorizationMissing) => NativeLayer::not_collected(
+            "the native resolution was not authorised: no authorisation was given",
+        ),
+        Err(error) => NativeLayer::not_collected(&error.to_string()),
+    };
+    Ok(Some(CollectedNative {
         unit_root: authorisation.unit.clone(),
-        authorisation: AuthorizationToken {
-            value: authorisation.token.clone(),
-            created_at: issued_at,
-        },
+        layer,
     }))
 }
 
@@ -294,7 +306,7 @@ pub fn dependencies(
         SourceRef::new("git", &root.to_string_lossy()).map_err(|error| error.to_string())?;
     let limits = InventoryLimits::default();
     let distribution = distribution_query(&root, input, &limits)?;
-    let native = native_context(&root, input)?;
+    let native = native_collected(input)?;
     let scm = GitScmAdapter::new(root);
     let query = InventoryQuery {
         revision: input.revision.clone(),
@@ -303,7 +315,15 @@ pub fn dependencies(
         path: input.path.clone(),
         distribution,
     };
-    let answer = inventory(&scm, &source, &query, &limits, native.as_ref()).map_err(|error| {
+    let answer = inventory(
+        &scm,
+        &source,
+        &query,
+        &limits,
+        native.as_ref(),
+        &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+    )
+    .map_err(|error| {
         format!(
             "cannot inventory the dependencies of `{}`: {error}",
             input.revision

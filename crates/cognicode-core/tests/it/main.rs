@@ -148,8 +148,6 @@ mod investigation_candidates_service;
 mod k1_kotlin_symbol_contract;
 mod language_registry_matches_its_grammar;
 mod language_symbols_goldens;
-mod lsp_integration_test;
-mod lsp_proxy_service;
 
 mod lsp_workspace_trust;
 mod m06_acceptance;

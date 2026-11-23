@@ -23,21 +23,18 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 
 use crate::application::artifact_sbom::{DistributionAnswer, DistributionQuery, distribute};
-use crate::application::dependency_inventory_native::{NativeRequest, resolve as resolve_native};
-use crate::application::portable_execution::ExecutionBackend;
+use crate::application::dependency_inventory_native::CollectedNative;
+use crate::application::ports::extraction::SourceExtraction;
 use crate::domain::dependency_inventory::ecosystem::{self, EcosystemAdapter, EcosystemCoverage};
-use crate::domain::dependency_inventory::native::parse as parse_native;
 use crate::domain::dependency_inventory::observed::apply as apply_observed_layer;
 use crate::domain::dependency_inventory::sbom::SbomLimits;
 use crate::domain::dependency_inventory::{
-    DependentsReport, Discrepancy, DiscrepancyKind, InventoryDelta, LockFreshness, NativeLayer,
-    SourceFile, WorkspaceInventory, dependents_of, diff_inventories, diff_packages,
+    DependentsReport, Discrepancy, DiscrepancyKind, InventoryDelta, LockFreshness, SourceFile,
+    WorkspaceInventory, dependents_of, diff_inventories, diff_packages,
 };
 use crate::domain::scm::{BlobRead, PathKey, RevisionReader, ScmError, SourceRef, SourceRevision};
-use crate::refactor::apply::AuthorizationToken;
 
 mod observed;
 
@@ -60,30 +57,6 @@ impl Default for InventoryLimits {
             sbom: SbomLimits::default(),
         }
     }
-}
-
-/// What the host offers the native resolution of a unit: the backend that
-/// may serve it, the workspace it runs in, the unit it applies to and the
-/// authorisation of the operator.
-///
-/// The context is what the *host* offers; what the operator asked for is in
-/// the same place, because the two cannot be separated: without an
-/// authorisation the tool is never launched, and without an
-/// isolation-capable backend the tool is never launched either.
-pub struct NativeContext {
-    /// The backend that may serve the resolution. Only an
-    /// isolation-capable backend may serve it: the spec demands
-    /// isolation, and a backend that cannot isolate the work answers
-    /// `UnavailableCapability` instead of running it unisolated.
-    pub backend: Box<dyn ExecutionBackend>,
-    /// The workspace the resolution runs in. The sandbox sees this
-    /// directory and nothing else.
-    pub workspace: PathBuf,
-    /// The unit root, relative to the workspace. An empty value or `.` is
-    /// the workspace root.
-    pub unit_root: String,
-    /// The authorisation of the operator.
-    pub authorisation: AuthorizationToken,
 }
 
 /// What a consumer asks.
@@ -403,11 +376,12 @@ fn collect(
     reference: &str,
     limits: &InventoryLimits,
     with_observed: bool,
+    extraction: &dyn SourceExtraction,
 ) -> Result<Collected, ScmError> {
     let revision = reader.resolve(source, reference)?;
     let read = read_ecosystem_files(reader, &revision, limits)?;
     let observed = if with_observed {
-        observed::collect(reader, &revision, limits)?
+        observed::collect(reader, &revision, limits, extraction)?
     } else {
         observed::ObservedRevision::default()
     };
@@ -507,31 +481,15 @@ fn compare_units(base: &[WorkspaceInventory], head: &[WorkspaceInventory]) -> Ve
 /// version and source. The layer is the one of the unit, with its own
 /// coverage: it says when it was not collected and why, so the absence of
 /// the facts is never read as their absence in the unit.
-fn fill_native_layer(units: &mut [WorkspaceInventory], context: &NativeContext) {
-    let root = normalise_root(&context.unit_root);
+fn fill_native_layer(units: &mut [WorkspaceInventory], collected: &CollectedNative) {
+    let root = normalise_root(&collected.unit_root);
     let Some(unit) = units
         .iter_mut()
         .find(|unit| normalise_root(&unit.root) == root)
     else {
         return;
     };
-    let request = NativeRequest {
-        unit_root: root.to_string(),
-        authorisation: context.authorisation.clone(),
-    };
-    let layer = match resolve_native(
-        context.backend.as_ref(),
-        &context.workspace,
-        &request,
-        chrono::Utc::now(),
-    ) {
-        Ok(bytes) => match parse_native(&bytes, &unit.packages) {
-            Ok(layer) => layer,
-            Err(error) => NativeLayer::not_collected(&error.to_string()),
-        },
-        Err(failure) => NativeLayer::not_collected(&failure.reason()),
-    };
-    unit.native = Some(layer);
+    unit.native = Some(collected.layer.clone());
 }
 
 /// Answers `query` over the revisions the reader serves.
@@ -540,13 +498,14 @@ pub fn answer(
     source: &SourceRef,
     query: &InventoryQuery,
     limits: &InventoryLimits,
-    native: Option<&NativeContext>,
+    native: Option<&CollectedNative>,
+    extraction: &dyn SourceExtraction,
 ) -> Result<DependencyInventoryAnswer, ScmError> {
-    let head = collect(reader, source, &query.revision, limits, true)?;
+    let head = collect(reader, source, &query.revision, limits, true, extraction)?;
     let base = query
         .base
         .as_deref()
-        .map(|reference| collect(reader, source, reference, limits, false))
+        .map(|reference| collect(reader, source, reference, limits, false, extraction))
         .transpose()?;
     let keep = |unit: &WorkspaceInventory| {
         query
@@ -564,8 +523,8 @@ pub fn answer(
         }
     });
     let mut units: Vec<WorkspaceInventory> = head.units.into_iter().filter(|u| keep(u)).collect();
-    if let Some(context) = native {
-        fill_native_layer(&mut units, context);
+    if let Some(collected) = native {
+        fill_native_layer(&mut units, collected);
     }
     let distributed = query
         .distribution
@@ -602,6 +561,11 @@ pub fn answer(
 
 #[cfg(test)]
 mod tests {
+    /// The adapter the tests read the sources with.
+    fn extraction() -> crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction {
+        crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    }
+
     use super::*;
     use crate::domain::scm::{
         ContentDigest, InventoryEntry, ProviderCapabilities, RevisionHandle, SourceInventory,
@@ -707,6 +671,7 @@ mod tests {
             &query("head"),
             &InventoryLimits::default(),
             None,
+            &extraction(),
         )
         .expect("answer");
 
@@ -729,7 +694,7 @@ mod tests {
             ..InventoryLimits::default()
         };
 
-        let answer = answer(&reader, &source(), &query("head"), &limits, None).expect("answer");
+        let answer = answer(&reader, &source(), &query("head"), &limits, None, &extraction()).expect("answer");
 
         assert!(!answer.coverage.complete);
         assert_eq!(answer.coverage.skipped[0].path, "Cargo.lock");
@@ -754,7 +719,8 @@ mod tests {
         };
 
         let answer =
-            answer(&reader, &source(), &ask, &InventoryLimits::default(), None).expect("answer");
+            answer(&reader, &source(), &ask, &InventoryLimits::default(), None, &extraction())
+                .expect("answer");
 
         let comparison = answer.comparison.expect("comparison");
         assert_eq!(comparison.base.revision, "rev-base");
@@ -778,7 +744,8 @@ mod tests {
         };
 
         let answer =
-            answer(&reader, &source(), &ask, &InventoryLimits::default(), None).expect("answer");
+            answer(&reader, &source(), &ask, &InventoryLimits::default(), None, &extraction())
+                .expect("answer");
 
         let unit = &answer.comparison.expect("comparison").units[0];
         assert_eq!(unit.change, UnitChange::Added);
@@ -793,7 +760,8 @@ mod tests {
             ..query("head")
         };
         let known =
-            answer(&reader, &source(), &ask, &InventoryLimits::default(), None).expect("answer");
+            answer(&reader, &source(), &ask, &InventoryLimits::default(), None, &extraction())
+                .expect("answer");
         let unknown = answer(
             &reader,
             &source(),
@@ -803,6 +771,7 @@ mod tests {
             },
             &InventoryLimits::default(),
             None,
+            &extraction(),
         )
         .expect("answer");
 
@@ -832,6 +801,7 @@ mod tests {
             &query("nope"),
             &InventoryLimits::default(),
             None,
+            &extraction(),
         );
 
         assert!(matches!(result, Err(ScmError::ReferenceNotFound { .. })));
@@ -889,6 +859,7 @@ mod tests {
             &query("head"),
             &InventoryLimits::default(),
             None,
+            &extraction(),
         )
         .expect("answer");
 
@@ -920,6 +891,7 @@ mod tests {
             &query("head"),
             &InventoryLimits::default(),
             None,
+            &extraction(),
         )
         .expect("answer");
 
@@ -946,6 +918,7 @@ mod tests {
             &query("head"),
             &InventoryLimits::default(),
             None,
+            &extraction(),
         )
         .expect("answer");
 
@@ -978,6 +951,7 @@ mod tests {
             &query("head"),
             &InventoryLimits::default(),
             None,
+            &extraction(),
         )
         .expect("answer");
 

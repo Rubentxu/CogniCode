@@ -19,6 +19,7 @@ use crate::application::advisory_correlation::{
     AdvisoryAnswer, AdvisoryQuery, FeedFreshness, FeedStatus, FeedSupply, correlate_inventory,
     evaluate_feed, freshness_at, status_of,
 };
+use crate::application::ports::extraction::SourceExtraction;
 use crate::application::dependency_inventory::{
     InventoryLimits, InventoryQuery, answer as inventory,
 };
@@ -337,6 +338,7 @@ pub fn answer_with_yanked(
     index_query: &IndexQuery,
     inventory_limits: &InventoryLimits,
     feed_limits: &FeedLimits,
+    extraction: &dyn SourceExtraction,
 ) -> Result<(AdvisoryAnswer, YankedAnswer), ScmError> {
     let packages = inventory(
         reader,
@@ -349,6 +351,8 @@ pub fn answer_with_yanked(
             distribution: None,
         },
         inventory_limits,
+        None,
+        extraction,
     )?;
     let advisories = correlate_inventory(&packages, evaluate_feed(query, feed_limits));
     let yanked = observe_yanked(&packages.units, index_query, feed_limits.max_bytes);
