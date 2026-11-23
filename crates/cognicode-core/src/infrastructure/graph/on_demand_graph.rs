@@ -195,6 +195,12 @@ impl TreeNode {
 
 /// On-demand graph builder that constructs graphs only for specific queries
 ///
+/// This is a call-path route: it answers who calls the symbol and what the
+/// symbol calls, from call sites only. Inheritance and construction relations
+/// are not carried by it; a type that only inherits, or is only constructed,
+/// answers no entries. They are published by the project graph and the
+/// per-file graph.
+///
 /// This builder is designed for lazy evaluation - it only parses and builds
 /// the graph portions needed to answer a specific query.
 pub struct OnDemandGraphBuilder {
@@ -1150,6 +1156,29 @@ mod tests {
             vec!["a"],
             "the callers of b, for a fixture whose text says a() calls b(), are a \
              and nothing else; got {names:?}"
+        );
+    }
+
+    #[test]
+    fn the_route_is_a_call_path_route_and_a_type_that_only_inherits_answers_empty() {
+        let mut builder = OnDemandGraphBuilder::new();
+        builder.build_index_from_sources([(
+            "shapes.py",
+            "class Renderer:\n    pass\n\nclass Html(Renderer):\n    pass\n",
+        )]);
+
+        let result = builder.build_for_symbol("Html", 3, TraversalDirection::Both);
+
+        assert_eq!(result.root_symbol.name(), "Html");
+        assert!(
+            result.entries.is_empty(),
+            "the route carries call edges only: Html inherits Renderer but \
+             neither calls nor is called, so nothing is answered; got {:?}",
+            result
+                .entries
+                .iter()
+                .map(|e| e.symbol.name().to_string())
+                .collect::<Vec<_>>()
         );
     }
 

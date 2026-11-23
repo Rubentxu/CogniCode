@@ -24,7 +24,7 @@ use crate::cli::result::GraphResult;
 /// Graph subcommands
 #[derive(Debug, Subcommand)]
 pub enum GraphCommand {
-    /// Build on-demand call subgraph
+    /// Build on-demand call-path subgraph: call sites only, no inheritance or construction relations
     OnDemand {
         /// Symbol to build subgraph around
         symbol: String,
