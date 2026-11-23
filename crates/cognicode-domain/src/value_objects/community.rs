@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use crate::domain::aggregates::call_graph::SymbolId;
+use crate::aggregates::call_graph::SymbolId;
 
 /// A detected community of symbols.
 #[derive(Debug, Clone, serde::Serialize)]

@@ -11,8 +11,8 @@
 //! a consumer that is told "a call could not be tied" without knowing
 //! which one cannot do anything with the fact.
 
-use crate::domain::aggregates::call_graph::SymbolId;
-use crate::domain::services::ExtractionContext;
+use crate::aggregates::call_graph::SymbolId;
+use crate::services::ExtractionContext;
 
 /// A call, as the reader saw it.
 ///
@@ -81,17 +81,6 @@ pub struct CallSite {
     /// `None` when the call is not written on a value: a call through a path
     /// names what the path names, and the path is the qualifier's business.
     pub receiver: Option<Receiver>,
-    /// How the reader obtained the call, as the extraction context the
-    /// graph's own rules service speaks.
-    ///
-    /// A call read out of code is `DirectExtraction`; a call the reader
-    /// only recognised —in the token tree of a macro body, where the
-    /// grammar does not parse expressions— is a `Heuristic`, and the
-    /// graph edge it becomes carries the class the rules service assigns
-    /// to that context. The context travels with the call from the tree
-    /// to the graph because the graph decides the class of an edge from
-    /// how the edge was obtained, and only the reader knows that.
-    pub extraction_context: ExtractionContext,
 }
 
 /// What a file says about the receiver of a call.
@@ -131,4 +120,15 @@ pub enum Receiver {
     /// does not bind is the standard library's or a dependency's: the
     /// prelude's `Vec`, or a type the file never imports.
     Unbound,
+    /// How the reader obtained the call, as the extraction context the
+    /// graph's own rules service speaks.
+    ///
+    /// A call read out of code is `DirectExtraction`; a call the reader
+    /// only recognised —in the token tree of a macro body, where the
+    /// grammar does not parse expressions— is a `Heuristic`, and the
+    /// graph edge it becomes carries the class the rules service assigns
+    /// to that context. The context travels with the call from the tree
+    /// to the graph because the graph decides the class of an edge from
+    /// how the edge was obtained, and only the reader knows that.
+    pub extraction_context: ExtractionContext,
 }

@@ -5,7 +5,7 @@
 //! which grammar count as those is the adapter's question; what they
 //! are called once they have been found is this file's.
 
-use crate::domain::value_objects::{Location, SourceRange};
+use crate::value_objects::{Location, SourceRange};
 
 /// A code block that could be extracted into a function of its own.
 #[derive(Debug, Clone)]

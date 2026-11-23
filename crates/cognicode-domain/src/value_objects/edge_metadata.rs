@@ -16,7 +16,7 @@
 //! The `id` surrogate key is **NOT** a field here: it is a persistence
 //! detail that downstream code should not need to reason about.
 
-use crate::domain::value_objects::{DependencyType, Provenance};
+use crate::value_objects::{DependencyType, Provenance};
 
 /// Call-graph edge with provenance and confidence metadata.
 ///

@@ -10,9 +10,9 @@
 //! names, what kind of relation it is, and why its far end could not be
 //! identified.
 
-use crate::domain::aggregates::call_graph::SymbolId;
-use crate::domain::value_objects::DependencyType;
-use crate::domain::value_objects::call_site::CallSite;
+use crate::aggregates::call_graph::SymbolId;
+use crate::value_objects::DependencyType;
+use crate::value_objects::call_site::CallSite;
 use serde::{Deserialize, Serialize};
 
 /// Why the far end of a reference could not be identified.
