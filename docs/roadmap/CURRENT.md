@@ -1323,7 +1323,7 @@ El `merge-gate` nunca estuvo mal —corre `test-full.sh`, que corre
 toca el wrapper y no el gate.
 La corrección NO deriva el crate del path (sería una segunda fuente de verdad
 del mapa suite→crate, que vive y sólo vive dentro del `case` de `run_suite()`,
-y además daría un rojo falso sobre `crates/spike-ladybug/`, que no es miembro
+y además daría un rojo falso sobre cualquier crate que no sea miembro
 del workspace). El `fallback` llama a `run_suite()` con un modo nuevo,
 `touched-only`, que corre los targets tocados de esa suite sin repetir su
 biblioteca —el `fallback` ya corre la biblioteca entera—; para que esa llamada
@@ -1341,8 +1341,8 @@ target de integración, el `fallback` lo dice. MEDIDO sobre `cargo metadata`: de
 `cli` (33), `mcp` (17), `explorer` (16), `ladybug` (0)— y quedan 16 sin mapear
 —`cognicode` (7), `cognicode-runtime` (5), `cognicode-graph-algos` (2),
 `cognicode-graph-wasm` (1), `cognicode-macros` (1), `cognicode-sandbox` (0)—; el
-`full` los corre, salvo `spike-ladybug`, que está excluido del workspace y por
-tanto no lo corre ningún carril de cargo: 9 targets sin carril en ninguna parte.
+`full` los corre: desde el 2026-11-23 ya no queda ningún target de integración
+sin carril de cargo.
 El ciclo queda cerrado en el remoto: el pull request `#499` —la rama
 `fix/fast-fallback-runs-touched-target`— se fusionó por squash como `6404a84b`,
 con el `merge-gate` verde sobre `dcfdedb` —58 etapas, ninguna en rojo, y el

@@ -1807,7 +1807,7 @@ Cycle-by-cycle highlights:
 - **E22 Knowledge Layer** (v0.74.x): `feat(e22-knowledge-layer)` Phase 1
 - **E28.x Conformance Audit** (v0.75.0): E28 program complete
 - **E29 PostgreSQL → LadybugDB Migration** (v0.76.5 — v0.80.1):
-  - 6/6 spike stages (S1 build, S2 schema-load, S3 concurrency,
+  - 6/6 validation stages (S1 build, S2 schema-load, S3 concurrency,
     S4 crash-recovery, S5 latency, S6 cypher-compat)
   - Phase 0 (clean-ports + define-new-ports + refactor-call-sites)
   - Phase 1 (9/9 lbug ports in `cognicode-ladybug` crate)

@@ -801,3 +801,34 @@ los siete casos de `cogh_cli`, tres casos de paridad/JSON del binario
 eliminaron después de comprobar que solo el handler estaba modificado. Esta
 evidencia verifica AC2 y AC3 de forma focal; no ejecuta el gate global ni
 marca AC1, que conserva su evidencia separada de manifiesto/metadata.
+
+## 15. E29 — la validación de `lbug` 0.19 y el retiro de su código (CGH-212.02)
+
+La validación de la que salió el adaptador LadybugDB —E29, etapas S1 a S6:
+arranque, esquema y carga, concurrencia, recuperación tras crash, latencia y
+compatibilidad Cypher contra `lbug` 0.19— ya no tiene código en este
+repositorio: el 2026-11-23 (CGH-212.02) se retiró su carpeta, sus recipes de
+`just` y la entrada que lo excluía del workspace.
+
+Lo que no se retira es su conclusión: vive en
+`crates/cognicode-ladybug/README.md`, junto al adaptador que la continúa, y
+ese README es lo que viaja al repositorio del Explorer en la unidad siguiente
+(CGH-212.03).
+
+Lo que la validación estableció, y lo que el adaptador da por bueno:
+
+- El esquema del grafo aplica entero sobre `lbug` 0.19, con las tres
+  correcciones que la validación destapó: nada de `NOT NULL` en el DDL, sin
+  índices secundarios (solo claves primarias de tabla de nodo) y `id(s)` es un
+  `InternalID`, no el `SERIAL id` de la columna.
+- La concurrencia es de un solo escritor a nivel de consulta —varias
+  conexiones conviven, las escrituras se serializan y el reintento tras el
+  commit funciona—, y no hay aislamiento MVCC: los lectores ven lo confirmado
+  de inmediato.
+- Los datos confirmados sobreviven a un `SIGKILL` real (1000 de 1000 filas
+  recuperadas, reapertura en 159–177 ms). Para escrituras pequeñas no hay WAL
+  persistido: los datos van directos al fichero `.lbdb`.
+- La compatibilidad Cypher cierra con veredicto **PROCEED**: 8 de 9 criterios
+  pasan limpios y el noveno pasa con la limitación documentada del acceso a MAP
+  por subíndice (`[]` resuelve a `LIST_EXTRACT`; el rodeo es devolver el MAP
+  entero y extraer en Rust).
