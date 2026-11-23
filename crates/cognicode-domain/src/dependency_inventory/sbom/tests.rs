@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::dependency_inventory::units::{SourceFile, UnitInput};
-use crate::domain::dependency_inventory::{
+use crate::dependency_inventory::units::{SourceFile, UnitInput};
+use crate::dependency_inventory::{
     CoverageStatus, DependencyLayer, WorkspaceInventory, inventory_unit,
 };
 use serde_json::{Value, json};
