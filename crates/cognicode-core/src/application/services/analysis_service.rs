@@ -54,7 +54,7 @@ pub struct TreeState {
     /// this is the one place in the application that looks at the tree,
     /// and the report types live there until the architecture programme
     /// moves them behind a port.
-    pub holes: Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>,
+    pub holes: Vec<crate::domain::graph_report::SkippedFile>,
 }
 
 impl TreeState {
@@ -147,7 +147,7 @@ pub struct AnalysisService {
     /// until the first successful `build_project_graph` /
     /// `build_project_graph_filtered` / `build_graph_per_file` /
     /// `build_graph_with_strategy` call.
-    last_build_report: Mutex<Option<crate::infrastructure::graph::per_file_graph::BuildReport>>,
+    last_build_report: Mutex<Option<crate::domain::graph_report::BuildReport>>,
     /// What each stage of the last filtered build cost. Taken (cleared)
     /// by whoever publishes the build, so a reading is never attributed
     /// to a build that did not produce it.
@@ -394,8 +394,8 @@ impl AnalysisService {
         path: &Path,
         language: Language,
         identifier: &str,
-    ) -> Result<FileOccurrences, crate::infrastructure::graph::per_file_graph::SkippedFile> {
-        use crate::infrastructure::graph::per_file_graph::{SkipReason, SkippedFile};
+    ) -> Result<FileOccurrences, crate::domain::graph_report::SkippedFile> {
+        use crate::domain::graph_report::{SkipReason, SkippedFile};
 
         let source = std::fs::read_to_string(path).map_err(|error| {
             crate::infrastructure::graph::source_files::unreadable(path, &error)
@@ -455,7 +455,7 @@ impl AnalysisService {
                 .unwrap()
                 .as_ref()
                 .map(|report| &report.status),
-            Some(crate::infrastructure::graph::per_file_graph::BuildStatus::Complete)
+            Some(crate::domain::graph_report::BuildStatus::Complete)
         )
     }
 
@@ -694,9 +694,9 @@ impl AnalysisService {
     pub fn build_graph_per_file_with_report(
         &self,
         project_dir: &Path,
-    ) -> AppResult<crate::infrastructure::graph::per_file_graph::BuildReport> {
+    ) -> AppResult<crate::domain::graph_report::BuildReport> {
         use crate::infrastructure::graph::PerFileGraphCache;
-        use crate::infrastructure::graph::per_file_graph::{
+        use crate::domain::graph_report::{
             BuildReport as PfgBuildReport, BuildStatus as PfgBuildStatus,
             SkippedFile as PfgSkippedFile,
         };
@@ -801,7 +801,7 @@ impl AnalysisService {
         &self,
         project_dir: &Path,
         include_dirs: &[&Path],
-    ) -> AppResult<crate::infrastructure::graph::per_file_graph::BuildReport> {
+    ) -> AppResult<crate::domain::graph_report::BuildReport> {
         use rayon::prelude::*;
 
         // A root that does not exist is not a project with zero files: it
@@ -840,7 +840,7 @@ impl AnalysisService {
         let inventory = crate::infrastructure::graph::source_files::inventory(project_dir);
         let included = |path: &Path| include_dirs.iter().any(|dir| path.starts_with(dir));
 
-        let mut skipped: Vec<crate::infrastructure::graph::per_file_graph::SkippedFile> =
+        let mut skipped: Vec<crate::domain::graph_report::SkippedFile> =
             Vec::new();
         for entry in inventory.coverage_holes() {
             if included(Path::new(&entry.path)) {
@@ -889,7 +889,7 @@ impl AnalysisService {
         // The skips are collected from the parallel pass, so they live
         // behind a lock.
         let skipped: std::sync::Arc<
-            std::sync::Mutex<Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>>,
+            std::sync::Mutex<Vec<crate::domain::graph_report::SkippedFile>>,
         > = std::sync::Arc::new(std::sync::Mutex::new(skipped));
 
         let results: Vec<_> = files
@@ -907,9 +907,9 @@ impl AnalysisService {
                         Ok(s) => s,
                         Err(e) => {
                             skipped.lock().unwrap().push(
-                                crate::infrastructure::graph::per_file_graph::SkippedFile {
+                                crate::domain::graph_report::SkippedFile {
                                     path: path_for_skip.clone(),
-                                    reason: crate::infrastructure::graph::per_file_graph::classify_io_error(&e),
+                                    reason: crate::domain::graph_report::classify_io_error(&e),
                                 },
                             );
                             return None;
@@ -941,9 +941,9 @@ impl AnalysisService {
                         Ok(facts) => facts,
                         Err(e) => {
                             skipped.lock().unwrap().push(
-                                crate::infrastructure::graph::per_file_graph::SkippedFile {
+                                crate::domain::graph_report::SkippedFile {
                                     path: file_path.clone(),
-                                    reason: crate::infrastructure::graph::per_file_graph::classify_parse_error(&e),
+                                    reason: crate::domain::graph_report::classify_parse_error(&e),
                                 },
                             );
                             return None;
@@ -1146,9 +1146,9 @@ impl AnalysisService {
             guard.clone()
         };
         let status = if skipped_vec.is_empty() && pending.is_empty() && rejected.is_empty() {
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Complete
+            crate::domain::graph_report::BuildStatus::Complete
         } else {
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Partial {
+            crate::domain::graph_report::BuildStatus::Partial {
                 skipped: skipped_vec,
                 pending,
                 rejected,
@@ -1197,7 +1197,7 @@ impl AnalysisService {
                 snapshot_serialize_ms: None,
             });
 
-        Ok(crate::infrastructure::graph::per_file_graph::BuildReport {
+        Ok(crate::domain::graph_report::BuildReport {
             graph: call_graph,
             status,
         })
@@ -1244,7 +1244,7 @@ impl AnalysisService {
                 (
                     GraphCoverageMetrics,
                     CallGraph,
-                    Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>,
+                    Vec<crate::domain::graph_report::SkippedFile>,
                     Vec<crate::domain::value_objects::PendingReference>,
                     Vec<crate::domain::value_objects::RejectedRelation>,
                 ),
@@ -1284,7 +1284,7 @@ impl AnalysisService {
                 // coverage, and they travel with the report. The gap of a
                 // language nobody supports yet is a hole too, and the
                 // inventory already knows which files are one.
-                let mut k0_skipped: Vec<crate::infrastructure::graph::per_file_graph::SkippedFile> =
+                let mut k0_skipped: Vec<crate::domain::graph_report::SkippedFile> =
                     Vec::new();
                 k0_skipped.extend(inventory.coverage_holes());
 
@@ -1312,7 +1312,7 @@ impl AnalysisService {
                 // silencio haria que las dos rutas dieran veredictos
                 // distintos sobre el mismo arbol.
                 let dropped: std::sync::Mutex<
-                    Vec<crate::infrastructure::graph::per_file_graph::SkippedFile>,
+                    Vec<crate::domain::graph_report::SkippedFile>,
                 > = std::sync::Mutex::new(Vec::new());
 
                 let results: Vec<_> = files
@@ -1329,9 +1329,9 @@ impl AnalysisService {
                                 Ok(source) => source,
                                 Err(e) => {
                                     dropped.lock().unwrap().push(
-                                        crate::infrastructure::graph::per_file_graph::SkippedFile {
+                                        crate::domain::graph_report::SkippedFile {
                                             path: path_for_skip.clone(),
-                                            reason: crate::infrastructure::graph::per_file_graph::classify_io_error(&e),
+                                            reason: crate::domain::graph_report::classify_io_error(&e),
                                         },
                                     );
                                     return None;
@@ -1363,9 +1363,9 @@ impl AnalysisService {
                                 Err(e) => {
                                     tracing::warn!("reading {} failed: {}", file_path, e);
                                     dropped.lock().unwrap().push(
-                                        crate::infrastructure::graph::per_file_graph::SkippedFile {
+                                        crate::domain::graph_report::SkippedFile {
                                             path: path_for_skip.clone(),
-                                            reason: crate::infrastructure::graph::per_file_graph::classify_parse_error(&e),
+                                            reason: crate::domain::graph_report::classify_parse_error(&e),
                                         },
                                     );
                                     return None;
@@ -1569,15 +1569,15 @@ impl AnalysisService {
         // no puede decir "complete" sobre una cobertura de relaciones que no
         // midió.
         let status = if k0_skipped.is_empty() && k0_pending.is_empty() && k0_rejected.is_empty() {
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Complete
+            crate::domain::graph_report::BuildStatus::Complete
         } else {
-            crate::infrastructure::graph::per_file_graph::BuildStatus::Partial {
+            crate::domain::graph_report::BuildStatus::Partial {
                 skipped: k0_skipped,
                 pending: k0_pending,
                 rejected: k0_rejected,
             }
         };
-        let report = crate::infrastructure::graph::per_file_graph::BuildReport {
+        let report = crate::domain::graph_report::BuildReport {
             graph: call_graph,
             status,
         };
@@ -1669,13 +1669,13 @@ impl AnalysisService {
     /// (one or more files were dropped — see [`SkippedFile`] for the
     /// per-file reason and the [`SkipReason`] variants).
     ///
-    /// [`BuildReport`]: crate::infrastructure::graph::per_file_graph::BuildReport
-    /// [`BuildStatus`]: crate::infrastructure::graph::per_file_graph::BuildStatus
-    /// [`SkippedFile`]: crate::infrastructure::graph::per_file_graph::SkippedFile
-    /// [`SkipReason`]: crate::infrastructure::graph::per_file_graph::SkipReason
+    /// [`BuildReport`]: crate::domain::graph_report::BuildReport
+    /// [`BuildStatus`]: crate::domain::graph_report::BuildStatus
+    /// [`SkippedFile`]: crate::domain::graph_report::SkippedFile
+    /// [`SkipReason`]: crate::domain::graph_report::SkipReason
     pub fn get_last_build_report(
         &self,
-    ) -> Option<crate::infrastructure::graph::per_file_graph::BuildReport> {
+    ) -> Option<crate::domain::graph_report::BuildReport> {
         self.last_build_report.lock().unwrap().clone()
     }
 
@@ -1684,7 +1684,7 @@ impl AnalysisService {
         &self,
         project_dir: &Path,
         graph: &CallGraph,
-        report: &crate::infrastructure::graph::per_file_graph::BuildReport,
+        report: &crate::domain::graph_report::BuildReport,
     ) {
         let coverage = crate::application::services::analyze::coverage_verdict(
             crate::application::analysis_basis::GraphSource::Built,
@@ -3455,7 +3455,7 @@ def b():
             let report = service
                 .get_last_build_report()
                 .expect("get_last_build_report must return Some after a build");
-            use crate::infrastructure::graph::per_file_graph::BuildStatus;
+            use crate::domain::graph_report::BuildStatus;
             match report.status {
                 BuildStatus::Complete => {
                     // ok.rs is the only source file — every build
@@ -3749,9 +3749,9 @@ def b():
 
     /// Los nombres de fichero de los omitidos de un reporte.
     fn u15_skipped_names(
-        report: &crate::infrastructure::graph::per_file_graph::BuildReport,
+        report: &crate::domain::graph_report::BuildReport,
     ) -> Vec<String> {
-        use crate::infrastructure::graph::per_file_graph::BuildStatus;
+        use crate::domain::graph_report::BuildStatus;
         match &report.status {
             BuildStatus::Complete => Vec::new(),
             BuildStatus::Partial { skipped, .. } => skipped

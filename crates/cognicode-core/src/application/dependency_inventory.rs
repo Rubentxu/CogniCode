@@ -115,9 +115,15 @@ pub struct RevisionAnchor {
     pub content_digest: String,
 }
 
-/// A Cargo file the reader could not use.
+/// A dependency file the reader could not use.
+///
+/// This is not the graph's skipped file: that one is a source file the walk
+/// left out of the graph, with a structured reason; this one is a file of
+/// the ecosystems the inventory reader covers that it could not read, with
+/// the reader's own message. Two facts, one name each, and no confusion
+/// between them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SkippedFile {
+pub struct SkippedDependencyFile {
     /// The repository-relative path.
     pub path: String,
     /// Why it was not read.
@@ -132,7 +138,7 @@ pub struct SourceCoverage {
     /// The Cargo files that were read.
     pub cargo_files_read: usize,
     /// The ones that were not, of any ecosystem.
-    pub skipped: Vec<SkippedFile>,
+    pub skipped: Vec<SkippedDependencyFile>,
     /// Whether every tracked file of every ecosystem was read.
     pub complete: bool,
 }
@@ -285,7 +291,7 @@ fn read_ecosystem_files(
     let tracked_counts = tracked_by_ecosystem(&every);
     let mut skipped = Vec::new();
     let (wanted, beyond) = tracked.split_at(tracked.len().min(limits.max_files));
-    skipped.extend(beyond.iter().map(|path| SkippedFile {
+    skipped.extend(beyond.iter().map(|path| SkippedDependencyFile {
         path: path.as_str().to_string(),
         reason: format!(
             "more than {} dependency files are tracked",
@@ -300,14 +306,14 @@ fn read_ecosystem_files(
                 path: path.as_str().to_string(),
                 bytes,
             }),
-            Ok(BlobRead::TooLarge { bytes }) => skipped.push(SkippedFile {
+            Ok(BlobRead::TooLarge { bytes }) => skipped.push(SkippedDependencyFile {
                 path: path.as_str().to_string(),
                 reason: format!(
                     "{bytes} bytes exceed the {} byte limit",
                     limits.max_file_bytes
                 ),
             }),
-            Err(error) => skipped.push(SkippedFile {
+            Err(error) => skipped.push(SkippedDependencyFile {
                 path: path.as_str().to_string(),
                 reason: error.to_string(),
             }),
@@ -340,7 +346,7 @@ fn account_for_skipped(
     unit: &mut WorkspaceInventory,
     root: &str,
     adapter: &dyn EcosystemAdapter,
-    skipped: &[SkippedFile],
+    skipped: &[SkippedDependencyFile],
 ) {
     let lock_path = if root.is_empty() {
         adapter.lock_file_name().to_string()

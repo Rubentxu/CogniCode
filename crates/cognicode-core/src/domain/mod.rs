@@ -84,6 +84,12 @@ pub mod forge;
 // are available in the default build (multimodal gates WRITE only).
 pub mod advisory_matching;
 pub mod dependency_inventory;
+// The doc comment that sits above a symbol, read from the source text
+// alone. Pure domain (no I/O, no parser).
+pub mod docstring;
+// The vocabulary of the graph build report: what a build could not do.
+// Pure domain (no I/O, no parser).
+pub mod graph_report;
 pub mod intent;
 pub mod investigation;
 pub mod investigation_candidates;
