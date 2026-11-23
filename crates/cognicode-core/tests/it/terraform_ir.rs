@@ -163,7 +163,7 @@ fn a_computed_attribute_is_unknown_with_its_cause_and_never_invented() {
 
 #[test]
 fn the_graph_agrees_with_the_references_the_file_handler_extracts() {
-    use cognicode_core::application::ingest::extractor::extract_file;
+    use cognicode_core::infrastructure::ingest::extractor::extract_file;
     use cognicode_core::infrastructure::parser::language_config::HCL_CONFIG;
 
     let source = std::fs::read_to_string(fixtures().join("terraform-iac/main.tf")).unwrap();

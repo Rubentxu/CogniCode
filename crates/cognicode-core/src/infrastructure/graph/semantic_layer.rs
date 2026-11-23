@@ -26,7 +26,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::application::ingest::extractor::{HandlerOutcome, extract_file_with_outcome};
 use crate::application::ingest::types::{FileFacts, FileRelation, SemanticOutcome, TargetRef};
 use crate::domain::aggregates::GraphNode;
 use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
@@ -39,6 +38,7 @@ use crate::domain::value_objects::{
     SymbolKind,
 };
 use crate::infrastructure::graph::per_file_graph::content_hash_64;
+use crate::infrastructure::ingest::extractor::{HandlerOutcome, extract_file_with_outcome};
 use crate::infrastructure::parser::Language;
 use crate::infrastructure::parser::TreeSitterParser;
 use crate::infrastructure::parser::language_config::LanguageConfig;

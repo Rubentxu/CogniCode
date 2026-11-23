@@ -1028,7 +1028,14 @@ mod tests {
         let source = SourceRef::new("fake", "demo").expect("source");
         let produce = |name: &str| {
             let revision: SourceRevision = fake.resolve(&source, name).expect("revision");
-            produce_revision_facts(&fake, &revision, None, &FactsLimits::default()).expect("facts")
+            produce_revision_facts(
+                &fake,
+                &revision,
+                None,
+                &FactsLimits::default(),
+                &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+            )
+            .expect("facts")
         };
         let (base, head) = (produce("main"), produce("feature"));
         let changes = fake

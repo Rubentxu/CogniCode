@@ -22,9 +22,9 @@
 //! product's own readers produce over a corpus, so the property cannot pass
 //! on a shape the product stopped writing.
 
-use cognicode_core::application::ingest::extractor::extract_file;
 use cognicode_core::domain::evidence_kernel::identity::Identity;
 use cognicode_core::domain::value_objects::{Language, NodeKind, SymbolKind};
+use cognicode_core::infrastructure::ingest::extractor::extract_file;
 use cognicode_core::infrastructure::parser::language_config::LanguageConfig;
 
 /// One file of the corpus, and the identity the product writes for the thing

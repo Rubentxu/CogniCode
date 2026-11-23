@@ -55,7 +55,7 @@ use crate::application::findings::grounded_ast_projection::project_grounded_ast;
 use crate::application::findings::kernel_bridge::{
     CanonicalEvidenceWriter, KernelEvidenceReadModel,
 };
-use crate::application::ingest::extractor::extract_file;
+use crate::application::ports::extraction::SourceExtraction;
 use crate::domain::evidence_kernel::fact::{ProvenanceRecord, ProvenanceRecord as _Provenance};
 use crate::domain::evidence_kernel::ports::{EvidenceStore, FactStore, KernelError};
 use crate::domain::execution::{ActorRef, CorrelationId};
@@ -71,8 +71,7 @@ use crate::domain::findings::finding::FindingGate;
 use crate::domain::findings::scope::AnalysisScope;
 use crate::domain::findings::verifier::FindingVerifier;
 use crate::domain::kernel_ids::ExecutionId;
-use crate::domain::value_objects::WorkspaceId;
-use crate::infrastructure::parser::language_config::RUST_CONFIG;
+use crate::domain::value_objects::{Language, WorkspaceId};
 
 /// The subject the detector scans for. The same vocabulary WU2 uses, so the
 /// AstConstructs the projector emits are exactly what the detector matches on.
@@ -197,6 +196,7 @@ pub enum GroundedFindingFlowError {
 pub async fn run_grounded_finding_flow(
     fact_store: Arc<dyn FactStore>,
     evidence_store: Arc<dyn EvidenceStore>,
+    extraction: &dyn SourceExtraction,
     workspace: &WorkspaceId,
     snapshot: crate::domain::evidence_kernel::ids::SnapshotId,
     path: &std::path::Path,
@@ -207,6 +207,7 @@ pub async fn run_grounded_finding_flow(
     // ---- WU1: production ingest -------------------------------------------
     let receipt = ingest_rust_facts(
         fact_store.as_ref(),
+        extraction,
         workspace,
         &snapshot,
         path,
@@ -217,7 +218,9 @@ pub async fn run_grounded_finding_flow(
     .map_err(|e| GroundedFindingFlowError::Ingest(e.to_string()))?;
 
     // Re-extract to get the same ExtractionResult the projector consumes.
-    let extraction = extract_file(&RUST_CONFIG, path, source, hash);
+    let extraction = extraction
+        .extract(Language::Rust, path, source, hash)
+        .result;
 
     // ---- WU2: grounded AST projection ------------------------------------
     let projection = project_grounded_ast(fact_store.clone(), workspace, &snapshot, &extraction)
@@ -380,6 +383,7 @@ mod tests {
     use crate::infrastructure::evidence_kernel::{
         InMemoryEvidenceStore, InMemoryFactStore, InMemorySchemaRegistry,
     };
+    use crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction;
     use std::path::PathBuf;
 
     fn fresh_fact_store() -> Arc<InMemoryFactStore> {
@@ -467,6 +471,7 @@ mod tests {
         let report = run_grounded_finding_flow(
             facts.clone(),
             evidence.clone(),
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
             snap,
             &path,
@@ -524,6 +529,7 @@ mod tests {
         // Drive the ingest into snap=1 only.
         crate::application::fact_bridge::production_grounding::ingest_rust_facts(
             facts.as_ref(),
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
             &ingest_snap,
             &path,
@@ -534,7 +540,9 @@ mod tests {
         .expect("ingest into snap=1");
 
         // Project against snap=2 (empty) — every construct ungrounded.
-        let extraction = extract_file(&RUST_CONFIG, &path, &source, &hash);
+        let extraction = TreeSitterSourceExtraction
+            .extract(Language::Rust, &path, &source, &hash)
+            .result;
         let projection = project_grounded_ast(facts.clone(), &ws, &query_snap, &extraction)
             .await
             .expect("projection against empty snap");
@@ -674,6 +682,7 @@ mod tests {
         // Ingest into snap_a.
         crate::application::fact_bridge::production_grounding::ingest_rust_facts(
             facts.as_ref(),
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
             &snap_a,
             &path,
@@ -709,7 +718,9 @@ mod tests {
         let scope_a = AnalysisScope::new(ws.clone(), snap_a);
 
         // Synchronous projection against snap_a (facts live there).
-        let extraction = extract_file(&RUST_CONFIG, &path, &source, &hash);
+        let extraction = TreeSitterSourceExtraction
+            .extract(Language::Rust, &path, &source, &hash)
+            .result;
         let projection = project_grounded_ast(facts.clone(), &ws, &snap_a, &extraction)
             .await
             .expect("projection");
@@ -805,6 +816,7 @@ mod tests {
 
         crate::application::fact_bridge::production_grounding::ingest_rust_facts(
             facts.as_ref(),
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
             &snap,
             &path,
@@ -949,6 +961,7 @@ mod tests {
         // Ingest once.
         crate::application::fact_bridge::production_grounding::ingest_rust_facts(
             facts.as_ref(),
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
             &snap,
             &path,
@@ -959,7 +972,9 @@ mod tests {
         .expect("ingest");
 
         // Run the projector once to get the canonical outcomes.
-        let extraction = extract_file(&RUST_CONFIG, &path, &source, &hash);
+        let extraction = TreeSitterSourceExtraction
+            .extract(Language::Rust, &path, &source, &hash)
+            .result;
         let projection = project_grounded_ast(facts.clone(), &ws, &snap, &extraction)
             .await
             .expect("projection");
@@ -1023,9 +1038,17 @@ mod tests {
         let (path, source, hash) = load_fixture();
 
         // Ingest.
-        ingest_rust_facts(facts.as_ref(), &ws, &snap, &path, &source, &hash)
-            .await
-            .expect("ingest");
+        ingest_rust_facts(
+            facts.as_ref(),
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+            &ws,
+            &snap,
+            &path,
+            &source,
+            &hash,
+        )
+        .await
+        .expect("ingest");
 
         // Build a known evidence atom that grades a known fact with a
         // subject.
@@ -1273,6 +1296,7 @@ mod tests {
         let report = run_grounded_finding_flow(
             facts.clone(),
             evidence.clone(),
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
             &ws,
             snap,
             &path,

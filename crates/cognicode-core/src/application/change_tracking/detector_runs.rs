@@ -1226,8 +1226,14 @@ mod tests {
     }
 
     fn produce(fake: &FakeSource, name: &str) -> ProducedRevision {
-        produce_revision_facts(fake, &revision(fake, name), None, &FactsLimits::default())
-            .expect("facts")
+        produce_revision_facts(
+            fake,
+            &revision(fake, name),
+            None,
+            &FactsLimits::default(),
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+        )
+        .expect("facts")
     }
 
     fn between(fake: &FakeSource, base: &ProducedRevision, head: &ProducedRevision) -> ChangeSet {

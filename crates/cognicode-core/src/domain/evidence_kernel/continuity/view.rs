@@ -4,7 +4,7 @@
 //! Facts record only `EntityId` subjects, so a [`SnapshotEntityView`] is
 //! rebuilt on demand from a `FactStore::facts_in_snapshot` slice (design
 //! key insight): each `core:defines` fact carries the entity's OWN fully
-//! qualified name as the fact object (`tree_sitter_facts.rs:41-51` grammar)
+//! qualified name as the fact object (`extraction_facts.rs:41-51` grammar)
 //! and its `SymbolKind` as the `kind=<K>` provenance detail. Callees and
 //! type references come from the same subject's `core:calls` /
 //! `core:references` objects. The bridge needs NO edit — the view consumes
@@ -227,7 +227,7 @@ mod tests {
         .expect("analyzer provenance is accepted")
     }
 
-    /// A defines fact per the `tree_sitter_facts.rs` grammar: the FQN rides
+    /// A defines fact per the `extraction_facts.rs` grammar: the FQN rides
     /// the object, the serde kind name rides `provenance.detail`.
     fn defines(id: u64, subject: u64, fqn: &str, kind: &str) -> Fact {
         fact(

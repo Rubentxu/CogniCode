@@ -483,7 +483,15 @@ fn semantics(
     let charts = HelmRevisionCharts::from_path();
     let syntax = CompilerSyntaxReader::from_path();
     let produce = |revision| {
-        produce_revision_facts_judging(scm, revision, objects.as_ref(), &limits, &charts, &syntax)
+        produce_revision_facts_judging(
+            scm,
+            revision,
+            objects.as_ref(),
+            &limits,
+            &charts,
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+            &syntax,
+        )
     };
     let (base, candidate) = match (produce(base_revision), produce(candidate_revision)) {
         (Ok(base), Ok(candidate)) => (base, candidate),

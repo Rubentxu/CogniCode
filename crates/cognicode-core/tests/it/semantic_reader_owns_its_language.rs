@@ -27,11 +27,11 @@
 
 use crate::fixtures;
 
-use cognicode_core::application::ingest::extractor::extract_file;
 use cognicode_core::application::ingest::types::ExtractionResult;
 use cognicode_core::application::ingest::types::SemanticOutcome;
 use cognicode_core::domain::value_objects::{Declaration, Language, SymbolKind};
 use cognicode_core::infrastructure::graph::semantic_layer::semantic_facts;
+use cognicode_core::infrastructure::ingest::extractor::extract_file;
 use cognicode_core::infrastructure::parser::language_config::{HCL_CONFIG, YAML_CONFIG};
 use cognicode_core::interface::mcp::handlers::handle_get_all_symbols;
 use cognicode_core::interface::mcp::schemas::GetAllSymbolsInput;

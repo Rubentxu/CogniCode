@@ -15,6 +15,7 @@
 //! neither `crate::infrastructure` nor `crate::interface`. Enforced by
 //! `architecture_self_host_e2e` through the canonical constraints.
 
+pub mod extraction;
 pub mod graph_build;
 
 use crate::application::error::{AppError, AppResult};
@@ -146,8 +147,8 @@ pub trait SharedGraph: Send + Sync {
 /// Deep capability, and deliberately *not* a parser factory. The obvious
 /// cheaper shape was to hand application a `dyn Parser` and let
 /// `get_complexity` walk the tree itself; that moves the import without moving
-/// the coupling, because every signature on the walk still said
-/// `tree_sitter::Node`. What the application actually wants is the four
+/// the coupling, because every signature on the walk still said the grammar's
+/// own node type. What the application actually wants is the four
 /// numbers, so that is what crosses the boundary.
 ///
 /// Keyed by lower-case language name, like [`SyntaxAnalysis`]: the application

@@ -12,7 +12,6 @@
 //! tree and the observation of what it found.
 
 pub mod edge_diff;
-pub mod extractor;
 pub mod independent_syntax;
 pub mod observation;
 pub mod scan;
@@ -26,7 +25,6 @@ pub use codeowners::CodeOwnersMap;
 
 pub use controller::{StaticWorkspaceResolver, WorkspaceResolver};
 pub mod controller;
-pub use extractor::extract_file;
 pub use observation::Observation;
 pub use scan::{
     FileInventory, ScanEntry, WalkOmission, classify_file, hash_file, noise_directories,
