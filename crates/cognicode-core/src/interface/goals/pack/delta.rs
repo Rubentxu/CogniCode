@@ -28,13 +28,15 @@ use serde::{Deserialize, Serialize};
 use crate::application::change_tracking::read_scope::{ChangedFacts, ScopedRead};
 use crate::application::context_pack::change::seed::ChangeSeed;
 use crate::application::context_pack::delta::{
-    ContextDelta, DeltaDecision, DeltaInputs, HeadDeclaration, HeadEvidence, plan_delta,
+    ContextDelta, DeltaDecision, DeltaInputs, DeltaPlan, HeadDeclaration, HeadEvidence, plan_delta,
     render_delta,
 };
 use crate::application::context_pack::policy::Detail;
+use crate::application::context_pack::projection::{ProjectionOutcome, decide};
 use crate::application::context_pack::selection::{Candidate, Reason};
 use crate::application::context_pack::service::{ContextPackService, PackItem, SourceCache};
 use crate::domain::aggregates::call_graph::CallGraph;
+use crate::interface::hateoas::{FACT_LEVELS, INFERRED_LEVELS, LEVELS};
 
 /// The schema of the answer of a delta.
 pub const DELTA_ANSWER_SCHEMA: &str = "cognicode.goal.delta/v1";
@@ -58,6 +60,47 @@ pub struct DeltaItemRef {
     pub file: String,
     /// Why the delta says what it says about the item.
     pub reason: String,
+}
+
+/// What of the pack the session holds survives the change: the projection
+/// above the symbols.
+///
+/// A pack publishes a ladder of levels above the symbols it delivered. This
+/// report says what happens to that ladder when the tree changes: it is
+/// **preserved** when the declarations the session holds did not change and
+/// the change could be tied to the snapshot the pack was computed over, it
+/// is **recomputed** when a declaration changed, was renamed or is gone,
+/// and it is **invalidated** when the evidence is not known —nothing is
+/// ever published as preserved on evidence nobody can prove.
+///
+/// The report names what was preserved and what was recomputed, and it
+/// names the levels: the two upper ones are inferences of the graph and
+/// keep saying so, and the three lower ones are facts of the code and are
+/// read again from the head.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct GoalProjection {
+    /// `preserved`, `recomputed` or `invalidated`.
+    pub outcome: String,
+    /// Why: `unchanged`, `body_changed`, `signature_changed`,
+    /// `declaration_removed`, `file_removed`, `not_comparable`,
+    /// `provenance_unknown` or `evidence_unknown`.
+    pub reason: String,
+    /// The identities of the symbols whose projection survives.
+    pub preserved: Vec<String>,
+    /// The identities of the symbols whose projection must be built again.
+    pub recomputed: Vec<String>,
+    /// The levels that survive: the two upper ones, which are inferences of
+    /// the graph and not facts of the code.
+    pub preserved_levels: Vec<String>,
+    /// The levels that are read again from the head: the three lower ones,
+    /// which are facts of the code.
+    pub recomputed_levels: Vec<String>,
+    /// Whether the projection describes another snapshot: it is a result of
+    /// the snapshot the session held, so it is stale until the session is
+    /// revalidated against the head.
+    pub stale: bool,
+    /// What the answer says about it, in words.
+    pub detail: String,
 }
 
 /// The answer of a delta: what changed since the pack the session holds.
@@ -87,6 +130,12 @@ pub struct GoalDelta {
     pub added: Vec<DeltaItemRef>,
     /// The items the session must forget.
     pub removed: Vec<DeltaItemRef>,
+    /// What of the projection above the symbols survives the change: what
+    /// was preserved, what was recomputed and why. Present when the delta
+    /// was computed over a change; absent in an answer written before the
+    /// projection was published.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projection: Option<GoalProjection>,
     /// The state the session holds now: the state to pass back.
     pub state: ContextDelta,
     /// What is not known.
@@ -242,6 +291,7 @@ pub(super) fn build(
         removed.len(),
         seed.files.len()
     );
+    let projection = projection_of(base, &plan, seed);
     Ok((
         GoalDelta {
             summary,
@@ -255,6 +305,7 @@ pub(super) fn build(
             changed,
             added,
             removed,
+            projection: Some(projection),
             state,
             notes,
             text,
@@ -267,6 +318,41 @@ pub(super) fn build(
         },
         items,
     ))
+}
+
+/// What the projection above the symbols does over the change.
+///
+/// The decision is the one the application owns; this only says it in the
+/// words of the answer: the levels that survive, the levels that are read
+/// again from the head, and the fact that the projection describes the
+/// snapshot the session held, so it is stale until the session is
+/// revalidated against the head.
+fn projection_of(base: &ContextDelta, plan: &DeltaPlan, seed: &ChangeSeed) -> GoalProjection {
+    let report = decide(base, plan, seed);
+    let (preserved_levels, recomputed_levels) = if report.outcome == ProjectionOutcome::Preserved {
+        (
+            INFERRED_LEVELS
+                .iter()
+                .map(|level| level.to_string())
+                .collect(),
+            FACT_LEVELS.iter().map(|level| level.to_string()).collect(),
+        )
+    } else {
+        (
+            Vec::new(),
+            LEVELS.iter().map(|level| level.to_string()).collect(),
+        )
+    };
+    GoalProjection {
+        outcome: report.outcome.code().to_string(),
+        reason: report.reason.code().to_string(),
+        preserved: report.preserved,
+        recomputed: report.recomputed,
+        preserved_levels,
+        recomputed_levels,
+        stale: plan.base_snapshot != plan.head_snapshot,
+        detail: report.detail,
+    }
 }
 
 /// What the change could not say.

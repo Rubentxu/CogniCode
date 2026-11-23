@@ -13,6 +13,9 @@ const LIB: &str = "pub fn parse(input: &str) -> u32 {\n    input.len() as u32\n}
 /// The same file with another body: the lines of the declaration do not
 /// move, so the declaration that did not change keeps its range.
 const CHANGED: &str = "pub fn parse(input: &str) -> u32 {\n    input.trim().len() as u32\n}\n\npub fn run() -> u32 {\n    parse(\"x\")\n}\n";
+/// The same file with another signature: the declaration the session holds
+/// is not the one the code declares now.
+const RESIGNED: &str = "pub fn parse(input: &str) -> u64 {\n    input.len() as u64\n}\n\npub fn run() -> u64 {\n    parse(\"x\")\n}\n";
 
 fn git(repo: &Path, args: &[&str]) {
     let none = repo.join("no-git-configuration");
@@ -102,6 +105,83 @@ fn a_delta_sends_the_items_the_change_touched_and_keeps_the_rest() {
     let text = second["delta"]["text"].as_str().unwrap();
     assert!(text.contains("cacheable prefix:"));
     assert!(text.contains("volatile delta:"));
+}
+
+#[test]
+fn a_body_change_keeps_the_projection_above_the_symbol() {
+    let dir = project();
+    let first = run_pack(
+        dir.path(),
+        json!({"symbols": ["parse"], "delta_session": "s1"}),
+    )
+    .unwrap();
+    let state = first["state"].clone();
+
+    write(dir.path(), "src/lib.rs", CHANGED);
+    let second = run_pack(
+        dir.path(),
+        json!({
+            "symbols": ["parse"],
+            "delta_session": "s1",
+            "change_scope": "working_tree",
+            "delta": state,
+        }),
+    )
+    .unwrap();
+
+    let projection = &second["delta"]["projection"];
+    assert_eq!(projection["outcome"], "preserved", "answer: {second}");
+    // The levels that survive are the two upper ones, which are inferences
+    // of the graph; the three lower ones are facts of the code and are read
+    // again from the head.
+    assert_eq!(projection["preserved_levels"], json!(["L3", "L4"]));
+    assert_eq!(projection["recomputed_levels"], json!(["L0", "L1", "L2"]));
+    // The report names what was preserved and what was recomputed: the
+    // ladder of every symbol the session holds is the same, and the body of
+    // the one that changed travels again.
+    assert!(
+        !projection["preserved"].as_array().unwrap().is_empty(),
+        "answer: {second}"
+    );
+    assert!(projection["recomputed"].as_array().unwrap().is_empty());
+    assert_eq!(names(&second, "changed"), vec!["parse".to_string()]);
+    // The projection describes the snapshot the session held: it is stale
+    // until the session is revalidated against the head.
+    assert_eq!(projection["stale"], true);
+}
+
+#[test]
+fn a_signature_change_does_not_keep_the_projection_above_the_symbol() {
+    let dir = project();
+    let first = run_pack(
+        dir.path(),
+        json!({"symbols": ["parse"], "delta_session": "s1"}),
+    )
+    .unwrap();
+    let state = first["state"].clone();
+
+    write(dir.path(), "src/lib.rs", RESIGNED);
+    let second = run_pack(
+        dir.path(),
+        json!({
+            "symbols": ["parse"],
+            "delta_session": "s1",
+            "change_scope": "working_tree",
+            "delta": state,
+        }),
+    )
+    .unwrap();
+
+    let projection = &second["delta"]["projection"];
+    assert_eq!(projection["outcome"], "recomputed", "answer: {second}");
+    assert_eq!(projection["reason"], "signature_changed");
+    // Nothing is published as preserved, and every level is built again.
+    assert!(projection["preserved"].as_array().unwrap().is_empty());
+    assert!(!projection["recomputed"].as_array().unwrap().is_empty());
+    assert_eq!(
+        projection["recomputed_levels"],
+        json!(["L0", "L1", "L2", "L3", "L4"])
+    );
 }
 
 #[test]
