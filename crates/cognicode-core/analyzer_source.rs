@@ -24,6 +24,8 @@ pub const INPUTS: &[&str] = &[
     "analyzer_source.rs",
     "product",
     "src",
+    "../cognicode-domain/Cargo.toml",
+    "../cognicode-domain/src",
     "../../Cargo.toml",
     "../../Cargo.lock",
     "../cognicode-graph-algos/Cargo.toml",
