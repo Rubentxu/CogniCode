@@ -28,6 +28,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use super::adaptive::{Adaptive, AdaptiveReport, PoolItem, gather};
+use super::declaration_memo::MemoDeclarations;
 use super::detail::{Representation, represent};
 use super::expansion::ExpansionStatus;
 use super::measure::{MeasureKind, Measured, TokenMeasure};
@@ -281,11 +282,21 @@ impl ContextPackService<'_> {
     /// Builds the pack of `request`.
     pub fn build(&self, request: &PackRequest) -> Result<ContextPack, ContextPackError> {
         let offset = self.offset_of(request.continuation.as_deref())?;
-        let selection = match &request.adaptive {
-            Some(adaptive) => self.adaptive_selection(&request.selection, adaptive),
-            None => self.selection(&request.selection),
+        // Costing and rendering read the same declarations: parse each once.
+        let memo = MemoDeclarations::new(self.declarations);
+        let once = ContextPackService {
+            declarations: &memo,
+            snapshot: self.snapshot,
+            relevance: self.relevance,
+            sources: self.sources,
+            measure: self.measure,
+            token_scope: self.token_scope,
         };
-        Ok(self.pack_of(&selection, offset, request.max_tokens))
+        let selection = match &request.adaptive {
+            Some(adaptive) => once.adaptive_selection(&request.selection, adaptive),
+            None => once.selection(&request.selection),
+        };
+        Ok(once.pack_of(&selection, offset, request.max_tokens))
     }
 
     /// The selection of `request` under the policy of `adaptive`.

@@ -11,8 +11,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use cognicode_core::application::context_pack::{
-    Adaptive, ContextPack, ContextPackService, PackRequest, Ranked, Relevance, SelectionRequest,
-    SnapshotView, SourceReader, Utf8UpperBound,
+    Adaptive, ContextPack, ContextPackService, DeclarationReader, PackRequest, Ranked, Relevance,
+    SelectionRequest, SnapshotView, SourceReader, Utf8UpperBound,
 };
 use cognicode_core::domain::aggregates::call_graph::{CallGraph, SymbolId};
 use cognicode_core::domain::aggregates::symbol::Symbol;
@@ -175,11 +175,19 @@ impl World {
     }
 
     pub fn service(&self) -> ContextPackService<'_> {
+        self.service_reading(&TreeSitterDeclarations)
+    }
+
+    /// The service, reading declarations through `declarations`.
+    pub fn service_reading<'a>(
+        &'a self,
+        declarations: &'a dyn DeclarationReader,
+    ) -> ContextPackService<'a> {
         ContextPackService {
             snapshot: &self.snapshot,
             relevance: &self.ranker,
             sources: &self.sources,
-            declarations: &TreeSitterDeclarations,
+            declarations,
             measure: &Utf8UpperBound,
             token_scope: "",
         }
@@ -193,7 +201,19 @@ impl World {
         adaptive: Option<Adaptive>,
         max_tokens: u64,
     ) -> ContextPack {
-        self.service()
+        self.pack_with(&self.service(), anchors, intent, adaptive, max_tokens)
+    }
+
+    /// The pack of a request, built by `service`.
+    pub fn pack_with(
+        &self,
+        service: &ContextPackService<'_>,
+        anchors: &[&str],
+        intent: Option<&str>,
+        adaptive: Option<Adaptive>,
+        max_tokens: u64,
+    ) -> ContextPack {
+        service
             .build(&PackRequest {
                 selection: SelectionRequest {
                     anchors: anchors.iter().map(|a| self.resolve(a)).collect(),
