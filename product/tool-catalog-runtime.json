@@ -5203,23 +5203,89 @@
           ],
           "type": "object"
         },
-        "ExplainNeighbor": {
+        "CoverageInfo": {
+          "description": "What an answer covers, in the shape every consumer reads it.\n\nThe word is the coverage's, not the consumer's: it is the word the\nowner of the coverage publishes, so the CLI, the MCP and the SDK say\nthe same thing about the same tree. The three lists are the three\nholes a build can leave open, and they travel together because a\nconsumer that reads one of them and not the others reads half the\ntruth.",
           "properties": {
+            "pending_references": {
+              "description": "The references the graph could not tie to a declaration.",
+              "items": {
+                "$ref": "#/$defs/PendingReferenceInfo"
+              },
+              "type": "array"
+            },
+            "rejected_relations": {
+              "description": "The relations the repository refused.",
+              "items": {
+                "$ref": "#/$defs/RejectedRelationInfo"
+              },
+              "type": "array"
+            },
+            "skipped_files": {
+              "description": "The files the walk could not read.",
+              "items": {
+                "$ref": "#/$defs/SkippedFileInfo"
+              },
+              "type": "array"
+            },
+            "status": {
+              "description": "The word the coverage is published with: \"complete\", \"partial\",\n\"unknown\" or \"unsupported\".",
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "skipped_files",
+            "pending_references",
+            "rejected_relations"
+          ],
+          "type": "object"
+        },
+        "ExplainNeighbor": {
+          "description": "One direct relation to the explained node, retaining the graph's orientation.",
+          "properties": {
+            "confidence": {
+              "description": "Confidence recorded for the relation.",
+              "format": "double",
+              "type": "number"
+            },
             "depth": {
               "format": "uint",
               "minimum": 0,
               "type": "integer"
             },
+            "provenance": {
+              "description": "How the graph established the relation.",
+              "type": "string"
+            },
             "relation": {
+              "description": "The actual relation kind stored by the graph.",
+              "type": "string"
+            },
+            "side": {
+              "description": "Whether this relation points into or out of the explained node.",
+              "type": "string"
+            },
+            "source": {
+              "description": "The source endpoint as stored by the graph.",
               "type": "string"
             },
             "symbol": {
+              "description": "The neighbouring symbol's identifier.",
+              "type": "string"
+            },
+            "target": {
+              "description": "The target endpoint as stored by the graph.",
               "type": "string"
             }
           },
           "required": [
             "symbol",
             "relation",
+            "side",
+            "source",
+            "target",
+            "provenance",
+            "confidence",
             "depth"
           ],
           "type": "object"
@@ -5328,6 +5394,113 @@
             "authority"
           ],
           "type": "object"
+        },
+        "PendingReason": {
+          "description": "Why the far end of a reference could not be identified.",
+          "oneOf": [
+            {
+              "const": "unresolved",
+              "description": "The far end could not be identified: either no declaration\ncarries the name, or the declaration that carries it could not be\ntied to the call.\n\nThe two are the same answer for the consumer — the reference does\nnot name a declaration — and they are the same answer for the\nwire: the class of a reference is what a consumer reads, and the\nshape of this enum does not change to tell them apart.",
+              "type": "string"
+            },
+            {
+              "const": "ambiguous",
+              "description": "More than one does, and the graph cannot prove which one.",
+              "type": "string"
+            }
+          ]
+        },
+        "PendingReferenceInfo": {
+          "description": "A reference the graph could not tie to a declaration.",
+          "properties": {
+            "candidates": {
+              "description": "How many declarations carry the name, when there are several.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "file": {
+              "description": "The file that writes the reference.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "What the reference is.",
+              "type": "string"
+            },
+            "line": {
+              "description": "The line the reference is written on (1-indexed): the line a person reads.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "reason": {
+              "$ref": "#/$defs/PendingReason",
+              "description": "Why the far end could not be identified: `unresolved` when the far\nend could not be identified — no declaration carries the name, or\nthe declaration that carries it could not be tied to the call —\nand `ambiguous` when several declarations carry the name."
+            },
+            "target": {
+              "description": "The name the reference names.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "file",
+            "target",
+            "kind",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "RejectedRelationInfo": {
+          "description": "A relation the repository refused to take.\n\nThe relation is not an edge of the graph: the number of relationships\nthe consumer reads counts the relations the graph *holds*. Naming the\nrefused ones is what keeps that number and the graph in agreement.",
+          "properties": {
+            "kind": {
+              "description": "What the relation is.",
+              "type": "string"
+            },
+            "reason": {
+              "description": "Why the repository refused it.",
+              "type": "string"
+            },
+            "source": {
+              "description": "The declaration that holds the relation.",
+              "type": "string"
+            },
+            "target": {
+              "description": "The declaration the relation points at.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source",
+            "target",
+            "kind",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "SkippedFileInfo": {
+          "description": "A file the walk could not read.",
+          "properties": {
+            "path": {
+              "description": "The path of the file.",
+              "type": "string"
+            },
+            "reason": {
+              "description": "Why the walk could not read it.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "reason"
+          ],
+          "type": "object"
         }
       },
       "description": "La respuesta, con lo que la sostiene y lo que viene después.",
@@ -5355,11 +5528,23 @@
               },
               "type": "array"
             },
+            "callees_truncated": {
+              "description": "Whether the callees list was cut at `neighbor_limit`.",
+              "type": "boolean"
+            },
             "callers": {
               "items": {
                 "$ref": "#/$defs/ExplainNeighbor"
               },
               "type": "array"
+            },
+            "callers_truncated": {
+              "description": "Whether the callers list was cut at `neighbor_limit`.",
+              "type": "boolean"
+            },
+            "coverage": {
+              "$ref": "#/$defs/CoverageInfo",
+              "description": "Coverage of the graph read, or `unknown` when it was not measured."
             },
             "fan_in": {
               "format": "uint",
@@ -5371,11 +5556,17 @@
               "minimum": 0,
               "type": "integer"
             },
+            "neighbor_limit": {
+              "description": "Maximum neighbours published in each direction.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
             "node": {
               "$ref": "#/$defs/ExplainNode"
             },
             "summary": {
-              "description": "One line saying what the answer says.",
+              "description": "One line saying what the answer says, including coverage and truncation.",
               "type": "string"
             }
           },
@@ -5385,6 +5576,10 @@
             "callees",
             "fan_in",
             "fan_out",
+            "coverage",
+            "neighbor_limit",
+            "callers_truncated",
+            "callees_truncated",
             "summary"
           ],
           "title": "GraphExplainOutput",
@@ -6808,6 +7003,10 @@
               "$ref": "#/$defs/FilteredOut",
               "description": "What the filters excluded from the walk."
             },
+            "has_more": {
+              "description": "Whether the budget cut the answer and a cursor continues it.\n\nA cut by `max_depth` is not a continuation: the traversal is over,\nwhat sits beyond the depth is not in it. Only a cut by `budget`\nmeans \"there is a next page\".",
+              "type": "boolean"
+            },
             "limits": {
               "$ref": "#/$defs/GraphQueryLimits",
               "description": "The limits the walk ran under and how much of them it used."
@@ -6815,6 +7014,13 @@
             "mode": {
               "description": "What the answer is: always `traversal`, the nodes reached from the\nseeds and the edges followed, as opposed to the subgraph induced by\nthe returned nodes.",
               "type": "string"
+            },
+            "next_continuation_token": {
+              "description": "The cursor to pass back as `continuation_token` for the next page.\n\nOpaque, and anchored to this workspace and to the revision of the\ngraph this page was read from: the same traversal resumes exactly\nwhere this page stopped, and a cursor from another revision is\nrefused with its typed error, never reinterpreted. Published only\nwhen `has_more` is true.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "nodes": {
               "description": "The nodes reached: the seeds first, then the nodes the walk\ndiscovered, in discovery order.",
@@ -6860,6 +7066,7 @@
             "unexpanded_nodes",
             "limits",
             "coverage",
+            "has_more",
             "applied_filters",
             "filtered_out"
           ],
