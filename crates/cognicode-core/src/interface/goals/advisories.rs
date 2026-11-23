@@ -7,7 +7,8 @@
 //! digest the inventory came from. It says which packages the feed covers
 //! and why a package could not be judged; it never reports "no
 //! vulnerabilities", it does not say whether a vulnerable package is
-//! reachable or exploitable, and it does not verify the signature or the
+//! reachable or exploitable, it reports yanked status only from a pinned
+//! registry index snapshot and apart from the advisory matches, and it does not verify the signature or the
 //! provenance of any artifact. Deciding what a match means for a release is
 //! the business of a policy engine, not of this goal. It is a thin shell
 //! over [`crate::application::advisory_correlation`], which the terminal and
@@ -19,9 +20,12 @@ use serde_json::Value;
 use std::path::Path;
 
 use crate::application::advisory_correlation::{
-    AdvisoryAnswer, AdvisoryEvaluation, AdvisoryQuery, FeedSupply, answer as correlate,
+    AdvisoryAnswer, AdvisoryEvaluation, AdvisoryQuery, FeedSupply,
 };
 use crate::application::dependency_inventory::InventoryLimits;
+use crate::application::yanked_status::{
+    IndexQuery, YankedAnswer, YankedState, answer_with_yanked,
+};
 use crate::domain::advisory_matching::FeedLimits;
 use crate::domain::scm::SourceRef;
 use crate::infrastructure::git::GitScmAdapter;
@@ -53,6 +57,22 @@ pub struct AdvisoriesInput {
     /// and silence only means "not in this feed".
     #[serde(default)]
     pub max_age_days: Option<u32>,
+    /// The registry index snapshot: a JSON file inside the workspace holding
+    /// an array of index entries (`name`, `vers`, `yanked`) or an object
+    /// `{"generated": <RFC 3339>, "versions": [...]}`. It is read, never
+    /// fetched. Without it yanked status is `unknown` for every crates.io
+    /// package.
+    #[serde(default)]
+    pub index: Option<String>,
+    /// The SHA-256 digest the index snapshot is pinned to, as 64 lowercase
+    /// hex digits or `sha256:<hex>`. A snapshot whose bytes differ is not
+    /// used.
+    #[serde(default)]
+    pub index_expected_digest: Option<String>,
+    /// The most days the `generated` of the index snapshot may be older than
+    /// now before it counts as stale and yanked status is `unknown`.
+    #[serde(default)]
+    pub index_max_age_days: Option<u32>,
     /// Restricts the answer to the workspace units that contain or lie under
     /// this repository-relative path.
     #[serde(default)]
@@ -73,23 +93,29 @@ pub struct GoalAdvisories {
     /// The correlation, anchored to the feed and to the inventory.
     #[serde(flatten)]
     pub advisories: AdvisoryAnswer,
+    /// Whether each locked crates.io release is yanked, read from the
+    /// registry index snapshot. An observation apart from the advisory
+    /// matches: a package is `not_yanked` only when a pinned, recent snapshot
+    /// says so, and `unknown` when its entry is absent, stale or unreadable.
+    pub yanked: YankedAnswer,
 }
 
 /// What an offline correlation with a pinned feed cannot say. Published with
 /// every answer so no consumer reads silence as safety.
-const LIMITS: [&str; 6] = [
+const LIMITS: [&str; 7] = [
     "An advisory match is an observation about a locked version, not exploitability: whether the vulnerable code is reachable or used is not established.",
     "It is not artifact verification: signatures, provenance and the integrity of built artifacts are not checked by this goal.",
     "The feed is an operator-supplied input read from a file and never fetched; its content is untrusted, parsed under size and record limits, and nothing in it is executed.",
     "A stale, partial, unparseable or crates.io-free feed never yields a clean result: packages are `unknown` or `not_evaluated`, and `not_found_in_scope` means only that this feed, at this digest, has no advisory covering the version.",
-    "Only crates.io packages of Cargo lockfiles are correlated; other ecosystems and sources are `not_evaluated`. A yanked release is not known: neither the lockfile nor an OSV record says so.",
+    "Only crates.io packages of Cargo lockfiles are correlated; other ecosystems and sources are `not_evaluated`.",
+    "Yanked status is not in the lockfile or in an OSV record: it is read only from an operator-supplied registry index snapshot, pinned by digest and bounded in age like the feed and never fetched. A release is `not_yanked` only when that snapshot lists it as such; an entry that is absent, stale or unreadable is `unknown`, and a yanked release is reported apart from advisory matches, not as one.",
     "What a match means for a release (risk, policy, verdict) is decided elsewhere; this goal only observes.",
 ];
 
-/// Reads the feed file under the byte limit. Any failure becomes the
-/// reason the feed is unusable, so the answer says `not_evaluated`.
-fn read_feed(workspace: &Path, raw: &str, limits: &FeedLimits) -> FeedSupply {
-    match read_workspace_file(workspace, raw, limits.max_bytes, "feed") {
+/// Reads a pinned input file under the byte limit. Any failure becomes the
+/// reason it is unusable, so the answer says `not_evaluated` or `unknown`.
+fn read_feed(workspace: &Path, raw: &str, limits: &FeedLimits, what: &str) -> FeedSupply {
+    match read_workspace_file(workspace, raw, limits.max_bytes, what) {
         Ok(bytes) => FeedSupply::Bytes {
             origin: raw.to_string(),
             bytes,
@@ -98,22 +124,30 @@ fn read_feed(workspace: &Path, raw: &str, limits: &FeedLimits) -> FeedSupply {
     }
 }
 
-fn summarise(answer: &AdvisoryAnswer) -> String {
+fn summarise(answer: &AdvisoryAnswer, yanked: &YankedAnswer) -> String {
     let totals = &answer.totals;
     if answer.evaluation == AdvisoryEvaluation::NotEvaluated {
         return format!(
-            "Revision {}: not evaluated, the feed is {:?}; {} resolved package(s) have no advisory verdict.",
-            answer.revision.revision, answer.feed.status, totals.total
+            "Revision {}: not evaluated, the feed is {:?}; {} resolved package(s) have no advisory verdict; yanked: {} yanked, {} not yanked, {} unknown.",
+            answer.revision.revision,
+            answer.feed.status,
+            totals.total,
+            yanked.totals.yanked,
+            yanked.totals.not_yanked,
+            yanked.totals.unknown
         );
     }
     format!(
-        "Revision {}: {} package(s): {} affected, {} not found in this feed, {} unknown, {} not evaluated.",
+        "Revision {}: {} package(s): {} affected, {} not found in this feed, {} unknown, {} not evaluated; yanked: {} yanked, {} not yanked, {} unknown.",
         answer.revision.revision,
         totals.total,
         totals.affected,
         totals.not_found_in_scope,
         totals.unknown,
-        totals.not_evaluated
+        totals.not_evaluated,
+        yanked.totals.yanked,
+        yanked.totals.not_yanked,
+        yanked.totals.unknown
     )
 }
 
@@ -140,7 +174,21 @@ pub fn advisories_at(
         SourceRef::new("git", &root.to_string_lossy()).map_err(|error| error.to_string())?;
     let feed = match input.feed.as_deref() {
         None => FeedSupply::Absent,
-        Some(raw) => read_feed(&root, raw, &feed_limits),
+        Some(raw) => read_feed(&root, raw, &feed_limits, "feed"),
+    };
+    let index_digest = input
+        .index_expected_digest
+        .as_deref()
+        .map(|raw| parse_sha256_digest("index_expected_digest", raw))
+        .transpose()?;
+    let index_query = IndexQuery {
+        index: match input.index.as_deref() {
+            None => FeedSupply::Absent,
+            Some(raw) => read_feed(&root, raw, &feed_limits, "index"),
+        },
+        expected_digest: index_digest,
+        max_age_days: input.index_max_age_days,
+        now_unix,
     };
     let scm = GitScmAdapter::new(root);
     let query = AdvisoryQuery {
@@ -151,10 +199,11 @@ pub fn advisories_at(
         max_age_days: input.max_age_days,
         now_unix,
     };
-    let answer = correlate(
+    let (answer, yanked) = answer_with_yanked(
         &scm,
         &source,
         &query,
+        &index_query,
         &InventoryLimits::default(),
         &feed_limits,
     )
@@ -165,11 +214,12 @@ pub fn advisories_at(
         )
     })?;
     Ok(GoalAdvisories {
-        summary: summarise(&answer),
+        summary: summarise(&answer, &yanked),
         schema_version: "cognicode.goal.advisories/v1".to_string(),
         goal: "advisories".to_string(),
         limits: LIMITS.iter().map(|limit| limit.to_string()).collect(),
         advisories: answer,
+        yanked,
     })
 }
 
@@ -247,6 +297,34 @@ pub fn render(answer: &Value) -> String {
                     }
                 ));
             }
+        }
+    }
+    let index = &goal.yanked.index;
+    text.push_str(&format!(
+        "\nregistry index {} digest {} ({:?}, freshness {:?}, pinned: {})\n",
+        index.origin.as_deref().unwrap_or("(none)"),
+        index.digest.as_deref().unwrap_or("(none)"),
+        index.status,
+        index.freshness,
+        index.pinned
+    ));
+    if let Some(problem) = &index.problem {
+        text.push_str(&format!("  problem: {problem}\n"));
+    }
+    for unit in &goal.yanked.units {
+        for package in &unit.packages {
+            if package.state == YankedState::NotEvaluated {
+                continue;
+            }
+            let reasons = if package.reasons.is_empty() {
+                String::new()
+            } else {
+                format!(" {:?}", package.reasons)
+            };
+            text.push_str(&format!(
+                "  yanked {} {} {:?}{reasons}\n",
+                package.name, package.version, package.state
+            ));
         }
     }
     text
