@@ -22,8 +22,8 @@
 
 use crate::application::change_tracking::helm_templates::ChartRenderCheck;
 use crate::application::change_tracking::revision_facts::{
-    FactObjectStore, FactsLimits, ProducedRevision, produce_revision_facts_with_extraction,
-    produce_revision_facts_rendering_with_extraction,
+    FactObjectStore, FactsLimits, ProducedRevision,
+    produce_revision_facts_rendering_with_extraction, produce_revision_facts_with_extraction,
 };
 use crate::domain::scm::{RevisionReader, ScmError, SourceRevision};
 use crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction;
@@ -52,13 +52,7 @@ pub fn produce_revision_facts(
     objects: Option<&FactObjectStore>,
     limits: &FactsLimits,
 ) -> Result<ProducedRevision, ScmError> {
-    produce_revision_facts_with_extraction(
-        reader,
-        revision,
-        objects,
-        limits,
-        &default_extraction(),
-    )
+    produce_revision_facts_with_extraction(reader, revision, objects, limits, &default_extraction())
 }
 
 /// [`produce_revision_facts`] with a render check for Helm charts.

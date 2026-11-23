@@ -2045,9 +2045,14 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
             max_files: 1,
             max_file_bytes: 8,
         };
-        let produced =
-            produce_revision_facts_with_extraction(&fake, &revision(&fake, "main"), None, &tiny, &extraction())
-                .expect("facts");
+        let produced = produce_revision_facts_with_extraction(
+            &fake,
+            &revision(&fake, "main"),
+            None,
+            &tiny,
+            &extraction(),
+        )
+        .expect("facts");
 
         let reasons: Vec<&GapReason> = produced.coverage.gaps.iter().map(|g| &g.reason).collect();
         assert!(

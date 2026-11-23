@@ -186,7 +186,12 @@ impl ArchitectureEvaluator {
         rule: &LayerDependencyRule,
         statements: &[DependencyPath],
     ) -> Vec<DependencyPath> {
-        self.find_layer_violations_scoped(rule.from_layer, &rule.forbidden_targets, RuleScope::All, statements)
+        self.find_layer_violations_scoped(
+            rule.from_layer,
+            &rule.forbidden_targets,
+            RuleScope::All,
+            statements,
+        )
     }
 
     /// The layer rule with a scope.

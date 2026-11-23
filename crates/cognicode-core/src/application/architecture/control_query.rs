@@ -94,9 +94,8 @@ pub struct ArchitectureReadModel {
 /// Canonical kind name for a constraint kind (projected, not derived at runtime).
 fn kind_name(kind: &ArchitectureConstraintKind) -> String {
     match kind {
-        ArchitectureConstraintKind::LayerDependency(_) | ArchitectureConstraintKind::ScopedLayerDependency(_) => {
-            "layer_dependency".into()
-        }
+        ArchitectureConstraintKind::LayerDependency(_)
+        | ArchitectureConstraintKind::ScopedLayerDependency(_) => "layer_dependency".into(),
         ArchitectureConstraintKind::ForbiddenDependency(_) => "forbidden_dependency".into(),
         ArchitectureConstraintKind::NamespaceBoundary(_) => "namespace_boundary".into(),
     }
