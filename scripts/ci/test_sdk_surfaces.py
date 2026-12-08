@@ -42,11 +42,12 @@ FIXTURE_EMAIL = "fixture@example.invalid"
 # scripts.
 FIXTURE_HOME = tempfile.mkdtemp(prefix="cognicode-fixture-home-")
 
+# `cognicode-graph-wasm` left this order (CGH-212.05.01): it is published from
+# cognicode-explorer, not from this repository.
 RELEASE_ORDER = [
     "cognicode-graph-algos",
     "cognicode-macros",
     "cognicode-core",
-    "cognicode-graph-wasm",
 ]
 DECLARATION = ROOT / "docs" / "distribution" / "SDK_SURFACES.json"
 CLASSES = {"library", "application", "internal"}
@@ -656,11 +657,11 @@ class SdkSurfaceContract(unittest.TestCase):
         self.assertFalse(cargo_ran)
 
     def test_auto_release_check_names_the_pending_crates_without_publishing(self):
-        done, cargo_ran = self._auto_check(RELEASE_ORDER[:2])
+        done, cargo_ran = self._auto_check(RELEASE_ORDER[:1])
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("PENDING", done.stdout)
+        self.assertIn(RELEASE_ORDER[1], done.stdout)
         self.assertIn(RELEASE_ORDER[2], done.stdout)
-        self.assertIn(RELEASE_ORDER[3], done.stdout)
         self.assertNotIn(RELEASE_ORDER[0] + " ", done.stdout.split("PENDING", 1)[1])
         self.assertFalse(cargo_ran, "--check must never run cargo")
 

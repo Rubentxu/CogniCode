@@ -1953,7 +1953,7 @@ def _gate_test_steps() -> str | None:
 def test_an_empty_half_passes_and_a_radius_without_tests_fails() -> None:
     """A half of the selection can be empty; the whole selection cannot.
 
-    `cognicode-graph-wasm` has no unit test: a radius made of it leaves the
+    A crate can have no unit test: a radius made of it leaves the
     unit half with nothing to run, and that half is not a failure. A radius
     with no test at all is a gate that checks nothing, and a gate that checks
     nothing and says green is worse than a slow gate.

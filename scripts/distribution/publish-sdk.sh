@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Publishes the four SDK library crates in dependency order, then verifies them
+# Publishes the three SDK library crates in dependency order, then verifies them
 # from a clean consumer project. OUTWARD-FACING AND IRREVERSIBLE (a published
 # version can only be yanked), so it needs --confirm-publish and a READY
 # preflight. It never logs in: the operator provides the credential.
+#
+# `cognicode-graph-wasm` is no longer part of this set: it left the workspace
+# (CGH-212.05.01) and is published from cognicode-explorer; the versions of it
+# already on crates.io are unaffected.
 #
 #   --confirm-publish  required; without it nothing happens (exit 2)
 #   --resume           skip crates whose version is already on crates.io
@@ -28,7 +32,7 @@ if [ "$confirm" -ne 1 ]; then
   exit 2
 fi
 
-crates=(cognicode-graph-algos cognicode-macros cognicode-core cognicode-graph-wasm)
+crates=(cognicode-graph-algos cognicode-macros cognicode-core)
 version="$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p&&/^version *=/{gsub(/"/,"",$3);print $3;exit}' Cargo.toml)"
 timeout_secs="${SDK_INDEX_TIMEOUT_SECS:-600}"
 

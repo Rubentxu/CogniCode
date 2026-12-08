@@ -8,8 +8,6 @@ members = [
     "crates/cognicode-cli",
     "crates/cognicode-sandbox",
     "crates/cognicode-graph-algos",
-    "crates/cognicode-graph-wasm",
-
     "crates/cognicode-macros",
     # Archived crates — see docs/adr/ADR-001-parked-crates.md (trigger b, 2026-06-25)
     # cognicode-axiom → docs/parked-crates/cognicode-axiom/
@@ -32,7 +30,6 @@ default-members = [
     "crates/cognicode-cli",
     "crates/cognicode-sandbox",
     "crates/cognicode-graph-algos",
-    "crates/cognicode-graph-wasm",
     "crates/cognicode-macros",
 ]
 exclude = [

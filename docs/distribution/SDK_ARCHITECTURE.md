@@ -1,6 +1,6 @@
 # SDK architecture
 
-Architecture of the four library crates of the CogniCode SDK, as classified by
+Architecture of the library crates of the CogniCode SDK, as classified by
 [`SDK_SURFACES.json`](SDK_SURFACES.json). Every statement starts with a
 provenance label:
 
@@ -11,7 +11,8 @@ provenance label:
 
 ## Scope
 
-- [curated] Covers the `library` crates of `SDK_SURFACES.json`: `cognicode-core`, `cognicode-graph-algos`, `cognicode-graph-wasm`, `cognicode-macros`.
+- [curated] Covers the `library` crates of `SDK_SURFACES.json`: `cognicode-core`, `cognicode-graph-algos`, `cognicode-macros`.
+- [curated] `cognicode-graph-wasm` left this workspace (CGH-212.05.01): it is published from `cognicode-explorer`, so it is no longer covered here; the versions already on crates.io are unaffected.
 - [curated] `cognicode-explorer` and the application crates are out of scope until the Explorer decision of TASK-177 is lifted; coverage of the whole product is therefore partial.
 - [curated] Only the crate root (`src/lib.rs`) of each library is inspected; symbols declared in other modules are not listed.
 
@@ -21,7 +22,6 @@ provenance label:
 graph LR
   cognicode_core --> cognicode_graph_algos
   cognicode_core --> cognicode_macros
-  cognicode_graph_wasm --> cognicode_graph_algos
 ```
 
 - [observed] The diagram lines are printed by `python3 -I scripts/ci/sdk_dependency_edges.py` from the normal dependencies `cargo metadata` reports between the libraries; the test compares them with the block above.
@@ -37,13 +37,6 @@ graph LR
 
 - [observed] `cognicode inspect` reports 0 symbols declared in `crates/cognicode-graph-algos/src/lib.rs`.
 - [inferred] The crate root only re-exports modules; the algorithms live below it and are not covered here.
-
-## cognicode-graph-wasm
-
-- [observed] `crates/cognicode-graph-wasm/src/lib.rs` declares the functions `pagerank` (function), `god_nodes` (function), `communities` (function), `community_god_nodes` (function), `surprising_connections` (function).
-- [observed] It also declares `build_id_index` (function), `build_out_neighbors_from_edges` (function), `condensation` (function), `transitive_reduction` (function).
-- [observed] And `feedback_arc_set` (function), `all_simple_paths` (function), `cluster_components` (function).
-- [inferred] The functions mirror graph-algos analyses (ranking, communities, cycles, paths) for use from WebAssembly.
 
 ## cognicode-macros
 
@@ -61,7 +54,7 @@ graph LR
 - [observed] `cognicode-mcp` declares the root modules `auth`, `authority`, `cancellation`, `capabilities`, `exposure`, `input_contracts`, `link_trace`, `output_contracts`, `parameter_aliases`, `presenter_bridge`, `request_limits`, `rmcp_adapter`, `robustness`, `status`, `surface_tools`, `tool_response`
 - [observed] `cognicode-sandbox` declares the root modules `sandbox_core`
 - [curated] The root modules are what `src/lib.rs` declares with `pub mod`; they are not an SDK API, carry no semver promise and their contents are not listed.
-- [inferred] No application depends on `cognicode-graph-algos`, `cognicode-macros` or `cognicode-graph-wasm` directly; the graph algorithms reach them through `cognicode-core`.
+- [inferred] No application depends on `cognicode-graph-algos` or `cognicode-macros` directly; the graph algorithms reach them through `cognicode-core`.
 
 ## Evidence ledger
 
@@ -77,7 +70,6 @@ Run from the repository root with the installed `cognicode` CLI:
 ```bash
 cognicode inspect --file crates/cognicode-core/src/lib.rs
 cognicode inspect --file crates/cognicode-graph-algos/src/lib.rs
-cognicode inspect --file crates/cognicode-graph-wasm/src/lib.rs
 cognicode inspect --file crates/cognicode-macros/src/lib.rs
 cargo metadata --no-deps --offline --format-version 1
 python3 -I scripts/ci/sdk_dependency_edges.py

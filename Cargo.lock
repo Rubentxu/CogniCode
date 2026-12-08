@@ -542,18 +542,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cognicode-graph-wasm"
-version = "0.107.0"
-dependencies = [
- "cognicode-graph-algos",
- "js-sys",
- "serde",
- "serde_json",
- "wasm-bindgen",
- "wasm-bindgen-macro",
-]
-
-[[package]]
 name = "cognicode-macros"
 version = "0.107.0"
 dependencies = [

@@ -57,6 +57,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   proyección genérica del grafo no se tocan. El test de regresión de
   corpus de `docs_extractor` se muda a `cognicode-explorer-ingest` con su
   fixture. Detalle en `docs/roadmap/ROADMAP.md` §16.
+- **CogniCode deja de publicar `cognicode-graph-wasm` (CGH-212.05.01).** El
+  crate —el shim WASM de los algoritmos de grafos— sale de los miembros del
+  workspace y de la lista de crates publicables, y su copia en `crates/` se
+  borra. Sale también del orden de publicación de los cinco scripts de
+  `scripts/distribution/` y de `docs/distribution/SDK_SURFACES.json`. El código
+  ya vive en `cognicode-explorer`, que pasa a ser el repositorio dueño: el
+  crate se publica desde allí (la puesta en forma publicable y la publicación
+  continua desde explorer son CGH-212.05.02). La serie ya publicada en
+  crates.io (`0.102.1`, `0.103.0`, `0.103.1`, `0.105.0`) no se ve afectada:
+  crates.io no libera el nombre.
 
 ## [v0.107.0] — 2026-11-18
 

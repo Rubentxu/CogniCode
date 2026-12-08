@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Read-only preflight for publishing the four SDK library crates.
+# Read-only preflight for publishing the three SDK library crates.
+# `cognicode-graph-wasm` left this set (CGH-212.05.01): it is published from
+# cognicode-explorer, not from this repository.
 #
 # It answers one question: "if the operator said publish now, what would stop
 # it?" It never uploads, never logs in and never writes. Output is READY or
@@ -22,7 +24,7 @@ for arg in "$@"; do
 done
 
 # Publication order: dependencies first (see docs/distribution/SDK_RELEASE.md).
-crates=(cognicode-graph-algos cognicode-macros cognicode-core cognicode-graph-wasm)
+crates=(cognicode-graph-algos cognicode-macros cognicode-core)
 version="$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p&&/^version *=/{gsub(/"/,"",$3);print $3;exit}' Cargo.toml)"
 
 blocked=()
