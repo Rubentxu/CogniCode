@@ -963,7 +963,7 @@ def test_the_snapshot_detectors_see_a_violation_when_there_is_one() -> None:
         ),
         (
             the_declared_capabilities_match_the_manifest,
-            ("cfg!(feature = \"multimodal\")\n", ["persistence", "multimodal"]),
+            ("cfg!(feature = \"ownership\")\n", ["persistence", "ownership"]),
         ),
         (
             the_snapshot_carries_the_key,

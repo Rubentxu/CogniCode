@@ -4,31 +4,32 @@
 //! Layered on top of the existing code-only `SymbolKind` (22 variants).
 //! The `Symbol(SymbolKind)` wrapper preserves exhaustive matching of
 //! the legacy taxonomy; the unit variants `Decision`, `Doc`, `Issue`,
-//! `Evidence` are new multimodal kinds added by the
-//! `multimodal-docs-source` change, and `Component`, `Container`,
-//! `System` are C4-model architectural node kinds added by the
-//! `c4-architecture-nodes` change.
+//! `Evidence` are new kinds added by the `multimodal-docs-source`
+//! change, and `Component`, `Container`, `System` are C4-model
+//! architectural node kinds added by the `c4-architecture-nodes` change,
+//! with `Route` added by the `e15.5` change.
 //!
 //! `Declaration` is the kind of a thing a file declares and that is not
 //! a symbol of programming: a Terraform resource, an Ansible play. Its
 //! reader knows what it is, and the graph says so instead of dressing it
 //! up as a function.
 //!
-//! Decision, Doc, and Evidence are available in the default (no-feature) build
-//! to support the knowledge-layer read path. Issue, Component, Container, System,
-//! and Route remain behind `multimodal` (write-extraction gates).
+//! Every variant is always present: the vocabulary is shared and carries
+//! no feature gate (the `multimodal` feature was retired, CGH-212.04.02).
+//! A kind is "multimodal" in the semantic sense of [`NodeKind::is_multimodal`]
+//! — it is not a code symbol — not in the sense of being feature-gated.
 //!
 //! ```text
 //! NodeKind = Symbol(SymbolKind)
-//!          | Declaration  (default build — infrastructure declarations)
-//!          | Decision     (default build — knowledge read)
-//!          | Doc          (default build — knowledge read)
-//!          | Evidence     (default build — knowledge read)
-//!          | Issue        #[cfg(feature = "multimodal")]
-//!          | Component    #[cfg(feature = "multimodal")]
-//!          | Container    #[cfg(feature = "multimodal")]
-//!          | System       #[cfg(feature = "multimodal")]
-//!          | Route        #[cfg(feature = "multimodal")]  // e15.5
+//!          | Declaration  (infrastructure declarations)
+//!          | Decision     (knowledge read)
+//!          | Doc          (knowledge read)
+//!          | Evidence     (knowledge read)
+//!          | Issue        (issue tracker artifact)
+//!          | Component    (C4-model component)
+//!          | Container    (C4-model container)
+//!          | System       (C4-model system)
+//!          | Route        (runtime API route)  // e15.5
 //! ```
 
 use serde::{Deserialize, Serialize};
@@ -62,30 +63,25 @@ pub enum NodeKind {
     /// A declaration of infrastructure — a block whose own reader named what
     /// it declares. A resource is not a function, and the graph says so.
     Declaration,
-    /// A documented decision (ADR / RFC). Available in the default build.
+    /// A documented decision (ADR / RFC). Multimodal.
     Decision,
-    /// A documentation node (markdown, MDX, plain text). Available in the default build.
+    /// A documentation node (markdown, MDX, plain text). Multimodal.
     Doc,
     /// An issue tracker artifact (Linear / GitHub issue). Multimodal.
-    #[cfg(feature = "multimodal")]
     Issue,
-    /// An evidence node (e.g. benchmark result, fuzzer finding). Available in the default build.
+    /// An evidence node (e.g. benchmark result, fuzzer finding). Multimodal.
     Evidence,
     /// A C4-model component (grouping of related symbols). Multimodal.
-    #[cfg(feature = "multimodal")]
     Component,
     /// A C4-model container (deployable unit). Multimodal.
-    #[cfg(feature = "multimodal")]
     Container,
     /// A C4-model system (boundary of related containers). Multimodal.
-    #[cfg(feature = "multimodal")]
     System,
     /// A runtime API route (HTTP, GraphQL, gRPC). Multimodal.
     /// Stable id form:
     /// - HTTP: `route:HTTP:{METHOD}:{path}` (e.g. `route:HTTP:POST:/api/users`)
     /// - GraphQL: `route:GraphQL:{type}.{field}` (e.g. `route:GraphQL:Query.users`)
     /// - gRPC: `route:gRPC:{service}.{rpc}` (e.g. `route:gRPC:UserService.GetUser`)
-    #[cfg(feature = "multimodal")]
     Route,
 }
 
@@ -113,15 +109,10 @@ impl FromStr for NodeKind {
             "decision" => Ok(NodeKind::Decision),
             "doc" => Ok(NodeKind::Doc),
             "evidence" => Ok(NodeKind::Evidence),
-            #[cfg(feature = "multimodal")]
             "issue" => Ok(NodeKind::Issue),
-            #[cfg(feature = "multimodal")]
             "component" => Ok(NodeKind::Component),
-            #[cfg(feature = "multimodal")]
             "container" => Ok(NodeKind::Container),
-            #[cfg(feature = "multimodal")]
             "system" => Ok(NodeKind::System),
-            #[cfg(feature = "multimodal")]
             "route" => Ok(NodeKind::Route),
             // Legacy bare "symbol" is rejected — use "symbol.{inner}" instead.
             _ => Err(NodeKindParseError::Unknown(s.to_string())),
@@ -158,26 +149,22 @@ impl NodeKind {
             NodeKind::Declaration => "declaration".to_string(),
             NodeKind::Decision => "decision".to_string(),
             NodeKind::Doc => "doc".to_string(),
-            #[cfg(feature = "multimodal")]
             NodeKind::Issue => "issue".to_string(),
             NodeKind::Evidence => "evidence".to_string(),
-            #[cfg(feature = "multimodal")]
             NodeKind::Component => "component".to_string(),
-            #[cfg(feature = "multimodal")]
             NodeKind::Container => "container".to_string(),
-            #[cfg(feature = "multimodal")]
             NodeKind::System => "system".to_string(),
-            #[cfg(feature = "multimodal")]
             NodeKind::Route => "route".to_string(),
         }
     }
 
     /// Returns `true` if this kind is not a symbol of programming.
     ///
-    /// Decision, Doc, and Evidence are available in the default build but
-    /// are still semantically "multimodal" kinds (not code symbols). A
-    /// declaration is not a code symbol either: it is a thing a file
-    /// declares, and the graph reads it as such.
+    /// Every non-symbol kind — Decision, Doc, Evidence, Issue, Component,
+    /// Container, System, Route, and Declaration — is a "multimodal" kind
+    /// in the semantic sense: it is not a code symbol. A declaration is
+    /// not a code symbol either: it is a thing a file declares, and the
+    /// graph reads it as such.
     pub fn is_multimodal(&self) -> bool {
         !matches!(self, NodeKind::Symbol(_))
     }
@@ -216,7 +203,7 @@ mod tests {
     }
 
     /// Decision, Doc, and Evidence are always available (knowledge-layer read path).
-    /// Issue, Component, Container, System, Route require the `multimodal` feature.
+    /// Issue, Component, Container, System, Route are always present too.
     #[test]
     fn node_kind_knowledge_variants() {
         // Decision, Doc, Evidence are always available.
@@ -232,11 +219,10 @@ mod tests {
         assert!(!sym.is_multimodal());
     }
 
-    /// The remaining multimodal-only variants (Issue, Component, Container, System, Route)
-    /// are only tested when the `multimodal` feature is enabled.
+    /// The remaining variants (Issue, Component, Container, System, Route)
+    /// are always present and round-trip like the rest.
     #[test]
-    #[cfg(feature = "multimodal")]
-    fn node_kind_multimodal_only_variants() {
+    fn node_kind_remaining_variants() {
         for kind in [
             NodeKind::Issue,
             NodeKind::Component,
@@ -264,13 +250,10 @@ mod tests {
         assert_eq!(format!("{}", NodeKind::Decision), "decision");
         assert_eq!(format!("{}", NodeKind::Doc), "doc");
         assert_eq!(format!("{}", NodeKind::Evidence), "evidence");
-        #[cfg(feature = "multimodal")]
-        {
-            assert_eq!(format!("{}", NodeKind::Issue), "issue");
-            assert_eq!(format!("{}", NodeKind::Component), "component");
-            assert_eq!(format!("{}", NodeKind::Container), "container");
-            assert_eq!(format!("{}", NodeKind::System), "system");
-        }
+        assert_eq!(format!("{}", NodeKind::Issue), "issue");
+        assert_eq!(format!("{}", NodeKind::Component), "component");
+        assert_eq!(format!("{}", NodeKind::Container), "container");
+        assert_eq!(format!("{}", NodeKind::System), "system");
     }
 
     // ---- Additional TDD coverage ----
@@ -292,20 +275,17 @@ mod tests {
             format!("{}", NodeKind::Evidence)
         );
 
-        #[cfg(feature = "multimodal")]
-        {
-            assert_eq!(NodeKind::Issue.as_str(), format!("{}", NodeKind::Issue));
-            assert_eq!(
-                NodeKind::Component.as_str(),
-                format!("{}", NodeKind::Component)
-            );
-            assert_eq!(
-                NodeKind::Container.as_str(),
-                format!("{}", NodeKind::Container)
-            );
-            assert_eq!(NodeKind::System.as_str(), format!("{}", NodeKind::System));
-            assert_eq!(NodeKind::Route.as_str(), format!("{}", NodeKind::Route));
-        }
+        assert_eq!(NodeKind::Issue.as_str(), format!("{}", NodeKind::Issue));
+        assert_eq!(
+            NodeKind::Component.as_str(),
+            format!("{}", NodeKind::Component)
+        );
+        assert_eq!(
+            NodeKind::Container.as_str(),
+            format!("{}", NodeKind::Container)
+        );
+        assert_eq!(NodeKind::System.as_str(), format!("{}", NodeKind::System));
+        assert_eq!(NodeKind::Route.as_str(), format!("{}", NodeKind::Route));
     }
 
     /// T5 RED gate (partial): the `Symbol` variant is the always-on
@@ -328,28 +308,20 @@ mod tests {
         set.insert(NodeKind::Decision);
         set.insert(NodeKind::Doc);
         set.insert(NodeKind::Evidence);
-        #[cfg(feature = "multimodal")]
-        {
-            set.insert(NodeKind::Issue);
-            set.insert(NodeKind::Component);
-            set.insert(NodeKind::Container);
-            set.insert(NodeKind::System);
-            set.insert(NodeKind::Route);
-        }
+        set.insert(NodeKind::Issue);
+        set.insert(NodeKind::Component);
+        set.insert(NodeKind::Container);
+        set.insert(NodeKind::System);
+        set.insert(NodeKind::Route);
         // The Symbol is already present; inserting it again is a no-op.
         set.insert(NodeKind::Symbol(SymbolKind::Function));
-        // 1 Symbol + 3 always-on + 5 multimodal = 9 total under the feature,
-        // 1 Symbol + 3 always-on = 4 total without.
-        #[cfg(feature = "multimodal")]
+        // 1 Symbol + 8 always-present kinds = 9 total.
         assert_eq!(set.len(), 9);
-        #[cfg(not(feature = "multimodal"))]
-        assert_eq!(set.len(), 4);
     }
 
     /// `NodeKind::Route` is multimodal, parses from "route", and emits "route"
     /// via `Display`. Phase 2 of e15.5 — API route ingestion.
     #[test]
-    #[cfg(feature = "multimodal")]
     fn node_kind_route_roundtrip() {
         let route = NodeKind::Route;
         assert!(route.is_multimodal());

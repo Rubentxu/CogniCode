@@ -897,3 +897,60 @@ genérica del grafo. El test de regresión de corpus de `docs_extractor`
 (fixture = corpus `docs/adr` de CogniCode) se muda a
 `cognicode-explorer-ingest` con su fixture preservado, en su propia rama
 `feat/cgh-212-04-01-corpus`.
+
+## 17. CGH-212.04.02 — la feature `multimodal` sale del workspace
+
+El 2026-12-08 el workspace de CogniCode deja de llevar la feature
+`multimodal`. La declaración se retira de los cuatro manifiestos que la
+llevaban — `cognicode-domain` (la raíz, `multimodal = []`),
+`cognicode-core` (`multimodal = ["cognicode-domain/multimodal"]`) y los dos
+passthroughs `cognicode-cli` y `cognicode-mcp`, que desde CGH-212.04.01 no
+tenían consumidor en su fuente — y ningún `cfg(feature = "multimodal")`
+queda vivo en el workspace: los 85 sitios que el grep de partida medía (73 en
+domain, 12 en core) resuelven a código siempre presente o a comentario de
+historia.
+
+Lo que no cambia es el vocabulario compartido del grafo, y es la decisión de
+la persona (2026-11-23, registrada en la tarea): las variantes que estaban
+gateadas — `NodeKind::{Issue, Component, Container, System, Route}` y
+`EdgeKind::{PartOf, DeployedAs, InSystem, DependsOn, HttpCalls, GraphqlCalls,
+GrpcCalls, TrpcCalls}` — quedan siempre presentes, sin cfg, con los mismos
+discriminantes y strings de parseo. Unos 134 sitios de código sin feature ya
+las tipaban, y el puerto `GraphRepository` lo implementan almacenes del core;
+el vocabulario se queda en el core sin feature. La proyección genérica del
+grafo y su puerto (el puente con el evidence kernel) tampoco pierden
+semántica: sus dos cfg combinados `all(feature = "evidence-kernel", feature
+= "multimodal")` de `infrastructure/graph/mod.rs` quedan gateados solo por
+`evidence-kernel`.
+
+La rotura de API está cubierta por el minor 0.108.0 (decisión de la persona,
+2026-11-23): quien dependa de `cognicode-core/multimodal` — o de los
+passthroughs `cognicode-cli/multimodal` y `cognicode-mcp/multimodal` — deja
+de compilar. El tag 0.108.0 y el bump de explorer son CGH-212.04.03 (otra
+tarea, requiere autorización humana); aquí no se creó tag ni bump.
+
+Acompañan a la retirada, en el mismo corte:
+
+- `scripts/feature-lanes.sh`: salen las tres lanes multimodal
+  (`cognicode-cli:multimodal`, `cognicode-core:multimodal`,
+  `cognicode-domain:multimodal`), y `cognicode-cli` sale de
+  `FEATURE_LANE_PACKAGES` — su única feature no default era el passthrough
+  `multimodal`.
+- El contrato `scripts/ci/test_snapshot_and_date_contracts.py`: su sonda
+  anti-vacuidad usaba la feature como muestra de violación; pasa a usar
+  `ownership`, control idéntico. La identidad del analizador
+  (`value_objects/snapshot_key.rs`) deja de declarar la capability
+  `multimodal`; el contrato de capacidades contra el manifiesto (7 features
+  declaradas, 7 `cfg!`) sigue en verde.
+- `sandbox/reports/evidence_map.yaml`: la entrada e40 del arnés de
+  equivalencia queda gated solo en `evidence-kernel`; las dos entradas
+  `legacy_obsolete` que mencionaban la feature registran su retirada.
+- Los comentarios de DDL de `m0009_graph_nodes_edges.sql` y
+  `m0010_spaces.sql` dejan de describir la feature como gate viva. `m0010`
+  sigue huérfano desde CGH-212.04.01: su limpieza es CGH-218, no se toca.
+- Los comentarios del ratchet de `process::exit` en
+  `crates/cognicode-cli/tests/it/cli_exit_code_propagation.rs` quedan
+  reescritos en pasado (la feature ya no existe); el ratchet no cambia.
+- Las tablas de features de los README de `cognicode-core` y
+  `cognicode-domain` dejan de listar la feature, y el comentario de
+  `cognicode-cli/src/identity.rs` que la mencionaba como ejemplo se elimina.

@@ -40,10 +40,10 @@
 //! threshold is therefore implicit (= 1.0): every scenario MUST pass or the
 //! build fails the run.
 //!
-//! Wired behind `feature = "evidence-kernel"` + `feature = "multimodal"`
-//! (mirror of e37 harness). `FactGenericGraphProjection` lives under
-//! `infrastructure::graph` which is gated on both features.
-#![cfg(all(feature = "evidence-kernel", feature = "multimodal"))]
+//! Wired behind `feature = "evidence-kernel"` (mirror of the e37 harness).
+//! `FactGenericGraphProjection` lives under `infrastructure::graph`, which
+//! is gated on the evidence-kernel feature.
+#![cfg(feature = "evidence-kernel")]
 
 use std::sync::Arc;
 

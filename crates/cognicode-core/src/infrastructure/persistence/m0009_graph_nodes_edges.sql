@@ -1,20 +1,11 @@
 -- Migration `m0009_graph_nodes_edges` — Generic Graph Layer tables.
 --
--- This file is the canonical, additive DDL for the multimodal
--- (Generic Graph Layer) PG tables. It is loaded into the migration
--- pipeline ONLY when the `multimodal` Cargo feature is enabled:
--- see `postgres_repository.rs`:
---
---     #[cfg(all(feature = "postgres", feature = "multimodal"))]
---     const SCHEMA_SQL_MULTIMODAL: &str =
---         include_str!("m0009_graph_nodes_edges.sql");
---
--- Why a separate file: `include_str!` is unconditional — to gate the
--- DDL behind `#[cfg(feature = "multimodal")]`, the strings must live
--- in a file that is only included by the conditional constant. The
--- base schema (`schema_postgres.sql`) is intentionally left
--- unchanged so the default `postgres`-only build is byte-for-byte
--- the same as before this migration.
+-- This file is the canonical, additive DDL for the Generic Graph Layer
+-- PG tables. The `multimodal` Cargo feature that used to gate loading
+-- this DDL was retired (CGH-212.04.02); the Generic Graph Layer
+-- vocabulary is always present, so the DDL no longer sits behind a
+-- feature gate. The base schema (`schema_postgres.sql`) is
+-- intentionally left unchanged.
 --
 -- The DDL is `IF NOT EXISTS`-idempotent and additive — no ALTER on
 -- the existing `symbols` / `call_edges` / `named_views` tables, and

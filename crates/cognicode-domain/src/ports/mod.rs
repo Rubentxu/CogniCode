@@ -22,8 +22,7 @@
 //! | `source_metrics` | `SourceMetrics` | new (CR-06 remediation) |
 //! | `view_spec_store` | `ViewSpecStore` | new (PR2 — relocated from cognicode-explorer) |
 //!
-//! The `multimodal` feature gates the WRITE/exTRACTION path only. The
-//! federation ports (`federation_store`, `ingest_commit_port`) moved to
+//! The federation ports (`federation_store`, `ingest_commit_port`) moved to
 //! cognicode-explorer and are no longer modules of this tree.
 
 pub mod adr_repository;
@@ -47,10 +46,10 @@ pub mod source_inventory;
 pub mod source_metrics;
 pub mod view_spec_store;
 
-// E37 design D5 — generic graph projection port, dual-gated: facts come
-// from the evidence kernel and the output types from the multimodal
-// Generic Graph Layer.
-#[cfg(all(feature = "evidence-kernel", feature = "multimodal"))]
+// E37 design D5 — generic graph projection port, gated on the evidence
+// kernel: facts come from the evidence kernel and the output types from
+// the Generic Graph Layer.
+#[cfg(feature = "evidence-kernel")]
 pub mod generic_graph_projection;
 
 pub use adr_repository::{AdrError, AdrRepository, AdrStatus, AdrSummary};
@@ -63,7 +62,7 @@ pub use community_detection::CommunityDetectionPort;
 pub use compact_adjacency::{CompactAdjacency, CompactEdge, EdgeSide, VisitedNodes};
 pub use doc_repository::{DocError, DocRepository, DocSummary};
 pub use evidence_store::{EvidenceError, EvidenceKind, EvidenceStore, EvidenceSummary};
-#[cfg(all(feature = "evidence-kernel", feature = "multimodal"))]
+#[cfg(feature = "evidence-kernel")]
 pub use generic_graph_projection::{GenericGraphProjectionPort, GenericProjection};
 pub use graph_error::{GraphError, GraphResult};
 pub use graph_repository::{GraphRepository, SearchPage};

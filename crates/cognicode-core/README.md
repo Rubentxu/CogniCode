@@ -9,7 +9,6 @@ Code intelligence library for AI agents: multi-language parsing, symbol and call
 | Feature | Enables |
 |---|---|
 | `persistence` | Durable snapshots and content hashing (default). |
-| `multimodal` | The generic graph layer and the docs-source adapter. |
 | `ownership` | CODEOWNERS parsing and git-blame authorship; calls the `git` CLI. |
 | `evidence-kernel` | The evidence kernel types, ports and in-memory stores. |
 | `program-analysis-server` | Server-side data-flow, interprocedural summaries and taint. |

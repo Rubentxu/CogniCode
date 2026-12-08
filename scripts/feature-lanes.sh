@@ -4,13 +4,12 @@
 # WHAT THIS FILE IS
 #
 # The gate ran with the default features. The code behind a feature that is not
-# default was compiled by no lane: `multimodal`, `ownership`,
-# `program-analysis-server`, `contract-store`, `test-support` and
-# `evidence-cli-ladybug` (in `cognicode-core`), `ladybug` and `multimodal` (in
-# `cognicode-cli`), `petgraph-adapter` (in `cognicode-graph-algos`),
-# `multimodal` and `multimodal-9ports` (in `cognicode-ladybug`) and the five of
-# `cognicode-mcp`. Measured over the base `670a774b`: around 8900 lines and
-# 217 tests lived behind those features, and none of them was compiled or run.
+# default was compiled by no lane: `ownership`, `program-analysis-server`,
+# `contract-store`, `test-support` and `evidence-cli-ladybug` (in
+# `cognicode-core` and `cognicode-domain`), `petgraph-adapter` (in
+# `cognicode-graph-algos`) and the four of `cognicode-mcp`. Measured over the
+# base `670a774b`: around 8900 lines and 217 tests lived behind the features
+# that were off the default build then, and none of them was compiled or run.
 # A green gate did not look at that code.
 #
 # WHY ONE FILE AND NOT TWO LISTS IN TWO SCRIPTS
@@ -56,28 +55,26 @@
 # Every feature left in the inventory below is pure Rust.
 
 # The packages of the feature lane: the ones that declare a feature that is
-# not default.
-FEATURE_LANE_PACKAGES="cognicode-cli cognicode-core cognicode-domain cognicode-graph-algos cognicode-mcp"
+# not default. `cognicode-cli` left this list with CGH-212.04.02: its only
+# non-default feature was the `multimodal` passthrough, now retired, so the
+# CLI declares no feature the lane needs to turn on.
+FEATURE_LANE_PACKAGES="cognicode-core cognicode-domain cognicode-graph-algos cognicode-mcp"
 
 # The inventory: every feature that is not default and that the lane turns on.
 FEATURE_LANE_FEATURES="
-cognicode-cli:multimodal
 cognicode-core:contract-store
 cognicode-core:evidence-cli-ladybug
-cognicode-core:multimodal
 cognicode-core:ownership
 cognicode-core:program-analysis-server
 cognicode-core:test-support
 cognicode-domain:contract-store
 cognicode-domain:evidence-cli-ladybug
-cognicode-domain:multimodal
 cognicode-domain:ownership
 cognicode-domain:program-analysis-server
 cognicode-domain:test-support
 cognicode-graph-algos:petgraph-adapter
 cognicode-mcp:contract-store
 cognicode-mcp:evidence-cli-ladybug
-cognicode-mcp:multimodal
 cognicode-mcp:ownership
 cognicode-mcp:program-analysis-server
 "
