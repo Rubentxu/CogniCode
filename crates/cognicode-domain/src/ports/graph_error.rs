@@ -1,7 +1,6 @@
 //! `GraphError` — domain error type for the Generic Graph Layer.
 //!
-//! Used by the `GraphRepository` port (and the `FederatedGraphService`
-//! that fans out over multiple repositories). Lives in core so the
+//! Used by the `GraphRepository` port. Lives in core so the
 //! port trait can return it without taking a dependency on
 //! `cognicode-explorer`'s `ExplorerError`.
 //!

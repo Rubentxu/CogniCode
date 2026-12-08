@@ -10,6 +10,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 > tienen entradas aquí; el historial completo puede reconstruirse
 > desde `docs/roadmap/ROADMAP.md` (la autoridad de agenda).
 
+## [Unreleased]
+
+### Removed
+
+- **El material multimodal que ya vive en `cognicode-explorer` sale del core
+  (CGH-212.04.01).** Ronda A: el módulo de federación, los value objects
+  `Space`/`SpaceId`, el servicio de corroboración, los puertos
+  `FederationStore` e `IngestCommitPort` y el crate `cognicode-ladybug`
+  (adaptador LadybugDB). Con ellos, la feature `ladybug` del CLI y los
+  subcomandos `cognicode evidence list|search` (decisión de la persona,
+  comentario #2 de CGH-212.04.01); la capacidad de evidence queda en
+  Explorer, que tiene el store. Se conservan la feature
+  `evidence-cli-ladybug` y la costura `evidence_backend`, que consumen las
+  tools MCP `list_evidence`/`search_evidence`. Detalle en
+  `docs/roadmap/ROADMAP.md` §16.
+
 ## [v0.107.0] — 2026-11-18
 
 **Minor: el producto selecciona contexto para un agente (goal `pack`), lee

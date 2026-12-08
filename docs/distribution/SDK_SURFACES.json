@@ -64,10 +64,6 @@
       "class": "application",
       "summary": "Validation sandbox binary used by the project's own acceptance runs."
     },
-    "cognicode-ladybug": {
-      "class": "internal",
-      "summary": "Graph store adapter; already marked `publish = false`."
-    },
     "cognicode": {
       "class": "internal",
       "summary": "Workspace facade; already marked `publish = false`."

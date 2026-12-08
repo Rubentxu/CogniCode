@@ -211,7 +211,6 @@ SUBCOMMAND_ENUMS = (
     "IndexCommand",
     "GraphCommand",
     "NavigateCommand",
-    "EvidenceCommand",
 )
 
 # Tipos que ocupan un positional. `bool` es un flag en la derivada de clap
@@ -322,12 +321,14 @@ def parse_specs(source: str) -> dict[str, dict[str, dict]]:
         body = _enum_body(source, enum)
         variants: dict[str, dict] = {}
         # La cabeza de una variante abre con `{` o con `(`. Hace falta las dos:
-        # `Evidence(EvidenceCommand)` es una variante de tupla, y si solo se
-        # reconoce la forma de llaves sus campos se cuelan en la variante
+        # si una variante de tupla —la que las ejercito fue
+        # `Evidence(EvidenceCommand)`, retirada con el CLI de evidence— se lee
+        # solo con la forma de llaves, sus campos se cuelan en la variante
         # anterior y esa variante parece colgar de subcomandos.
         heads = list(re.finditer(r"^    (\w+)\s*[({]", body, re.MULTILINE))
         # Y una variante de tupla lleva su tipo en la cabeza, no en una linea de
-        # campo, asi que se lee aparte: `Evidence(EvidenceCommand)`.
+        # campo, asi que se lee aparte: `Nombre(Tipo)`, como era
+        # `Evidence(EvidenceCommand)`.
         tuple_heads = {
             match.group(1): match.group(2)
             for match in re.finditer(r"^    (\w+)\s*\(\s*([\w:<>]+)\s*\)", body, re.MULTILINE)
@@ -698,13 +699,15 @@ def test_the_parser_reads_the_real_signatures() -> None:
 
 
 def test_a_tuple_variant_does_not_leak_into_the_previous_one() -> None:
-    """`Evidence(EvidenceCommand)` es una variante de tupla, no de llaves.
+    """Una variante de tupla no roba los campos de la variante siguiente.
 
-    Si el parser solo reconoce la forma `Nombre {`, los campos de `Evidence` se
-    atribuyen a `FindUsages`, y `find-usages` —que no cuelga de ningun
-    subcomando— pasa a parecer que si. El sintoma es desconcertante: el
-    contrato rechaza `cognicode find-usages <symbol>` diciendo que no existen
-    subcomandos, con la lista vacia.
+    El caso que hizo nacer esta guarda era `Evidence(EvidenceCommand)`, una
+    variante de tupla: si el parser solo reconoce la forma `Nombre {`, sus
+    campos se atribuyen a `FindUsages`, y `find-usages` —que no cuelga de
+    ningun subcomando— pasa a parecer que si. `Evidence` se retiro con la
+    superficie de evidence del CLI (CGH-212.04.01), pero el parser sigue
+    leyendo las dos formas y la guarda queda para la siguiente variante de
+    tupla.
     """
     specs = _specs()
     assert specs["CliCommand"]["find-usages"]["subcommand"] is None, (
@@ -713,9 +716,6 @@ def test_a_tuple_variant_does_not_leak_into_the_previous_one() -> None:
     )
     assert specs["CliCommand"]["find-usages"]["required"] == 1, (
         f"find-usages pide 1 symbol; el parser leyo {specs['CliCommand']['find-usages']['required']}"
-    )
-    assert specs["CliCommand"]["evidence"]["subcommand"] == "EvidenceCommand", (
-        "evidence cuelga de EvidenceCommand y el parser deberia verlo"
     )
 
 

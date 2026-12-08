@@ -82,7 +82,10 @@
 #
 #   cognicode-graph-wasm   102 mutants, 88 survived the measurement
 #   cognicode-macros       155 mutants, 99 survived the measurement
-#   cognicode-ladybug      305 mutants, not measured yet
+#
+# `cognicode-ladybug` left this list with the crate itself: it was retired in
+# CGH-212.04.01 (the adapter and its evidence store live in
+# `cognicode-explorer`), and its 305 unmeasured mutants went with it.
 #
 # The counts and the reason are in the JOURNAL receipt, so the exclusion is
 # visible rather than implied.
@@ -348,10 +351,9 @@ fi
 # 2026-11-12 over the workspace: `--lib` then `--tests` ran 9,254 tests for
 # 5,667 distinct ones, and the tests of the binaries only ran in step 2.
 #
-# A half can be empty for a real radius: `cognicode-ladybug` has no
-# integration target and `cognicode-graph-wasm` has no unit test. That half
-# says so in the log and does not fail, because the other half of the same
-# selection holds the tests. Both halves empty is a radius without a test,
+# A half can be empty for a real radius: `cognicode-graph-wasm` has no unit
+# test. That half says so in the log and does not fail, because the other half
+# of the same selection holds the tests. Both halves empty is a radius without a test,
 # and that fails.
 
 # A half runs like any step, with one more answer: exit 4 is nextest's
@@ -414,12 +416,13 @@ require_a_test_in_the_radius() {
 #
 # WHAT THE LANE NEEDS FROM THE MACHINE
 #
-# The lane turns on `cognicode-cli/ladybug`, and with it the native library of
-# LadybugDB, which links against OpenSSL. A machine with the OpenSSL runtime
-# and without the development package cannot resolve `-lssl`: measured on
-# 2026-11-22, the link dies with `mold: fatal: library not found: crypto`.
-# The receipt of the 2026-11-19 block in `docs/roadmap/JOURNAL.md` runs the
-# gate with `LIBRARY_PATH` pointing at a `libssl-dev` extracted without root.
+# Nothing native: the lane that used to turn on `cognicode-cli/ladybug` —
+# and with it the LadybugDB native library (`lbug` 0.19, linked against
+# OpenSSL, which on some machines dies with
+# `mold: fatal: library not found: crypto`) — was retired with the adapter
+# in CGH-212.04.01; the evidence store lives in cognicode-explorer now.
+# Every feature the lane turns on (the inventory is owned by
+# `scripts/feature-lanes.sh`) is pure Rust.
 FEATURE_LANE_PACKAGES=""
 FEATURE_LANE_FEATURES=""
 if ! source "${REPO_ROOT}/scripts/feature-lanes.sh"; then

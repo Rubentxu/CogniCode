@@ -1,16 +1,15 @@
-//! Stable JSON rendering of evidence rows, shared by the CLI and the MCP tools.
+//! Stable JSON rendering of evidence rows for the MCP tools
+//! `list_evidence` / `search_evidence`.
 
-/// E1.W3 — Stable JSON schema for `cognicode evidence` output AND the
-/// `list_evidence` / `search_evidence` MCP tools.
+/// E1.W3 — Stable JSON schema for the `list_evidence` /
+/// `search_evidence` MCP tools.
 ///
-/// Same field names and types on both surfaces, so the equivalence
-/// test in `cognicode-cli/tests/evidence_cli_mcp_equivalence.rs`
-/// can byte-compare the two outputs (CLI JSON vs MCP tool result).
+/// The CLI `evidence` subcommand that shared this renderer was
+/// retired in CGH-212.04.01 (the evidence store lives in
+/// cognicode-explorer now); the MCP tools are the surface left.
 ///
-/// Made `pub(crate)` so the MCP adapter can call it without leaking
-/// it on the public surface. The shape is the contract — adding a
-/// field here MUST also be reflected on the MCP tool definition
-/// (and vice-versa) to keep the equivalence test green.
+/// The shape is the contract — adding a field here MUST also be
+/// reflected on the MCP tool definition (and vice-versa).
 pub fn render_evidence_rows_json(
     rows: Vec<crate::domain::ports::evidence_store::EvidenceSummary>,
 ) -> String {

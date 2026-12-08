@@ -37,16 +37,10 @@ pub mod walk_filter;
 pub mod workspace_id;
 pub mod workspace_trust;
 
-// Multimodal (brain-federation) — Space domain value objects.
-// Gated behind the `multimodal` Cargo feature so the default build
-// is byte-for-byte unchanged. With the feature disabled, no `space`
-// symbol is exported and the PG `spaces` migration is absent.
+// Multimodal — frozen issue schema, gated behind the `multimodal`
+// Cargo feature so the default build is byte-for-byte unchanged.
 #[cfg(feature = "multimodal")]
 pub mod issue_properties;
-#[cfg(feature = "multimodal")]
-pub mod space;
-#[cfg(feature = "multimodal")]
-pub mod space_id;
 
 pub use call_site::{CallSite, Receiver};
 pub use checkpoint_id::CheckpointId;
@@ -84,11 +78,3 @@ pub use traversal_direction::TraversalDirection;
 pub use walk_filter::{WalkDecision, WalkFilter};
 pub use workspace_id::{WorkspaceId, WorkspaceIdError};
 pub use workspace_trust::WorkspaceTrust;
-
-// Multimodal re-exports — Space + SpaceId live in `value_objects::space`
-// (with `SpaceId` re-exported at the top-level for ergonomic
-// `use cognicode_core::domain::value_objects::SpaceId;`).
-#[cfg(feature = "multimodal")]
-pub use space::{Space, SpaceError, SpaceKind};
-#[cfg(feature = "multimodal")]
-pub use space_id::SpaceId;

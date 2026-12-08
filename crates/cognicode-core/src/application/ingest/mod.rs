@@ -4,7 +4,8 @@
 //! The PG-bound stages (pg_upsert_stage, service run_scan, and the
 //! `IngestController` job orchestrator) were removed with the full
 //! postgres removal (e29-7). The remaining stages are PG-free; the
-//! IngestCommitPort (implemented by ladybug) is the persistence seam.
+//! ingest commit seam (`IngestCommitPort`) moved to cognicode-explorer
+//! with the multimodal material (CGH-212.04.01).
 //!
 //! The extract, refresh and analyze stages went the same way, for a
 //! different reason: no production path called them, so the pipeline

@@ -61,7 +61,6 @@ CRATES = (
     "cognicode-cli",
     "cognicode-graph-algos",
     "cognicode-graph-wasm",
-    "cognicode-ladybug",
     "cognicode-macros",
     "cognicode-mcp",
 )

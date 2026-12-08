@@ -69,11 +69,13 @@ contract-store = ["cognicode-domain/contract-store"]
 # for the library itself). Currently gates `MockClock`.
 # Off by default.
 test-support = ["cognicode-domain/test-support"]
-# `evidence-cli-ladybug` activates the `cognicode evidence list|search`
-# subcommand on the core CLI side and binds it to the LadybugDB-backed
-# `EvidenceStore` implementation. It is opt-in so the default CLI build
-# stays free of the lbug native dependency. Activated by the `ladybug`
-# feature in `cognicode-cli`.
+# `evidence-cli-ladybug` activates the evidence read surface that the
+# MCP tools `list_evidence` / `search_evidence` serve over the
+# pluggable `evidence_backend` seam. It is opt-in so the default build
+# stays free of the store's native dependency. Activated by the
+# `evidence-cli-ladybug` feature in `cognicode-mcp`. (The CLI
+# `evidence` subcommand that shared this feature was retired in
+# CGH-212.04.01; the evidence store now lives in cognicode-explorer.)
 evidence-cli-ladybug = ["cognicode-domain/evidence-cli-ladybug"]
 
 [dependencies]
