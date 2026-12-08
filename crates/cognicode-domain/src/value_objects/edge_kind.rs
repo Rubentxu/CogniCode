@@ -5,29 +5,32 @@
 //! variants). The `Dependency(DependencyType)` wrapper preserves
 //! exhaustive matching of the legacy taxonomy; the unit variants
 //! `Cites`, `Justifies`, `Resolves`, `CorroboratedBy` are new
-//! multimodal relationship kinds added by the `multimodal-docs-source`
-//! change, and `PartOf`, `DeployedAs`, `InSystem` are C4-model
-//! architectural relationship kinds added by the
-//! `c4-architecture-nodes` change.
+//! relationship kinds added by the `multimodal-docs-source` change,
+//! and `PartOf`, `DeployedAs`, `InSystem`, `DependsOn` are C4-model
+//! architectural relationship kinds added by the `c4-architecture-nodes`
+//! change, with the protocol call edges (`HttpCalls`, `GraphqlCalls`,
+//! `GrpcCalls`, `TrpcCalls`) added by the `e15.5`–`e19` changes.
 //!
-//! Cites, Justifies, Resolves, and CorroboratedBy are available in the default
-//! (no-feature) build to support the knowledge-layer read path. PartOf,
-//! DeployedAs, InSystem, and the protocol call edges remain behind `multimodal`
-//! (write-extraction gates).
+//! Every variant is always present: the vocabulary is shared and carries
+//! no feature gate (the `multimodal` feature was retired, CGH-212.04.02).
+//! A kind is "multimodal" in the semantic sense of [`EdgeKind::is_multimodal`]
+//! — it is not a code-level dependency — not in the sense of being
+//! feature-gated.
 //!
 //! ```text
 //! EdgeKind = Dependency(DependencyType)
-//!          | Cites              (default build — knowledge read)
-//!          | Justifies          (default build — knowledge read)
-//!          | Resolves           (default build — knowledge read)
-//!          | CorroboratedBy     (default build — knowledge read)
-//!          | PartOf             #[cfg(feature = "multimodal")]
-//!          | DeployedAs         #[cfg(feature = "multimodal")]
-//!          | InSystem           #[cfg(feature = "multimodal")]
-//!          | HttpCalls          #[cfg(feature = "multimodal")]  // e15.5
-//!          | GraphqlCalls       #[cfg(feature = "multimodal")]  // e16.5
-//!          | GrpcCalls          #[cfg(feature = "multimodal")]  // e17.5
-//!          | TrpcCalls          #[cfg(feature = "multimodal")]  // e19
+//!          | Cites              (knowledge read)
+//!          | Justifies          (knowledge read)
+//!          | Resolves           (knowledge read)
+//!          | CorroboratedBy     (knowledge read)
+//!          | PartOf             (C4-model part-of)
+//!          | DeployedAs         (C4-model deployed-as)
+//!          | InSystem           (C4-model in-system)
+//!          | DependsOn          (C4-model depends-on)
+//!          | HttpCalls          (protocol call)  // e15.5
+//!          | GraphqlCalls       (protocol call)  // e16.5
+//!          | GrpcCalls          (protocol call)  // e17.5
+//!          | TrpcCalls          (protocol call)  // e19
 //! ```
 
 use serde::{Deserialize, Serialize};
@@ -58,48 +61,40 @@ pub enum EdgeKind {
     /// `DependencyType` (Calls, Imports, …).
     Dependency(DependencyType),
     /// `source` cites `target` (e.g. a doc references a code symbol).
-    /// Available in the default build.
+    /// Multimodal.
     Cites,
     /// `source` justifies `target` (e.g. an ADR justifies an architectural choice).
-    /// Available in the default build.
+    /// Multimodal.
     Justifies,
     /// `source` resolves `target` (e.g. a PR resolves an issue).
-    /// Available in the default build.
+    /// Multimodal.
     Resolves,
     /// `source` is corroborated by `target` (e.g. a test result
-    /// corroborates a claim in a design doc). Available in the default build.
+    /// corroborates a claim in a design doc). Multimodal.
     CorroboratedBy,
     /// `source` is part of `target` (e.g. a component is part of
     /// a container). Multimodal.
-    #[cfg(feature = "multimodal")]
     PartOf,
     /// `source` is deployed as `target` (e.g. a container is
     /// deployed as a service). Multimodal.
-    #[cfg(feature = "multimodal")]
     DeployedAs,
     /// `source` belongs to `target` system (e.g. a container
     /// belongs to a system). Multimodal.
-    #[cfg(feature = "multimodal")]
     InSystem,
     /// `source` depends on `target` (e.g. a container depends on
     /// another container at the C4 level). Multimodal.
-    #[cfg(feature = "multimodal")]
     DependsOn,
     /// `Route` invokes `Function` (HTTP). Multimodal.
     /// Direction: `Route -> Handler`. Phase 2 (e15.5).
-    #[cfg(feature = "multimodal")]
     HttpCalls,
     /// `Route` invokes `Resolver` (GraphQL). Multimodal.
     /// Direction: `Route -> Resolver`. Phase 3 (e16.5).
-    #[cfg(feature = "multimodal")]
     GraphqlCalls,
     /// `Route` invokes `ServiceImpl` (gRPC). Multimodal.
     /// Direction: `Route -> Implementation`. Phase 4 (e17.5).
-    #[cfg(feature = "multimodal")]
     GrpcCalls,
     /// `Route` invokes `Procedure` (tRPC). Multimodal.
     /// Direction: `Route -> Procedure`. Phase 5 (e19, deferred).
-    #[cfg(feature = "multimodal")]
     TrpcCalls,
 }
 
@@ -109,8 +104,7 @@ impl FromStr for EdgeKind {
     /// Parse an `EdgeKind` from its stable dotted or kebab-case
     /// `Display` form. The `Dependency(...)` wrapper is matched on
     /// the `dependency.` prefix and the inner kind is delegated to
-    /// `DependencyType::from_str`. Without the `multimodal`
-    /// feature, only the `dependency.*` strings are accepted.
+    /// `DependencyType::from_str`.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         // The rationale-edge variants (Cites, Justifies, Resolves, CorroboratedBy)
         // take precedence on the bare string so we can never accidentally re-interpret
@@ -120,23 +114,15 @@ impl FromStr for EdgeKind {
             "justifies" => return Ok(EdgeKind::Justifies),
             "resolves" => return Ok(EdgeKind::Resolves),
             "corroborated_by" => return Ok(EdgeKind::CorroboratedBy),
-            // C4-model and protocol edges: still require the `multimodal` feature.
-            #[cfg(feature = "multimodal")]
+            // C4-model edges.
             "part_of" => return Ok(EdgeKind::PartOf),
-            #[cfg(feature = "multimodal")]
             "deployed_as" => return Ok(EdgeKind::DeployedAs),
-            #[cfg(feature = "multimodal")]
             "in_system" => return Ok(EdgeKind::InSystem),
-            #[cfg(feature = "multimodal")]
             "depends_on" => return Ok(EdgeKind::DependsOn),
             // Cross-service protocol edges (Phase 2 — e15.5)
-            #[cfg(feature = "multimodal")]
             "http_calls" => return Ok(EdgeKind::HttpCalls),
-            #[cfg(feature = "multimodal")]
             "graphql_calls" => return Ok(EdgeKind::GraphqlCalls),
-            #[cfg(feature = "multimodal")]
             "grpc_calls" => return Ok(EdgeKind::GrpcCalls),
-            #[cfg(feature = "multimodal")]
             "trpc_calls" => return Ok(EdgeKind::TrpcCalls),
             _ => {}
         }
@@ -168,29 +154,21 @@ impl EdgeKind {
             EdgeKind::Justifies => "justifies".to_string(),
             EdgeKind::Resolves => "resolves".to_string(),
             EdgeKind::CorroboratedBy => "corroborated_by".to_string(),
-            #[cfg(feature = "multimodal")]
             EdgeKind::PartOf => "part_of".to_string(),
-            #[cfg(feature = "multimodal")]
             EdgeKind::DeployedAs => "deployed_as".to_string(),
-            #[cfg(feature = "multimodal")]
             EdgeKind::InSystem => "in_system".to_string(),
-            #[cfg(feature = "multimodal")]
             EdgeKind::DependsOn => "depends_on".to_string(),
             // Cross-service protocol edges (Phase 2 — e15.5)
-            #[cfg(feature = "multimodal")]
             EdgeKind::HttpCalls => "http_calls".to_string(),
-            #[cfg(feature = "multimodal")]
             EdgeKind::GraphqlCalls => "graphql_calls".to_string(),
-            #[cfg(feature = "multimodal")]
             EdgeKind::GrpcCalls => "grpc_calls".to_string(),
-            #[cfg(feature = "multimodal")]
             EdgeKind::TrpcCalls => "trpc_calls".to_string(),
         }
     }
 
     /// Returns `true` if this kind is a multimodal (non-code) edge.
-    /// Cites, Justifies, Resolves, and CorroboratedBy are available in the
-    /// default build but are still semantically multimodal kinds.
+    /// Every kind that is not a code-level `Dependency` is a multimodal
+    /// kind in the semantic sense, not in the sense of being feature-gated.
     pub fn is_multimodal(&self) -> bool {
         !matches!(self, EdgeKind::Dependency(_))
     }
@@ -229,7 +207,7 @@ mod tests {
     }
 
     /// The four rationale edge variants (Cites, Justifies, Resolves, CorroboratedBy)
-    /// are always available. The C4-model and protocol edges still require `multimodal`.
+    /// are always available. The C4-model and protocol edges are always present too.
     #[test]
     fn edge_kind_rationale_variants() {
         // Rationale edges: always available, always multimodal.
@@ -250,10 +228,10 @@ mod tests {
         assert!(!dep.is_multimodal());
     }
 
-    /// C4-model and protocol edges require the `multimodal` feature.
+    /// C4-model and protocol edges are always present and round-trip like
+    /// the rest.
     #[test]
-    #[cfg(feature = "multimodal")]
-    fn edge_kind_multimodal_only_variants() {
+    fn edge_kind_remaining_variants() {
         for kind in [
             EdgeKind::PartOf,
             EdgeKind::DeployedAs,
@@ -288,17 +266,14 @@ mod tests {
         assert_eq!(format!("{}", EdgeKind::Justifies), "justifies");
         assert_eq!(format!("{}", EdgeKind::Resolves), "resolves");
         assert_eq!(format!("{}", EdgeKind::CorroboratedBy), "corroborated_by");
-        #[cfg(feature = "multimodal")]
-        {
-            assert_eq!(format!("{}", EdgeKind::PartOf), "part_of");
-            assert_eq!(format!("{}", EdgeKind::DeployedAs), "deployed_as");
-            assert_eq!(format!("{}", EdgeKind::InSystem), "in_system");
-            // Cross-service protocol edges (Phase 2 — e15.5)
-            assert_eq!(format!("{}", EdgeKind::HttpCalls), "http_calls");
-            assert_eq!(format!("{}", EdgeKind::GraphqlCalls), "graphql_calls");
-            assert_eq!(format!("{}", EdgeKind::GrpcCalls), "grpc_calls");
-            assert_eq!(format!("{}", EdgeKind::TrpcCalls), "trpc_calls");
-        }
+        assert_eq!(format!("{}", EdgeKind::PartOf), "part_of");
+        assert_eq!(format!("{}", EdgeKind::DeployedAs), "deployed_as");
+        assert_eq!(format!("{}", EdgeKind::InSystem), "in_system");
+        // Cross-service protocol edges (Phase 2 — e15.5)
+        assert_eq!(format!("{}", EdgeKind::HttpCalls), "http_calls");
+        assert_eq!(format!("{}", EdgeKind::GraphqlCalls), "graphql_calls");
+        assert_eq!(format!("{}", EdgeKind::GrpcCalls), "grpc_calls");
+        assert_eq!(format!("{}", EdgeKind::TrpcCalls), "trpc_calls");
     }
 
     // ---- Additional TDD coverage ----
@@ -315,14 +290,11 @@ mod tests {
             format!("{}", EdgeKind::CorroboratedBy)
         );
 
-        #[cfg(feature = "multimodal")]
-        {
-            assert_eq!(EdgeKind::PartOf.as_str(), format!("{}", EdgeKind::PartOf));
-            assert_eq!(
-                EdgeKind::DeployedAs.as_str(),
-                format!("{}", EdgeKind::DeployedAs)
-            );
-        }
+        assert_eq!(EdgeKind::PartOf.as_str(), format!("{}", EdgeKind::PartOf));
+        assert_eq!(
+            EdgeKind::DeployedAs.as_str(),
+            format!("{}", EdgeKind::DeployedAs)
+        );
     }
 
     /// T5 RED gate (partial): the `Dependency` variant is the always-on
@@ -344,31 +316,22 @@ mod tests {
         set.insert(EdgeKind::Justifies);
         set.insert(EdgeKind::Resolves);
         set.insert(EdgeKind::CorroboratedBy);
-        #[cfg(feature = "multimodal")]
-        {
-            set.insert(EdgeKind::PartOf);
-            set.insert(EdgeKind::DeployedAs);
-            set.insert(EdgeKind::InSystem);
-            // Cross-service protocol edges (Phase 2 — e15.5)
-            set.insert(EdgeKind::HttpCalls);
-            set.insert(EdgeKind::GraphqlCalls);
-            set.insert(EdgeKind::GrpcCalls);
-            set.insert(EdgeKind::TrpcCalls);
-        }
+        set.insert(EdgeKind::PartOf);
+        set.insert(EdgeKind::DeployedAs);
+        set.insert(EdgeKind::InSystem);
+        // Cross-service protocol edges (Phase 2 — e15.5)
+        set.insert(EdgeKind::HttpCalls);
+        set.insert(EdgeKind::GraphqlCalls);
+        set.insert(EdgeKind::GrpcCalls);
+        set.insert(EdgeKind::TrpcCalls);
         set.insert(EdgeKind::Dependency(DependencyType::Calls));
-        // 1 Dependency + 4 rationale = 5 always-on;
-        // + 7 multimodal = 12 total under the feature,
-        // 1 Dependency + 4 rationale = 5 total without.
-        #[cfg(feature = "multimodal")]
+        // 1 Dependency + 4 rationale + 7 C4-model/protocol = 12 total.
         assert_eq!(set.len(), 12);
-        #[cfg(not(feature = "multimodal"))]
-        assert_eq!(set.len(), 5);
     }
 
     /// Cross-service protocol edges (Phase 2 — e15.5) parse from their
     /// stable kebab-case form and round-trip through JSON.
     #[test]
-    #[cfg(feature = "multimodal")]
     fn edge_kind_protocol_calls_roundtrip() {
         for (kind, str_form) in [
             (EdgeKind::HttpCalls, "http_calls"),

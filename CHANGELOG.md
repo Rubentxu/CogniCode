@@ -12,6 +12,23 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **La feature `multimodal` del workspace desaparece (CGH-212.04.02).** Se
+  retira la declaración en los cuatro manifiestos que la llevaban —
+  `cognicode-domain` (la raíz), `cognicode-core` y los passthroughs
+  `cognicode-cli` y `cognicode-mcp` — y ningún `cfg(feature = "multimodal")`
+  queda vivo en el workspace. Quien dependa de `cognicode-core/multimodal`
+  (o de los passthroughs `cognicode-cli/multimodal` y
+  `cognicode-mcp/multimodal`) deja de compilar: esta es la rotura de API
+  cubierta por el minor 0.108.0 (decisión de la persona, 2026-11-23); el tag
+  y el bump son CGH-212.04.03. Las variantes del vocabulario del grafo que
+  estaban gateadas — `NodeKind::{Issue, Component, Container, System,
+  Route}` y `EdgeKind::{PartOf, DeployedAs, InSystem, DependsOn, HttpCalls,
+  GraphqlCalls, GrpcCalls, TrpcCalls}` — quedan siempre presentes, sin cfg,
+  con los mismos discriminantes y strings de parseo; su semántica no cambia.
+  Detalle en `docs/roadmap/ROADMAP.md` §17.
+
 ### Removed
 
 - **El material multimodal que ya vive en `cognicode-explorer` sale del core

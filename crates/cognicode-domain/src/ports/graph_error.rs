@@ -8,8 +8,8 @@
 //! graph layer needs. Adapters can wrap upstream errors (the database driver,
 //! serde, etc.) into `Storage(String)` for transport.
 //!
-//! Available in the default build. The `multimodal` feature gates
-//! the WRITE/exTRACTION path only; the error type is always present.
+//! The error type is always present (the WRITE/extraction path that once
+//! shared a feature gate now lives in cognicode-explorer).
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
 #![allow(clippy::unnecessary_literal_unwrap)]
 

@@ -89,7 +89,7 @@ pub struct AnalyzerBuild {
     /// Las capacidades con las que se construyó, ordenadas.
     ///
     /// Las capacidades son parte de la identidad porque cambian lo que el
-    /// analizador puede ver: un binario con la capa multimodal y otro sin
+    /// analizador puede ver: un binario con una capacidad activa y otro sin
     /// ella no calculan lo mismo sobre los mismos bytes.
     pub features: Vec<String>,
     /// El digest de las fuentes con las que se construyó
@@ -130,9 +130,6 @@ fn enabled_features() -> Vec<String> {
     }
     if cfg!(feature = "evidence-kernel") {
         features.push("evidence-kernel".to_string());
-    }
-    if cfg!(feature = "multimodal") {
-        features.push("multimodal".to_string());
     }
     if cfg!(feature = "ownership") {
         features.push("ownership".to_string());
@@ -258,7 +255,7 @@ mod tests {
     #[test]
     fn another_capability_set_is_another_key() {
         let mut other = analyzer("1.0.0");
-        other.features.push("multimodal".to_string());
+        other.features.push("ownership".to_string());
         let a = SnapshotKey::new("/ws", analyzer("1.0.0"), "schema");
         let b = SnapshotKey::new("/ws", other, "schema");
         assert!(!a.same_producer_as(&b));

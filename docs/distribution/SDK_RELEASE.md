@@ -35,7 +35,6 @@ row; they are listed so the claim is explicit.
 | `cognicode-core` | `(default)` | checked |
 | `cognicode-core` | `--no-default-features` | checked |
 | `cognicode-core` | `--no-default-features --features persistence` | checked |
-| `cognicode-core` | `--no-default-features --features multimodal` | checked |
 | `cognicode-core` | `--no-default-features --features ownership` | checked |
 | `cognicode-core` | `--no-default-features --features evidence-kernel` | checked |
 | `cognicode-core` | `--no-default-features --features program-analysis-server` | checked |

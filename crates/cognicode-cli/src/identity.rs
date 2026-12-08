@@ -35,7 +35,7 @@
 //!     por el envelope con etiqueta explicita, no como un empty.
 //!   - `features()` lista solo las que fueron ON al compilar. No
 //!     incluye features que el workspace declara pero este crate no
-//!     usa (e.g. `multimodal` declarada pero no enlazada aqui).
+//!     usa.
 //!   - El byte stream de `--version` NO cambia (T1-5.1 snapshot pin
 //!     preservado). El byte stream NUEVO vive en `identity`.
 

@@ -10,16 +10,14 @@
 --    pre-federation node has a valid `space_id` to back-reference.
 --
 -- 2. `graph_nodes.space_id` — an additive column on the existing
---    multimodal `graph_nodes` table. NOT NULL DEFAULT 'default'
+--    `graph_nodes` table. NOT NULL DEFAULT 'default'
 --    backfills every existing row to the reserved `"default"`
 --    space. The btree index on `space_id` makes
 --    `WHERE space_id = $1` lookups O(log n).
 --
--- This file is loaded into the migration pipeline ONLY when the
--- `multimodal` Cargo feature is enabled:
---
---     #[cfg(all(feature = "postgres", feature = "multimodal"))]
---     const SCHEMA_SQL_SPACES: &str = include_str!("m0010_spaces.sql");
+-- The `multimodal` Cargo feature that used to gate loading this DDL
+-- was retired (CGH-212.04.02); the DDL no longer sits behind a
+-- feature gate.
 --
 -- The DDL is `IF NOT EXISTS`-idempotent and additive — no ALTER on
 -- the existing `symbols` / `call_edges` / `named_views` /

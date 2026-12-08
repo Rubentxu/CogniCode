@@ -7,8 +7,8 @@ pub mod artifact;
 pub mod avc;
 pub mod complexity;
 // LSI evidence kernel in-memory adapters (E36 M1, design D7). Hidden on
-// default builds so the byte-level surface is unchanged (`multimodal`
-// precedent). The LadybugDB adapter is deferred (D7).
+// default builds so the byte-level surface is unchanged. The LadybugDB
+// adapter is deferred (D7).
 #[cfg(feature = "evidence-kernel")]
 pub mod evidence_kernel;
 pub mod findings;

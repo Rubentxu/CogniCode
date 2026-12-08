@@ -15,8 +15,8 @@
 //! All methods are `Send + Sync` so the trait object can be
 //! shared across MCP worker threads.
 //!
-//! Available in the default build. The `multimodal` feature gates
-//! the WRITE/exTRACTION path only; the read port is always present.
+//! The read port is always present (the WRITE/extraction path that once
+//! shared a feature gate now lives in cognicode-explorer).
 //!
 //! ## Async Migration (ADR-NNN)
 //!

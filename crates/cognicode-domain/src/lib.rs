@@ -56,8 +56,8 @@ pub mod architecture;
 pub mod kernel_ids;
 // LSI evidence kernel (E36 M1) — canonical `Fact`/`Evidence`/`Provenance`
 // /`Snapshot` types plus the kernel store ports. The kernel SUBMODULES stay
-// hidden on default builds so the byte-level surface is unchanged
-// (`multimodal` precedent). E38.1 CP-1 exception: the module tree itself
+// hidden on default builds so the byte-level surface is unchanged.
+// E38.1 CP-1 exception: the module tree itself
 // compiles unconditionally because `symbol_fqn` centralizes the identity
 // grammar shared by the always-compiled legacy path (`Symbol`) and the
 // fact path — `SymbolFqn` is the ONLY type visible on default builds. The
@@ -68,7 +68,7 @@ pub mod evidence_kernel;
 pub mod forge;
 // Hexagonal "driven" ports for the Generic Graph Layer.
 // `GraphRepository` / `GraphError` / `GraphResult` / `SearchPage`
-// are available in the default build (multimodal gates WRITE only).
+// are available in every build.
 pub mod advisory_matching;
 pub mod dependency_inventory;
 // The doc comment that sits above a symbol, read from the source text
@@ -107,5 +107,5 @@ pub use value_objects::{DependencyType, Location, SourceRange, SymbolKind};
 
 // Graph port re-exports — `GraphRepository`, `GraphError`,
 // `GraphResult`, `SearchPage` live in `ports`. Available in
-// the default build (multimodal gates WRITE extraction only).
+// every build.
 pub use ports::{GraphError, GraphRepository, GraphResult, SearchPage};

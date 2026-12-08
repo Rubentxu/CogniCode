@@ -30,9 +30,10 @@ pub mod call_graph_projection;
 /// and the scope is the only thing that differs between the routes.
 mod call_ownership;
 pub mod checkpoint;
-// E37 design D5 — fact-derived generic graph projection, dual-gated (the
-// port consumes evidence-kernel facts and emits multimodal graph types).
-#[cfg(all(feature = "evidence-kernel", feature = "multimodal"))]
+// E37 design D5 — fact-derived generic graph projection, gated on the
+// evidence kernel (the port consumes evidence-kernel facts and emits
+// graph types).
+#[cfg(feature = "evidence-kernel")]
 pub mod generic_graph_projection;
 pub mod graph_cache;
 pub mod lightweight_index;
@@ -88,7 +89,7 @@ pub use call_graph_projection::{
     CallGraphProjection, PetgraphProjectionFactory, project_call_graph,
 };
 pub use checkpoint::{CheckpointId, VersionedGraphCache};
-#[cfg(all(feature = "evidence-kernel", feature = "multimodal"))]
+#[cfg(feature = "evidence-kernel")]
 pub use generic_graph_projection::FactGenericGraphProjection;
 pub use graph_cache::{DEFAULT_RETENTION, GraphCache};
 pub use lightweight_index::{LightweightIndex, SymbolLocation};

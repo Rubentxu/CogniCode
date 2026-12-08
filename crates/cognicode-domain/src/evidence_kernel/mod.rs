@@ -2,8 +2,8 @@
 //! Snapshot model for Living Software Intelligence.
 //!
 //! Everything in this module is feature-gated behind the `evidence-kernel`
-//! Cargo feature (off by default) following the `multimodal` precedent, so
-//! the default build's public surface is unchanged.
+//! Cargo feature (off by default), so the default build's public surface is
+//! unchanged.
 //!
 //! ## Module map
 //!

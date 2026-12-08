@@ -13,10 +13,9 @@
 //!   [`Provenance`] tag, a normalized confidence in `[0.0, 1.0]`, and
 //!   an open `metadata` map for free-form extractor hints.
 //!
-//! The whole module is feature-gated behind the `multimodal` Cargo
-//! feature. It pulls in types from `node_kind` and `edge_kind` whose
-//! multimodal variants are also gated; without the feature this
-//! module is empty.
+//! The module is always compiled: the `NodeKind` / `EdgeKind` vocabulary
+//! it builds on is always present (the `multimodal` feature was retired,
+//! CGH-212.04.02), so the aggregates are available in every build.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -464,8 +463,7 @@ mod tests {
     use super::*;
     use crate::value_objects::dependency_type::DependencyType;
     use crate::value_objects::symbol_kind::SymbolKind;
-    // Used only by the multimodal-gated tests below (`Utc.with_ymd_and_hms`).
-    #[cfg(feature = "multimodal")]
+    // Used by the tests below (`Utc.with_ymd_and_hms`).
     use chrono::TimeZone;
 
     // ---- helpers ----
@@ -478,8 +476,7 @@ mod tests {
         NodeId::new("src/lib.rs:helper:42")
     }
 
-    // Used only by the multimodal-gated tests below.
-    #[cfg(feature = "multimodal")]
+    // Used by the tests below.
     fn doc_id() -> NodeId {
         NodeId::new("doc:docs/adr/0001.md#context")
     }
@@ -523,8 +520,7 @@ mod tests {
         .expect("1.0 is in-range");
     }
 
-    /// Multimodal variant on a different source/target pair.
-    #[cfg(feature = "multimodal")]
+    /// A multimodal (non-dependency) edge kind on a different source/target pair.
     #[test]
     fn graph_edge_creation_multimodal() {
         let m_edge = GraphEdge::new(
@@ -737,7 +733,6 @@ mod tests {
 
     /// The builder must be a fluent, optional-each-step pattern that
     /// produces a `GraphNode` matching the inputs.
-    #[cfg(feature = "multimodal")]
     #[test]
     fn graph_node_builder_pattern() {
         // 1) minimal: only required fields, defaults for the rest.

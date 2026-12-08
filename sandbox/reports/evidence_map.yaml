@@ -176,11 +176,11 @@ runtime-ladybug-wiring:
 mcp-multimodal-tools:
   status: legacy_obsolete
   legacy_obsolete_since: 2026-08-10
-  obsolete_reason: "cargo test --features multimodal does not compile on default toolchain (ladybug/lib.rs:1158); evidence unmaskable until feature is restored"
+  obsolete_reason: "cargo test --features multimodal does not compile on default toolchain (ladybug/lib.rs:1158); the multimodal feature was retired in CGH-212.04.02 (2026-12-08), so this evidence is permanently obsolete"
 multimodal-frontend:
   status: legacy_obsolete
   legacy_obsolete_since: 2026-08-10
-  obsolete_reason: "frontend artefact (ObjectInspector/multimodal.ts) gated behind the same broken #[cfg(feature = \"multimodal\")] Rust feature; evidence unmaskable"
+  obsolete_reason: "frontend artefact (ObjectInspector/multimodal.ts) gated behind the same broken #[cfg(feature = \"multimodal\")] Rust feature; that feature was retired in CGH-212.04.02 (2026-12-08), so this evidence is permanently obsolete"
 openspec-conformance:
   status: verified
   evidence_path: sandbox/scripts/openspec_conformance.py
@@ -240,7 +240,7 @@ mcp-wiring:
 generic-graph-equivalence-harness:
   status: verified
   evidence_path: crates/cognicode-core/tests/equivalence_harness/generic_graph.rs
-  evidence_note: 'e40 GenericGraph equivalence harness: 5 scenarios (rebuild_byte_identical, dangling_edge_skipped, kind_multiset_matches, empty_facts_yields_empty_projection, pinned_digest_matches) + 1 helper sanity; gated on evidence-kernel + multimodal features; pinned digest sha256:6d22cf734f1094a07df63aea4698e512ae5046f4fa732a322ea43b31678a1cc5; closes RETIREMENT-LEDGER GAP S2'
+  evidence_note: 'e40 GenericGraph equivalence harness: 5 scenarios (rebuild_byte_identical, dangling_edge_skipped, kind_multiset_matches, empty_facts_yields_empty_projection, pinned_digest_matches) + 1 helper sanity; gated on the evidence-kernel feature (the multimodal feature was retired in CGH-212.04.02, 2026-12-08); pinned digest sha256:6d22cf734f1094a07df63aea4698e512ae5046f4fa732a322ea43b31678a1cc5; closes RETIREMENT-LEDGER GAP S2'
 cognicode-cli:
   status: verified
   evidence_path: crates/cognicode-cli/tests/cogh_cli.rs

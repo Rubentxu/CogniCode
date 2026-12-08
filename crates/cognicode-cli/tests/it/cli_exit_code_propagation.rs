@@ -656,11 +656,11 @@ fn index_build_on_real_empty_dir_still_exits_zero() {
 // salida 1, stderr vacio"— se cumple igual, y ahora la libreria es una
 // libreria: no mata el proceso.
 //
-// Las cinco llamadas que quedaban estaban tras `#[cfg(feature = "multimodal")]`,
-// que el binario publicado no habilita: solo existian en un build de workspace,
-// donde la unificacion de features de Cargo las encendia desde otro crate. Se
-// retiraron con la ingestion multimodal en CGH-212.04.01 (ronda B) y el
-// ratchet llego a cero.
+// Las cinco llamadas que quedaban estaban tras la feature `multimodal`
+// (retirada en CGH-212.04.02), que el binario publicado no habilita: solo
+// existian en un build de workspace, donde la unificacion de features de
+// Cargo las encendia desde otro crate. Se retiraron con la ingestion
+// multimodal en CGH-212.04.01 (ronda B) y el ratchet llego a cero.
 //
 // Este test no arregla nada: hace la deuda ENUMERABLE y la acota. Un ratchet
 // que solo puede bajar convierte "cuantas hay" en un hecho que se puede
@@ -684,7 +684,7 @@ fn index_build_on_real_empty_dir_still_exits_zero() {
 ///
 /// La tabla esta vacia desde CGH-212.04.01 (ronda B): las cinco llamadas
 /// vivian en `execute_docs_ingest` (2) y `execute_issues_ingest` (3), ambas
-/// detras de `#[cfg(feature = "multimodal")]`, y las dos funciones se
+/// detras de la feature `multimodal`, y las dos funciones se
 /// retiraron con la ingestion multimodal que vivo en cognicode-explorer.
 ///
 /// El ratchet queda: un `process::exit` nuevo en la libreria que no aparezca
@@ -727,8 +727,8 @@ fn enclosing_function(lines: &[&str], line: usize) -> Option<String> {
     None
 }
 
-/// Si la declaracion de `function` esta cerrada por
-/// `#[cfg(feature = "multimodal")]`, caminando hacia arriba por el bloque de
+/// Si la declaracion de `function` esta cerrada por la feature `multimodal`
+/// (retirada en CGH-212.04.02), caminando hacia arriba por el bloque de
 /// atributos y doc que la precede.
 ///
 /// Se mide el atributo ADYACENTE a la declaracion, no "el primero del

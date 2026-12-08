@@ -23,7 +23,6 @@ readme = "README.md"
 # The default is the same as the core's default.
 default = ["persistence", "evidence-kernel"]
 persistence = []
-multimodal = []
 ownership = []
 evidence-kernel = []
 program-analysis-server = []

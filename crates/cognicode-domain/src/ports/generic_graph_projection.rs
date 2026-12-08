@@ -14,11 +14,12 @@
 //!
 //! ## Gating
 //!
-//! The module is DUAL-gated behind `all(feature = "evidence-kernel",
-//! feature = "multimodal")` (design D5): the facts come from the evidence
-//! kernel, and the `GraphNode`/`GraphEdge`/`NodeKind`/`EdgeKind` graph
-//! model is the multimodal Generic Graph Layer. The adapter implementing
-//! this port lives in `infrastructure::graph::generic_graph_projection`.
+//! The module is gated behind `feature = "evidence-kernel"` (design D5):
+//! the facts come from the evidence kernel, and the
+//! `GraphNode`/`GraphEdge`/`NodeKind`/`EdgeKind` graph model is the Generic
+//! Graph Layer (always present since the `multimodal` feature was retired).
+//! The adapter implementing this port lives in
+//! `infrastructure::graph::generic_graph_projection`.
 
 use async_trait::async_trait;
 
