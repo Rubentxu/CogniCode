@@ -272,9 +272,9 @@ fn dispatch_arm_names(source: &str) -> Vec<String> {
 ///
 /// Se aceptan las dos formas de un variant de clap: con campos
 /// (`Some(CliCommand::Index { command })`) y de tupla
-/// (`Some(CliCommand::Evidence(cmd))`). Buscar solo la primera deja fuera el
-/// brazo `Evidence` sin avisar, que es como un extractor se convierte en una
-/// lista que miente.
+/// (`Some(CliCommand::AdvisoriesFetch(args))`). Buscar solo la primera deja
+/// fuera el brazo de tupla sin avisar, que es como un extractor se convierte
+/// en una lista que miente.
 fn arm_header_line(lines: &[&str], name: &str) -> Option<usize> {
     lines.iter().position(|l| {
         let Some(rest) = l.trim().strip_prefix("Some(CliCommand::") else {
@@ -338,11 +338,8 @@ const EXEMPT: &[(&str, &str)] = &[(
 /// es justo lo que este contrato documenta. Se listan con su feature para que
 /// un día que la feature se declare, alguien sepa que hay dos brazos que
 /// aparecen de golpe y hay que revisarlos.
-const FEATURE_GATED: &[(&str, &str)] = &[
-    ("DocsIngest", "multimodal"),
-    ("IssuesIngest", "multimodal"),
-    ("Evidence", "evidence-cli-ladybug"),
-];
+const FEATURE_GATED: &[(&str, &str)] =
+    &[("DocsIngest", "multimodal"), ("IssuesIngest", "multimodal")];
 
 #[test]
 fn every_dispatch_arm_is_accounted_for() {
@@ -551,10 +548,10 @@ fn every_cli_command_variant_has_a_dispatch_arm() {
 
     // El enum se recorta en **su** llave de cierre. Sin este corte, el
     // recorrido sigue hasta el final del fichero y recoge las variantes de
-    // `EvidenceCommand` (`List`, `Search`), que no son subcomandos de
-    // `cognicode`: son subcomandos de `cognicode evidence`, y un día de
-    // estos dos se separan en ficheros distintos. Es el mismo error que
-    // cometió N+81 al medir por prosa lo que el código ya decidía.
+    // los enums siguientes (`HooksCommand`, `IndexCommand`, …), que no son
+    // subcomandos de `cognicode`: son subcomandos de `cognicode hooks`,
+    // `cognicode index`, etc. Es el mismo error que cometió N+81 al medir
+    // por prosa lo que el código ya decidía.
     let mut depth = 0i32;
     let mut enum_end = enum_text.len();
     for (i, line) in enum_text.lines().enumerate() {

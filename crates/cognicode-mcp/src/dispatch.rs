@@ -291,10 +291,10 @@ pub async fn call_tool_handler_with_window(
                         .await?;
                 Ok(serde_json::to_string(&output)?)
             }
-            // E1.W3 — EvidenceStore MCP tools. Mirror `cognicode evidence
-            // list|search` so the equivalence test pins the same JSON
-            // schema on both surfaces. See `cognicode-cli/tests/
-            // evidence_cli_mcp_equivalence.rs`.
+            // E1.W3 — EvidenceStore MCP tools. The CLI `evidence`
+            // subcommand that mirrored these tools was retired in
+            // CGH-212.04.01; the JSON schema lives in
+            // `cognicode_core::application::evidence_rows`.
             #[cfg(feature = "evidence-cli-ladybug")]
             "list_evidence" => {
                 use cognicode_core::application::evidence_backend;

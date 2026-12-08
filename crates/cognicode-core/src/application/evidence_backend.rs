@@ -1,36 +1,36 @@
-// E1.W3 — Evidence CLI backend registry.
+// E1.W3 — Evidence backend registry (the `evidence_backend` seam).
 //
-// The `cognicode evidence <list|search>` subcommand is wired into the
-// `CliCommand` enum inside `cognicode_cli::cli::commands` (gated behind the
-// `evidence-cli-ladybug` feature). To keep `cognicode-core` free of the
-// `lbug` native dependency, the actual query implementation is provided
-// by an `EvidenceBackend` registered at startup by `cognicode-cli`
-// when it boots with `--features ladybug`.
+// The seam feeds the MCP tools `list_evidence` / `search_evidence`
+// (see `cognicode-mcp`'s dispatch, gated behind the
+// `evidence-cli-ladybug` feature). To keep `cognicode-core` free of
+// the store's native dependency, the actual query implementation is
+// provided by an `EvidenceBackend` registered at startup by the
+// runtime that owns the store.
 //
 // Rationale (PRF / Hexagonal):
 //   * `cognicode-core` defines the *port* (`EvidenceBackend` trait +
-//     `register_evidence_backend` hook + `execute_evidence` driver).
-//   * `cognicode-cli` provides the *adapter* (the `LadybugEvidenceBackend`
-//     in `cognicode-cli/src/cmd/evidence.rs`, registered in `main.rs`
-//     under the same cfg gate).
+//     `register_evidence_backend` hook + the factory lookup).
+//   * The store adapter lives downstream: the `cognicode evidence
+//     <list|search>` subcommand and its in-CLI Ladybug adapter were
+//     retired in CGH-212.04.01, and the evidence store now lives in
+//     cognicode-explorer, which registers the factory from its own
+//     runtime.
 //   * This mirrors how the rest of the workspace already splits domain
 //     ports from infrastructure adapters.
 //
-// The CLI subcommand can carry a per-invocation `--db-path` override,
-// so the registry exposes a factory closure rather than a single
-// `Arc<dyn EvidenceBackend>`. The factory is invoked once per
-// `execute_evidence` call with the requested path (or `None` for
-// "use the backend's default").
+// The registry exposes a factory closure rather than a single
+// `Arc<dyn EvidenceBackend>` so a runtime can open the backend for a
+// requested path (or `None` for "use the backend's default").
 //
 // Default-build behaviour:
 //   * When `cognicode-core` is compiled without `evidence-cli-ladybug`,
-//     the entire module is `cfg`-stripped — including the trait, the
-//     registry, and the `execute_evidence` driver. No dead code, no
-//     dangling symbols.
-//   * When compiled with `evidence-cli-ladybug` but no backend registered
-//     (e.g. a downstream consumer forgets to call `register_evidence_backend`),
-//     `execute_evidence` returns an error pointing at the missing
-//     registration. This is the failure mode documented in ADR-009 §3.
+//     the entire module is `cfg`-stripped — including the trait and
+//     the registry. No dead code, no dangling symbols.
+//   * When compiled with `evidence-cli-ladybug` but no backend
+//     registered (e.g. a downstream consumer forgets to call
+//     `register_evidence_backend`), the MCP tools return an error
+//     pointing at the missing registration. This is the failure mode
+//     documented in ADR-009 §3.
 
 use crate::domain::ports::evidence_store::{EvidenceKind, EvidenceSummary};
 use std::path::PathBuf;
@@ -75,13 +75,13 @@ pub type EvidenceBackendFactory =
 
 static EVIDENCE_BACKEND_FACTORY: OnceLock<EvidenceBackendFactory> = OnceLock::new();
 
-/// Register the global evidence backend factory. Called from
-/// `cognicode-cli/src/main.rs` under
-/// `#[cfg(feature = "evidence-cli-ladybug")]`.
+/// Register the global evidence backend factory. Called by the runtime
+/// that owns the evidence store (cognicode-explorer since CGH-212.04.01)
+/// under `#[cfg(feature = "evidence-cli-ladybug")]`.
 ///
 /// Returns `Ok(())` on first successful registration. Subsequent calls
 /// are ignored (logged to stderr) — this prevents accidental
-/// double-registration from blowing up the CLI.
+/// double-registration from blowing up the host process.
 pub fn register_evidence_backend(factory: EvidenceBackendFactory) -> Result<(), String> {
     match EVIDENCE_BACKEND_FACTORY.set(factory) {
         Ok(()) => Ok(()),

@@ -28,10 +28,3 @@ pub use result::{
     CommandOutput, DefinitionLocation, GraphError, GraphResult, HoverResult, IndexError,
     IndexResult, NavigateError, NavigateResult, ReferenceEntry,
 };
-
-/// E1.W3 — `EvidenceCommand` is gated behind `ladybug`
-/// (same cfg as the variant in `CliCommand`). Re-exported here so
-/// downstream crates (cli) can match on it without depending on the
-/// inner `commands` module.
-#[cfg(feature = "ladybug")]
-pub use commands::EvidenceCommand;

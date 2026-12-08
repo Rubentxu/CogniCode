@@ -48,23 +48,19 @@
 #
 # WHAT THE LANE NEEDS FROM THE MACHINE
 #
-# The lane turns on `cognicode-cli/ladybug` and with it the native library of
-# LadybugDB (`lbug` 0.19), which links against OpenSSL. A machine with the
-# OpenSSL runtime and without the development package cannot resolve `-lssl`:
-# measured on 2026-11-22, the link dies with
-# `mold: fatal: library not found: crypto`. The repository already knows it:
-# the receipt of the 2026-11-19 block in `docs/roadmap/JOURNAL.md` uses the
-# `libssl-dev` extracted without root and the gate with `LIBRARY_PATH` pointing
-# there.
+# Nothing native: the lane that used to turn on `cognicode-cli/ladybug` —
+# and with it the LadybugDB native library (`lbug` 0.19, linked against
+# OpenSSL, which on some machines dies with
+# `mold: fatal: library not found: crypto`) — was retired with the adapter
+# in CGH-212.04.01; the evidence store lives in cognicode-explorer now.
+# Every feature left in the inventory below is pure Rust.
 
 # The packages of the feature lane: the ones that declare a feature that is
 # not default.
-FEATURE_LANE_PACKAGES="cognicode-cli cognicode-core cognicode-domain cognicode-graph-algos cognicode-ladybug cognicode-mcp"
+FEATURE_LANE_PACKAGES="cognicode-cli cognicode-core cognicode-domain cognicode-graph-algos cognicode-mcp"
 
 # The inventory: every feature that is not default and that the lane turns on.
 FEATURE_LANE_FEATURES="
-cognicode-cli:cognicode-ladybug
-cognicode-cli:ladybug
 cognicode-cli:multimodal
 cognicode-core:contract-store
 cognicode-core:evidence-cli-ladybug
@@ -79,8 +75,6 @@ cognicode-domain:ownership
 cognicode-domain:program-analysis-server
 cognicode-domain:test-support
 cognicode-graph-algos:petgraph-adapter
-cognicode-ladybug:multimodal
-cognicode-ladybug:multimodal-9ports
 cognicode-mcp:contract-store
 cognicode-mcp:evidence-cli-ladybug
 cognicode-mcp:multimodal

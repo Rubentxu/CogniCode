@@ -706,7 +706,7 @@ qué incluye se lee como si incluyera todo lo demás:
 | `cognicode-runtime` (1.1k), `cognicode-mcp` (874) | **Coste**: sobre `cognicode-core`, ~140 s de reconstrucción y ~80 s de test por mutante. Su agujero conocido (la telemetría opt-in) está cerrado con un test y su único mutante equivalente (el tamaño de pila de Rayon) está declarado. |
 | `cognicode-graph-wasm` (102 mutantes) | **Trabajo sin hacer**: medido el 2026-11-04, 88 sobrevivieron. |
 | `cognicode-macros` (155 mutantes) | **Trabajo sin hacer**: medido el 2026-11-04, 99 sobrevivieron. |
-| `cognicode-ladybug` (6.7k, 305 mutantes) | **Trabajo sin hacer**, sin medir todavía. |
+| `cognicode-ladybug` (6.7k, 305 mutantes) | **Retirado** (2026-12-08, CGH-212.04.01): el crate ya no existe en este repositorio; el adaptador y su README viven en `cognicode-explorer` desde CGH-212.03.03. Los 305 mutantes sin medir se van con él. |
 
 **Extender el alcance a `cognicode-graph-algos` fue el movimiento de cierre de
 esta unidad, y su coste son los tests que ahora existen.** El crate tenía
@@ -810,10 +810,11 @@ compatibilidad Cypher contra `lbug` 0.19— ya no tiene código en este
 repositorio: el 2026-11-23 (CGH-212.02) se retiró su carpeta, sus recipes de
 `just` y la entrada que lo excluía del workspace.
 
-Lo que no se retira es su conclusión: vive en
+Lo que no se retira es su conclusión: vivió en
 `crates/cognicode-ladybug/README.md`, junto al adaptador que la continúa, y
-ese README es lo que viaja al repositorio del Explorer en la unidad siguiente
-(CGH-212.03).
+ese README viajó al repositorio del Explorer en la unidad siguiente
+(CGH-212.03). CGH-212.04.01 retiró el crate de este repositorio: la
+conclusión vive ahora en el crate homónimo de `cognicode-explorer`.
 
 Lo que la validación estableció, y lo que el adaptador da por bueno:
 
@@ -832,3 +833,38 @@ Lo que la validación estableció, y lo que el adaptador da por bueno:
   pasan limpios y el noveno pasa con la limitación documentada del acceso a MAP
   por subíndice (`[]` resuelve a `LIST_EXTRACT`; el rodeo es devolver el MAP
   entero y extraer en Rust).
+
+## 16. CGH-212.04.01 — el material multimodal que ya vive en Explorer sale del core
+
+El 2026-12-08 el core dejó de llevar lo que `cognicode-explorer` ya asumió.
+**Ronda A:** el módulo de federación (`FederatedNodeId`, `FederatedNode`,
+`SpaceRegistry`, `MergeDetector`, `MergeCandidate`, `FederatedGraphService`),
+los value objects `Space` y `SpaceId`, el servicio de puntuación de
+corroboración, los puertos `FederationStore` e `IngestCommitPort` y el crate
+`cognicode-ladybug` (el adaptador LadybugDB y sus nueve puertos). Todo eso
+vive en el repositorio `cognicode-explorer` (dominio en CGH-212.03.01,
+adaptador en CGH-212.03.03).
+
+Con el crate se va la superficie CLI de evidence: la feature `ladybug` del
+CLI y los subcomandos `cognicode evidence list|search` (decisión de la
+persona, comentario #2 de CGH-212.04.01). La capacidad de evidence queda en
+Explorer, que es quien tiene el store. Lo que se conserva en el core es la
+costura de lectura: la feature `evidence-cli-ladybug` y el puerto
+`evidence_backend`, que consumen las tools MCP `list_evidence` /
+`search_evidence`; el registro del backend lo hace el runtime que posee el
+store. El comentario que la feature `evidence-cli-ladybug` tenía en el
+`Cargo.toml` del core (que nombraba los subcomandos del CLI) quedó obsoleto y
+se actualizó.
+
+La suite de equivalencia CLI/MCP de evidence
+(`crates/cognicode-cli/tests/it/evidence_cli_mcp_equivalence.rs`) se retiró
+con el subcomando que pinsaba: su sujeto (el CLI) ya no existe, y la versión
+MCP-only exigiria exponer el dispatch del servidor MCP, que hoy es privado;
+el esquema JSON queda documentado en el renderizador de core
+(`crates/cognicode-core/src/application/evidence_rows.rs`).
+
+Lo que no se toca, a propósito: la proyección genérica del grafo y su puerto
+(el puente con el evidence kernel; Explorer no los usa), el subsistema de
+forge (`review_adapter`, `gh_runner`, los tests de conformidad,
+`domain::forge`, `domain::scm`) y la feature `multimodal` del CLI (su
+retirada es CGH-212.04.02).

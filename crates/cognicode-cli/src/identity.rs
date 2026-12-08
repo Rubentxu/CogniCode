@@ -47,17 +47,16 @@ use cognicode_core::domain::value_objects::{ANALYZER_COMMIT, ANALYZER_SOURCE_DIG
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Lista de features que estaban ON al compilar este binario.
-#[allow(unused_mut)] // `mut` solo se usa bajo `#[cfg(feature = "ladybug")]`
-#[allow(clippy::vec_init_then_push)] // cada feature anade su propio `push` bajo `#[cfg]`
 pub fn features() -> Vec<&'static str> {
     // Lista hardcoded contra `cognicode-cli/Cargo.toml [features]`.
     // Si anades una feature a `cognicode-cli`, agregala aqui.
     // El binario NO expone features que otros crates declaran pero
     // este no usa.
-    let mut out: Vec<&'static str> = Vec::new();
-    #[cfg(feature = "ladybug")]
-    out.push("ladybug");
-    out
+    //
+    // La feature `ladybug` se retiro en CGH-212.04.01: el adaptador
+    // de evidencia y sus subcomandos viven en cognicode-explorer.
+    // Hoy ninguna feature del CLI esta gateada en este binario.
+    Vec::new()
 }
 
 /// La SHA corta del commit del que sale un build de release, o

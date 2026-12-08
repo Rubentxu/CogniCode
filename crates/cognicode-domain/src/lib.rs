@@ -64,12 +64,6 @@ pub mod kernel_ids;
 // legacy `ports::EvidenceStore` is untouched and no cross re-exports
 // exist between the two (design D2).
 pub mod evidence_kernel;
-// Multimodal (brain-federation) primitives — `FederatedNodeId`,
-// `FederatedNode`, `SpaceRegistry`, `MergeDetector`,
-// `MergeCandidate`, `FederatedGraphService`. Hidden on default
-// builds so the byte-level surface is unchanged.
-#[cfg(feature = "multimodal")]
-pub mod federation;
 /// Forge-neutral pull-request review: ports and pure core.
 pub mod forge;
 // Hexagonal "driven" ports for the Generic Graph Layer.
@@ -115,15 +109,3 @@ pub use value_objects::{DependencyType, Location, SourceRange, SymbolKind};
 // `GraphResult`, `SearchPage` live in `ports`. Available in
 // the default build (multimodal gates WRITE extraction only).
 pub use ports::{GraphError, GraphRepository, GraphResult, SearchPage};
-
-// Multimodal federation re-exports — `FederatedNodeId`,
-// `FederatedNode`, `SpaceRegistry`, `MergeDetector`,
-// `MergeCandidate`, `FederatedGraphService`, `FederatedSearchPage`
-// live in `federation`. Hidden on default builds so the byte-level
-// surface is unchanged.
-#[cfg(feature = "multimodal")]
-pub use federation::{
-    FederatedGraphService, FederatedNode, FederatedNodeId, FederatedNodeIdError,
-    FederatedSearchPage, MERGE_THRESHOLD, MergeCandidate, MergeDetector, MergeReason,
-    SpaceRegistry,
-};

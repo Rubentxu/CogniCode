@@ -201,22 +201,28 @@ fn mcp_does_not_depend_on_cli_runtime() {
 // Test 2b — mcp_does_not_depend_on_cognicode_runtime
 // =============================================================================
 
-/// `cognicode-mcp` never calls into `cognicode-runtime`. Declaring it
-/// anyway pulls `cognicode-explorer`, `cognicode-ladybug` and `lbug`
-/// (a C++ build) into every build of the stdio MCP server.
+/// `cognicode-mcp` never calls into `cognicode-runtime` and must not
+/// depend on it: the stdio MCP server stays lean. The runtime's heavy
+/// native tree — the Explorer frontend fork (CGH-212.02) and the
+/// `cognicode-ladybug` + `lbug` C++ build (CGH-212.04.01) — has been
+/// retired from this repo, but this guard keeps mcp from re-adding that
+/// weight.
 ///
-/// `cognicode-mcp` no llama nunca a `cognicode-runtime`. Declararlo
-/// igualmente arrastra `cognicode-explorer`, `cognicode-ladybug` y
-/// `lbug` (un build de C++) a cada build del servidor MCP stdio.
+/// `cognicode-mcp` no llama nunca a `cognicode-runtime` y no debe
+/// depender de él: el servidor MCP stdio se mantiene ligero. El árbol
+/// nativo pesado del runtime — el fork del frontend de Explorer
+/// (CGH-212.02) y el build C++ `cognicode-ladybug` + `lbug`
+/// (CGH-212.04.01) — se retiró de este repo, pero esta guarda evita que
+/// mcp vuelva a añadir ese peso.
 #[test]
 fn mcp_does_not_depend_on_cognicode_runtime() {
     let cargo = repo_root().join("crates/cognicode-mcp/Cargo.toml");
     let deps = workspace_path_deps(&cargo);
     assert!(
         !deps.iter().any(|d| d == "cognicode-runtime"),
-        "cognicode-mcp must NOT depend on cognicode-runtime — it has no \
-         use for it and it drags explorer, ladybug and lbug into every \
-         MCP build. Found: {deps:?}"
+        "cognicode-mcp must NOT depend on cognicode-runtime — the stdio \
+         MCP server stays lean, and the runtime's heavy native tree is \
+         retired weight mcp must not re-add. Found: {deps:?}"
     );
 }
 

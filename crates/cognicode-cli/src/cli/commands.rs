@@ -228,19 +228,6 @@ pub enum CliCommand {
         command: ExportAssuranceCommand,
     },
 
-    /// E1.W3 — Query the LadybugDB-backed EvidenceStore. Mirrors the
-    /// `list_evidence` / `search_evidence` MCP tool family so the CLI
-    /// and the MCP surface stay in lockstep (see equivalence test in
-    /// `cognicode-cli/tests/evidence_cli_mcp_equivalence.rs`).
-    ///
-    /// Activated only when the `evidence-cli-ladybug` feature is on
-    /// (which is in turn activated by `cognicode-cli`'s `--features
-    /// ladybug`). The default build (no features) does NOT compile
-    /// this variant — keeping the lbug native dep opt-in.
-    #[cfg(feature = "ladybug")]
-    #[command(name = "evidence", subcommand)]
-    Evidence(EvidenceCommand),
-
     /// A-014 / CP2.4 — Machine-readable capability discovery.
     ///
     /// Emits a single JSON document on stdout (schema
@@ -356,67 +343,6 @@ pub enum ExportAssuranceCommand {
     },
 }
 
-/// E1.W3 — `cognicode evidence <list|search>`.
-///
-/// Subcommand surface mirrors the MCP `list_evidence` / `search_evidence`
-/// tools 1:1 so the equivalence test can compare CLI JSON vs MCP JSON on
-/// identical inputs. Output formats are `text` (human) and `json`
-/// (machine) — both stable contracts.
-///
-/// Compiled only under `feature = "ladybug"`. The enum lives
-/// in core because the CLI variant `CliCommand::Evidence` references it;
-/// moving it into the cli crate would split the clap derive across two
-/// files and force a re-export dance for no benefit.
-#[cfg(feature = "ladybug")]
-#[derive(Debug, Subcommand)]
-pub enum EvidenceCommand {
-    /// List evidence rows for a workspace, optionally filtered by kind.
-    #[command(name = "list")]
-    List {
-        /// Workspace identifier (matches the per-workspace scope used
-        /// by the LadybugDB tables; defaults to `.` resolved against
-        /// the CWD).
-        #[arg(short = 'w', long, default_value = ".")]
-        workspace: String,
-
-        /// Filter by evidence kind: log | trace | measurement | external.
-        #[arg(short = 'k', long, value_parser = ["log", "trace", "measurement", "external"])]
-        kind: Option<String>,
-
-        /// LadybugDB file path. Defaults to `<cwd>/.cognicode/evidence.lbdb`
-        /// (created on first run if absent — the schema is idempotent).
-        #[arg(long)]
-        db_path: Option<String>,
-
-        /// Output format: text | json.
-        #[arg(short = 'f', long, default_value = "text")]
-        format: String,
-    },
-
-    /// Full-text search across evidence titles and excerpts.
-    #[command(name = "search")]
-    Search {
-        /// Query string (substring match against title + excerpt).
-        query: String,
-
-        /// Workspace identifier (see `list`).
-        #[arg(short = 'w', long, default_value = ".")]
-        workspace: String,
-
-        /// Maximum rows returned (default 25).
-        #[arg(short = 'l', long, default_value_t = 25)]
-        limit: usize,
-
-        /// LadybugDB file path (see `list`).
-        #[arg(long)]
-        db_path: Option<String>,
-
-        /// Output format: text | json.
-        #[arg(short = 'f', long, default_value = "text")]
-        format: String,
-    },
-}
-
 /// Index subcommands
 #[derive(Debug, Subcommand)]
 pub enum IndexCommand {
@@ -527,7 +453,7 @@ impl CommandExecutor {
     /// the structured `*Result` without the library doing the
     /// formatting itself. Sub-commands that still emit text inline
     /// (Navigate, Analyze, Doctor, FindUsages, Capabilities,
-    /// ExportAssurance, Refactor, Evidence, DocsIngest,
+    /// ExportAssurance, Refactor, DocsIngest,
     /// IssuesIngest) return `CommandOutput::Other` and the bin
     /// passes them through unchanged.
     pub async fn execute(cli: Cli) -> Result<CommandOutput, Box<dyn std::error::Error>> {
@@ -735,8 +661,6 @@ impl CommandExecutor {
                 repo,
                 include_git_log,
             }) => Ok(Self::execute_issues_ingest(owner, repo, *include_git_log).await?),
-            #[cfg(feature = "ladybug")]
-            Some(CliCommand::Evidence(cmd)) => Ok(Self::execute_evidence(cmd).await?),
             Some(CliCommand::Capabilities { format, json }) => {
                 let effective = if *json { "json" } else { format.as_str() };
                 Ok(Self::execute_capabilities(effective).await?)
@@ -2502,145 +2426,6 @@ impl CommandExecutor {
             Err(e) => Err(Box::new(e) as Box<dyn std::error::Error>),
         }
     }
-
-    /// E1.W3 — Drive `cognicode evidence <list|search>`.
-    ///
-    /// Flow:
-    ///   1. Look up the registered `EvidenceBackend` (set at CLI
-    ///      startup by the `--features ladybug` adapter). If absent,
-    ///      return a clear "backend not registered" error.
-    ///   2. Dispatch `list` / `search` to the backend.
-    ///   3. Render results as text (human) or json (machine) using
-    ///      a stable schema — the same schema the MCP `list_evidence`
-    ///      tool emits, so the equivalence test in
-    ///      `cognicode-cli/tests/evidence_cli_mcp_equivalence.rs`
-    ///      can byte-compare JSON outputs.
-    #[cfg(feature = "ladybug")]
-    async fn execute_evidence(
-        cmd: &EvidenceCommand,
-    ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
-        use cognicode_core::application::evidence_backend;
-        use cognicode_core::domain::ports::evidence_store::EvidenceKind;
-        use std::path::PathBuf;
-
-        // Pull the per-invocation `--db-path` (if any) so the factory
-        // can open the right file.
-        let db_path: Option<PathBuf> = match cmd {
-            EvidenceCommand::List { db_path, .. } => db_path
-                .as_deref()
-                .map(PathBuf::from)
-                .or_else(|| Some(default_evidence_db_path())),
-            EvidenceCommand::Search { db_path, .. } => db_path
-                .as_deref()
-                .map(PathBuf::from)
-                .or_else(|| Some(default_evidence_db_path())),
-        };
-
-        let factory = evidence_backend::evidence_backend_factory().ok_or(
-            "evidence backend not registered: this CLI build does not have the \
-             `ladybug` feature enabled, or the backend registration step was \
-             skipped at startup. Recompile with `--features ladybug`.",
-        )?;
-        let backend =
-            factory(db_path.as_ref()).map_err(|e| format!("opening evidence backend: {e}"))?;
-
-        let (rows, format) = match cmd {
-            EvidenceCommand::List {
-                workspace,
-                kind,
-                format,
-                ..
-            } => {
-                // Parse the kind string eagerly so a typo errors out
-                // before we touch the backend.
-                let kind = match kind.as_deref() {
-                    None => None,
-                    Some("log") => Some(EvidenceKind::Log),
-                    Some("trace") => Some(EvidenceKind::Trace),
-                    Some("measurement") => Some(EvidenceKind::Measurement),
-                    Some("external") => Some(EvidenceKind::External),
-                    Some(other) => {
-                        return Err(format!(
-                            "unknown evidence kind: {other} (expected one of \
-                             log | trace | measurement | external)"
-                        )
-                        .into());
-                    }
-                };
-                let rows = backend
-                    .list(workspace, kind)
-                    .map_err(|e| format!("list_evidence: {e}"))?;
-                (rows, format.as_str())
-            }
-            EvidenceCommand::Search {
-                query,
-                workspace,
-                limit,
-                format,
-                ..
-            } => {
-                let rows = backend
-                    .search(workspace, query, *limit)
-                    .map_err(|e| format!("search_evidence: {e}"))?;
-                (rows, format.as_str())
-            }
-        };
-
-        Ok(CommandOutput::rendered(render_evidence_rows(rows, format)))
-    }
-}
-
-/// E1.W3 — Default LadybugDB location for the CLI.
-///
-/// Matches the policy documented in the `EvidenceCommand` clap help:
-/// `<cwd>/.cognicode/evidence.lbdb`. Created on first run by the
-/// adapter via `LadybugStore::open` (which initializes the schema
-/// idempotently).
-#[cfg(feature = "ladybug")]
-fn default_evidence_db_path() -> std::path::PathBuf {
-    let mut p = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    p.push(".cognicode");
-    let _ = std::fs::create_dir_all(&p);
-    p.push("evidence.lbdb");
-    p
-}
-
-#[cfg(feature = "ladybug")]
-pub(crate) use cognicode_core::application::evidence_rows::render_evidence_rows_json;
-
-/// E1.W3 — Text (human) renderer for `cognicode evidence`.
-#[cfg(feature = "ladybug")]
-fn render_evidence_rows(
-    rows: Vec<cognicode_core::domain::ports::evidence_store::EvidenceSummary>,
-    format: &str,
-) -> String {
-    use cognicode_core::domain::ports::evidence_store::EvidenceKind;
-
-    if format == "json" {
-        return format!("{}\n", render_evidence_rows_json(rows));
-    }
-    let mut text = String::new();
-    if rows.is_empty() {
-        text.push_str("(no evidence rows match the query)\n");
-        return text;
-    }
-    text.push_str(&format!(
-        "{:<60}  {:<12}  {:<7}  TITLE\n",
-        "ID", "KIND", "CONF"
-    ));
-    for r in rows {
-        let kind = match r.kind {
-            EvidenceKind::Log => "log",
-            EvidenceKind::Trace => "trace",
-            EvidenceKind::Measurement => "measurement",
-            EvidenceKind::External => "external",
-        };
-        text.push_str(&format!(
-            "{:<60}  {:<12}  {:<7.2}  {}\n",
-            r.id, kind, r.confidence, r.title
-        ));
-    }
-    text
 }
 
 use crate::cli::find_usages_text::render_text;

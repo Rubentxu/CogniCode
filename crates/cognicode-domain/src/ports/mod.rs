@@ -5,7 +5,7 @@
 //! the canonical adapter) implement the trait; domain + service
 //! code depend on the trait, not on the concrete adapters.
 //!
-//! ## Port modules (13 active ports + 1 utility = 14 modules)
+//! ## Port modules (11 active ports + 1 utility = 12 modules)
 //!
 //! | Module | Trait | Status |
 //! |--------|-------|--------|
@@ -13,9 +13,7 @@
 //! | `call_graph_projection` | `CallGraphProjectionPort` | new (e29-3) |
 //! | `call_graph_store` | `CallGraphStore` | existing |
 //! | `compact_adjacency` | `CompactAdjacency` | value (array adjacency lent by a projection) |
-//! | `federation_store` | `FederationStore` | new (PR1) · cfg `multimodal` |
 //! | `graph_repository` | `GraphRepository` | existing |
-//! | `ingest_commit_port` | `IngestCommitPort` | new (PR1) · cfg `multimodal` |
 //! | `manifest_store` | `ManifestStore` | existing |
 //! | `quality_store` | `QualityStore` | new (PR2 — relocated from cognicode-explorer) |
 //! | `report_store` | `ReportStore` | existing |
@@ -24,9 +22,9 @@
 //! | `source_metrics` | `SourceMetrics` | new (CR-06 remediation) |
 //! | `view_spec_store` | `ViewSpecStore` | new (PR2 — relocated from cognicode-explorer) |
 //!
-//! The `multimodal` feature gates the WRITE/exTRACTION path only;
-//! cfg-gated entries (`federation_store`, `ingest_commit_port`) appear
-//! only under `--features multimodal`.
+//! The `multimodal` feature gates the WRITE/exTRACTION path only. The
+//! federation ports (`federation_store`, `ingest_commit_port`) moved to
+//! cognicode-explorer and are no longer modules of this tree.
 
 pub mod adr_repository;
 pub mod call_graph_projection;
@@ -35,12 +33,8 @@ pub mod community_detection;
 pub mod compact_adjacency;
 pub mod doc_repository;
 pub mod evidence_store;
-#[cfg(feature = "multimodal")]
-pub mod federation_store;
 pub mod graph_error;
 pub mod graph_repository;
-#[cfg(feature = "multimodal")]
-pub mod ingest_commit_port;
 pub mod manifest_store;
 pub mod narrative_store;
 pub mod node_property_repository;
@@ -69,16 +63,10 @@ pub use community_detection::CommunityDetectionPort;
 pub use compact_adjacency::{CompactAdjacency, CompactEdge, EdgeSide, VisitedNodes};
 pub use doc_repository::{DocError, DocRepository, DocSummary};
 pub use evidence_store::{EvidenceError, EvidenceKind, EvidenceStore, EvidenceSummary};
-#[cfg(feature = "multimodal")]
-pub use federation_store::{FederationError, FederationStore};
 #[cfg(all(feature = "evidence-kernel", feature = "multimodal"))]
 pub use generic_graph_projection::{GenericGraphProjectionPort, GenericProjection};
 pub use graph_error::{GraphError, GraphResult};
 pub use graph_repository::{GraphRepository, SearchPage};
-#[cfg(feature = "multimodal")]
-pub use ingest_commit_port::{
-    CommitError, GraphDelta, IngestCommitPort, ManifestDelta, ReportIntent,
-};
 pub use manifest_store::{ManifestError, ManifestStore, ScanManifest};
 pub use narrative_store::{NarrativeError, NarrativeSnapshot, NarrativeStore};
 pub use node_property_repository::NodePropertyRepository;
