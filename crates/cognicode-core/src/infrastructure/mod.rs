@@ -11,9 +11,6 @@ pub mod complexity;
 // precedent). The LadybugDB adapter is deferred (D7).
 #[cfg(feature = "evidence-kernel")]
 pub mod evidence_kernel;
-#[cfg(feature = "multimodal")]
-#[cfg(feature = "multimodal")]
-pub mod extraction;
 pub mod findings;
 pub mod git;
 pub mod github;

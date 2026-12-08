@@ -58,6 +58,11 @@ rayon.workspace = true
 # store lives in cognicode-explorer now. The MCP tools
 # `list_evidence` / `search_evidence` keep the read surface behind
 # `cognicode-core/evidence-cli-ladybug`.
+#
+# `multimodal` is a pure passthrough to `cognicode-core/multimodal`:
+# since Ronda B of CGH-212.04.01 it gates no CLI code — the
+# `docs-ingest` / `issues-ingest` subcommands that used it are retired
+# too. Its removal belongs to CGH-212.04.02.
 multimodal = ["cognicode-core/multimodal"]
 default = []
 

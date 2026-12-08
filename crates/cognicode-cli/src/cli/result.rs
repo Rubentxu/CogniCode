@@ -272,8 +272,8 @@ impl IndexResult {
 /// tipado (`Index`, `Graph`, `Navigate`) permiten dispatch
 /// `--format text|json`; `Other` cubre los sub-comandos no migrados
 /// aún (Doctor, FindUsages, Capabilities, ExportAssurance, Refactor,
-/// Evidence, DocsIngest, IssuesIngest, Analyze) que ya emitieron su
-/// output internamente vía `println!` y no necesitan presenter.
+/// Analyze) que ya emitieron su output internamente vía `println!`
+/// y no necesitan presenter.
 #[derive(Debug)]
 pub enum CommandOutput {
     /// `cogh index <subcommand>` — ver `IndexResult` para variantes.

@@ -82,14 +82,16 @@ REQUIRED_HARDENING = (
 )
 
 # The consumers this task migrated: each one must still reach git
-# through the constructor.
+# through the constructor. `infrastructure/extraction/issues_extractor.rs`
+# left this list when it moved to `cognicode-explorer-ingest`
+# (CGH-212.04.01): the constructor it reached stays in core, the
+# consumer now lives in another repository.
 MIGRATED_CONSUMERS = (
     "crates/cognicode-core/src/infrastructure/git/scm_adapter.rs",
     "crates/cognicode-core/src/infrastructure/git/rename_evidence.rs",
     "crates/cognicode-core/src/infrastructure/git/git_history.rs",
     "crates/cognicode-core/src/infrastructure/git/blame.rs",
     "crates/cognicode-core/src/infrastructure/git/hooks_runner.rs",
-    "crates/cognicode-core/src/infrastructure/extraction/issues_extractor.rs",
     "crates/cognicode-core/src/assurance_export/workspace_extractor.rs",
     "crates/cognicode-cli/src/cmd/layout.rs",
     "crates/cognicode-cli/src/cli/capabilities.rs",

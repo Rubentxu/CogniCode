@@ -1,34 +1,22 @@
-//! `github` — GitHub REST API adapter (production + test impls).
+//! `github` — GitHub adapter for the forge (pull-request review).
 //!
 //! Provides:
-//! - `client` — the `GitHubClient` trait + `RawIssue` DTO.
-//! - `octocrab_client` — the production `OctocrabClient`
-//!   (gated behind `multimodal`).
-//! - `mock_client` — the in-memory `MockGitHubClient` for
-//!   unit tests (`#[cfg(test)]`).
+//! - `gh_runner` — the `gh` CLI runner the review adapter drives.
+//! - `review_adapter` — the `GitHubForge` adapter over the forge ports.
+//! - `review_conformance_tests` — the conformance suite (`#[cfg(test)]`).
 //!
-//! The issue-tracker submodules are `#[cfg(feature = "multimodal")]`-gated
-//! because that stack is part of the `issue-tracker-adapter` change.
+//! The review adapter serves the forge ports of the pull-request review
+//! and is not gated: its domain ([`crate::domain::forge`]) is not either.
 //!
-//! The review adapter ([`review_adapter`], over [`gh_runner`]) serves the
-//! forge ports of the pull-request review and is not gated: its domain
-//! ([`crate::domain::forge`]) is not either.
+//! The issue-tracker stack (the `GitHubClient` trait + `RawIssue`, the
+//! octocrab production client and its in-memory mock) moved to
+//! `cognicode-explorer` with the multimodal ingestion (CGH-212.04.01,
+//! decision comment #6 of CGH-212.03.02).
 
-#[cfg(feature = "multimodal")]
-pub mod client;
 pub mod gh_runner;
-#[cfg(all(test, feature = "multimodal"))]
-pub mod mock_client;
-#[cfg(feature = "multimodal")]
-pub mod octocrab_client;
 pub mod review_adapter;
 #[cfg(test)]
 mod review_conformance_tests;
-
-#[cfg(feature = "multimodal")]
-pub use client::{GitHubClient, GitHubError, IssueState, RawIssue};
-#[cfg(feature = "multimodal")]
-pub use octocrab_client::OctocrabClient;
 
 pub use gh_runner::{CommandCall, CommandOutput, CommandRunner, GhCliRunner};
 pub use review_adapter::GitHubForge;

@@ -3,8 +3,6 @@
 //! Provides git history integration for temporal indexing.
 //! Used to retrieve file modification times from git commit history.
 
-#[cfg(feature = "multimodal")]
-pub mod commit_issue_parser;
 pub mod git_history;
 // CAA-03/CGH-021: Git adapter over the neutral SCM ports (domain::scm
 // is ungated, so this adapter is ungated too).
