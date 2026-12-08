@@ -868,3 +868,32 @@ Lo que no se toca, a propósito: la proyección genérica del grafo y su puerto
 forge (`review_adapter`, `gh_runner`, los tests de conformidad,
 `domain::forge`, `domain::scm`) y la feature `multimodal` del CLI (su
 retirada es CGH-212.04.02).
+
+**Ronda B** (mismo día, tras la aceptación de CGH-212.03.02): la ingestion
+multimodal muda también. Salen del core los extractores de documentación y
+de issues con sus reglas de confianza (`infrastructure/extraction/`), el
+parser de issues de commits (`CommitIssueParser`), la pila de clientes
+GitHub de issues (el trait `GitHubClient` + `RawIssue`, `OctocrabClient` y
+su mock en memoria), el trait `SourceExtractor` (`domain::traits`) y el
+esquema congelado de issues (`IssueProperties`). Con ellos se retiran los
+dos subcomandos experimentales del CLI que los consumían — `docs-ingest` e
+`issues-ingest` (decisión registrada como comentario #6 de
+CGH-212.03.02—: no eran superficie de producto documentada y la capacidad
+equivalente vive en Explorer).
+
+Dos precisiones de la misma ronda. La primera: `GitCommand`
+(`infrastructure/git/git_command.rs`) se queda, contra lo que el borrador
+de la tarea sugería — lo consumen seis ficheros que siguen en el core
+(`scm_adapter`, `blame`, `git_history`, `change_source`, `hooks_runner`,
+`rename_evidence`) y el contrato CI `test_git_command_contract.py` exige su
+existencia con su hardening; lo que mudó a Explorer fue la copia de
+ingestion, que ya vive en `cognicode-explorer-ingest`. La segunda: la
+feature `multimodal` del CLI queda desde ahora como passthrough puro a
+`cognicode-core/multimodal` sin ningún consumidor en su fuente — los seis
+sitios `#[cfg]` que tenía eran los dos subcomandos retirados—; no se borra
+por iniciativa propia, su retirada es CGH-212.04.02. La feature
+`multimodal` de core y domain sí siguen con consumidor: la proyección
+genérica del grafo. El test de regresión de corpus de `docs_extractor`
+(fixture = corpus `docs/adr` de CogniCode) se muda a
+`cognicode-explorer-ingest` con su fixture preservado, en su propia rama
+`feat/cgh-212-04-01-corpus`.

@@ -126,43 +126,6 @@ pub enum CliCommand {
         #[arg(short, long, default_value = ".")]
         cwd: String,
     },
-    /// Ingest Markdown / ADR files into the Generic Graph
-    /// Layer. Compiled in ONLY when the `multimodal` Cargo
-    /// feature is active — on a default build the variant is
-    /// absent and `cognicode docs-ingest` returns
-    /// "Unknown command".
-    #[cfg(feature = "multimodal")]
-    #[command(name = "docs-ingest")]
-    DocsIngest {
-        /// Path to ingest: a single `.md`/`.markdown`/`.mdx`
-        /// file or a directory to walk.
-        #[arg(long)]
-        path: String,
-        /// When `path` is a directory, recurse into
-        /// subdirectories. Ignored for single-file inputs.
-        #[arg(long, default_value_t = true)]
-        recursive: bool,
-    },
-    /// Ingest GitHub issues from the given owner/repo into
-    /// the Generic Graph Layer. Compiled in ONLY when the
-    /// `multimodal` Cargo feature is active — on a default
-    /// build the variant is absent and `cognicode issues-ingest`
-    /// returns "Unknown command".
-    #[cfg(feature = "multimodal")]
-    #[command(name = "issues-ingest")]
-    IssuesIngest {
-        /// GitHub owner / organisation name.
-        #[arg(long)]
-        owner: String,
-        /// GitHub repository name.
-        #[arg(long)]
-        repo: String,
-        /// When true (default), also parse git commit
-        /// references to issues from the local git log.
-        #[arg(long, default_value_t = true)]
-        include_git_log: bool,
-    },
-
     /// L1.4 / F0.1 — Find all usages of a symbol across the workspace
     /// (AST-based, NO LSP required). Equivalent to MCP tool `find_usages`.
     ///
@@ -453,9 +416,8 @@ impl CommandExecutor {
     /// the structured `*Result` without the library doing the
     /// formatting itself. Sub-commands that still emit text inline
     /// (Navigate, Analyze, Doctor, FindUsages, Capabilities,
-    /// ExportAssurance, Refactor, DocsIngest,
-    /// IssuesIngest) return `CommandOutput::Other` and the bin
-    /// passes them through unchanged.
+    /// ExportAssurance, Refactor) return `CommandOutput::Other` and
+    /// the bin passes them through unchanged.
     pub async fn execute(cli: Cli) -> Result<CommandOutput, Box<dyn std::error::Error>> {
         if cli.verbose {
             // SAFETY: Setting RUST_LOG env var during CLI verbose mode is safe
@@ -651,16 +613,6 @@ impl CommandExecutor {
                 Self::execute_export_assurance(command).await?;
                 Ok(CommandOutput::Other)
             }
-            #[cfg(feature = "multimodal")]
-            Some(CliCommand::DocsIngest { path, recursive }) => {
-                Ok(Self::execute_docs_ingest(path, *recursive).await?)
-            }
-            #[cfg(feature = "multimodal")]
-            Some(CliCommand::IssuesIngest {
-                owner,
-                repo,
-                include_git_log,
-            }) => Ok(Self::execute_issues_ingest(owner, repo, *include_git_log).await?),
             Some(CliCommand::Capabilities { format, json }) => {
                 let effective = if *json { "json" } else { format.as_str() };
                 Ok(Self::execute_capabilities(effective).await?)
@@ -1816,149 +1768,6 @@ impl CommandExecutor {
         } else {
             format_capabilities_text(&doc)
         };
-        Ok(CommandOutput::rendered(text))
-    }
-
-    /// Execute the `docs-ingest` subcommand (T15). Walks
-    /// `path` with the [`DocsExtractor`] and prints a
-    /// structured summary to stdout. Idempotent: re-running on
-    /// the same file produces the same `NodeId`s, so a future
-    /// persistence upsert will collapse duplicates.
-    ///
-    /// Exit codes (per the spec):
-    /// - `0` on success (every file yielded at least one
-    ///   candidate or was empty).
-    /// - `1` on partial failure (e.g. the path doesn't exist,
-    ///   the extractor returned an error, or no files matched).
-    /// - `2` on hard extractor failure (e.g. invalid UTF-8 on
-    ///   the only file).
-    #[cfg(feature = "multimodal")]
-    async fn execute_docs_ingest(
-        path: &str,
-        _recursive: bool,
-    ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
-        use cognicode_core::domain::traits::source_extractor::{SourceExtractor, SourcePath};
-        use cognicode_core::infrastructure::extraction::docs_extractor::DocsExtractor;
-        use std::path::PathBuf;
-
-        let path_buf = PathBuf::from(path);
-        if !path_buf.exists() {
-            eprintln!("docs-ingest: path does not exist: {path}");
-            std::process::exit(1);
-        }
-        let source = if path_buf.is_dir() {
-            SourcePath::Directory(path_buf)
-        } else {
-            SourcePath::File(path_buf)
-        };
-        let extractor = DocsExtractor::new();
-        let result = match extractor.extract(source).await {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("docs-ingest: extractor error: {e}");
-                std::process::exit(2);
-            }
-        };
-        // Tally: distinct source paths processed, total nodes,
-        // total edges. The output is a 3-line human summary
-        // plus a JSON block the future `ExplorerService` can
-        // pipe into the PG repository.
-        let files_processed = result
-            .iter()
-            .map(|n| n.potential_node.source_path.clone())
-            .flatten()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect::<std::collections::BTreeSet<_>>()
-            .len();
-        let nodes_created = result.len();
-        let edges_created: usize = result.iter().map(|n| n.potential_edges.len()).sum();
-        // The structured JSON form is the wire-level contract
-        // (matches the MCP `docs_ingest` envelope payload).
-        let payload = serde_json::json!({
-            "files_processed": files_processed,
-            "nodes_created":   nodes_created,
-            "edges_created":   edges_created,
-            "errors":          Vec::<String>::new(),
-        });
-        // The core renders the answer and returns it; the presenter
-        // writes it. Exit 0 when the extractor produced at least one
-        // candidate OR the input was a non-empty directory
-        // (recursive walks of empty dirs are also exit 0 —
-        // the operation is a no-op success).
-        let mut text = String::new();
-        text.push_str(&format!(
-            "docs-ingest: files_processed = {files_processed}\n"
-        ));
-        text.push_str(&format!("docs-ingest: nodes_created   = {nodes_created}\n"));
-        text.push_str(&format!("docs-ingest: edges_created   = {edges_created}\n"));
-        text.push_str(&format!("docs-ingest: payload = {payload}\n"));
-        Ok(CommandOutput::rendered(text))
-    }
-
-    /// Execute the `issues-ingest` subcommand (T13). Fetches
-    /// GitHub issues from the given `owner`/`repo` via the
-    /// `IssuesExtractor` and prints a structured summary to
-    /// stdout. When `include_git_log` is true (default), also
-    /// parses `git log` output from the current directory for
-    /// commit-issue references.
-    ///
-    /// Exit codes (mirrors `docs-ingest`):
-    /// - `0` on success (issues were fetched or repo was empty).
-    /// - `1` on invalid input (missing owner/repo).
-    /// - `2` on extractor failure (network / API error).
-    #[cfg(feature = "multimodal")]
-    async fn execute_issues_ingest(
-        owner: &str,
-        repo: &str,
-        _include_git_log: bool,
-    ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
-        use cognicode_core::domain::traits::source_extractor::{SourceExtractor, SourcePath};
-        use cognicode_core::infrastructure::extraction::issues_extractor::IssuesExtractor;
-        use cognicode_core::infrastructure::github::client::GitHubClient;
-        use cognicode_core::infrastructure::github::octocrab_client::OctocrabClient;
-        use std::sync::Arc;
-
-        if owner.is_empty() {
-            eprintln!("issues-ingest: owner is required");
-            std::process::exit(1);
-        }
-        if repo.is_empty() {
-            eprintln!("issues-ingest: repo is required");
-            std::process::exit(1);
-        }
-
-        let client: Arc<dyn GitHubClient> = Arc::new(OctocrabClient::new());
-        let extractor =
-            IssuesExtractor::with_repo_override(client, owner.to_string(), repo.to_string());
-        let url = format!("https://github.com/{owner}/{repo}");
-        let result = match extractor.extract(SourcePath::Url(url)).await {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("issues-ingest: extractor error: {e}");
-                std::process::exit(2);
-            }
-        };
-
-        let issues_processed = result.len();
-        let nodes_created = result.len();
-        let edges_created: usize = result.iter().map(|n| n.potential_edges.len()).sum();
-        let payload = serde_json::json!({
-            "issues_processed": issues_processed,
-            "nodes_created":    nodes_created,
-            "edges_created":    edges_created,
-            "errors":           Vec::<String>::new(),
-        });
-        let mut text = String::new();
-        text.push_str(&format!(
-            "issues-ingest: issues_processed = {issues_processed}\n"
-        ));
-        text.push_str(&format!(
-            "issues-ingest: nodes_created   = {nodes_created}\n"
-        ));
-        text.push_str(&format!(
-            "issues-ingest: edges_created   = {edges_created}\n"
-        ));
-        text.push_str(&format!("issues-ingest: payload = {payload}\n"));
         Ok(CommandOutput::rendered(text))
     }
 

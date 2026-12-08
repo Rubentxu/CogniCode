@@ -25,6 +25,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `evidence-cli-ladybug` y la costura `evidence_backend`, que consumen las
   tools MCP `list_evidence`/`search_evidence`. Detalle en
   `docs/roadmap/ROADMAP.md` §16.
+- **La ingestion multimodal también muda a `cognicode-explorer`
+  (CGH-212.04.01, ronda B).** Salen del core los extractores de
+  documentación y de issues con sus reglas de confianza
+  (`infrastructure/extraction/`), el parser de issues de commits
+  (`CommitIssueParser`), la pila de clientes GitHub de issues (el trait
+  `GitHubClient` + `RawIssue`, `OctocrabClient` y su mock en memoria), el
+  trait `SourceExtractor` y el esquema congelado de issues
+  (`IssueProperties`). Con ellos se retiran los dos subcomandos
+  experimentales del CLI que los consumían — `cognicode docs-ingest` y
+  `cognicode issues-ingest` (decisión, comentario #6 de CGH-212.03.02)—.
+  La feature `multimodal` del CLI queda como passthrough puro sin
+  consumidor; su retirada es CGH-212.04.02. El subsistema de forge y la
+  proyección genérica del grafo no se tocan. El test de regresión de
+  corpus de `docs_extractor` se muda a `cognicode-explorer-ingest` con su
+  fixture. Detalle en `docs/roadmap/ROADMAP.md` §16.
 
 ## [v0.107.0] — 2026-11-18
 

@@ -37,11 +37,12 @@ exclude = [
 default = ["persistence", "evidence-kernel"]
 persistence = ["cognicode-domain/persistence"]
 # `multimodal` is an opt-in feature that enables the Generic Graph
-# Layer (`NodeKind`, `EdgeKind`, `NodeId`, `GraphNode`, `GraphEdge`)
-# and the docs-source adapter (`SourceExtractor`, `DocsExtractor`,
-# `DocsConfidenceRules`). All new code is feature-gated via
+# Layer (`NodeKind`, `EdgeKind`, `NodeId`, `GraphNode`, `GraphEdge`).
+# All new code is feature-gated via
 # `#[cfg(feature = "multimodal")]` so the default build is unchanged.
-# Off by default.
+# Off by default. The docs/issues-source adapters that shared this
+# feature (and the CLI subcommands that drove them) moved to
+# cognicode-explorer (CGH-212.04.01).
 multimodal = ["cognicode-domain/multimodal"]
 # `ownership` enables CODEOWNERS parsing and git-blame authorship enrichment.
 # Uses `git` CLI via std::process::Command — no external git library needed.
@@ -195,14 +196,6 @@ opentelemetry.workspace = true
 mermaid-rs-renderer.workspace = true
 
 # CLI
-
-# Markdown parser — gated behind the `multimodal` feature so the
-# default build is pulldown-free. Pulled in by the `DocsExtractor`
-# (`infrastructure::extraction::docs_extractor`). The dep is declared
-# unconditionally (NOT under `optional = true`) so the call site
-# can `use pulldown_cmark::…` behind a `#[cfg(feature = "multimodal")]`
-# guard without needing the dep to be optional.
-pulldown-cmark.workspace = true
 
 # UUID v4 — CSPRNG-based, replaces hand-rolled implementation.
 uuid = { workspace = true, features = ["v4", "serde"] }

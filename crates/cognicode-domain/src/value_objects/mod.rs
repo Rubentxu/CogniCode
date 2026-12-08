@@ -37,11 +37,6 @@ pub mod walk_filter;
 pub mod workspace_id;
 pub mod workspace_trust;
 
-// Multimodal — frozen issue schema, gated behind the `multimodal`
-// Cargo feature so the default build is byte-for-byte unchanged.
-#[cfg(feature = "multimodal")]
-pub mod issue_properties;
-
 pub use call_site::{CallSite, Receiver};
 pub use checkpoint_id::CheckpointId;
 pub use client_identity::ClientIdentity;

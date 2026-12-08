@@ -970,9 +970,6 @@ REGISTERED_TRAVERSALS: dict[str, str] = {
     "crates/cognicode-governed-improvement/src/application/self_hosting/acceptance.rs":
         "enumerates every regular file of the directory the self-hosting acceptance "
         "digests: a baseline of evidence, not the source set",
-    "crates/cognicode-core/src/infrastructure/extraction/docs_extractor.rs":
-        "reads the markdown documentation corpus and the ADR directory: documents, "
-        "not the source files of the project",
     # -- project readers that keep a list of their own because the list is part
     # -- of a published answer; aligning it changes that answer.
     "crates/cognicode-core/src/application/architecture/control_query.rs":

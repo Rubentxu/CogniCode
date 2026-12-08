@@ -122,9 +122,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     //
     // `CommandOutput::Other` covers every sub-command that still
     // emits text inline (Capabilities, Doctor, FindUsages,
-    // Refactor, Navigate, Analyze, ExportAssurance, Evidence,
-    // DocsIngest, IssuesIngest). For those, `execute_*` has
-    // already written stdout; the bin is a no-op.
+    // Refactor, Navigate, Analyze, ExportAssurance). For those,
+    // `execute_*` has already written stdout; the bin is a no-op.
     //
     // For `Index` and `Graph` (including `Graph::Full` and
     // `Graph::Mermaid` — their per-subcommand --format flag is
