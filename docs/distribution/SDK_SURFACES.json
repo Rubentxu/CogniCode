@@ -30,8 +30,7 @@
       "summary": "Dependency-free graph algorithms (ranking, communities, dominators, slicing).",
       "consumers": [
         "any Rust project needing graph algorithms",
-        "cognicode-core",
-        "cognicode-graph-wasm"
+        "cognicode-core"
       ]
     },
     "cognicode-macros": {
@@ -44,13 +43,6 @@
         "tests/"
       ],
       "packaged_test_paths_reason": "trybuild compile-fail cases (44 KiB) travel with the crate so packagers can run its suite."
-    },
-    "cognicode-graph-wasm": {
-      "class": "library",
-      "summary": "WebAssembly build of the graph algorithms for browser consumers.",
-      "consumers": [
-        "web front ends that run graph algorithms client-side"
-      ]
     },
     "cognicode-cli": {
       "class": "application",

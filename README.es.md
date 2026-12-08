@@ -346,9 +346,8 @@ CogniCode sigue **Domain-Driven Design** con Clean Architecture y 4 bounded cont
 | `cognicode-sandbox` | Testing automatizado de escenarios y benchmarking |
 | `cognicode-graph-algos` | Librería del SDK: algoritmos de grafos sin dependencias |
 | `cognicode-macros` | Librería del SDK: macros procedurales de los tipos de dominio |
-| `cognicode-graph-wasm` | Librería del SDK: bindings WebAssembly de los algoritmos de grafos |
 
-Las crates `cognicode-core`, `cognicode-graph-algos`, `cognicode-macros` y `cognicode-graph-wasm` forman la superficie del SDK. Están publicadas en crates.io; consulta [Consumir el SDK](docs/distribution/INSTALL.md#consuming-the-sdk) para los comandos exactos.
+Las crates `cognicode-core`, `cognicode-graph-algos` y `cognicode-macros` forman la superficie del SDK. Están publicadas en crates.io; consulta [Consumir el SDK](docs/distribution/INSTALL.md#consuming-the-sdk) para los comandos exactos. `cognicode-graph-wasm` salió de este workspace (CGH-212.05.01): se publica desde cognicode-explorer, y las versiones ya publicadas en crates.io no se ven afectadas.
 
 ## Binarios
 

@@ -131,25 +131,27 @@ procedimiento de recuperación con una reparación de la instalación gestionada
 
 This section is written in English; the rest of this guide is in Spanish.
 
-The four `library` crates declared in
+The three `library` crates declared in
 [`SDK_SURFACES.json`](SDK_SURFACES.json) are the SDK. Their layout is described
 in [`SDK_ARCHITECTURE.md`](SDK_ARCHITECTURE.md) and the release procedure in
 [`SDK_RELEASE.md`](SDK_RELEASE.md).
 
-The four crates are published on crates.io at version `0.107.0`, and a clean
+The three crates are published on crates.io at version `0.107.0`, and a clean
 consumer project that depends on those exact versions builds and runs. You can
 repeat that check with
 `bash scripts/distribution/verify-sdk-consumer.sh --confirm-published`.
 
+`cognicode-graph-wasm` is no longer published from CogniCode: it left the
+workspace (CGH-212.05.01) and it is published from cognicode-explorer; the
+versions of it already on crates.io are unaffected.
+
 Add the crates in publication order, dependencies first
-(`cognicode-core` depends on `cognicode-graph-algos` and `cognicode-macros`;
-`cognicode-graph-wasm` depends on `cognicode-graph-algos`):
+(`cognicode-core` depends on `cognicode-graph-algos` and `cognicode-macros`):
 
 ```bash
 cargo add cognicode-graph-algos@=0.107.0
 cargo add cognicode-macros@=0.107.0
 cargo add cognicode-core@=0.107.0
-cargo add cognicode-graph-wasm@=0.107.0
 ```
 
 Add only the crates your project uses; the order matters for publishing, not

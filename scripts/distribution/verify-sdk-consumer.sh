@@ -6,7 +6,7 @@
 set -euo pipefail
 
 if [[ "${1:-}" != "--confirm-published" ]]; then
-  echo "refusing to run: pass --confirm-published once the four crates are on crates.io" >&2
+  echo "refusing to run: pass --confirm-published once the three crates are on crates.io" >&2
   exit 2
 fi
 
@@ -21,7 +21,7 @@ export CARGO_TARGET_DIR="$work/target"
 cd "$work"
 cargo new --bin consumer --quiet
 cd consumer
-for crate in cognicode-graph-algos cognicode-macros cognicode-core cognicode-graph-wasm; do
+for crate in cognicode-graph-algos cognicode-macros cognicode-core; do
   cargo add "$crate@=$version" --quiet
 done
 cp "$root/crates/cognicode-graph-algos/examples/page_rank.rs" src/main.rs

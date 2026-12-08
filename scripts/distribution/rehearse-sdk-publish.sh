@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Rehearse publishing the four SDK library crates without uploading anything.
+# Rehearse publishing the three SDK library crates without uploading anything.
+# `cognicode-graph-wasm` left this set (CGH-212.05.01): it is published from
+# cognicode-explorer, not from this repository.
 #
-# One `cargo publish --dry-run` invocation names all four crates. Cargo packages
+# One `cargo publish --dry-run` invocation names all three crates. Cargo packages
 # them in dependency order and verifies each one against the packaged copies of
 # the crates before it, so a crate whose dependency is not yet on the registry
 # still verifies. Nothing is uploaded and no credential is read.
@@ -19,5 +21,4 @@ echo "rehearsal target dir: $CARGO_TARGET_DIR" >&2
 cargo publish --dry-run --locked \
   -p cognicode-graph-algos \
   -p cognicode-macros \
-  -p cognicode-core \
-  -p cognicode-graph-wasm
+  -p cognicode-core
