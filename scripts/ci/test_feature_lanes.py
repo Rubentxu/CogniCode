@@ -74,9 +74,11 @@ def _implicit_features(data: dict) -> set[str]:
     An optional dependency is a feature of the same name, UNLESS every mention
     of it in `[features]` uses the `dep:` syntax: `dep:` says "this is a
     dependency, not a feature of mine", and cargo does not create the implicit
-    one for it. A mention without `dep:` keeps it, which is why
-    `cognicode-cli` has a feature named `cognicode-ladybug` and
-    `cognicode-graph-algos` does not have one named `petgraph`.
+    one for it. A mention without `dep:` keeps it: an optional dependency
+    `foo` becomes an implicit feature named `foo` unless every mention of it
+    in `[features]` says `dep:foo`. `cognicode-graph-algos` is the `dep:`
+    case: its `petgraph-adapter` feature is `dep:petgraph`, so cargo creates
+    no feature named `petgraph` there.
     """
     optional = _optional_dependencies(data)
     mentions: dict[str, set[str]] = {}
