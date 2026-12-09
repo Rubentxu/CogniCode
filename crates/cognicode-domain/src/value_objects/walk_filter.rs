@@ -7,7 +7,7 @@
 //!
 //! ```
 //! use std::path::Path;
-//! use cognicode_core::domain::value_objects::{WalkFilter, WalkDecision};
+//! use cognicode_domain::value_objects::{WalkFilter, WalkDecision};
 //!
 //! let filter = WalkFilter::default();
 //! let path = Path::new("node_modules");
@@ -44,7 +44,7 @@ impl WalkDecision {
 ///
 /// Filters are composed via the builder pattern:
 /// ```
-/// use cognicode_core::domain::value_objects::WalkFilter;
+/// use cognicode_domain::value_objects::WalkFilter;
 ///
 /// let filter = WalkFilter::new()
 ///     .with_security_blocklist()

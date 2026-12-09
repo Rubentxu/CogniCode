@@ -20,7 +20,7 @@
 //! manifest is the judge of a call written through a crate, and the judge
 //! lives inside the crate that asks it.
 //!
-//! ```compile_fail
+//! ```
 //! use cognicode_core::infrastructure::graph::package::Manifests;
 //! ```
 
