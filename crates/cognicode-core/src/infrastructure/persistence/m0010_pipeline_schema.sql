@@ -1,3 +1,10 @@
+-- Retention note (CGH-218): this migration is retained as schema history.
+-- No code in this tree loads this file (no `include_str!` or other
+-- reference; verified by grep for CGH-218). The repository has no
+-- migration-removal policy; the governing principle for these files is that
+-- migrations are history, so it is kept with this justification rather than
+-- deleted.
+--
 -- Migration m0010: Pipeline Schema
 --
 -- This migration transforms the database from the old dual-table model
