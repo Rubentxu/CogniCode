@@ -15,7 +15,10 @@
 #   terms the hosting can evaluate. It does NOT mirror `cursor` (severity
 #   warn: a false positive, the product has a pagination cursor.rs) nor
 #   `pi`. If the config's dictionary changes, sync this file and say so in
-#   the commit message.
+#   the commit message. It also mirrors the engine's merge-header
+#   exemption: git's default merge headers ("Merge ...") are exempt from
+#   the conventional rule locally, so they are exempt here too
+#   (synced 2026-12-09, PR #1021).
 #
 # IDENTITY ALLOWLIST
 #   The addresses allowed to sign are stored here as the SHA-256 digest of
@@ -110,9 +113,23 @@ while IFS=$'\t' read -r sha msg aemail cemail; do
     say "DENY GCTL-TRAILER: commit ${sha:0:8} carries a credit trailer"
   fi
   head_line="$(printf '%s' "$msg" | head -1)"
-  if ! printf '%s' "$head_line" | grep -qE "^($types)(\([^)]+\))?!?: .+"; then
-    say "DENY GCTL-CONV: commit ${sha:0:8} header is not conventional: $head_line"
-  fi
+  # Merge commits carry git's default header ("Merge branch ...",
+  # "Merge commit ...", "Merge pull request ..."). The local git-control
+  # engine exempts that literal "Merge " prefix from the conventional
+  # rule (measured 2026-12-09 with `git-control check --message`:
+  # "Merge hotfix into main" ALLOW; "merge branch ..." and
+  # "Merged branch ..." DENY). Without this exemption the projection
+  # denied 78 historical merge commits the authority allows (PR #1021).
+  # The content rules (agent terms, credit trailers) and the identity
+  # allowlist still apply to merge commits.
+  case "$head_line" in
+    "Merge "*) ;;
+    *)
+      if ! printf '%s' "$head_line" | grep -qE "^($types)(\([^)]+\))?!?: .+"; then
+        say "DENY GCTL-CONV: commit ${sha:0:8} header is not conventional: $head_line"
+      fi
+      ;;
+  esac
   if ! email_allowed "$aemail"; then
     say "DENY GCTL-ID: commit ${sha:0:8} author email is not in the allowlist: $aemail"
   fi
