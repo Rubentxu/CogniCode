@@ -6,12 +6,14 @@ declared in `SDK_SURFACES.json`.
 
 ## Scope
 
-The policy covers the four library crates and nothing else:
-`cognicode-core`, `cognicode-graph-algos`, `cognicode-macros` and
-`cognicode-graph-wasm`. The applications (`cognicode`, `cognicode-mcp`,
-`cogh`, the explorer) and the internal crates carry no Rust API promise; their
-published contracts are the CLI flags, the MCP tool catalogue and the JSON
-schemas, each versioned by its own manifest.
+The policy covers the three library crates and nothing else:
+`cognicode-core`, `cognicode-graph-algos` and `cognicode-macros`. The
+applications (`cognicode`, `cognicode-mcp`, `cogh`, the explorer) and the
+internal crates carry no Rust API promise; their published contracts are the
+CLI flags, the MCP tool catalogue and the JSON schemas, each versioned by its
+own manifest. `cognicode-graph-wasm` left this workspace (CGH-212.05.01): it
+is published from cognicode-explorer and its compatibility policy lives there;
+the versions of it already on crates.io are unaffected.
 
 What is covered per crate:
 
@@ -22,12 +24,10 @@ What is covered per crate:
 - `cognicode-graph-algos`: the free functions and types re-exported at the
   crate root, plus `GraphBuilder` and `AnalyticsError`.
 - `cognicode-macros`: the names and accepted syntax of the macros.
-- `cognicode-graph-wasm`: the exported wasm functions and the JSON protocol
-  types in `protocol`.
 
 ## Breaking changes
 
-All four libraries share one workspace version and are released together.
+All three libraries share one workspace version and are released together.
 While the major version is 0, a change to the minor number may break the
 covered API; a patch release never does. From 1.0.0 on, only a major release
 may break it.
@@ -65,6 +65,6 @@ security fix may skip that period and says so in the release notes.
 ## Release cadence
 
 Releases are cut on demand from `main`, in dependency order:
-`cognicode-graph-algos`, `cognicode-macros`, `cognicode-core`,
-`cognicode-graph-wasm`. A published version is never overwritten; a defective
-one is yanked and superseded by a patch release.
+`cognicode-graph-algos`, `cognicode-macros`, `cognicode-core`. A published
+version is never overwritten; a defective one is yanked and superseded by a
+patch release.

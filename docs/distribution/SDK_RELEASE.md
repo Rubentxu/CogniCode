@@ -1,10 +1,12 @@
 # SDK release guide
 
-How the four library crates relate, what was measured to build, and how a
+How the three library crates relate, what was measured to build, and how a
 release is cut and rolled back. Which crates are libraries is declared in
 `SDK_SURFACES.json`; what may change between versions is the
 [semver policy](SEMVER_POLICY.md). Applications and internal crates are out of
-scope and carry no Rust API promise.
+scope and carry no Rust API promise. `cognicode-graph-wasm` left this release
+set (CGH-212.05.01): it is published from cognicode-explorer, and the versions
+of it already on crates.io are unaffected.
 
 ## Dependency graph
 
@@ -14,7 +16,6 @@ them. A contract compares this list with the manifests.
 - `cognicode-core` -> `cognicode-graph-algos`, `cognicode-macros`
 - `cognicode-graph-algos` ->
 - `cognicode-macros` ->
-- `cognicode-graph-wasm` -> `cognicode-graph-algos`
 
 ## Supported feature combinations
 
@@ -27,15 +28,12 @@ row; they are listed so the claim is explicit.
 | Crate | Flags | Status |
 |---|---|---|
 | `cognicode-macros` | `(default)` | checked |
-| `cognicode-graph-wasm` | `(default)` | checked |
-| `cognicode-graph-wasm` | `--no-default-features` | checked |
 | `cognicode-graph-algos` | `(default)` | checked |
 | `cognicode-graph-algos` | `--no-default-features` | checked |
 | `cognicode-graph-algos` | `--no-default-features --features petgraph-adapter` | checked |
 | `cognicode-core` | `(default)` | checked |
 | `cognicode-core` | `--no-default-features` | checked |
 | `cognicode-core` | `--no-default-features --features persistence` | checked |
-| `cognicode-core` | `--no-default-features --features multimodal` | checked |
 | `cognicode-core` | `--no-default-features --features ownership` | checked |
 | `cognicode-core` | `--no-default-features --features evidence-kernel` | checked |
 | `cognicode-core` | `--no-default-features --features program-analysis-server` | checked |
@@ -45,9 +43,9 @@ row; they are listed so the claim is explicit.
 | `cognicode-core` | `--all-features` | not measured |
 
 Pairs and larger sets of `cognicode-core` features were not built either.
-Targets: `cognicode-graph-algos` and `cognicode-graph-wasm` also build for
-`wasm32-unknown-unknown`; `cognicode-core` does not (its dependency `mio` fails
-to compile there), so it is a native-only library.
+Targets: `cognicode-graph-algos` also builds for `wasm32-unknown-unknown`;
+`cognicode-core` does not (its dependency `mio` fails to compile there), so it
+is a native-only library.
 
 ## Toolchain
 
@@ -59,15 +57,14 @@ lower floor was measured, so none is claimed.
 
 ## Examples
 
-There are no `macros` or `graph-wasm` programs under `examples/`, and the one in
+There are no `macros` programs under `examples/`, and the one in
 `core` is a measurement instrument, not a usage example; the runnable material
 for those crates is the documentation tests that `cargo test --doc` executes
 (core: 2 run, macros: 6 are marked `ignore`).
 
 - `cognicode-graph-algos`: `examples/page_rank.rs`, run with `cargo run --example page_rank -p cognicode-graph-algos`
-- `cognicode-core`: `examples/measure_incremental_scanner.rs`, a measurement instrument for the incremental scanner (not a product route), run with `cargo run --example measure_incremental_scanner -p cognicode-core`; `examples/measure_syntax_gaps.rs`, a measurement instrument that reports which source files the bundled grammars cannot read cleanly (not a product route), run with `cargo run --example measure_syntax_gaps -p cognicode-core`
+- `cognicode-core`: `examples/measure_incremental_scanner.rs`, a measurement instrument for the incremental scanner (not a product route), run with `cargo run --example measure_incremental_scanner -p cognicode-core`; `examples/measure_syntax_gaps.rs`, a measurement instrument that reports which source files the bundled grammars cannot read cleanly (not a product route), run with `cargo run --example measure_syntax_gaps -p cognicode-core`; `examples/context_delta_benchmark.rs`, a measurement instrument that measures the bytes and tokens a context delta sends again against a full resend, assuming no provider cache (not a product route), run with `cargo run --example context_delta_benchmark -p cognicode-core`
 - `cognicode-macros`: none yet
-- `cognicode-graph-wasm`: none yet
 
 ## Release and rollback
 
@@ -76,21 +73,20 @@ Publication order follows the dependency graph, dependencies first:
 1. `cognicode-graph-algos`
 2. `cognicode-macros`
 3. `cognicode-core`
-4. `cognicode-graph-wasm`
 
 Procedure, from a clean checkout of `main` at the release commit:
 
 1. Set the version in the root `Cargo.toml`: `[workspace.package]` and the
    three `version =` of the internal entries in `[workspace.dependencies]`,
-   which must equal it (a contract checks this). The four crates inherit it.
+   which must equal it (a contract checks this). The three crates inherit it.
 2. Rehearse the whole release without uploading: `bash
    scripts/distribution/rehearse-sdk-publish.sh`. It runs one
-   `cargo publish --dry-run --locked` that names the four crates (it runs the
-   same `cargo package` build of each tarball that a real publish would), so `core` and
-   `graph-wasm` verify against the packaged copy of `graph-algos` even though it
-   is not yet on the registry. Running the dry-run per crate fails for those two
-   (`no matching package named cognicode-graph-algos`); that is the ordering,
-   not a defect. Fix anything it reports before publishing.
+   `cargo publish --dry-run --locked` that names the three crates (it runs the
+   same `cargo package` build of each tarball that a real publish would), so `core`
+   verifies against the packaged copies of `graph-algos` and `macros` even though
+   they are not yet on the registry. Running the dry-run per crate fails for
+   `core` (`no matching package named cognicode-graph-algos`); that is the
+   ordering, not a defect. Fix anything it reports before publishing.
 3. Check what would stop the upload, read-only: `bash
    scripts/distribution/preflight-sdk-publish.sh`. It prints `READY` or
    `BLOCKED` naming each missing condition (registry credential, a crate name

@@ -18,11 +18,23 @@
 //!   certain that count is. Without a configured tokenizer the count is an
 //!   upper bound that is never called exact.
 //!
-//! ## What the budget measures
+//! ## What the budgets measure
 //!
-//! The text that `--format text` prints, header and trailer included. The
-//! structured answer carries the same items with their evidence fields and
-//! is not measured; the budget says so in `scope`.
+//! Two budgets, two payloads, neither derived from the other. `max_tokens`
+//! bounds the rendered text the way the renderer has always bounded it.
+//! `max_response_bytes` bounds the complete serialized answer, which is the
+//! larger of the two: the same items carry their ids, digests and evidence
+//! fields, and the envelope carries the reports around them.
+//!
+//! A response over its cap is refused with the size it measured. The pack
+//! never answers a request by quietly lowering the caller's own token budget:
+//! an answer with fewer symbols than the caller asked for, under a budget the
+//! caller never named, would be a different answer wearing the old answer's
+//! numbers.
+//!
+//! The default byte cap is measured, not chosen: the instrument that measures
+//! it is `scripts/measure/pack_response_bytes.py`, and the constant below says
+//! what it measured.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -31,7 +43,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::application::context_pack::change::input::ChangeBytes;
+#[cfg(feature = "evidence-kernel")]
+use crate::application::context_pack::change::seed::derive;
+#[cfg(feature = "evidence-kernel")]
+use crate::application::context_pack::delta::{ContextDelta, DeltaInputs};
+#[cfg(feature = "evidence-kernel")]
+use crate::application::context_pack::policy::Detail;
 use crate::application::context_pack::render::{RenderView, render_with_notes};
+use crate::application::context_pack::selection::{focus_digest, focus_terms};
+#[cfg(feature = "evidence-kernel")]
+use crate::application::context_pack::{Adaptive, TokenMeasure};
 use crate::application::context_pack::{
     AdaptiveReport, AmbiguousAnchor, BudgetReport, ContextPackService, ExpansionStatus,
     MeasureKind, Omission, PackItem, PackRequest, Ranked, Relevance, SelectionRequest,
@@ -39,6 +60,8 @@ use crate::application::context_pack::{
 };
 use crate::application::graph_snapshot::source_digest;
 use crate::domain::aggregates::call_graph::CallGraph;
+#[cfg(feature = "evidence-kernel")]
+use crate::domain::value_objects::snapshot_key::ANALYZER_SOURCE_DIGEST;
 use crate::infrastructure::graph::analytics::ranking_stats::RankingStatsCache;
 use crate::infrastructure::semantic::TreeSitterDeclarations;
 use crate::interface::coverage::{
@@ -46,16 +69,32 @@ use crate::interface::coverage::{
 };
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, graph_basis};
-use crate::interface::project_graph::{ProjectGraph, service_with_graph};
+use crate::interface::project_graph::ProjectGraph;
 
 use self::adaptive::{adaptive_of, token_scope_of};
 pub use self::change::ChangeReport;
 use self::change::{ChangePack, build as build_change, pending_of, read_change, scope_of};
+#[cfg(feature = "evidence-kernel")]
+pub use self::delta::GoalDelta;
+#[cfg(feature = "evidence-kernel")]
+use self::delta::build as build_delta;
 pub use self::navigation::{AdvisoryGap, ItemReach, PackNavigation, StopAdvisory};
 use self::navigation::{OpenGaps, navigation_of};
 
 /// The budget a pack gets when the caller names none.
 pub const DEFAULT_MAX_TOKENS: u64 = 2000;
+
+/// Maximum serialized size of a goal-pack response when the caller names none.
+///
+/// The default is measured, not guessed. `scripts/measure/pack_response_bytes.py`
+/// measures the complete serialized answer over the repo's own fixtures and
+/// over the source tree of the core crate: the envelope alone costs about
+/// 3.5 KB, an ordinary default request costs about 13 KB, and the largest
+/// default request measured is 67,006 bytes — the answer to a name that 354
+/// symbols declare, where the ambiguity report carries one absolute-path id
+/// per homonym. 128 KiB is the smallest power of two that holds that
+/// measurement; 64 KiB does not.
+pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 131_072;
 
 /// The largest budget a caller can ask for.
 pub const MAX_TOKENS_LIMIT: u64 = 200_000;
@@ -76,6 +115,12 @@ pub struct PackInput {
     /// answer names. Defaults to 2000.
     #[serde(default)]
     pub max_tokens: Option<u64>,
+    /// Maximum bytes of the complete serialized structured answer. Defaults
+    /// to 131072. A pack that cannot fit is refused with the size it measured;
+    /// the answer is never shrunk to fit a cap the selection was not asked to
+    /// meet.
+    #[serde(default)]
+    pub max_response_bytes: Option<usize>,
     /// The tokenizer to count with. Only `lexical-v1` is shipped and its
     /// count is exact for itself; without it the count is a declared upper
     /// bound, never an exact count.
@@ -129,6 +174,33 @@ pub struct PackInput {
     /// on how far it got, so it is not reproducible.
     #[serde(default)]
     pub time_ms: Option<u64>,
+    /// The context delta of a previous turn: the state the session holds.
+    /// Passed back with the change it is about, the goal answers with only
+    /// what changed: the items that still hold are not sent again, the ones
+    /// that changed travel with the reason of the change, and the ones that
+    /// are gone are named so the session forgets them. The state is the one
+    /// the previous answer published in `delta.state`, and it holds no
+    /// prompt and no path outside the request's scope.
+    #[cfg(feature = "evidence-kernel")]
+    #[serde(default)]
+    pub delta: Option<ContextDelta>,
+    /// The session that owns the delta. It must be the session the state
+    /// was written for: a delta is never used across sessions.
+    #[cfg(feature = "evidence-kernel")]
+    #[serde(default)]
+    pub delta_session: Option<String>,
+}
+
+/// Measured boundary for the complete structured response.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+pub struct ResponseBudgetReport {
+    /// The limit this answer was measured against, in bytes.
+    pub limit_bytes: usize,
+    /// The size of the complete serialized answer, including this report.
+    pub used_bytes: usize,
+    /// What was measured: `serialized_goal_pack` is the structured answer,
+    /// never the rendered text the `budget` report counts.
+    pub scope: String,
 }
 
 /// How much of the candidate list a page delivered.
@@ -264,6 +336,8 @@ pub struct GoalPack {
     pub semantic_coverage: SemanticCoverage,
     /// The budget and what the rendered text costs.
     pub budget: BudgetReport,
+    /// The byte limit and measured size of this complete serialized response.
+    pub response_budget: ResponseBudgetReport,
     /// The snapshot the pack is frozen on.
     pub snapshot: SnapshotInfo,
     /// The way on: what expanding each delivered symbol reaches, and an
@@ -285,6 +359,18 @@ pub struct GoalPack {
     /// means. Present only when `mode` was passed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adaptive: Option<AdaptiveReport>,
+    /// The delta of the pack the session holds: what changed since it, with
+    /// the state the session holds now. Present only when the request
+    /// carried a `delta`.
+    #[cfg(feature = "evidence-kernel")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta: Option<GoalDelta>,
+    /// The state the session holds after this pack: the context delta to
+    /// pass back to get only what changed. Present when the request named a
+    /// `delta_session`, so the caller can hold it.
+    #[cfg(feature = "evidence-kernel")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<ContextDelta>,
 }
 
 /// The ranker of the product.
@@ -359,8 +445,9 @@ fn snapshot_of(built: &ProjectGraph) -> Result<SnapshotView, String> {
 pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack, String> {
     let GoalEnvironment {
         workspace,
-        cache_root,
         session,
+        cancellation,
+        ..
     } = *environment;
     let intent = input
         .intent
@@ -368,7 +455,7 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         .map(str::trim)
         .filter(|text| !text.is_empty());
     let scope = scope_of(input)?;
-    let adaptive = adaptive_of(input, scope.is_some())?;
+    let adaptive = adaptive_of(input, scope.is_some(), cancellation.cloned())?;
     if scope.is_none() && input.symbols.is_empty() && intent.is_none() {
         return Err(
             "a pack needs at least one symbol, an intent or a change scope: pass `symbols`, \
@@ -404,11 +491,8 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         (None, None) => String::new(),
     };
 
-    let built = match session {
-        Some(session) => session.project_graph(workspace, cache_root)?,
-        None => service_with_graph(workspace, cache_root)?.1,
-    };
-    let snapshot = snapshot_of(&built)?;
+    let built = environment.graph()?;
+    let snapshot = snapshot_of(&built.graph)?;
     let one_call = RankingStatsCache::default();
     let relevance = IdfRelevance {
         graph: &snapshot.graph,
@@ -425,7 +509,34 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         measure: measure.as_ref(),
         token_scope: &token_scope,
     };
-    let coverage = CoverageInfo::of(&built.coverage);
+    #[cfg(feature = "evidence-kernel")]
+    if let Some(base) = &input.delta {
+        return pack_delta(
+            &service,
+            &snapshot,
+            base,
+            input,
+            intent,
+            adaptive.as_ref(),
+            measure.as_ref(),
+            change.as_ref(),
+            max_tokens,
+            workspace,
+            &built.graph,
+        );
+    }
+    #[cfg(feature = "evidence-kernel")]
+    let turn_inputs = input.delta_session.as_ref().map(|session| {
+        inputs_of(
+            session,
+            input,
+            intent,
+            adaptive.as_ref(),
+            measure.as_ref(),
+            &snapshot,
+        )
+    });
+    let coverage = CoverageInfo::of(&built.graph.coverage);
     let pending = pending_of(&coverage.pending_references);
     let (built_pack, change_report) = match (&scope, &change) {
         (Some(scope), Some(change)) => {
@@ -457,6 +568,8 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         }
     };
 
+    #[cfg(feature = "evidence-kernel")]
+    let state = turn_inputs.map(|inputs| ContextDelta::from_items(&inputs, &built_pack.items));
     let coverage = PackCoverage::bounded(coverage);
     let change_partial = change_report.as_ref().is_some_and(ChangeReport::is_partial);
     let walk_unfinished = built_pack
@@ -561,10 +674,187 @@ pub fn pack(environment: &GoalEnvironment, input: &PackInput) -> Result<GoalPack
         items: built_pack.items,
         navigation,
         coverage,
-        basis: graph_basis(workspace, &built),
+        basis: graph_basis(workspace, &built.graph),
         change: change_report,
         adaptive: built_pack.adaptive,
+        response_budget: ResponseBudgetReport {
+            limit_bytes: input
+                .max_response_bytes
+                .unwrap_or(DEFAULT_MAX_RESPONSE_BYTES),
+            used_bytes: 0,
+            scope: "serialized_goal_pack".to_string(),
+        },
+        #[cfg(feature = "evidence-kernel")]
+        delta: None,
+        #[cfg(feature = "evidence-kernel")]
+        state,
     })
+}
+
+/// The answer of a pack that carries a delta: what changed since the pack
+/// the session holds.
+///
+/// The pack is not built again: the session holds what it was given, and
+/// the delta says which of those items still hold, which travel again and
+/// which are gone. The items that travel are read from the tree as it is
+/// now, and only the files the change touched are read.
+#[cfg(feature = "evidence-kernel")]
+#[allow(clippy::too_many_arguments)]
+fn pack_delta(
+    service: &ContextPackService<'_>,
+    snapshot: &SnapshotView,
+    base: &ContextDelta,
+    input: &PackInput,
+    intent: Option<&str>,
+    adaptive: Option<&Adaptive>,
+    measure: &dyn TokenMeasure,
+    change: Option<&ChangeBytes>,
+    max_tokens: u64,
+    workspace: &Path,
+    built: &ProjectGraph,
+) -> Result<GoalPack, String> {
+    let Some(change) = change else {
+        return Err(
+            "a delta answers the change it is about: pass `change_scope` with it.".to_string(),
+        );
+    };
+    let seed = derive(change, snapshot, service.declarations);
+    let session = input
+        .delta_session
+        .clone()
+        .unwrap_or_else(|| base.session.clone());
+    let head = inputs_of(&session, input, intent, adaptive, measure, snapshot);
+    let (report, items) = build_delta(service, base, &head, &seed, &focus_terms(intent))?;
+    let used = measure.measure(&report.text);
+    let verified = used.kind.bounds_the_real_count() && used.tokens <= max_tokens;
+    let coverage = CoverageInfo::of(&built.coverage);
+    let navigation = navigation_of(
+        &items,
+        &snapshot.graph,
+        &OpenGaps {
+            remaining: 0,
+            refused: 0,
+            ambiguous: 0,
+            unresolved: 0,
+            change_partial: !report.notes.is_empty(),
+            walk_unfinished: false,
+            graph_status: coverage.status.clone(),
+            graph_pending: coverage.pending_references.len(),
+        },
+    );
+    Ok(GoalPack {
+        summary: report.summary.clone(),
+        schema_version: "cognicode.goal.pack/v1".to_string(),
+        goal: "pack".to_string(),
+        status: report.status.clone(),
+        selection: SelectionReport {
+            delivered: items.len(),
+            candidates: report.state.items.len(),
+            partial: !report.notes.is_empty(),
+            retrieval: "the read scope of the session, resolved against the facts the change \
+                        holds"
+                .to_string(),
+        },
+        semantic_coverage: SemanticCoverage {
+            assessed: false,
+            note: "nothing assessed whether the items of the session are everything relevant; \
+                   the delta says what changed for the items the session holds"
+                .to_string(),
+        },
+        snapshot: SnapshotInfo {
+            digest: snapshot.digest.clone(),
+            files: snapshot.files.len(),
+        },
+        omissions: Vec::new(),
+        omitted: 0,
+        remaining: 0,
+        refused: 0,
+        offset: 0,
+        truncated: false,
+        truncation_reason: None,
+        continuation_token: None,
+        ambiguities: Vec::new(),
+        unresolved: Vec::new(),
+        budget: BudgetReport {
+            limit: max_tokens,
+            used,
+            scope: "rendered_text".to_string(),
+            verified,
+        },
+        items,
+        navigation,
+        coverage: PackCoverage::bounded(coverage),
+        basis: graph_basis(workspace, built),
+        change: None,
+        adaptive: None,
+        response_budget: ResponseBudgetReport {
+            limit_bytes: input
+                .max_response_bytes
+                .unwrap_or(DEFAULT_MAX_RESPONSE_BYTES),
+            used_bytes: 0,
+            scope: "serialized_goal_pack".to_string(),
+        },
+        delta: Some(report),
+        state: None,
+    })
+}
+
+/// The inputs of a turn: the session, the request and the digests of
+/// everything the turn depends on.
+///
+/// The same shape describes the turn that holds a pack and the turn that
+/// asks for a delta: a delta is the difference between two of them.
+#[cfg(feature = "evidence-kernel")]
+fn inputs_of(
+    session: &str,
+    input: &PackInput,
+    intent: Option<&str>,
+    adaptive: Option<&Adaptive>,
+    measure: &dyn TokenMeasure,
+    snapshot: &SnapshotView,
+) -> DeltaInputs {
+    DeltaInputs {
+        session: session.to_string(),
+        anchors: input.symbols.clone(),
+        snapshot: snapshot.digest.clone(),
+        analyzer: ANALYZER_SOURCE_DIGEST.to_string(),
+        measure: measure_label(&measure.measure("").kind),
+        policy: policy_of(adaptive),
+        focus: focus_digest(intent),
+        detail: detail_of(input, adaptive),
+    }
+}
+
+/// The identity of the expansion policy a turn was built with.
+///
+/// The policy decides how much of each symbol is shown, so a pack built
+/// under another policy shows other things: the delta compares the two and
+/// invalidates what the policy shaped.
+#[cfg(feature = "evidence-kernel")]
+fn policy_of(adaptive: Option<&Adaptive>) -> String {
+    match adaptive {
+        Some(adaptive) => format!(
+            "{}:{}:{}",
+            adaptive.policy.version,
+            adaptive.policy.mode.map_or("custom", |mode| mode.code()),
+            adaptive
+                .policy
+                .detail_override
+                .map_or("auto", |detail| detail.code())
+        ),
+        None => format!("{}:plain", crate::application::context_pack::POLICY_VERSION),
+    }
+}
+
+/// The level an item is shown at when no other level was planned.
+#[cfg(feature = "evidence-kernel")]
+fn detail_of(input: &PackInput, adaptive: Option<&Adaptive>) -> Detail {
+    match input.detail.as_deref() {
+        Some(word) => word.parse().unwrap_or(Detail::Signature),
+        None => adaptive
+            .and_then(|adaptive| adaptive.policy.detail_override)
+            .unwrap_or(Detail::Signature),
+    }
 }
 
 /// Whether the walk of the graph did what it was asked: it went all the way,
@@ -586,9 +876,34 @@ fn measure_label(kind: &MeasureKind) -> String {
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
     let input: PackInput = serde_json::from_value(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `pack` are not valid: {error}"))?;
+    let limit = input
+        .max_response_bytes
+        .unwrap_or(DEFAULT_MAX_RESPONSE_BYTES);
     let answer = pack(ctx, &input)?;
-    serde_json::to_value(answer)
-        .map_err(|error| format!("the answer of the goal `pack` is not serialisable: {error}"))
+    let value = serde_json::to_value(answer)
+        .map_err(|error| format!("the answer of the goal `pack` is not serialisable: {error}"))?;
+    bounded_response(value, limit)
+}
+
+/// The answer bounded by its own measured size.
+///
+/// `used_bytes` is part of the payload it measures, so the size is written
+/// and re-measured until the number describes the bytes it lives in.
+fn bounded_response(mut value: Value, limit: usize) -> Result<Value, String> {
+    loop {
+        let serialized = serde_json::to_vec(&value).map_err(|error| error.to_string())?;
+        let used = serialized.len();
+        if value["response_budget"]["used_bytes"].as_u64() == Some(used as u64) {
+            if used > limit {
+                return Err(format!(
+                    "the pack response is {used} bytes, over its max_response_bytes of {limit}: \
+                     raise `max_response_bytes` or lower `max_tokens`; no response is returned"
+                ));
+            }
+            return Ok(value);
+        }
+        value["response_budget"]["used_bytes"] = Value::from(used);
+    }
 }
 
 /// The answer of the goal `pack` as text.
@@ -598,6 +913,11 @@ pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
 pub fn render(answer: &Value) -> String {
     let pack: GoalPack = serde_json::from_value(answer.clone())
         .expect("the answer of the goal `pack` is the answer its own type describes");
+    #[cfg(feature = "evidence-kernel")]
+    if let Some(delta) = &pack.delta {
+        // The text of a delta is the text the budget was measured on.
+        return delta.text.clone();
+    }
     let notes: Vec<String> = pack
         .adaptive
         .iter()
@@ -616,13 +936,17 @@ pub fn render(answer: &Value) -> String {
     )
 }
 
-mod adaptive;
-mod change;
-mod navigation;
+pub mod adaptive;
+pub mod change;
+#[cfg(feature = "evidence-kernel")]
+mod delta;
+pub mod navigation;
 
 #[cfg(test)]
 mod change_tests;
+#[cfg(all(test, feature = "evidence-kernel"))]
+mod delta_tests;
 #[cfg(test)]
 mod navigation_tests;
 #[cfg(test)]
-mod tests;
+pub mod tests;

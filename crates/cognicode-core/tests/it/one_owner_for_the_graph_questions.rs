@@ -38,7 +38,7 @@ use cognicode_core::domain::aggregates::Symbol;
 use cognicode_core::domain::aggregates::call_graph::CallGraph;
 use cognicode_core::domain::value_objects::{DependencyType, Location, SymbolKind};
 
-use crate::source_scan::{declares_word, rust_sources};
+use crate::source_scan::{declares_word, rust_sources, source_of};
 
 /// The surfaces that ask the graph questions, and the owner calls each of
 /// them owes.
@@ -48,7 +48,7 @@ use crate::source_scan::{declares_word, rust_sources};
 /// paths on their own, and a copy of the question is a copy of the answer
 /// — one that ordered the list by the number of callers alone, and so
 /// published a different list on every run.
-const SURFACES: [(&str, &[&str]); 5] = [
+const SURFACES: [(&str, &[&str]); 7] = [
     (
         "crates/cognicode-cli/src/cli/commands.rs",
         &[
@@ -61,6 +61,10 @@ const SURFACES: [(&str, &[&str]); 5] = [
         ],
     ),
     (
+        "crates/cognicode-cli/src/cli/graph_cmd.rs",
+        &["AnalysisService::graph_query"],
+    ),
+    (
         "crates/cognicode-core/src/interface/mcp/handlers/mod.rs",
         &[
             "hot_paths",
@@ -70,6 +74,10 @@ const SURFACES: [(&str, &[&str]); 5] = [
             "mermaid_diagram",
             "resolve_symbol",
         ],
+    ),
+    (
+        "crates/cognicode-core/src/interface/mcp/handlers/graph_query_handlers.rs",
+        &["AnalysisService::graph_query"],
     ),
     (
         "crates/cognicode-core/src/interface/mcp/handlers/aix_handlers.rs",
@@ -342,4 +350,47 @@ fn the_hierarchy_walks_the_side_it_is_asked_about() {
         vec!["middle", "caller"],
         "two hops up from the leaf reach the caller: {deeper_names:?}"
     );
+}
+
+/// The traversal a question walks has ONE owner, and the surfaces are
+/// adapters over it.
+///
+/// The walk — the seeds the question names, the window the page is and the
+/// limits it ran under — used to live in the MCP handler. A CLI that
+/// published the same question would have had to copy it, and a copy of
+/// the walk is a second answer to the same question: the two surfaces
+/// would drift the first time one of them was changed.
+///
+/// The owner is the application use case now: it walks the graph, and the
+/// interface and the CLI ask it.
+#[test]
+fn the_traversal_has_one_owner_and_the_surfaces_are_adapters() {
+    let owner = source_of("crates/cognicode-core/src/application/services/graph_query.rs");
+    let interface =
+        source_of("crates/cognicode-core/src/interface/mcp/handlers/graph_query_handlers.rs");
+    let cli = source_of("crates/cognicode-cli/src/cli/graph_cmd.rs");
+
+    for token in ["page_item", "seeds_of", "extract_keywords"] {
+        assert!(
+            declares_word(&owner, token),
+            "the owner declares `{token}`: the traversal is its business"
+        );
+        assert!(
+            !declares_word(&interface, token),
+            "the interface declares `{token}`: a copy of the walk is a second \
+             answer to the same question"
+        );
+        assert!(
+            !declares_word(&cli, token),
+            "the CLI declares `{token}`: the CLI asks the owner, it does not \
+             walk the graph on its own"
+        );
+    }
+
+    for (surface, content) in [("the MCP", &interface), ("the CLI", &cli)] {
+        assert!(
+            declares_word(content, "AnalysisService::graph_query"),
+            "{surface} asks the owner for the traversal"
+        );
+    }
 }

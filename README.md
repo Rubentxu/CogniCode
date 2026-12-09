@@ -17,7 +17,7 @@ languages out of the box — 20 with full acceptance evidence, 11 experimental.
 
 ## Features
 
-- **95 MCP tools** — 78 tools and the 17 goals that answer them: call graphs, impact analysis, fuzzy symbol search, safe refactoring, complexity metrics, and more
+- **96 MCP tools** — 78 tools and the 18 goals that answer them: call graphs, impact analysis, fuzzy symbol search, safe refactoring, complexity metrics, and more
 - **31 languages** — 20 `supported` (Rust, Python, TypeScript, JavaScript, Java, Go, C, C++, C#, Ruby, PHP, Swift, Scala, Haskell, Lua, Bash, JSON, YAML, Kotlin, Groovy) and 11 `experimental`, all via Tree-sitter. The exact split, with per-language evidence, lives in [`product/languages.json`](product/languages.json)
 - **3 graph strategies** — `full`, `lightweight`, `on_demand`
 - **Persistent graph cache** — RedbGraphStore survives across sessions (embedded `redb` database)
@@ -139,7 +139,7 @@ Add CogniCode as an MCP server in your AI client configuration:
 
 ## MCP Tools
 
-CogniCode ships **95 MCP tools**: 78 tools and the 17 goals that answer them.
+CogniCode ships **96 MCP tools**: 78 tools and the 18 goals that answer them.
 The tables below are a **curated selection**,
 grouped by the capability a reader is most likely to care about — not the full
 surface. The authoritative list, generated from the code and checked in CI, is
@@ -219,6 +219,7 @@ cognicode index symbol-code <file> <line> <col>
 cognicode graph full [--rebuild] [path]
 cognicode graph hot-paths [-n 10] [path]
 cognicode graph trace-path <from> <to> [path]
+cognicode graph query <question> [path]
 cognicode graph mermaid [path] [--format svg|txt]
 cognicode graph complexity [path]
 cognicode graph impact <symbol> [path]
@@ -344,9 +345,8 @@ CogniCode follows **Domain-Driven Design** with Clean Architecture and 4 bounded
 | `cognicode-sandbox` | Automated scenario testing and benchmarking |
 | `cognicode-graph-algos` | SDK library: dependency-free graph algorithms |
 | `cognicode-macros` | SDK library: procedural macros used by the domain types |
-| `cognicode-graph-wasm` | SDK library: WebAssembly bindings for the graph algorithms |
 
-The `cognicode-core`, `cognicode-graph-algos`, `cognicode-macros` and `cognicode-graph-wasm` crates are the SDK surface. They are published on crates.io; see [Consuming the SDK](docs/distribution/INSTALL.md#consuming-the-sdk) for the exact commands.
+The `cognicode-core`, `cognicode-graph-algos` and `cognicode-macros` crates are the SDK surface. They are published on crates.io; see [Consuming the SDK](docs/distribution/INSTALL.md#consuming-the-sdk) for the exact commands. `cognicode-graph-wasm` left this workspace (CGH-212.05.01): it is published from cognicode-explorer, and the versions already on crates.io are unaffected.
 
 ## Binaries
 
@@ -360,6 +360,7 @@ Only `cogh`, `cognicode` and `cognicode-mcp` are published as release assets. Ev
 | `cognicode-release` | `cognicode-cli` | no (release tooling) |
 | `cognicode-mcp-server` | `cognicode-mcp` | no (`src/server.rs`) |
 | `mcp-client` | `cognicode-mcp` | no (test client) |
+| `dump_output_contracts` | `cognicode-mcp` | no (derives the published tool contracts) |
 | `sandbox-orchestrator` | `cognicode-sandbox` | no (scenario runner) |
 | `cognicode-control-plane`, `explorer-api`, `explorer-mcp` | [Rubentxu/cognicode-explorer](https://github.com/Rubentxu/cognicode-explorer) | no (Explorer, see [handoff](docs/distribution/EXPLORER_HANDOFF.md)) |
 
@@ -388,8 +389,10 @@ full in [`SECURITY.md`](SECURITY.md):
 
 - **The analysed repository is data, not instructions.** Files, comments and
   tool results are never treated as commands.
-- **Read-only mode.** Start the server with `--read-only` to hide the mutating
-  tools from `tools/list` and reject them.
+- **Read-only by default.** The server starts read-only: the mutating tools
+  are hidden from `tools/list` and refused when they are called. `--read-only`
+  says what the default already says; start the server with `--allow-write`
+  to let the mutating tools run.
 - **No telemetry by default.** `COGNICODE_TELEMETRY=1` opts in to metric
   export; no source code is sent. `COGNICODE_LINK_TRACE=<file>` opts in to a
   local record of tool calls; it can hold paths and symbol names, so treat the
@@ -507,7 +510,7 @@ safe rename refactoring, complexity audits, execution path tracing**, and more.
   knowledge), the offline `dependencies` and `advisories` goals (Cargo
   inventory, CycloneDX SBOM comparison, pinned OSV feed), typed bounded graph
   queries, candidate-based symbol search, per-file read scopes and detector
-  submission for library callers (95 MCP tools, 17 of them goals). The binary
+  submission for library callers (96 MCP tools, 18 of them goals). The binary
   assets are generated with the release factory from the same tree. The four
   SDK library crates remain published on crates.io at `0.103.1`; they are
   published at `0.107.0` by the SDK release procedure, a separate operation

@@ -1,0 +1,165 @@
+text_search — salidas crudas de las dos rondas (2026-11-22, host PORTATIL)
+comando: SEARCH_BACKEND=<backend> cargo bench -p cognicode-core --bench text_search -- /tmp/dtl/CGH-156/corpus/crates /tmp/dtl/CGH-156/corpus/docs
+
+== round 1 backend trigram start 2026-11-22T00:59:01+01:00
+== round 1 backend trigram start 2026-11-22T01:02:46+01:00
+== round 1 backend trigram end 2026-11-22T01:04:44+01:00
+== round 1 backend tantivy start 2026-11-22T01:04:44+01:00
+== round 1 backend tantivy end 2026-11-22T01:07:17+01:00
+== round 2 backend trigram start 2026-11-22T01:07:17+01:00
+== round 2 backend trigram end 2026-11-22T01:09:50+01:00
+== round 2 backend tantivy start 2026-11-22T01:09:50+01:00
+== round 2 backend tantivy end 2026-11-22T01:12:59+01:00
+done 2026-11-22T01:12:59+01:00
+
+################ trigram-1 ################
+    Finished `bench` profile [optimized] target(s) in 0.19s
+     Running benches/text_search.rs (target/release/deps/text_search-493b66955b8ea432)
+text_search: backend=Trigram runs=3 queries/class=20 max_results=100 load at start: 0.97 3.80 4.12
+
+== corpus /tmp/dtl/CGH-156/corpus/crates: 1471 files, 18.1 MiB
+  cold                   0.3-0.3       s (runs: [0.307, 0.323, 0.33]), 1471 files indexed, heap retained 16.0 MiB = 11384 B/file, rss retained 16.4 MiB
+  class             queries          plain p50 us          plain p95 us          indexed p50 us        indexed p95 us   index: used / skipped / candidates / read-now (per query)
+  lit rare               20     82246.5-90508.3       94023.5-130417.1        41102.8-47056.7       49087.6-99610.3     60/60 / 1437 / 34 / 0
+  lit rare ci            20     98496.1-108458.4     112455.8-209407.0        43052.2-47702.0       51222.2-99343.1     60/60 / 1413 / 28 / 0
+  lit mid                20     79849.7-86306.4       84405.0-126969.8        46245.7-54992.9       57604.2-86808.3     60/60 / 1049 / 83 / 0
+  regex prefix           20     73247.4-80105.1       75083.7-175494.0        45536.5-56946.5       53649.4-87538.0     60/60 / 1316 / 107 / 0
+  lit common             20     39897.7-43598.2       43715.8-49349.3         40880.1-50084.6       53573.8-76405.3     60/60 / 42 / 27 / 0
+  regex alt              20     72690.0-79624.3       74131.6-135432.8        50315.8-76529.9       56389.9-137299.5    60/60 / 1395 / 76 / 0
+  regex suffix           20     51638.3-58886.5       66345.4-81269.8         43625.6-69931.7       51672.1-99467.6     60/60 / 302 / 51 / 0
+  regex open             20     37904.5-41907.3       40458.8-46234.8         39381.8-56127.6       42213.5-87096.8     0/60 / 0 / 0 / 0  [the pattern has no literal of at least 3 bytes that every match must start or end with]
+  lit short              20     37312.1-42732.7       49462.8-54541.4         39733.2-58340.0       51010.9-94414.3     0/60 / 0 / 0 / 0  [the pattern is shorter than 3 bytes]
+  miss                   20     74539.5-81813.7       78383.7-117101.8        42200.2-60726.4       44926.2-98294.1     60/60 / 1471 / 0 / 0
+  one file changed (search only, 60 samples): plain p50 85573 p95 99438 us; indexed p50 44330 p95 50671 us
+  one file changed, re-indexed (search and reindex, 3 samples): indexed p50 112365 p95 122585 us
+
+== corpus /tmp/dtl/CGH-156/corpus/docs: 141 files, 3.4 MiB
+  cold                   0.0-0.0       s (runs: [0.031, 0.03, 0.031]), 140 files indexed, heap retained 2.6 MiB = 19506 B/file, rss retained 0.0 MiB
+  class             queries          plain p50 us          plain p95 us          indexed p50 us        indexed p95 us   index: used / skipped / candidates / read-now (per query)
+  lit rare               20     11869.0-13699.3       13232.1-16710.9         10500.8-11366.2       12153.6-13283.0     60/60 / 122 / 18 / 1
+  lit rare ci            20     21117.0-22890.7       23114.4-24908.3         17728.5-19083.9       20597.1-21518.6     60/60 / 121 / 15 / 1
+  lit mid                20     12028.9-12347.5       13011.0-15230.4         10302.4-11710.9       11068.4-13405.7     60/60 / 110 / 26 / 1
+  regex prefix           20     10515.7-10965.1       11927.5-13308.1          9252.9-10634.4        9776.7-11684.9     60/60 / 110 / 26 / 1
+  lit common             20     10837.1-13333.7       11909.9-23463.6          9854.2-12098.9       12690.4-39468.4     60/60 / 29 / 31 / 1
+  regex alt              20     10460.0-22074.8       12058.8-24246.0          9794.0-14810.0       10485.4-23767.4     60/60 / 106 / 34 / 1
+  regex suffix           20     13748.0-17593.2       16267.8-44541.7         11495.3-15186.2       12080.1-26607.5     60/60 / 114 / 7 / 1
+  regex open             20      5774.9-7519.8         6636.5-18558.6          5641.2-7887.0         6282.9-13170.8     0/60 / 0 / 0 / 0  [the pattern has no literal of at least 3 bytes that every match must start or end with]
+  lit short              20      9947.6-12039.2       11312.1-35915.6          9720.4-11417.5       11764.6-23733.2     0/60 / 0 / 0 / 0  [the pattern is shorter than 3 bytes]
+  miss                   20     10307.5-13881.6       12447.0-32137.1          8453.1-11151.9        9093.0-19574.4     60/60 / 140 / 0 / 1
+  one file changed (search only, 60 samples): plain p50 12639 p95 13713 us; indexed p50 10815 p95 11290 us
+  one file changed, re-indexed (search and reindex, 3 samples): indexed p50 29752 p95 66081 us
+
+################ tantivy-1 ################
+    Finished `bench` profile [optimized] target(s) in 0.27s
+     Running benches/text_search.rs (target/release/deps/text_search-493b66955b8ea432)
+text_search: backend=Tantivy runs=3 queries/class=20 max_results=100 load at start: 1.82 3.19 3.86
+
+== corpus /tmp/dtl/CGH-156/corpus/crates: 1471 files, 18.1 MiB
+  cold                   0.5-1.2       s (runs: [0.553, 1.205, 0.534]), 1471 files indexed, heap retained 2.8 MiB = 1973 B/file, rss retained 14.5 MiB
+  index on disk    2.2 MiB (the footprint an index on disk has to keep)
+  class             queries          plain p50 us          plain p95 us          indexed p50 us        indexed p95 us   index: used / skipped / candidates / read-now (per query)
+  lit rare               20     83148.2-110677.3      97892.0-132317.2        54750.4-126611.9      81048.0-159822.2    60/60 / 1437 / 34 / 0
+  lit rare ci            20    100847.6-130500.9     118952.5-158809.9        54223.2-129180.0      85836.2-174244.7    60/60 / 1413 / 28 / 0
+  lit mid                20     78009.0-109667.7      85750.9-155589.2        58840.8-161664.1      96892.8-227020.3    60/60 / 1049 / 83 / 0
+  regex prefix           20     72364.4-103421.4      75329.5-210329.0        61528.8-164806.5      90865.6-251630.6    60/60 / 1316 / 107 / 0
+  lit common             20     41988.2-58157.2       46239.9-72709.7         45120.3-109180.7      49955.4-120187.0    60/60 / 42 / 27 / 0
+  regex alt              20     76930.4-111109.0      91695.9-208794.9        55549.8-134666.4      67039.1-170590.8    60/60 / 1395 / 76 / 0
+  regex suffix           20     61516.1-67102.8       98911.6-120848.3        50246.8-109954.7      62417.8-140196.9    60/60 / 302 / 51 / 0
+  regex open             20     42129.7-49519.8       66809.1-163611.9        42990.8-89410.5       48344.3-100471.0    0/60 / 0 / 0 / 0  [the pattern has no literal of at least 3 bytes that every match must start or end with]
+  lit short              20     44654.6-51275.6       63673.8-163546.0        43255.5-89709.0       60827.3-121595.4    0/60 / 0 / 0 / 0  [the pattern is shorter than 3 bytes]
+  miss                   20     82935.0-96146.5      125484.1-155371.5        45934.3-96539.5       53393.9-105459.7    60/60 / 1471 / 0 / 0
+  one file changed (search only, 60 samples): plain p50 107413 p95 228393 us; indexed p50 64259 p95 167530 us
+  one file changed, re-indexed (search and reindex, 3 samples): indexed p50 145538 p95 154630 us
+
+== corpus /tmp/dtl/CGH-156/corpus/docs: 141 files, 3.4 MiB
+  cold                   0.1-0.1       s (runs: [0.072, 0.071, 0.15]), 140 files indexed, heap retained 2.4 MiB = 17976 B/file, rss retained 12.2 MiB
+  index on disk    0.4 MiB (the footprint an index on disk has to keep)
+  class             queries          plain p50 us          plain p95 us          indexed p50 us        indexed p95 us   index: used / skipped / candidates / read-now (per query)
+  lit rare               20     12008.3-13163.4       14133.8-14894.6         11229.7-16150.6       14704.7-33179.1     60/60 / 122 / 18 / 1
+  lit rare ci            20     22042.5-23825.5       24121.7-24973.0         18429.2-26648.4       20349.7-52878.5     60/60 / 121 / 15 / 1
+  lit mid                20     11945.1-13421.3       13540.5-15020.1         11408.3-14692.8       12528.4-20282.6     60/60 / 110 / 26 / 1
+  regex prefix           20     10672.8-11924.5       11911.5-12797.7          9775.2-13735.6       11515.1-21854.3     60/60 / 110 / 26 / 1
+  lit common             20     10656.9-12519.7       11726.5-13848.1         10845.4-16322.4       12639.0-19579.8     60/60 / 29 / 31 / 1
+  regex alt              20     10440.3-13855.6       11173.0-14754.3         10733.6-16188.5       12171.0-21253.3     60/60 / 106 / 34 / 1
+  regex suffix           20     14359.2-19095.4       16382.3-34634.6         12210.8-17656.6       14219.1-22520.0     60/60 / 114 / 7 / 1
+  regex open             20      5729.5-8020.5         7189.9-14985.1          6055.3-8859.6         7181.3-10513.4     0/60 / 0 / 0 / 0  [the pattern has no literal of at least 3 bytes that every match must start or end with]
+  lit short              20     10296.9-13815.8       12630.2-28492.3          9917.6-14359.0       12689.0-18753.3     0/60 / 0 / 0 / 0  [the pattern is shorter than 3 bytes]
+  miss                   20     10595.9-14250.2       12137.1-29711.8          9118.7-13153.7       10587.6-17205.7     60/60 / 140 / 0 / 1
+  one file changed (search only, 60 samples): plain p50 28412 p95 48661 us; indexed p50 29557 p95 66750 us
+  one file changed, re-indexed (search and reindex, 3 samples): indexed p50 84965 p95 109573 us
+
+################ trigram-2 ################
+    Finished `bench` profile [optimized] target(s) in 0.56s
+     Running benches/text_search.rs (target/release/deps/text_search-493b66955b8ea432)
+text_search: backend=Trigram runs=3 queries/class=20 max_results=100 load at start: 3.38 3.72 3.98
+
+== corpus /tmp/dtl/CGH-156/corpus/crates: 1471 files, 18.1 MiB
+  cold                   0.3-0.5       s (runs: [0.34, 0.336, 0.48]), 1471 files indexed, heap retained 16.0 MiB = 11384 B/file, rss retained 16.5 MiB
+  class             queries          plain p50 us          plain p95 us          indexed p50 us        indexed p95 us   index: used / skipped / candidates / read-now (per query)
+  lit rare               20     87672.4-100608.3      99202.7-128730.8        46190.9-53129.6       54557.4-61252.5     60/60 / 1437 / 34 / 0
+  lit rare ci            20    105667.3-121364.9     117636.5-175968.3        47065.4-53680.2       58171.6-64447.4     60/60 / 1413 / 28 / 0
+  lit mid                20     83897.1-102186.7      98066.8-112880.1        51149.1-74331.2       62827.9-100828.4    60/60 / 1049 / 83 / 0
+  regex prefix           20     78454.4-94856.8       86011.9-103716.5        52139.1-74500.7       60378.9-103017.8    60/60 / 1316 / 107 / 0
+  lit common             20     44183.7-49699.3       49239.5-55858.3         44050.5-75763.2       63682.0-132397.2    60/60 / 42 / 27 / 0
+  regex alt              20     80876.6-93352.1       92093.9-111729.8        61615.6-143001.4     143507.7-182735.2    60/60 / 1395 / 76 / 0
+  regex suffix           20     58615.7-62477.5       73701.8-79429.2         53060.2-125834.5      78407.5-173705.9    60/60 / 302 / 51 / 0
+  regex open             20     42803.3-45015.4       46095.9-54264.4         47220.5-113233.1      56655.2-148799.2    0/60 / 0 / 0 / 0  [the pattern has no literal of at least 3 bytes that every match must start or end with]
+  lit short              20     43080.3-47450.2       54548.7-57659.2         47715.5-119386.6      68864.0-157346.3    0/60 / 0 / 0 / 0  [the pattern is shorter than 3 bytes]
+  miss                   20     83505.4-85439.5       92560.8-107027.5        50615.0-117268.2      76698.7-179204.8    60/60 / 1471 / 0 / 0
+  one file changed (search only, 60 samples): plain p50 183715 p95 266358 us; indexed p50 91057 p95 130499 us
+  one file changed, re-indexed (search and reindex, 3 samples): indexed p50 68544 p95 119969 us
+
+== corpus /tmp/dtl/CGH-156/corpus/docs: 141 files, 3.4 MiB
+  cold                   0.0-0.1       s (runs: [0.05, 0.045, 0.096]), 140 files indexed, heap retained 2.6 MiB = 19506 B/file, rss retained 0.0 MiB
+  class             queries          plain p50 us          plain p95 us          indexed p50 us        indexed p95 us   index: used / skipped / candidates / read-now (per query)
+  lit rare               20     19387.0-29304.7       20605.0-30985.8         15747.1-24990.6       16488.0-30580.6     60/60 / 122 / 18 / 1
+  lit rare ci            20     33854.6-56999.7       36119.3-61343.5         26629.6-43912.6       28141.8-58885.8     60/60 / 121 / 15 / 1
+  lit mid                20     18437.2-29540.7       19046.0-31818.2         16026.9-19246.7       17063.4-28647.4     60/60 / 110 / 26 / 1
+  regex prefix           20     16169.0-26075.3       16789.9-28266.9         14534.7-17751.6       15370.2-21079.9     60/60 / 110 / 26 / 1
+  lit common             20     16657.6-19938.6       18680.1-21167.1         15262.0-18846.2       17188.3-28686.7     60/60 / 29 / 31 / 1
+  regex alt              20     16030.8-19154.1       16705.2-19601.9         14499.2-22654.7       16024.9-26353.3     60/60 / 106 / 34 / 1
+  regex suffix           20     21058.7-32104.6       21648.0-38353.0         19112.3-19408.8       23519.1-28972.5     60/60 / 114 / 7 / 1
+  regex open             20      8825.5-13018.9        9114.6-15211.0          9368.2-10074.0       11604.1-13632.0     0/60 / 0 / 0 / 0  [the pattern has no literal of at least 3 bytes that every match must start or end with]
+  lit short              20     15407.0-19446.6       17585.6-29957.7         15595.4-16306.3       21773.8-23840.2     0/60 / 0 / 0 / 0  [the pattern is shorter than 3 bytes]
+  miss                   20     15808.5-25856.3       16378.4-30585.3         14168.4-15481.2       17563.9-22485.1     60/60 / 140 / 0 / 1
+  one file changed (search only, 60 samples): plain p50 32266 p95 39443 us; indexed p50 27808 p95 34041 us
+  one file changed, re-indexed (search and reindex, 3 samples): indexed p50 17662 p95 36628 us
+
+################ tantivy-2 ################
+    Finished `bench` profile [optimized] target(s) in 0.62s
+     Running benches/text_search.rs (target/release/deps/text_search-493b66955b8ea432)
+text_search: backend=Tantivy runs=3 queries/class=20 max_results=100 load at start: 4.89 4.02 4.03
+
+== corpus /tmp/dtl/CGH-156/corpus/crates: 1471 files, 18.1 MiB
+  cold                   0.7-1.3       s (runs: [1.222, 0.668, 1.301]), 1471 files indexed, heap retained 2.8 MiB = 1973 B/file, rss retained 14.2 MiB
+  index on disk    2.2 MiB (the footprint an index on disk has to keep)
+  class             queries          plain p50 us          plain p95 us          indexed p50 us        indexed p95 us   index: used / skipped / candidates / read-now (per query)
+  lit rare               20    128954.7-154087.7     154306.6-455313.6        65816.6-132278.1      81645.3-190231.1    60/60 / 1437 / 34 / 0
+  lit rare ci            20    154103.1-213976.0     176834.3-492689.4        66438.1-143259.5      83040.3-200640.8    60/60 / 1413 / 28 / 0
+  lit mid                20    109120.1-130944.6     144974.9-220878.8        72008.7-151116.9     101823.6-220184.4    60/60 / 1049 / 83 / 0
+  regex prefix           20    104147.4-132504.7     141077.0-225595.8        75335.5-162132.0     116951.6-222483.1    60/60 / 1316 / 107 / 0
+  lit common             20     53040.9-70356.7       59414.7-77340.6         52600.1-118067.2      56406.2-184395.2    60/60 / 42 / 27 / 0
+  regex alt              20     96454.2-173107.0     109058.4-183736.0        63001.7-120598.0      75817.5-188696.8    60/60 / 1395 / 76 / 0
+  regex suffix           20     77816.8-123614.8      99981.2-197461.4        51093.8-82914.7       64678.3-133817.3    60/60 / 302 / 51 / 0
+  regex open             20     57727.8-87484.9       61188.0-142726.8        43829.5-63378.8       45262.0-99385.8     0/60 / 0 / 0 / 0  [the pattern has no literal of at least 3 bytes that every match must start or end with]
+  lit short              20     57929.8-87301.9       73890.1-150359.2        44174.6-71135.1       54833.5-121869.2    0/60 / 0 / 0 / 0  [the pattern is shorter than 3 bytes]
+  miss                   20    113881.3-188686.4     121296.9-303969.2        46991.6-68132.3       48494.5-114717.1    60/60 / 1471 / 0 / 0
+  one file changed (search only, 60 samples): plain p50 167303 p95 360685 us; indexed p50 103800 p95 231962 us
+  one file changed, re-indexed (search and reindex, 3 samples): indexed p50 170712 p95 887843 us
+
+== corpus /tmp/dtl/CGH-156/corpus/docs: 141 files, 3.4 MiB
+  cold                   0.1-0.2       s (runs: [0.179, 0.062, 0.14]), 140 files indexed, heap retained 2.4 MiB = 17976 B/file, rss retained 15.5 MiB
+  index on disk    0.4 MiB (the footprint an index on disk has to keep)
+  class             queries          plain p50 us          plain p95 us          indexed p50 us        indexed p95 us   index: used / skipped / candidates / read-now (per query)
+  lit rare               20     11477.7-11689.3       12683.7-15966.8          9946.7-13926.5       12948.3-35235.5     60/60 / 122 / 18 / 1
+  lit rare ci            20     20568.1-20960.1       21964.8-45108.8         17199.8-20386.5       18343.7-62651.9     60/60 / 121 / 15 / 1
+  lit mid                20     11460.1-11681.6       11960.8-12467.1         10278.8-31381.8       11041.9-42177.1     60/60 / 110 / 26 / 1
+  regex prefix           20     10134.3-10157.2       10563.7-11287.3          9265.9-30722.8        9845.1-37005.2     60/60 / 110 / 26 / 1
+  lit common             20     10282.5-10422.1       10991.7-11626.2          9913.0-11475.6       11270.3-33505.9     60/60 / 29 / 31 / 1
+  regex alt              20      9963.3-10068.8       10295.2-11222.1          9402.3-10740.7       10649.2-27342.7     60/60 / 106 / 34 / 1
+  regex suffix           20     13737.4-14806.6       14700.7-15771.0         11481.0-16441.9       11898.3-26205.4     60/60 / 114 / 7 / 1
+  regex open             20      5477.3-6096.0         5837.3-6368.7           5458.6-8002.1         5802.5-12485.2     0/60 / 0 / 0 / 0  [the pattern has no literal of at least 3 bytes that every match must start or end with]
+  lit short              20      9887.4-9981.6        11206.6-12543.5          9886.9-12935.2       11168.5-16549.7     0/60 / 0 / 0 / 0  [the pattern is shorter than 3 bytes]
+  miss                   20     10145.5-11229.4       10823.6-11711.9          8392.6-11900.2        8590.3-19903.6     60/60 / 140 / 0 / 1
+  one file changed (search only, 60 samples): plain p50 29655 p95 39668 us; indexed p50 34254 p95 57652 us
+  one file changed, re-indexed (search and reindex, 3 samples): indexed p50 129677 p95 138900 us

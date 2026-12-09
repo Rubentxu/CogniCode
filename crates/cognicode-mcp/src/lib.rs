@@ -10,12 +10,15 @@
 //! Public modules:
 //!
 //! - [`auth`] — M3.5 Bearer-token comparison (`check_bearer_token`).
+//! - [`authority`] — what the server may serve: the announced surface
+//!   intersected with the permitted posture.
 //! - [`exposure`] — the rules that decide whether the HTTP transport may
 //!   start, and on which address.
 //! - [`request_limits`] — the ceiling and the deadline the HTTP transport
 //!   reads a request body under.
 
 pub mod auth;
+pub mod authority;
 pub mod cancellation;
 pub mod capabilities;
 mod dispatch;

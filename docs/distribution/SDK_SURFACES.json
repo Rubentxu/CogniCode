@@ -20,7 +20,8 @@
         "testdata/per_file_equivalence/",
         "testdata/per_file_partial_corpus/",
         "testdata/query_index_equivalence/",
-        "testdata/silent_errors_corpus/"
+        "testdata/silent_errors_corpus/",
+        "testdata/pack_eval/"
       ],
       "packaged_test_paths_reason": "Unit tests inside src/ read these corpora through CARGO_MANIFEST_DIR; the other fixture directories and tests/ are not read by src/ and are excluded."
     },
@@ -29,8 +30,7 @@
       "summary": "Dependency-free graph algorithms (ranking, communities, dominators, slicing).",
       "consumers": [
         "any Rust project needing graph algorithms",
-        "cognicode-core",
-        "cognicode-graph-wasm"
+        "cognicode-core"
       ]
     },
     "cognicode-macros": {
@@ -44,13 +44,6 @@
       ],
       "packaged_test_paths_reason": "trybuild compile-fail cases (44 KiB) travel with the crate so packagers can run its suite."
     },
-    "cognicode-graph-wasm": {
-      "class": "library",
-      "summary": "WebAssembly build of the graph algorithms for browser consumers.",
-      "consumers": [
-        "web front ends that run graph algorithms client-side"
-      ]
-    },
     "cognicode-cli": {
       "class": "application",
       "summary": "The `cognicode` command line, distributed as a release binary."
@@ -63,13 +56,17 @@
       "class": "application",
       "summary": "Validation sandbox binary used by the project's own acceptance runs."
     },
-    "cognicode-ladybug": {
-      "class": "internal",
-      "summary": "Graph store adapter; already marked `publish = false`."
-    },
     "cognicode": {
       "class": "internal",
       "summary": "Workspace facade; already marked `publish = false`."
+    },
+    "cognicode-domain": {
+      "class": "internal",
+      "summary": "Domain vocabulary and ports extracted from the core (CGH-195); already marked `publish = false`: its build script reaches the core's by path, so the published surface stays `cognicode_core::domain` until the packaging unit lands."
+    },
+    "cognicode-governed-improvement": {
+      "class": "internal",
+      "summary": "The governed-improvement loop, outside the core; already marked `publish = false`."
     }
   }
 }

@@ -29,7 +29,9 @@ if [ "$check" -eq 0 ]; then
   git merge --ff-only origin/main
 fi
 
-crates=(cognicode-graph-algos cognicode-macros cognicode-core cognicode-graph-wasm)
+# `cognicode-graph-wasm` is not in this set: it left the workspace
+# (CGH-212.05.01) and is published from cognicode-explorer.
+crates=(cognicode-graph-algos cognicode-macros cognicode-core)
 version="$(awk '/^\[workspace.package\]/{p=1;next} /^\[/{p=0} p&&/^version *=/{gsub(/"/,"",$3);print $3;exit}' Cargo.toml)"
 [ -n "$version" ] || { echo "cannot read the workspace version" >&2; exit 1; }
 api="${SDK_REGISTRY_API:-https://crates.io/api/v1/crates}"

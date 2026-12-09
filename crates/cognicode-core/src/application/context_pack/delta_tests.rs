@@ -1,0 +1,576 @@
+//! The behaviour of the context delta over a change.
+//!
+//! Every test here is discriminating: it fails when the delta keeps an item
+//! it should not keep, drops one it should not drop, mixes two sessions or
+//! sends the content of another snapshot.
+
+use std::collections::BTreeMap;
+
+use super::delta::*;
+use super::detail::{Representation, Segment};
+use super::policy::Detail;
+use super::service::{ItemRange, PackItem};
+use crate::application::change_tracking::read_scope::{ChangedFacts, ScopedRead};
+
+/// The digest of a file, as the snapshot records it.
+fn digest(text: &str) -> String {
+    format!(
+        "sha256:{}",
+        crate::domain::findings::digest::sha256_hex(text.as_bytes())
+    )
+}
+
+/// One item of a pack, with a body of its own.
+fn item(id: &str, name: &str, file: &str, body: &str, source: &str) -> PackItem {
+    PackItem {
+        id: id.to_string(),
+        name: name.to_string(),
+        kind: "function".to_string(),
+        file: file.to_string(),
+        range: ItemRange {
+            start_line: 1,
+            end_line: 3,
+        },
+        range_basis: "declaration".to_string(),
+        signature: format!("fn {name}()"),
+        source_digest: digest(source),
+        reason: "anchor".to_string(),
+        reason_detail: None,
+        score: 1.0,
+        representation: Some(Representation {
+            level: Detail::Full,
+            degraded_from: None,
+            selected_by: None,
+            segments: vec![Segment {
+                start_line: 1,
+                end_line: 3,
+                text: body.to_string(),
+            }],
+            elided: Vec::new(),
+        }),
+        selection: None,
+        snapshot: "head".to_string(),
+    }
+}
+
+/// The same item without a body: a pack that delivered a signature.
+fn signature_item(id: &str, name: &str, file: &str, source: &str) -> PackItem {
+    let mut item = item(id, name, file, "", source);
+    item.representation = None;
+    item
+}
+
+/// The head of a workspace: the files it holds and what they declare.
+#[derive(Default)]
+struct Head {
+    files: BTreeMap<String, String>,
+    declarations: BTreeMap<String, Vec<HeadDeclaration>>,
+}
+
+impl Head {
+    fn with(mut self, path: &str, source: &str, declarations: Vec<HeadDeclaration>) -> Self {
+        self.files.insert(path.to_string(), digest(source));
+        self.declarations.insert(path.to_string(), declarations);
+        self
+    }
+
+    fn declaration(item: PackItem) -> HeadDeclaration {
+        HeadDeclaration {
+            name: item.name.clone(),
+            item,
+        }
+    }
+}
+
+impl HeadEvidence for Head {
+    fn file_digest(&self, path: &str) -> Option<String> {
+        self.files.get(path).cloned()
+    }
+
+    fn declarations(&self, path: &str, detail: Detail) -> Vec<HeadDeclaration> {
+        self.declarations
+            .get(path)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|mut declaration| {
+                declaration.item.representation =
+                    declaration
+                        .item
+                        .representation
+                        .as_ref()
+                        .map(|shown| Representation {
+                            level: detail,
+                            degraded_from: None,
+                            selected_by: shown.selected_by.clone(),
+                            segments: shown.segments.clone(),
+                            elided: shown.elided.clone(),
+                        });
+                declaration
+            })
+            .collect()
+    }
+}
+
+/// The inputs of a turn.
+fn inputs(session: &str, anchors: &[&str]) -> DeltaInputs {
+    DeltaInputs {
+        session: session.to_string(),
+        anchors: anchors.iter().map(|anchor| anchor.to_string()).collect(),
+        snapshot: digest("snapshot-1"),
+        analyzer: digest("parser-1"),
+        measure: "exact:lexical-v1".to_string(),
+        policy: "selection-policy/v1".to_string(),
+        focus: digest("focus-1"),
+        detail: Detail::Full,
+    }
+}
+
+/// The change that touched `name` in `path`.
+fn changed(path: &str, name: &str) -> ChangedFacts {
+    ChangedFacts::from_changed_scopes([ScopedRead {
+        path: path.to_string(),
+        symbol: Some(name.to_string()),
+    }])
+}
+
+/// The decision of the item named `name` in `file`.
+fn decision_of<'a>(plan: &'a DeltaPlan, file: &str, name: &str) -> &'a DeltaOutcome {
+    plan.outcomes
+        .iter()
+        .find(|outcome| outcome.file == file && outcome.name == name)
+        .expect("the plan decides every item the session held")
+}
+
+#[test]
+fn delta_sends_only_the_items_the_change_touched() {
+    let base_items = vec![
+        item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1"),
+        item("a:run:4", "run", "src/a.rs", "run body", "a-1"),
+        item("b:parse:1", "parse", "src/b.rs", "parse body", "b-1"),
+    ];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default()
+        .with(
+            "src/a.rs",
+            "a-2",
+            vec![
+                Head::declaration(item(
+                    "a:parse:1",
+                    "parse",
+                    "src/a.rs",
+                    "parse body changed",
+                    "a-2",
+                )),
+                Head::declaration(item("a:run:4", "run", "src/a.rs", "run body", "a-2")),
+            ],
+        )
+        .with(
+            "src/b.rs",
+            "b-1",
+            vec![Head::declaration(item(
+                "b:parse:1",
+                "parse",
+                "src/b.rs",
+                "parse body",
+                "b-1",
+            ))],
+        );
+    let head_inputs = DeltaInputs {
+        snapshot: digest("snapshot-2"),
+        ..inputs("s1", &["parse"])
+    };
+
+    let plan = plan_delta(&base, &head_inputs, &changed("src/a.rs", "parse"), &head)
+        .expect("the delta of a session over its own change");
+
+    let sent = decision_of(&plan, "src/a.rs", "parse");
+    assert_eq!(sent.decision, DeltaDecision::Recompute);
+    assert_eq!(
+        sent.reason,
+        DeltaReason::SymbolChanged {
+            read: ScopedRead {
+                path: "src/a.rs".to_string(),
+                symbol: Some("parse".to_string()),
+            }
+        }
+    );
+    // The item that did not change keeps its identity and its digest: it is
+    // not sent again, and no content of another snapshot replaces it.
+    let kept = decision_of(&plan, "src/a.rs", "run");
+    assert_eq!(kept.decision, DeltaDecision::Reuse);
+    assert_eq!(kept.id, "a:run:4");
+    assert!(kept.item.is_none());
+    let base_run = base
+        .items
+        .iter()
+        .find(|held| held.name == "run" && held.file == "src/a.rs")
+        .unwrap();
+    assert_eq!(base_run.body_digest, body_digest(&base_items[1]));
+    // The body that is sent is the body of the head, not the one of the base.
+    let body = sent.item.as_ref().unwrap();
+    let base_parse = base
+        .items
+        .iter()
+        .find(|held| held.name == "parse" && held.file == "src/a.rs")
+        .unwrap();
+    assert_ne!(body_digest(body), base_parse.body_digest);
+    assert_eq!(body.signature, "fn parse()");
+    // The file the change did not touch is kept whole.
+    assert_eq!(
+        decision_of(&plan, "src/b.rs", "parse").decision,
+        DeltaDecision::Reuse
+    );
+}
+
+#[test]
+fn delta_never_reuses_an_item_it_cannot_prove() {
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-1",
+        vec![Head::declaration(item(
+            "a:parse:1",
+            "parse",
+            "src/a.rs",
+            "parse body",
+            "a-1",
+        ))],
+    );
+    // The change could not be attributed to a path: no scope can be proven.
+    let mut facts = ChangedFacts::default();
+    facts.mark_unattributed(1);
+
+    let plan = plan_delta(&base, &inputs("s1", &["parse"]), &facts, &head)
+        .expect("the delta is planned over uncertain evidence");
+
+    let outcome = decision_of(&plan, "src/a.rs", "parse");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert!(matches!(
+        outcome.reason,
+        DeltaReason::UnknownEvidence { .. }
+    ));
+}
+
+#[test]
+fn delta_recomputes_every_item_when_the_facts_are_incomplete() {
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-1",
+        vec![Head::declaration(item(
+            "a:parse:1",
+            "parse",
+            "src/a.rs",
+            "parse body",
+            "a-1",
+        ))],
+    );
+    let mut facts = ChangedFacts::default();
+    facts.mark_incomplete();
+
+    let plan = plan_delta(&base, &inputs("s1", &["parse"]), &facts, &head)
+        .expect("the delta is planned over incomplete facts");
+
+    assert_eq!(
+        decision_of(&plan, "src/a.rs", "parse").decision,
+        DeltaDecision::Recompute
+    );
+}
+
+#[test]
+fn delta_drops_a_renamed_symbol_and_sends_the_new_one() {
+    let base_items = vec![item("a:old:1", "old", "src/a.rs", "old body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["old"]), &base_items);
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![Head::declaration(item(
+            "a:new:1", "new", "src/a.rs", "new body", "a-2",
+        ))],
+    );
+
+    let plan = plan_delta(
+        &base,
+        &inputs("s1", &["old"]),
+        &changed("src/a.rs", "new"),
+        &head,
+    )
+    .expect("the delta of a renamed declaration");
+
+    // The name the session held is gone: it is not reported as unchanged.
+    let gone = decision_of(&plan, "src/a.rs", "old");
+    assert_eq!(gone.decision, DeltaDecision::Drop);
+    assert_eq!(gone.reason, DeltaReason::Removed);
+    // And the name the change declares is sent: nothing is filtered away.
+    let added = plan
+        .outcomes
+        .iter()
+        .find(|outcome| outcome.name == "new")
+        .expect("the new declaration is sent");
+    assert_eq!(added.decision, DeltaDecision::Add);
+    assert_eq!(added.reason, DeltaReason::NewDeclaration);
+    assert_eq!(added.item.as_ref().unwrap().signature, "fn new()");
+}
+
+#[test]
+fn delta_drops_the_items_of_a_deleted_file() {
+    let base_items = vec![item("b:parse:1", "parse", "src/b.rs", "parse body", "b-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    // The head holds no such file: it was deleted.
+    let head = Head::default();
+
+    let plan = plan_delta(
+        &base,
+        &inputs("s1", &["parse"]),
+        &ChangedFacts::default(),
+        &head,
+    )
+    .expect("the delta of a deleted file");
+
+    let outcome = decision_of(&plan, "src/b.rs", "parse");
+    assert_eq!(outcome.decision, DeltaDecision::Drop);
+    assert_eq!(outcome.reason, DeltaReason::FileRemoved);
+}
+
+#[test]
+fn delta_recomputes_every_item_when_the_parser_changed() {
+    let base_items = vec![
+        item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1"),
+        item("b:parse:1", "parse", "src/b.rs", "parse body", "b-1"),
+    ];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default()
+        .with(
+            "src/a.rs",
+            "a-1",
+            vec![Head::declaration(item(
+                "a:parse:1",
+                "parse",
+                "src/a.rs",
+                "parse body",
+                "a-1",
+            ))],
+        )
+        .with(
+            "src/b.rs",
+            "b-1",
+            vec![Head::declaration(item(
+                "b:parse:1",
+                "parse",
+                "src/b.rs",
+                "parse body",
+                "b-1",
+            ))],
+        );
+    let head_inputs = DeltaInputs {
+        analyzer: digest("parser-2"),
+        ..inputs("s1", &["parse"])
+    };
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta over a new parser");
+
+    for outcome in &plan.outcomes {
+        assert_eq!(outcome.decision, DeltaDecision::Recompute);
+        assert_eq!(outcome.reason, DeltaReason::AnalyzerChanged);
+    }
+}
+
+#[test]
+fn delta_recomputes_the_items_the_expansion_policy_shaped() {
+    let shaped = item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1");
+    let plain = signature_item("a:run:4", "run", "src/a.rs", "a-1");
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &[shaped, plain]);
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-1",
+        vec![
+            Head::declaration(item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")),
+            Head::declaration(signature_item("a:run:4", "run", "src/a.rs", "a-1")),
+        ],
+    );
+    let head_inputs = DeltaInputs {
+        policy: "selection-policy/v2".to_string(),
+        ..inputs("s1", &["parse"])
+    };
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta over a new policy");
+
+    assert_eq!(
+        decision_of(&plan, "src/a.rs", "parse").decision,
+        DeltaDecision::Recompute
+    );
+    assert_eq!(
+        decision_of(&plan, "src/a.rs", "parse").reason,
+        DeltaReason::PolicyChanged
+    );
+    // A signature is not shaped by the expansion policy: it is kept.
+    assert_eq!(
+        decision_of(&plan, "src/a.rs", "run").decision,
+        DeltaDecision::Reuse
+    );
+}
+
+#[test]
+fn delta_recomputes_every_item_when_the_tokenizer_changed() {
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-1",
+        vec![Head::declaration(item(
+            "a:parse:1",
+            "parse",
+            "src/a.rs",
+            "parse body",
+            "a-1",
+        ))],
+    );
+    let head_inputs = DeltaInputs {
+        measure: "upper_bound:utf8".to_string(),
+        ..inputs("s1", &["parse"])
+    };
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta over a new tokenizer");
+
+    assert_eq!(
+        decision_of(&plan, "src/a.rs", "parse").decision,
+        DeltaDecision::Recompute
+    );
+    assert_eq!(
+        decision_of(&plan, "src/a.rs", "parse").reason,
+        DeltaReason::MeasureChanged
+    );
+}
+
+#[test]
+fn delta_refuses_the_state_of_another_session() {
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default();
+
+    let refused = plan_delta(
+        &base,
+        &inputs("s2", &["parse"]),
+        &ChangedFacts::default(),
+        &head,
+    )
+    .expect_err("a delta is never used across sessions");
+
+    assert_eq!(
+        refused,
+        DeltaRefusal::SessionMismatch {
+            expected: "s2".to_string(),
+            found: "s1".to_string(),
+        }
+    );
+}
+
+#[test]
+fn delta_refuses_the_state_of_another_request() {
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default();
+
+    let refused = plan_delta(
+        &base,
+        &inputs("s1", &["other"]),
+        &ChangedFacts::default(),
+        &head,
+    )
+    .expect_err("a delta is never used across requests");
+
+    assert_eq!(refused, DeltaRefusal::ScopeMismatch);
+}
+
+#[test]
+fn delta_state_holds_no_prompt_and_no_path_outside_the_request() {
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let published = serde_json::to_value(&base).expect("the state is serialisable");
+    let state = published.as_object().expect("the state is an object");
+
+    // The state holds the identity of the session, the digests it depends
+    // on and the items it holds. It holds no field that could carry what
+    // the caller said.
+    let mut keys: Vec<&str> = state.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        vec![
+            "analyzer", "anchors", "focus", "items", "measure", "policy", "schema", "session",
+            "snapshot",
+        ]
+    );
+    let held = state["items"][0]
+        .as_object()
+        .expect("the item is an object");
+    let mut keys: Vec<&str> = held.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        vec![
+            "body_digest",
+            "detail",
+            "file",
+            "id",
+            "name",
+            "policy",
+            "range",
+            "reason",
+            "score",
+            "signature_digest",
+            "source_digest",
+        ]
+    );
+    // The only path the state names is the file of the item it holds.
+    assert_eq!(held["file"], "src/a.rs");
+}
+
+#[test]
+fn delta_text_separates_the_cacheable_prefix_from_the_volatile_delta() {
+    let base_items = vec![
+        item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1"),
+        item("a:run:4", "run", "src/a.rs", "run body", "a-1"),
+    ];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![
+            Head::declaration(item(
+                "a:parse:1",
+                "parse",
+                "src/a.rs",
+                "parse body changed",
+                "a-2",
+            )),
+            Head::declaration(item("a:run:4", "run", "src/a.rs", "run body", "a-2")),
+        ],
+    );
+
+    let plan = plan_delta(
+        &base,
+        &inputs("s1", &["parse"]),
+        &changed("src/a.rs", "parse"),
+        &head,
+    )
+    .expect("the delta of a session over its own change");
+    let text = render_delta(&plan);
+
+    assert!(text.contains("cacheable prefix: 1 item(s) unchanged over 1 file(s)"));
+    assert!(text.contains("volatile delta: 1 item(s)"));
+    // The item that did not change is not sent again: its body is not in
+    // the text of the delta.
+    assert!(!text.contains("run body"));
+    // The item that changed travels with its reason.
+    assert!(text.contains("parse body changed"));
+    assert!(text.contains("reason=symbol_changed"));
+    // The order is deterministic: the same plan renders the same text.
+    assert_eq!(text, render_delta(&plan));
+}

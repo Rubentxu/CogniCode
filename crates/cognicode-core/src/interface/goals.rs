@@ -41,7 +41,7 @@ use serde_json::{Map, Value};
 use std::path::Path;
 
 use crate::interface::catalog::ToolDescriptor;
-use crate::interface::project_graph::GraphSession;
+use crate::interface::project_graph::{GoalGraph, GraphSession};
 
 /// Lo que un goal puede hacer con el workspace.
 ///
@@ -133,6 +133,10 @@ impl GoalPhase {
 /// Un servidor de larga vida añade lo que ya guarda entre llamadas: la
 /// [`GraphSession`]. Sin ella (la terminal, las recetas) cada llamada
 /// decide su grafo de cero.
+///
+/// El grafo de un goal no se decide en el goal: se pide al entorno con
+/// [`GoalEnvironment::graph`], y ese es el único sitio que sabe si la
+/// sesión lo tiene o si hay que construirlo.
 #[derive(Debug, Clone, Copy)]
 pub struct GoalEnvironment<'a> {
     /// El workspace que se analiza.
@@ -141,6 +145,8 @@ pub struct GoalEnvironment<'a> {
     pub cache_root: Option<&'a Path>,
     /// Lo que la sesión comparte entre llamadas, cuando hay sesión.
     pub session: Option<&'a GraphSession>,
+    /// La señal de cancelación de esta petición, si la superficie la tiene.
+    pub cancellation: Option<&'a std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl<'a> GoalEnvironment<'a> {
@@ -150,6 +156,7 @@ impl<'a> GoalEnvironment<'a> {
             workspace,
             cache_root,
             session: None,
+            cancellation: None,
         }
     }
 
@@ -159,6 +166,29 @@ impl<'a> GoalEnvironment<'a> {
             session: Some(session),
             ..self
         }
+    }
+
+    /// El mismo contexto, con la señal de cancelación de la petición.
+    pub fn with_cancellation(
+        self,
+        cancellation: &'a std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Self {
+        Self {
+            cancellation: Some(cancellation),
+            ..self
+        }
+    }
+
+    /// El grafo de este goal, y el servicio que lo sostiene.
+    ///
+    /// Un goal que necesita el grafo del workspace lo pide aquí y en
+    /// ningún otro sitio: este método decide si el grafo es el que la
+    /// sesión ya tiene —y entonces no lo vuelve a construir— o el que
+    /// esta llamada tiene que construir de cero. La ruta de una sola
+    /// llamada (la terminal, las recetas) sigue siendo la de siempre:
+    /// el grafo se construye para esta llamada y se acaba con ella.
+    pub fn graph(&self) -> Result<GoalGraph, String> {
+        crate::interface::project_graph::goal_graph(self.workspace, self.cache_root, self.session)
     }
 }
 
@@ -519,7 +549,7 @@ pub const PREFLIGHT: GoalSpec = GoalSpec {
 pub const DEPENDENCIES: GoalSpec = GoalSpec {
     name: "dependencies",
     title: "The resolved Cargo dependency inventory of a revision",
-    description: "Read the tracked Cargo.toml and Cargo.lock files of a Git revision, offline, and report per workspace unit the packages the lockfile pins (version, source, SHA-256 checksum or pinned Git commit, Package URL identity), the member declarations that asked for them (kind, target, requirement, features) and whether the lockfile agrees with the manifests: `consistent`, `stale` (a declaration, member or edge disagrees), `partial` (some requirement or file could not be checked), `no_lockfile` or `no_manifest`. The answer is anchored to the revision and to the digest of the lockfile bytes, and states which of the declared, resolved, observed and distributed layers were collected: observed never is, and distributed only when an SBOM is supplied. `sbom` names a CycloneDX JSON (1.2 to 1.7) SBOM of a built artifact, a file in the workspace read offline and never fetched: it is bound to the SHA-256 of its bytes (pin it with `sbom_expected_digest`), read as untrusted data under size, depth and count limits, and compared by name, version, origin and checksum with the resolved inventory of the one unit in scope (several units: narrow with `path`; `sbom_member` names the member when the SBOM subject does not). The report separates what the SBOM lists and the lockfile does not resolve, what the lockfile reaches for a shipping kind and the SBOM omits, what only dev or build dependencies reach and the SBOM lists, and ambiguous, scope and hash disagreements; a missing PURL or hash is unresolved, never guessed. `artifact_digest` binds the SBOM to an artifact only when the SBOM itself states that hash for its subject. An SBOM is a claim of its producer: the artifact is not inspected, a signature is never verified, a source-stage SBOM is not an artifact SBOM, and one that does not list a package does not prove the artifact lacks it. `dependents_of` (`name` or `name@version`) lists the transitive dependents and the workspace members they affect; `base_ref` adds the packages added, removed and updated in the lockfile since that revision; `path` restricts the units. Cargo, build scripts and the network are never run, so resolved features and the kind of edges between non-member packages are not reported. Example: `cognicode dependencies --dependents-of serde`.",
+    description: "Read the tracked Cargo.toml, Cargo.lock, package.json and package-lock.json files of a Git revision, offline, together with the Rust sources it tracks, and report per workspace unit the packages the lockfile pins (version, source, SHA-256 checksum or pinned Git commit for Cargo, integrity for npm, Package URL identity of the ecosystem), the member declarations that asked for them (kind, target, requirement, features) and whether the lockfile agrees with the manifests: `consistent`, `stale` (a declaration, member or edge disagrees), `partial` (some requirement or file could not be checked), `no_lockfile` or `no_manifest`. The answer is anchored to the revision and to the digest of the lockfile bytes, and states which of the declared, resolved, observed and distributed layers were collected: observed when the Rust sources of the revision were read, and distributed only when an SBOM is supplied. The observed layer is crossed with the declared one per workspace member, and it says what it does not see: the reader sees the `use` declarations the grammar writes, so an import a macro generates, a file an `include!` pulls in and a crate brought in with `#[macro_use]` are not seen, a derive or an attribute is not a declaration, so a crate the code only names through a derive looks unobserved, and a `use` behind a `cfg` attribute is seen whether the attribute holds or not. An import is not a package of the artifact. `sbom` names a CycloneDX JSON (1.2 to 1.7) SBOM of a built artifact, a file in the workspace read offline and never fetched: it is bound to the SHA-256 of its bytes (pin it with `sbom_expected_digest`), read as untrusted data under size, depth and count limits, and compared by name, version, origin and checksum with the resolved inventory of the one unit in scope (several units: narrow with `path`; `sbom_member` names the member when the SBOM subject does not). The report separates what the SBOM lists and the lockfile does not resolve, what the lockfile reaches for a shipping kind and the SBOM omits, what only dev or build dependencies reach and the SBOM lists, and ambiguous, scope and hash disagreements; a missing PURL or hash is unresolved, never guessed. `artifact_digest` binds the SBOM to an artifact only when the SBOM itself states that hash for its subject. An SBOM is a claim of its producer: the artifact is not inspected, a signature is never verified, a source-stage SBOM is not an artifact SBOM, and one that does not list a package does not prove the artifact lacks it. `dependents_of` (`name` or `name@version`) lists the transitive dependents and the workspace members they affect; `base_ref` adds the packages added, removed and updated in the lockfile since that revision; `path` restricts the units. Cargo, build scripts and the network are never run, so resolved features and the kind of edges between non-member packages are not reported, unless `native` asks for the resolution of one unit: the package manager then runs with `--locked --offline`, so no build script runs and nothing is downloaded, under an explicit authorisation and an isolation-capable backend, and publishes the features it enabled and the kind and the target of every edge of the resolve graph, with a coverage of its own. The answer states which ecosystems it covers and which it does not: an ecosystem with no adapter whose native resolution was validated against a golden generated outside the test suite is declared as not covered, and coverage is never inferred from a lockfile found in the tree. Example: `cognicode dependencies --dependents-of serde`.",
     examples: &[
         "cognicode dependencies",
         "cognicode dependencies --dependents-of serde --format json",
@@ -608,8 +638,27 @@ pub const ADVISORIES: GoalSpec = GoalSpec {
     render: advisories::render,
 };
 
+/// The `vex` goal: a candidate proposal about the reach of a vulnerable
+/// package.
+pub const VEX: GoalSpec = GoalSpec {
+    name: "vex",
+    title: "A candidate proposal about the reach of a vulnerable package",
+    description: "Propose, for every package a pinned OSV feed covers, how far the reach of its vulnerable code could be established over the call graph of the tree. The reach is `reachable` (a path from the runtime code to the vulnerable code was found, and the path is published hop by hop), `no_path_with_coverage` (no path was found and the search that looked for one was complete and bounded, with the coverage naming the scope) or `unknown` (the search could not be completed, with the gaps naming why). A package that is only a development dependency is not part of the runtime, and its coverage says so; a package whose code was never observed is `unknown`, never absent. The absence of a path is never a clean bill: `not_affected` needs a normative justification, sufficient evidence, an explicit authorisation and a fixed artefact digest, and without the four the proposal is `under_investigation`. The OpenVEX and CycloneDX documents are candidates and carry no signature and no mark of any agent: they are identified by the digest of their content. The answer names the revision, the lockfile digest, the feed digest and the snapshot it was computed over, so a proposal over other code, another lock or another feed is stale. Example: `cognicode vex --feed osv-snapshot.json --expected-digest sha256:<hex>`.",
+    examples: &[
+        "cognicode vex --feed osv-snapshot.json",
+        "cognicode vex --feed osv-snapshot.json --expected-digest sha256:<hex> --format json",
+    ],
+    authority: GoalAuthority::Read,
+    minimum_phase: GoalPhase::Analyze,
+    owner: "interface::goals::vex",
+    requires_graph: true,
+    replaces: &[],
+    run: vex::run,
+    render: vex::render,
+};
+
 /// El registro: los goals que este build declara.
-static REGISTRY: [GoalSpec; 17] = [
+static REGISTRY: [GoalSpec; 18] = [
     STATUS,
     CONTEXT,
     FIND,
@@ -627,6 +676,7 @@ static REGISTRY: [GoalSpec; 17] = [
     DEPENDENCIES,
     PACK,
     ADVISORIES,
+    VEX,
 ];
 
 /// Los goals declarados, en orden de registro.
@@ -662,6 +712,7 @@ pub fn input_schema(goal: &GoalSpec) -> Map<String, Value> {
         "dependencies" => crate::interface::schema::schema_of::<dependencies::DependenciesInput>(),
         "pack" => crate::interface::schema::schema_of::<pack::PackInput>(),
         "advisories" => crate::interface::schema::schema_of::<advisories::AdvisoriesInput>(),
+        "vex" => crate::interface::schema::schema_of::<vex::VexInput>(),
         _ => Map::new(),
     }
 }
@@ -834,17 +885,22 @@ fn limitations(goal: &GoalSpec) -> Vec<String> {
         ]
     } else if goal.name == "dependencies" {
         vec![
-            "Reads tracked Cargo.toml and Cargo.lock bytes offline: resolved features and the kind of edges between non-member packages are not reported."
+            "Reads the tracked Cargo and npm bytes offline: resolved features and the kind of edges between non-member packages are not reported, unless the native resolution of one unit is asked for: it is opt-in, it needs an explicit authorisation, and only an isolation-capable backend may serve it."
                 .to_string(),
-            "The observed layer is not collected and the distributed layer comes only from an SBOM the operator supplies, as a producer claim: only the Cargo ecosystem and CycloneDX JSON are read."
+            "The observed layer is collected from the Rust sources of the revision and crossed with the declared layer per workspace member: the reader sees the `use` declarations the grammar writes, so an import a macro generates, a file an `include!` pulls in and a crate brought in with `#[macro_use]` are not seen, a derive or an attribute is not a declaration, so a crate the code only names through a derive looks unobserved, and a `use` behind a `cfg` attribute is seen whether the attribute holds or not. An import is not a package of the artifact. The distributed layer comes only from an SBOM the operator supplies, as a producer claim: only the Cargo and npm ecosystems and CycloneDX JSON are read, and every other ecosystem is declared as not covered until it has an adapter with validated native resolution."
                 .to_string(),
         ]
     } else if goal.name == "advisories" {
         vec![
             "Reads a pinned OSV feed from a workspace file, offline and never fetched: a match is an observation, not exploitability, and not artifact signature verification."
                 .to_string(),
-            "Only crates.io packages of Cargo lockfiles are correlated; yanked status is not known; a stale, partial or unparseable feed never yields a clean result."
+            "Only crates.io packages of Cargo lockfiles are correlated; yanked status comes only from an operator-supplied registry index snapshot and is `unknown` when its entry is absent, stale or unparseable; a stale, partial or unparseable feed never yields a clean result."
                 .to_string(),
+        ]
+    } else if goal.name == "vex" {
+        vec![
+            "The reach is decided over the static call graph of the analysed tree, bounded to twelve hops: a reflection, a foreign function or a macro expansion is not followed, and the holes the search left are published with every proposal.".to_string(),
+            "The absence of a path is never a clean bill: only a normative justification, sufficient evidence, an explicit authorisation and a fixed artefact digest support `not_affected`, and the documents carry no signature and no mark of any agent.".to_string(),
         ]
     } else if goal.name == "pack" {
         vec![
@@ -854,7 +910,7 @@ fn limitations(goal: &GoalSpec) -> Vec<String> {
                 .to_string(),
             "A `mode` selects adaptively with declared weights over a walk of the graph that depth, fan-out, a visit budget and a deadline bound; a walk that was cut, cancelled or found no relation it believes is reported and the pack is partial or degrades to the name. The score orders candidates, it is not a confidence. The weights were measured on a small synthetic corpus: the diagnose weights were searched, the refactor and architecture weights are declared and not validated on real projects."
                 .to_string(),
-            "A change scope reads the Git repository at the workspace root and its changed lines, never a heuristic: an unreadable, conflicted or unclassified side is a gap and the pack is partial. The consumers and tests are the relations the graph holds, not an impact analysis, and the pack decides nothing about a merge. Calls written inside macros and relations the reader does not publish (such as a Rust trait implementation) are not in the graph and so are not seen; a root commit has no parent and is refused; the consumers of a deleted symbol are not known."
+            "A change scope reads the Git repository that holds the workspace (the workspace may be a subdirectory: only the paths inside it are read, relative to it) and its changed lines, never a heuristic: an unreadable, conflicted or unclassified side is a gap and the pack is partial. The consumers and tests are the relations the graph holds, not an impact analysis, and the pack decides nothing about a merge. Calls written inside macros and relations the reader does not publish (such as a Rust trait implementation) are not in the graph and so are not seen; a root commit is read against the empty tree. The consumers of a deleted symbol are read from the base snapshot the change starts at, which is named in the answer: they are published apart from the items of the head, each of them saying which revision it was read from, and a base that cannot be read is a gap, never a base without consumers."
                 .to_string(),
             "The navigation counts the direct edges the graph records and the envelope links the first symbol only; the stop advice is about the delivered page, not a certificate of coverage, and the community and overview levels are inferences of the graph, not facts of the code."
                 .to_string(),
@@ -935,11 +991,15 @@ pub mod overview;
 pub mod pack;
 pub mod preflight;
 pub mod recipe;
-mod revision_support;
+pub mod revision_support;
 pub mod security;
 pub mod status;
 pub mod trace;
 pub mod verify;
+pub mod vex;
+
+#[cfg(test)]
+mod session_differential;
 
 #[cfg(test)]
 mod tests {

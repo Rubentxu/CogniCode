@@ -897,7 +897,7 @@ pub fn detect_with_reuse(
 mod tests {
     use super::*;
     use crate::application::change_tracking::revision_facts::{
-        FactsLimits, ReuseStatus, produce_revision_facts,
+        FactsLimits, ReuseStatus, produce_revision_facts_with_extraction,
     };
     use crate::domain::findings::binding::{EvidenceBinding, EvidenceBindings, GroundingFailure};
     use crate::domain::findings::detector_reuse::CachedObservation;
@@ -1226,8 +1226,14 @@ mod tests {
     }
 
     fn produce(fake: &FakeSource, name: &str) -> ProducedRevision {
-        produce_revision_facts(fake, &revision(fake, name), None, &FactsLimits::default())
-            .expect("facts")
+        produce_revision_facts_with_extraction(
+            fake,
+            &revision(fake, name),
+            None,
+            &FactsLimits::default(),
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+        )
+        .expect("facts")
     }
 
     fn between(fake: &FakeSource, base: &ProducedRevision, head: &ProducedRevision) -> ChangeSet {

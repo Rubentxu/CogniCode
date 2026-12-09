@@ -29,16 +29,25 @@
 //! | intent   | hybrid diagnose | 0.88   | 0.88      | 0.0       |
 //!
 //! Removing one piece of the hybrid, anchored then intent, recall: no PPR
-//! 0.75 / 0.80 (and the hub gets in), no impact 0.70 / 0.76, no lexical
-//! 0.75 / 0.80 (the hub gets in on intent), no diversity 0.70 / 0.72, no
-//! role bonus 0.50 / 0.64. Proximity changes nothing at the defaults on
-//! this corpus: it is kept at a low weight and flagged as unproven.
+//! 0.70 / 0.76 (the hub gets in), no impact 0.70 / 0.76, no lexical
+//! 0.75 / 0.76 (the hub gets in), no diversity 0.55 / 0.76, no role bonus
+//! 0.50 / 0.60 (the hub gets in). The proximity is retired: its weight is
+//! zero in every mode, so removing it changes nothing here either — 0.75 /
+//! 0.88, the numbers the hybrid already gets. It was retired on the
+//! evidence of the real trees, where the signal proposes items and decides
+//! none of them; see
+//! `crates/cognicode-core/testdata/pack_weights/REPORT.md`.
 //!
 //! The weights of the diagnose mode, the role bonus and the diversity come
 //! from the searches below, run on three families and checked on the two
 //! the search never saw (mean F1 over both requests and two budgets: the
 //! previous defaults 0.557 / 0.623, the kept ones 0.704 / 0.733). The
-//! refactor and architecture weights are declared, not searched.
+//! refactor and architecture weights are declared, not searched, and the
+//! real trees do not sustain a search of them either: six labelled requests
+//! per mode cannot separate a grid of weights, and the grid that wins on
+//! four of them does not win on the two it never saw. What the measurement
+//! over the real trees says about them is in
+//! `crates/cognicode-core/testdata/pack_weights/REPORT.md`.
 
 use std::collections::BTreeSet;
 
@@ -601,8 +610,9 @@ fn the_graph_signals_each_help_somewhere_or_are_reported_as_not_helping() {
     }
     println!("signals that measurably help at {CLAIM_BUDGET}: {verdicts:?}");
     // The signals the evaluation keeps are the ones whose removal costs
-    // recall or lets the hub in. `- proximity` costs neither on this corpus
-    // at the defaults, and the policy documents it as unproven.
+    // recall or lets the hub in. `- proximity` costs neither on this corpus,
+    // and its weight is zero in every mode: the signal was retired on the
+    // evidence of the real trees, where it decides nothing either.
     for (ablation, loses) in &verdicts {
         if *ablation != "- proximity" {
             assert!(loses, "{ablation} changes nothing: discard the signal");
@@ -750,7 +760,7 @@ fn the_weights_search() {
     search(&Grid {
         lexical: &[0.0, 0.15, 0.3],
         ppr: &[0.0, 0.2, 0.4],
-        proximity: &[0.2, 0.4, 0.6],
+        proximity: &[0.0, 0.2, 0.4],
         impact: &[0.0, 0.1, 0.2],
         role_bonus: &[0.25, 0.5, 0.75],
         diversity: &[0.6, 0.8],
@@ -765,7 +775,7 @@ fn the_shared_knobs_search() {
     search(&Grid {
         lexical: &[0.15],
         ppr: &[0.2],
-        proximity: &[0.2],
+        proximity: &[0.0],
         impact: &[0.2],
         role_bonus: &[0.5, 0.75, 1.0, 1.5, 2.0],
         diversity: &[0.6, 0.8, 0.9, 1.0],

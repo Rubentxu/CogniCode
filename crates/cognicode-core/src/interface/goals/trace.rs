@@ -11,7 +11,6 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::Path;
 
 use crate::application::services::graph_operators::{
     Completeness, Explain, QueryError, Relation, Target, TypedQuery,
@@ -20,7 +19,6 @@ use crate::application::services::graph_queries::neighbours;
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, graph_basis};
-use crate::interface::project_graph::service_with_graph;
 
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `trace` goal
@@ -136,15 +134,15 @@ pub struct TraceLimits {
 
 /// La respuesta del goal `trace` para ese símbolo.
 pub fn trace(
-    workspace: &Path,
-    cache_root: Option<&Path>,
+    ctx: &GoalEnvironment,
     symbol: &str,
     direction: &str,
     depth: u32,
     limits: &TraceLimits,
 ) -> Result<GoalTrace, String> {
     let relations = relations_of(direction)?;
-    let (_service, built) = service_with_graph(workspace, cache_root)?;
+    let graph = ctx.graph()?;
+    let built = &graph.graph;
     let mut query = TypedQuery::new(Target::Name(symbol.to_string()), relations);
     query = query.with_depth(depth);
     if let Some(module) = &limits.module {
@@ -199,7 +197,7 @@ pub fn trace(
             .collect(),
         explain,
         coverage,
-        basis: graph_basis(workspace, &built),
+        basis: graph_basis(ctx.workspace, built),
     })
 }
 
@@ -212,7 +210,6 @@ fn refusal(symbol: &str, error: &QueryError) -> String {
 
 /// La implementación del goal: lee sus argumentos y devuelve su respuesta.
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
-    let workspace = ctx.workspace;
     let input: TraceInput = serde_json::from_value(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `trace` are not valid: {error}"))?;
     let limits = TraceLimits {
@@ -220,14 +217,7 @@ pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
         top_k: input.top_k,
         budget: input.budget,
     };
-    let answer = trace(
-        workspace,
-        ctx.cache_root,
-        &input.symbol,
-        &input.direction,
-        input.depth,
-        &limits,
-    )?;
+    let answer = trace(ctx, &input.symbol, &input.direction, input.depth, &limits)?;
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer of the goal `trace` is not serialisable: {error}"))
 }
@@ -280,8 +270,7 @@ mod tests {
     fn a_side_that_does_not_exist_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
         let answer = trace(
-            dir.path(),
-            None,
+            &GoalEnvironment::new(dir.path(), None),
             "helper",
             "sideways",
             1,

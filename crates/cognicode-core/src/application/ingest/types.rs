@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use crate::domain::aggregates::GraphNode;
 use crate::domain::aggregates::{Symbol, SymbolId};
-use crate::domain::value_objects::{CallSite, DependencyType, PendingReference, Provenance};
+use crate::domain::value_objects::{CallSite, EdgeWeight, PendingReference, Provenance};
 use cognicode_graph_algos::algorithms::Statement;
 use serde::{Deserialize, Serialize};
 
@@ -149,6 +149,72 @@ pub struct ExtractionResult {
     pub error: Option<String>,
 }
 
+/// What happened to the reader of the language.
+///
+/// The outcome of the reader is a fact of its own, apart from the result it
+/// produces. A reader that fell over and a reader that had nothing to say
+/// leave the same result behind —one without declarations— and a consumer
+/// that cannot tell them apart reads a failure as a file that says nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HandlerOutcome {
+    /// The language has no reader of its own.
+    Absent,
+    /// The reader ran and finished.
+    Ran,
+    /// The reader fell over; the cause says why.
+    Failed(String),
+}
+
+/// Tree-sitter never refuses a file: it recovers around what it cannot
+/// parse and hands back a tree with `ERROR` or `MISSING` nodes, and the
+/// walker then reads whatever declarations survived. A consumer that needs
+/// the reading to be whole must ask for the fault, because the result alone
+/// looks like any other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyntaxFault {
+    /// 1-based line of the first error node.
+    pub line: u32,
+    /// 1-based column of the first error node.
+    pub column: u32,
+    /// What the parser expected and did not find, when it inserted a
+    /// `MISSING` node; `None` for an `ERROR` node, which holds input the
+    /// grammar could not place.
+    pub missing: Option<String>,
+}
+
+impl SyntaxFault {
+    /// A stable, one-line rendering for answers.
+    pub fn describe(&self) -> String {
+        match &self.missing {
+            Some(token) => format!(
+                "syntax error at line {}, column {}: missing `{token}`",
+                self.line, self.column
+            ),
+            None => format!(
+                "syntax error at line {}, column {}: unexpected input",
+                self.line, self.column
+            ),
+        }
+    }
+}
+
+/// What one reading of a source file produced: the declarations, what
+/// happened to the reader, and the fault when the tree had one.
+///
+/// The three travel together because they are one reading: a result
+/// without its outcome cannot say whether the reader ran, and a result
+/// with a fault cannot say whether the declarations it holds are the
+/// whole of the file.
+#[derive(Debug, Clone)]
+pub struct SourceReading {
+    /// The declarations the reader published.
+    pub result: ExtractionResult,
+    /// What happened to the reader of the language.
+    pub outcome: HandlerOutcome,
+    /// The fault of the tree, when it had one.
+    pub fault: Option<SyntaxFault>,
+}
+
 /// A raw edge from extraction, before cross-file resolution.
 ///
 /// `target_ref` may reference a symbol that is not yet in the graph (an
@@ -270,14 +336,26 @@ pub struct FileFacts {
 }
 
 /// A relation between two declarations, both of them already identified.
+///
+/// The relation travels with the class that says how it was obtained: the
+/// graph publishes the class of every edge it holds, and the reader that
+/// produced the relation is the only one that knows it.
 #[derive(Debug, Clone)]
 pub struct FileRelation {
     /// The declaration that holds the relation.
     pub caller: SymbolId,
     /// The declaration the relation points at.
     pub callee: SymbolId,
-    /// What the relation is.
-    pub kind: DependencyType,
+    /// What the relation is, and how it was obtained.
+    pub weight: EdgeWeight,
+}
+
+impl FileRelation {
+    /// The relation as an offer to the graph: its two ends and the class
+    /// it was obtained with.
+    pub fn offer(&self) -> (SymbolId, SymbolId, EdgeWeight) {
+        (self.caller.clone(), self.callee.clone(), self.weight)
+    }
 }
 
 /// What the reader of a language says about one file.

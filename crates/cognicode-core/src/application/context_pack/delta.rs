@@ -1,0 +1,795 @@
+//! The context delta: what a session keeps, and what changes when the tree
+//! changes.
+//!
+//! A session that was given a pack does not receive it again when the tree
+//! changes: it receives the **delta** —the items that changed, the items
+//! that are gone and the declarations that are new—. The items that did not
+//! change keep their identity and their digest, and they are not sent
+//! again.
+//!
+//! ## What decides what is kept
+//!
+//! The delta is decided by the read scope of the session, not by guessing
+//! what changed. The core already knows which places a query read
+//! ([`ReadScope`]) and which facts changed ([`ChangedFacts`]), and it
+//! already knows when a scope cannot be proven ([`resolve_reads`]). The
+//! delta asks that same question, once per item, and obeys the answer:
+//!
+//! - `Invalidated`: the change touched the place the item was read from, so
+//!   the item is recomputed.
+//! - `Revalidate`: the scope cannot prove the item still holds —the scope
+//!   was truncated, a read was unresolved, a change could not be attributed
+//!   —so the item is recomputed. **Uncertainty is never reported as
+//!   unchanged.**
+//! - `Valid`: the item may be kept, and then the bytes are checked: the
+//!   file the item was read from must still hash to what the snapshot
+//!   recorded, and the body must still hash to what was delivered.
+//!
+//! ## What a kept item depends on
+//!
+//! An item is kept only when everything it was built from still holds:
+//!
+//! | input | what it invalidates |
+//! | --- | --- |
+//! | the parser that produced the symbol | every item |
+//! | the expansion policy that shaped the body | the items it shaped |
+//! | the focus that chose the statements of a slice | the items it shaped |
+//! | the tokenizer that bounded the pack | every item |
+//! | the bytes of the file | the items of that file |
+//! | the body of the declaration | that item |
+//!
+//! ## The session
+//!
+//! A delta belongs to one session and to the request that session made. The
+//! state keeps the identity of the items, their digests, the anchors of the
+//! request and the digests of the inputs —and nothing else: no prompt, no
+//! message, no path outside the request's scope. Two sessions with
+//! different anchors hold different states, and a request that carries the
+//! state of another session is refused.
+
+use serde::{Deserialize, Serialize};
+
+use super::policy::Detail;
+use super::render::item_text;
+use super::service::{ItemRange, PackItem};
+use crate::application::change_tracking::read_scope::{
+    ChangedFacts, ReadBreadth, ReadReason, ReadScope, ReadVerdict, ScopedRead, resolve_reads,
+};
+use crate::domain::findings::digest::sha256_hex;
+
+/// The schema of a published context delta.
+pub const DELTA_SCHEMA: &str = "cognicode.context-delta/v1";
+
+/// How many characters of a digest the text of a delta shows.
+const DIGEST_PREFIX: usize = 12;
+
+/// The inputs a pack was built from.
+///
+/// They are the digests of everything the pack depends on, and the identity
+/// of the session and of the request that owns it. The same shape describes
+/// the base of a delta and its head: a delta is the difference between two
+/// of these.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeltaInputs {
+    /// The session that owns the pack. Two sessions never share one.
+    pub session: String,
+    /// The anchors of the request: the symbols it named.
+    pub anchors: Vec<String>,
+    /// The digest of the snapshot the pack was computed over.
+    pub snapshot: String,
+    /// The digest of the parser that produced the symbols.
+    pub analyzer: String,
+    /// The tokenizer the budget was measured with.
+    pub measure: String,
+    /// The expansion policy that shaped the bodies.
+    pub policy: String,
+    /// The digest of the focus that chose the statements of the slices.
+    pub focus: String,
+    /// The level an item is shown at when no other level was planned.
+    pub detail: Detail,
+}
+
+/// One item a session holds.
+///
+/// The state holds identities and digests, never content: it says what the
+/// session was given and what it depends on, so the next turn can say what
+/// changed without reading what did not change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DeltaItem {
+    /// The identity of the symbol in the snapshot it was delivered from.
+    pub id: String,
+    /// The declared name: the place the item was read from.
+    pub name: String,
+    /// The file that declares it.
+    pub file: String,
+    /// The digest of the file in the snapshot it was delivered from.
+    pub source_digest: String,
+    /// The digest of the body that was delivered.
+    pub body_digest: String,
+    /// The digest of the signature the item was delivered with.
+    ///
+    /// The body digest covers the signature and the body together, so it
+    /// cannot say which of the two changed. This one can: it is what
+    /// proves that a declaration the session holds is still the same
+    /// declaration in the head.
+    #[serde(default)]
+    pub signature_digest: String,
+    /// The lines of the declaration, as they were delivered.
+    pub range: ItemRange,
+    /// The level the body was delivered at.
+    pub detail: Detail,
+    /// Why the item was in the pack.
+    pub reason: String,
+    /// What the reason refers to, when it refers to something.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_detail: Option<String>,
+    /// The score of the source that proposed it.
+    pub score: f64,
+    /// The expansion policy that shaped the body, when it shaped it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<String>,
+    /// The focus that chose the statements of the body, when it chose them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+}
+
+/// What a session keeps between two turns.
+///
+/// The state is what the caller hands back to get the delta. It holds
+/// identities and digests, and nothing that was said: no prompt, no
+/// message, and no path outside the request's scope.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ContextDelta {
+    /// The schema this state was written under.
+    pub schema: String,
+    /// The session that owns this state.
+    pub session: String,
+    /// The anchors of the request this state was built for.
+    pub anchors: Vec<String>,
+    /// The digest of the snapshot the items were delivered from.
+    pub snapshot: String,
+    /// The digest of the parser that produced the symbols.
+    pub analyzer: String,
+    /// The tokenizer the budget was measured with.
+    pub measure: String,
+    /// The expansion policy that shaped the bodies.
+    pub policy: String,
+    /// The digest of the focus that chose the statements of the slices.
+    pub focus: String,
+    /// The items the session holds, in delivery order.
+    pub items: Vec<DeltaItem>,
+}
+
+impl ContextDelta {
+    /// The state of a session that was given `items`.
+    ///
+    /// The state is built from what was delivered: the identity of every
+    /// item, the digest of the file it was read from and the digest of the
+    /// body it delivered. The body itself is not kept —the session has it—.
+    pub fn from_items(inputs: &DeltaInputs, items: &[PackItem]) -> Self {
+        Self {
+            schema: DELTA_SCHEMA.to_string(),
+            session: inputs.session.clone(),
+            anchors: inputs.anchors.clone(),
+            snapshot: inputs.snapshot.clone(),
+            analyzer: inputs.analyzer.clone(),
+            measure: inputs.measure.clone(),
+            policy: inputs.policy.clone(),
+            focus: inputs.focus.clone(),
+            items: items
+                .iter()
+                .map(|item| state_item(item, &inputs.policy, &inputs.focus))
+                .collect(),
+        }
+    }
+
+    /// The state the session holds after `plan` was applied.
+    ///
+    /// The items that did not change are kept as they are, the items that
+    /// changed take the identity and the digests of the head, the items that
+    /// are gone are forgotten and the declarations the change added are
+    /// held from now on.
+    pub fn next(&self, head: &DeltaInputs, plan: &DeltaPlan) -> Self {
+        let mut items = Vec::new();
+        for outcome in &plan.outcomes {
+            match outcome.decision {
+                DeltaDecision::Reuse => {
+                    if let Some(held) = self.held(outcome) {
+                        items.push(held.clone());
+                    }
+                }
+                DeltaDecision::Recompute => {
+                    let Some(held) = self.held(outcome) else {
+                        continue;
+                    };
+                    let mut updated = held.clone();
+                    if let Some(item) = &outcome.item {
+                        updated.id = item.id.clone();
+                        updated.range = item.range.clone();
+                        updated.source_digest = item.source_digest.clone();
+                        updated.body_digest = body_digest(item);
+                        updated.signature_digest = signature_digest(&item.signature);
+                    }
+                    items.push(updated);
+                }
+                DeltaDecision::Drop => {}
+                DeltaDecision::Add => {
+                    if let Some(item) = &outcome.item {
+                        items.push(state_item(item, &head.policy, &head.focus));
+                    }
+                }
+            }
+        }
+        Self {
+            schema: DELTA_SCHEMA.to_string(),
+            session: head.session.clone(),
+            anchors: head.anchors.clone(),
+            snapshot: head.snapshot.clone(),
+            analyzer: head.analyzer.clone(),
+            measure: head.measure.clone(),
+            policy: head.policy.clone(),
+            focus: head.focus.clone(),
+            items,
+        }
+    }
+
+    /// The item the session holds that an outcome speaks about.
+    fn held(&self, outcome: &DeltaOutcome) -> Option<&DeltaItem> {
+        self.items
+            .iter()
+            .find(|held| held.id == outcome.id && held.file == outcome.file)
+    }
+}
+
+/// What the session holds of one item it was given.
+fn state_item(item: &PackItem, policy: &str, focus: &str) -> DeltaItem {
+    DeltaItem {
+        id: item.id.clone(),
+        name: item.name.clone(),
+        file: item.file.clone(),
+        source_digest: item.source_digest.clone(),
+        body_digest: body_digest(item),
+        signature_digest: signature_digest(&item.signature),
+        range: item.range.clone(),
+        detail: item
+            .representation
+            .as_ref()
+            .map_or(Detail::Signature, |shown| shown.level),
+        reason: item.reason.clone(),
+        reason_detail: item.reason_detail.clone(),
+        score: item.score,
+        policy: item.representation.as_ref().map(|_| policy.to_string()),
+        focus: item
+            .representation
+            .as_ref()
+            .filter(|shown| shown.level == Detail::Slice)
+            .map(|_| focus.to_string()),
+    }
+}
+
+/// A declaration the head holds, with the item it would deliver.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeadDeclaration {
+    /// The declared name.
+    pub name: String,
+    /// The item the head would deliver for it, at the level asked for.
+    pub item: PackItem,
+}
+
+/// What the head holds, asked only about the files that changed.
+///
+/// The port is the border: the application decides, the adapter reads. It is
+/// asked for a file only when the bytes of that file changed, so the work
+/// is proportional to the change and not to the size of the project.
+pub trait HeadEvidence {
+    /// The digest the head snapshot recorded for `path`, or `None` when the
+    /// head does not hold that file.
+    fn file_digest(&self, path: &str) -> Option<String>;
+
+    /// The declarations the head holds in `path`, shown at `detail`, in name
+    /// order.
+    fn declarations(&self, path: &str, detail: Detail) -> Vec<HeadDeclaration>;
+}
+
+/// What happens to one item of the session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeltaDecision {
+    /// The item still holds: it is not sent again.
+    Reuse,
+    /// The item changed, or cannot be proven to hold: it is sent again.
+    Recompute,
+    /// The item is gone: the session must forget it.
+    Drop,
+    /// The declaration is new to the session: it is sent.
+    Add,
+}
+
+impl DeltaDecision {
+    /// The word the delta publishes.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Reuse => "reuse",
+            Self::Recompute => "recompute",
+            Self::Drop => "drop",
+            Self::Add => "add",
+        }
+    }
+}
+
+/// Why an item was kept, recomputed, dropped or added.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "reason", rename_all = "snake_case")]
+pub enum DeltaReason {
+    /// Nothing the item depends on changed.
+    Unchanged,
+    /// The change touched the place the item was read from.
+    SymbolChanged {
+        /// The place the item was read from.
+        read: ScopedRead,
+    },
+    /// The body the item delivers is not the body that was delivered.
+    BodyChanged,
+    /// The lines of the declaration are not the lines that were delivered.
+    RangeChanged,
+    /// The parser that produced the symbol is not the one that produced it.
+    AnalyzerChanged,
+    /// The expansion policy that shaped the body is not the one that shaped
+    /// it.
+    PolicyChanged,
+    /// The focus that chose the statements is not the one that chose them.
+    FocusChanged,
+    /// The tokenizer the budget was measured with is not the one it was.
+    MeasureChanged,
+    /// The evidence cannot prove the item still holds.
+    UnknownEvidence {
+        /// What the evidence could not say.
+        detail: String,
+    },
+    /// The declaration is gone: it was renamed or deleted.
+    Removed,
+    /// The file is gone.
+    FileRemoved,
+    /// The change declares something the session did not hold.
+    NewDeclaration,
+}
+
+impl DeltaReason {
+    /// The word the delta publishes.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Unchanged => "unchanged",
+            Self::SymbolChanged { .. } => "symbol_changed",
+            Self::BodyChanged => "body_changed",
+            Self::RangeChanged => "range_changed",
+            Self::AnalyzerChanged => "analyzer_changed",
+            Self::PolicyChanged => "policy_changed",
+            Self::FocusChanged => "focus_changed",
+            Self::MeasureChanged => "measure_changed",
+            Self::UnknownEvidence { .. } => "unknown_evidence",
+            Self::Removed => "removed",
+            Self::FileRemoved => "file_removed",
+            Self::NewDeclaration => "new_declaration",
+        }
+    }
+}
+
+/// One decision of the delta.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeltaOutcome {
+    /// What happens to the item.
+    pub decision: DeltaDecision,
+    /// Why.
+    pub reason: DeltaReason,
+    /// The identity of the item, always: a dropped item is still named.
+    pub id: String,
+    /// The declared name of the item.
+    pub name: String,
+    /// The file of the item.
+    pub file: String,
+    /// The item to send, when there is one: the recomputed body, or the new
+    /// declaration. Absent when the item is kept —the session has it— or
+    /// dropped —the session must forget it—.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<PackItem>,
+}
+
+/// The delta of one session over one change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeltaPlan {
+    /// The session the delta belongs to.
+    pub session: String,
+    /// The digest of the snapshot the session held.
+    pub base_snapshot: String,
+    /// The digest of the snapshot the delta was computed over.
+    pub head_snapshot: String,
+    /// What happens to each item the session held, in delivery order, and
+    /// then the declarations the change added.
+    pub outcomes: Vec<DeltaOutcome>,
+}
+
+/// Why a delta is refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "reason", rename_all = "snake_case")]
+pub enum DeltaRefusal {
+    /// The state belongs to another session.
+    SessionMismatch {
+        /// The session that asks.
+        expected: String,
+        /// The session the state belongs to.
+        found: String,
+    },
+    /// The state is about another request: its anchors are not the ones of
+    /// this one.
+    ScopeMismatch,
+    /// The state was written under a schema this reader does not know.
+    UnsupportedSchema {
+        /// The schema the state carries.
+        found: String,
+    },
+}
+
+impl std::fmt::Display for DeltaRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SessionMismatch { expected, found } => write!(
+                f,
+                "the delta belongs to the session `{found}` and this request is the session \
+                 `{expected}`; a delta is never used across sessions"
+            ),
+            Self::ScopeMismatch => write!(
+                f,
+                "the delta is about another request: its anchors are not the anchors of this one"
+            ),
+            Self::UnsupportedSchema { found } => {
+                write!(f, "the delta was written under the schema `{found}`")
+            }
+        }
+    }
+}
+
+impl std::error::Error for DeltaRefusal {}
+
+/// The delta of `base` over `head`.
+///
+/// The base is the state the session holds; the head is the pack of the
+/// turn that asks. The change is the evidence the read scope is resolved
+/// against, and the evidence of the head is asked only about the files the
+/// change touched.
+///
+/// # Errors
+///
+/// The state belongs to another session, or to another request, or was
+/// written under a schema this reader does not know.
+pub fn plan_delta(
+    base: &ContextDelta,
+    head: &DeltaInputs,
+    changed: &ChangedFacts,
+    evidence: &dyn HeadEvidence,
+) -> Result<DeltaPlan, DeltaRefusal> {
+    if base.schema != DELTA_SCHEMA {
+        return Err(DeltaRefusal::UnsupportedSchema {
+            found: base.schema.clone(),
+        });
+    }
+    if base.session != head.session {
+        return Err(DeltaRefusal::SessionMismatch {
+            expected: head.session.clone(),
+            found: base.session.clone(),
+        });
+    }
+    if base.anchors != head.anchors {
+        return Err(DeltaRefusal::ScopeMismatch);
+    }
+    let mut outcomes: Vec<DeltaOutcome> = base
+        .items
+        .iter()
+        .map(|item| decide(item, base, head, changed, evidence))
+        .collect();
+    outcomes.extend(additions(base, head, changed, evidence));
+    Ok(DeltaPlan {
+        session: base.session.clone(),
+        base_snapshot: base.snapshot.clone(),
+        head_snapshot: head.snapshot.clone(),
+        outcomes,
+    })
+}
+
+/// What happens to one item the session holds.
+fn decide(
+    item: &DeltaItem,
+    base: &ContextDelta,
+    head: &DeltaInputs,
+    changed: &ChangedFacts,
+    evidence: &dyn HeadEvidence,
+) -> DeltaOutcome {
+    // The inputs every item was built from.
+    if base.analyzer != head.analyzer {
+        return recomputed(item, DeltaReason::AnalyzerChanged, None);
+    }
+    if base.measure != head.measure {
+        return recomputed(item, DeltaReason::MeasureChanged, None);
+    }
+    if let Some(policy) = &item.policy
+        && *policy != head.policy
+    {
+        return recomputed(item, DeltaReason::PolicyChanged, None);
+    }
+    if let Some(focus) = &item.focus
+        && *focus != head.focus
+    {
+        return recomputed(item, DeltaReason::FocusChanged, None);
+    }
+    // The place the item was read from: what the change says about it.
+    let read = ScopedRead {
+        path: item.file.clone(),
+        symbol: Some(item.name.clone()),
+    };
+    let scope = ReadScope::from_scoped_reads([read.clone()], ReadBreadth::Pointwise);
+    let resolution = resolve_reads(Some(&scope), changed);
+    match resolution.verdict {
+        ReadVerdict::Invalidated => {
+            return recomputed(
+                item,
+                DeltaReason::SymbolChanged { read },
+                head_item(item, evidence),
+            );
+        }
+        ReadVerdict::Revalidate => {
+            let detail = resolution
+                .reasons
+                .iter()
+                .map(read_reason_code)
+                .collect::<Vec<_>>()
+                .join(", ");
+            return recomputed(
+                item,
+                DeltaReason::UnknownEvidence { detail },
+                head_item(item, evidence),
+            );
+        }
+        ReadVerdict::Valid => {}
+    }
+    // The bytes: the file must still be the one the snapshot recorded.
+    match evidence.file_digest(&item.file) {
+        None => return dropped(item, DeltaReason::FileRemoved),
+        Some(digest) if digest == item.source_digest => return kept(item),
+        Some(_) => {}
+    }
+    // The file changed: what does the head hold of the declaration?
+    let Some(declaration) = evidence
+        .declarations(&item.file, item.detail)
+        .into_iter()
+        .find(|declaration| declaration.name == item.name)
+    else {
+        return dropped(item, DeltaReason::Removed);
+    };
+    if body_digest(&declaration.item) != item.body_digest {
+        return recomputed(item, DeltaReason::BodyChanged, Some(declaration.item));
+    }
+    if declaration.item.range != item.range {
+        return recomputed(item, DeltaReason::RangeChanged, Some(declaration.item));
+    }
+    kept(item)
+}
+
+/// The item the head holds for the declaration the session holds, when the
+/// head still holds it.
+fn head_item(item: &DeltaItem, evidence: &dyn HeadEvidence) -> Option<PackItem> {
+    evidence
+        .declarations(&item.file, item.detail)
+        .into_iter()
+        .find(|declaration| declaration.name == item.name)
+        .map(|declaration| merge(item, declaration.item))
+}
+
+/// The declarations the change added: the ones the session did not hold.
+fn additions(
+    base: &ContextDelta,
+    head: &DeltaInputs,
+    changed: &ChangedFacts,
+    evidence: &dyn HeadEvidence,
+) -> Vec<DeltaOutcome> {
+    let mut added = Vec::new();
+    for path in changed.paths() {
+        for name in changed.symbols_at(path) {
+            let held = base
+                .items
+                .iter()
+                .any(|item| item.file == path && item.name == name);
+            if held {
+                continue;
+            }
+            let Some(declaration) = evidence
+                .declarations(path, head.detail)
+                .into_iter()
+                .find(|declaration| declaration.name == name)
+            else {
+                continue;
+            };
+            let mut item = declaration.item;
+            item.reason = "change".to_string();
+            item.reason_detail = Some(DeltaReason::NewDeclaration.code().to_string());
+            added.push(DeltaOutcome {
+                decision: DeltaDecision::Add,
+                reason: DeltaReason::NewDeclaration,
+                id: item.id.clone(),
+                name: item.name.clone(),
+                file: item.file.clone(),
+                item: Some(item),
+            });
+        }
+    }
+    added
+}
+
+/// An item that still holds.
+fn kept(item: &DeltaItem) -> DeltaOutcome {
+    DeltaOutcome {
+        decision: DeltaDecision::Reuse,
+        reason: DeltaReason::Unchanged,
+        id: item.id.clone(),
+        name: item.name.clone(),
+        file: item.file.clone(),
+        item: None,
+    }
+}
+
+/// An item that must be sent again.
+fn recomputed(item: &DeltaItem, reason: DeltaReason, head: Option<PackItem>) -> DeltaOutcome {
+    let head = head.map(|head| merge(item, head));
+    DeltaOutcome {
+        decision: DeltaDecision::Recompute,
+        reason,
+        id: item.id.clone(),
+        name: item.name.clone(),
+        file: item.file.clone(),
+        item: head,
+    }
+}
+
+/// An item the session must forget.
+fn dropped(item: &DeltaItem, reason: DeltaReason) -> DeltaOutcome {
+    DeltaOutcome {
+        decision: DeltaDecision::Drop,
+        reason,
+        id: item.id.clone(),
+        name: item.name.clone(),
+        file: item.file.clone(),
+        item: None,
+    }
+}
+
+/// The item the head holds, with the evidence of the turn the session holds.
+///
+/// The body comes from the head: it is the only thing that changed. The
+/// reason the item was selected comes from the base: the delta does not
+/// select again, and a score is not comparable across turns.
+fn merge(base: &DeltaItem, head: PackItem) -> PackItem {
+    PackItem {
+        id: head.id,
+        name: head.name,
+        kind: head.kind,
+        file: head.file,
+        range: head.range,
+        range_basis: head.range_basis,
+        signature: head.signature,
+        source_digest: head.source_digest,
+        reason: base.reason.clone(),
+        reason_detail: base.reason_detail.clone(),
+        score: base.score,
+        representation: head.representation,
+        selection: None,
+        snapshot: head.snapshot,
+    }
+}
+
+/// The digest of the body an item delivers.
+///
+/// The digest covers what the item shows —its signature and the lines of
+/// its representation— and not the file it lives in: the file has a digest
+/// of its own, and the lines of the declaration are compared on their own.
+/// The level is not part of it either: a body delivered as a signature and
+/// the same body delivered as an empty signature are the same body.
+pub fn body_digest(item: &PackItem) -> String {
+    let mut text = item.signature.clone();
+    if let Some(shown) = &item.representation {
+        for segment in &shown.segments {
+            text.push('\n');
+            text.push_str(&segment.text);
+        }
+    }
+    format!("sha256:{}", sha256_hex(text.as_bytes()))
+}
+
+/// The digest of the signature an item declares.
+///
+/// The body digest covers the signature and the lines of the body
+/// together, so it cannot say which of the two changed. This one covers
+/// the signature alone: it is what tells a body that changed from a
+/// declaration that changed.
+pub fn signature_digest(signature: &str) -> String {
+    format!("sha256:{}", sha256_hex(signature.as_bytes()))
+}
+
+/// The word a read reason is published with.
+fn read_reason_code(reason: &ReadReason) -> &'static str {
+    match reason {
+        ReadReason::ScopeAbsent => "scope_absent",
+        ReadReason::UnsupportedSchema { .. } => "unsupported_schema",
+        ReadReason::ScopeTruncated => "scope_truncated",
+        ReadReason::UnresolvedReads { .. } => "unresolved_reads",
+        ReadReason::UnattributedChanges { .. } => "unattributed_changes",
+        ReadReason::EscalatedPath { .. } => "escalated_path",
+        ReadReason::IncompleteFacts => "incomplete_facts",
+        ReadReason::AggregateAddition => "aggregate_addition",
+        ReadReason::ReadChanged { .. } => "read_changed",
+    }
+}
+
+/// The text of a delta.
+///
+/// The text has the two parts a session sends apart: the **cacheable
+/// prefix**, the items that did not change and that the session already
+/// holds, and the **volatile delta**, the items that changed with the
+/// reason of each. The order is the delivery order of the session, so two
+/// runs over the same state and the same change give the same text.
+pub fn render_delta(plan: &DeltaPlan) -> String {
+    let mut text = format!(
+        "context delta @ {} -> {} session={}\n",
+        short(&plan.base_snapshot),
+        short(&plan.head_snapshot),
+        plan.session
+    );
+    let kept: Vec<&DeltaOutcome> = plan
+        .outcomes
+        .iter()
+        .filter(|outcome| outcome.decision == DeltaDecision::Reuse)
+        .collect();
+    let sent: Vec<&DeltaOutcome> = plan
+        .outcomes
+        .iter()
+        .filter(|outcome| {
+            matches!(
+                outcome.decision,
+                DeltaDecision::Recompute | DeltaDecision::Add
+            )
+        })
+        .collect();
+    let gone: Vec<&DeltaOutcome> = plan
+        .outcomes
+        .iter()
+        .filter(|outcome| outcome.decision == DeltaDecision::Drop)
+        .collect();
+    text.push_str(&format!(
+        "cacheable prefix: {} item(s) unchanged over {} file(s)\n",
+        kept.len(),
+        kept.iter()
+            .map(|outcome| outcome.file.as_str())
+            .collect::<std::collections::BTreeSet<&str>>()
+            .len()
+    ));
+    text.push_str(&format!("volatile delta: {} item(s)\n", sent.len()));
+    for outcome in &sent {
+        if let Some(item) = &outcome.item {
+            text.push_str(&item_text(item));
+        }
+        text.push_str(&format!("  reason={}\n", outcome.reason.code()));
+    }
+    if !gone.is_empty() {
+        text.push_str(&format!("removed: {} item(s)\n", gone.len()));
+        for outcome in &gone {
+            text.push_str(&format!(
+                "  {} reason={}\n",
+                outcome.id,
+                outcome.reason.code()
+            ));
+        }
+    }
+    text
+}
+
+/// How many characters of a digest the text shows.
+fn short(digest: &str) -> String {
+    digest.chars().take(DIGEST_PREFIX).collect()
+}

@@ -174,6 +174,7 @@ def build_profiles(root: Path, source_commit: str) -> dict[str, Any]:
         "product": PRODUCT_NAME,
         "source_commit": source_commit,
         "profiles": profiles,
+        "server_defaults": load_server_defaults_from_rust(root),
     }
 
 
@@ -237,10 +238,64 @@ def validate_contract(document: dict[str, Any], root: Path) -> None:
                 f"{expected_mutating[profile['id']]} (got {profile['mutating']})"
             )
 
+    # The default posture of the MCP server is published too, for the same
+    # reason the profile postures are: the runtime enforces it, and a
+    # contract that does not state it leaves the reader guessing.
+    expected_defaults = load_server_defaults_from_rust(root)
+    if document["server_defaults"] != expected_defaults:
+        raise ValueError(
+            "server_defaults must be "
+            f"{expected_defaults} (got {document['server_defaults']})"
+        )
+
 
 PROFILE_POSTURES_SOURCE = Path(
     "crates/cognicode-core/src/product.rs"
 )
+
+
+def load_server_defaults_from_rust(root: Path) -> dict[str, Any]:
+    """Read the default posture of the MCP server out of the Rust source.
+
+    The posture the server starts in is enforced in Rust and published
+    here, so it is read from the same place the install profiles are read
+    from — for the same reason: a posture that exists only in a JSON file
+    cannot be enforced at runtime.
+
+    Parsing the literal is deliberate, for the reason documented on
+    [`load_postures_from_rust`]: a documentation check must not depend on
+    a Rust toolchain.
+    """
+    source = root / PROFILE_POSTURES_SOURCE
+    text = source.read_text(encoding="utf-8")
+
+    posture = re.search(
+        r"pub const MCP_DEFAULT_POSTURE:\s*ProfilePosture\s*=\s*ProfilePosture::(ReadOnly|ReadWrite)\s*;",
+        text,
+    )
+    if not posture:
+        raise ValueError(
+            f"{PROFILE_POSTURES_SOURCE} does not declare a readable "
+            "MCP_DEFAULT_POSTURE; the generator cannot publish the posture "
+            "the server starts in"
+        )
+    flag = re.search(
+        r'pub const MCP_WRITE_FLAG:\s*&str\s*=\s*"(--[a-z0-9-]+)"\s*;',
+        text,
+    )
+    if not flag:
+        raise ValueError(
+            f"{PROFILE_POSTURES_SOURCE} does not declare a readable "
+            "MCP_WRITE_FLAG; the generator cannot publish the flag that "
+            "lifts the default posture"
+        )
+
+    return {
+        "mcp": {
+            "mutating": posture.group(1) == "ReadWrite",
+            "write_flag": flag.group(1),
+        }
+    }
 
 
 def load_postures_from_rust(root: Path) -> dict[str, bool]:

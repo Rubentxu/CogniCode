@@ -11,8 +11,15 @@
 //!   289–290 ms; the CGH-090 card reported 4–10x on a quieter host);
 //! - the cold first search costs 0.9 s and retains 15.9 MiB of heap,
 //!   ≈ 0.9 B of index per byte of corpus (11338 B/file);
-//! - a small corpus (`docs`: 67 files / 1.2 MiB) shows no gain worth the
-//!   cold cost: plain p50s sit in the 9–12 ms range either way.
+//! - a small corpus (`docs`: 67 files / 0.3 MiB, 1.2 MiB of index heap) shows
+//!   no gain worth the cold cost: plain p50s sit in the 9–12 ms range either
+//!   way.
+//!
+//! Re-measured with the same rule on the wired build (runs=3,
+//! queries/class=10, host load ≈ 7, so noisy): `crates` plain p50 of the
+//! selective classes 106–175 ms against 59–100 ms indexed, cold 0.5–0.6 s,
+//! 16.0 MiB retained; `docs` plain 1.8–11 ms against 1.4–2.4 ms indexed,
+//! which is milliseconds either way and does not repay a cold pass.
 //!
 //! So the index pays for itself only above a corpus size where reading
 //! everything is measurably slow, and only while the heap it will retain
@@ -36,7 +43,7 @@ use crate::application::services::text_index::TextIndexConfig;
 /// The smallest corpus, in bytes, the index is built for.
 ///
 /// Below this, a full read is in the ten-millisecond range per query
-/// (measured: 67 files / 1.2 MiB → plain p50 ≈ 9 ms, no class improved
+/// (measured: 67 files / 0.3 MiB → plain p50 ≈ 9 ms, no class improved
 /// under the index) and the cold build costs more than every warm query
 /// saves. Two MiB sits above the corpus that showed no gain and well
 /// below the 18 MiB corpus that showed a clear one.
@@ -60,8 +67,13 @@ pub struct CorpusMeasurement {
 }
 
 /// Why a corpus does not get an index.
+///
+/// This is not the graph's skip reason: that one says why a file was left
+/// out of the graph, and it is published inside the build report. This one
+/// says why the policy refused to build an index for a corpus that could
+/// have had one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SkipReason {
+pub enum IndexRefusal {
     /// The corpus is smaller than `min_corpus_bytes`: reading it whole is
     /// cheaper than indexing it.
     BelowThreshold {
@@ -83,12 +95,12 @@ pub enum SkipReason {
     },
 }
 
-impl SkipReason {
+impl IndexRefusal {
     /// The reason in one sentence, for the log and for tests that assert on
     /// the honesty of the refusal.
     pub fn message(&self) -> String {
         match self {
-            SkipReason::BelowThreshold {
+            IndexRefusal::BelowThreshold {
                 measured_bytes,
                 min_corpus_bytes,
             } => format!(
@@ -96,7 +108,7 @@ impl SkipReason {
                  {min_corpus_bytes}-byte index threshold: a full read is \
                  cheaper than a cold index",
             ),
-            SkipReason::OverBudget {
+            IndexRefusal::OverBudget {
                 measured_bytes,
                 projected_heap_bytes,
                 budget_bytes,
@@ -114,7 +126,7 @@ pub enum TextIndexDecision {
     /// Build the index for this corpus, with this configuration.
     Enabled(TextIndexConfig),
     /// Do not build it, and say why.
-    Skipped(SkipReason),
+    Skipped(IndexRefusal),
 }
 
 /// The umbral and budget rule, as data.
@@ -141,7 +153,10 @@ impl Default for TextIndexPolicy {
 impl TextIndexPolicy {
     /// Measures what a content search would read under `root`: the same walk
     /// configuration the search itself builds (hidden and ignored files are
-    /// not in the corpus because the search never goes near them). Walk
+    /// not in the corpus because the search never goes near them). The
+    /// application layer cannot name the walk owner in `infrastructure`, so
+    /// this repeats the search's configuration; a test compares the two
+    /// entry sets so they cannot drift apart unnoticed. Walk
     /// errors end the count at what was seen — a corpus that cannot be
     /// measured whole is refused by its measurement, not assumed small.
     pub fn measure(root: &Path) -> CorpusMeasurement {
@@ -176,14 +191,14 @@ impl TextIndexPolicy {
     /// The pure decision: threshold first, then budget.
     pub fn decide(&self, measurement: CorpusMeasurement) -> TextIndexDecision {
         if measurement.bytes < self.min_corpus_bytes {
-            return TextIndexDecision::Skipped(SkipReason::BelowThreshold {
+            return TextIndexDecision::Skipped(IndexRefusal::BelowThreshold {
                 measured_bytes: measurement.bytes,
                 min_corpus_bytes: self.min_corpus_bytes,
             });
         }
         let projected = self.projected_heap_bytes(measurement.bytes);
         if projected > self.max_projected_heap_bytes {
-            return TextIndexDecision::Skipped(SkipReason::OverBudget {
+            return TextIndexDecision::Skipped(IndexRefusal::OverBudget {
                 measured_bytes: measurement.bytes,
                 projected_heap_bytes: projected,
                 budget_bytes: self.max_projected_heap_bytes,
@@ -251,7 +266,7 @@ mod tests {
         assert!(measurement.bytes < policy.min_corpus_bytes);
         match policy.decide(measurement) {
             TextIndexDecision::Skipped(reason) => {
-                assert!(matches!(reason, SkipReason::BelowThreshold { .. }));
+                assert!(matches!(reason, IndexRefusal::BelowThreshold { .. }));
                 assert!(
                     reason.message().contains("below"),
                     "the refusal says why: {}",
@@ -290,7 +305,7 @@ mod tests {
         assert!(projected > policy.max_projected_heap_bytes);
         match policy.decide(measurement) {
             TextIndexDecision::Skipped(
-                reason @ SkipReason::OverBudget {
+                reason @ IndexRefusal::OverBudget {
                     measured_bytes,
                     projected_heap_bytes,
                     budget_bytes,
@@ -321,7 +336,7 @@ mod tests {
         };
         assert!(matches!(
             policy.decide(measurement),
-            TextIndexDecision::Skipped(SkipReason::BelowThreshold { .. })
+            TextIndexDecision::Skipped(IndexRefusal::BelowThreshold { .. })
         ));
     }
 
@@ -339,6 +354,60 @@ mod tests {
              not as corpus — the same walk a search builds"
         );
         assert_eq!(measurement.bytes, 4096);
+    }
+
+    #[test]
+    fn the_measured_corpus_is_the_set_a_content_search_reads() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path();
+        fs::create_dir_all(root.join("src/deep")).expect("dir");
+        fs::create_dir_all(root.join(".hidden_dir")).expect("dir");
+        fs::create_dir_all(root.join("skipped_dir")).expect("dir");
+        for rel in [
+            "top.txt",
+            "src/a.rs",
+            "src/deep/b.txt",
+            ".hidden_file",
+            ".hidden_dir/c.txt",
+            "ignored.txt",
+            "skipped_dir/d.txt",
+        ] {
+            fs::write(root.join(rel), "needle_marker\n").expect("file");
+        }
+        // No `.git` here: the ignore rules must apply anyway.
+        fs::write(root.join(".gitignore"), "ignored.txt\nskipped_dir/\n").expect("ignore");
+
+        let measurement = TextIndexPolicy::measure(root);
+
+        let service = crate::application::services::file_operations::FileOperationsService::new(
+            root.to_string_lossy().to_string(),
+            Arc::new(OpenPolicy),
+            Arc::new(crate::infrastructure::verification::RustVerifier::new()),
+            Arc::new(
+                crate::infrastructure::parser::syntax_analysis::TreeSitterSyntaxAnalysis::new(),
+            ),
+        );
+        let mut request = crate::application::dto::SearchContentRequest::new("needle_marker");
+        request.max_results = Some(1000);
+        let result = service.search_content(request).expect("search");
+
+        assert_eq!(
+            measurement.files, result.files_scanned,
+            "the corpus is exactly the files the search scanned"
+        );
+        let mut matched: Vec<String> = result
+            .matches
+            .iter()
+            .map(|m| m.file.replace('\\', "/"))
+            .collect();
+        matched.sort();
+        matched.dedup();
+        assert_eq!(
+            matched.len(),
+            3,
+            "top.txt, src/a.rs, src/deep/b.txt: {matched:?}"
+        );
+        assert_eq!(measurement.files, 3);
     }
 
     #[test]

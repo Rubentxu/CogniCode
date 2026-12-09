@@ -1,7 +1,7 @@
 //! Canonical fact-batch assembly (E37 design D3) — `FactBatchBuilder`.
 //!
 //! The builder accumulates raw relation observations from the fact
-//! adapters ([`super::tree_sitter_facts`], [`super::lsp_facts`]) and
+//! adapters ([`super::extraction_facts`], [`super::lsp_facts`]) and
 //! canonicalizes them in [`FactBatchBuilder::finish`]: records sort by
 //! `(subject id string, predicate, object)` BEFORE any id exists, subjects
 //! map through a snapshot-scoped [`EntityIdTable`] (sorted strings →
@@ -13,8 +13,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use crate::application::fact_bridge::entity_table::EntityIdTable;
+use crate::application::fact_bridge::extraction_facts;
 use crate::application::fact_bridge::lsp_facts;
-use crate::application::fact_bridge::tree_sitter_facts;
 use crate::application::ingest::types::ExtractionResult;
 use crate::domain::evidence_kernel::fact::{Fact, FactValue, ProducerKind, ProvenanceRecord};
 use crate::domain::evidence_kernel::ids::{EntityId, FactId, SnapshotId};
@@ -44,6 +44,15 @@ struct RelationRecord {
     /// Identity of the provider that served the observation; composed into
     /// the provenance detail as `provider=<id>` (design D4).
     provider_id: Option<String>,
+    /// The provenance class the observation carries, when the observation
+    /// states one.
+    ///
+    /// `None` means the class the observation's authority gives it: the
+    /// tier's class for a tiered observation, and a direct extraction for
+    /// the rest. A record that states its class says how the relation was
+    /// obtained —a call the reader only recognised is not a call it read—
+    /// and the fact keeps that answer.
+    class: Option<Provenance>,
 }
 
 /// Stable total order over [`ProducerKind`] (the enum is not `Ord`), used
@@ -100,7 +109,7 @@ impl FactBatchBuilder {
     /// (design D1; producer `DeterministicAnalyzer`). Failed extractions
     /// contribute nothing (error isolation, ADR-023).
     pub fn add_extraction(&mut self, result: &ExtractionResult) {
-        tree_sitter_facts::collect(self, result);
+        extraction_facts::collect(self, result);
     }
 
     /// Adds every relation observable through a TIERED code-intelligence
@@ -141,6 +150,41 @@ impl FactBatchBuilder {
             producer,
             tier: None,
             provider_id: None,
+            class: None,
+        });
+        Ok(())
+    }
+
+    /// Low-level insertion point for one observation that states the class
+    /// it was obtained with.
+    ///
+    /// The class is the reader's answer about how it obtained the
+    /// relation, and the fact keeps it: the graph publishes the class of
+    /// every edge it holds, and the reader is the only one that knows it.
+    /// The score the class was obtained with rides the detail, so the
+    /// consumer can publish the confidence the domain's rules assign to
+    /// that class.
+    pub fn add_observation_with_class(
+        &mut self,
+        subject: impl Into<String>,
+        predicate: RelationKind,
+        object: impl Into<String>,
+        producer: ProducerKind,
+        detail: Option<String>,
+        class: Provenance,
+    ) -> Result<(), FactBridgeError> {
+        if producer == ProducerKind::LlmAgent {
+            return Err(FactBridgeError::LlmProvenance);
+        }
+        self.records.push(RelationRecord {
+            subject: subject.into(),
+            predicate,
+            object: object.into(),
+            detail,
+            producer,
+            tier: None,
+            provider_id: None,
+            class: Some(class),
         });
         Ok(())
     }
@@ -187,6 +231,9 @@ impl FactBatchBuilder {
             producer,
             tier: Some(tier),
             provider_id: Some(provider_id.into()),
+            // The tier decides the class of a tiered observation: it is
+            // re-derived from the tier when the batch is finished.
+            class: None,
         });
         Ok(())
     }
@@ -306,9 +353,13 @@ impl FactBatchBuilder {
             .enumerate()
             .map(|(i, record)| {
                 let subject = subject_id(&table, &record.subject);
+                // The tier decides the class of a tiered observation; a
+                // record that states its own class keeps it; the rest are
+                // direct extractions.
                 let class = record
                     .tier
                     .map(PrecisionTier::provenance_class)
+                    .or(record.class)
                     .unwrap_or(Provenance::Extracted);
                 Fact::new(
                     FactId::new(i as u64 + 1),
@@ -365,7 +416,7 @@ mod tests {
     use async_trait::async_trait;
 
     use crate::application::fact_bridge::relation;
-    use crate::application::ingest::extractor::extract_file;
+    use crate::application::ports::extraction::SourceExtraction;
     use crate::domain::aggregates::Symbol;
     use crate::domain::evidence_kernel::continuity::SnapshotEntityView;
     use crate::domain::evidence_kernel::fact::{Fact, FactValue};
@@ -375,8 +426,8 @@ mod tests {
         DocumentSymbol, HoverInfo, Reference, ReferenceKind, TieredCodeIntelligenceProvider,
         TieredOutcome, TypeHierarchy,
     };
-    use crate::domain::value_objects::{Location, SymbolKind};
-    use crate::infrastructure::parser::language_config::RUST_CONFIG;
+    use crate::domain::value_objects::{Language, Location, SymbolKind};
+    use crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction;
 
     use super::*;
 
@@ -554,8 +605,13 @@ mod tests {
             let mut builder = FactBatchBuilder::new(SNAPSHOT);
             for path in order {
                 let source = fs::read_to_string(path).expect("read fixture file");
-                let result = extract_file(&RUST_CONFIG, path, &source, "fixture-content");
-                builder.add_extraction(&result);
+                let reading = TreeSitterSourceExtraction.extract(
+                    Language::Rust,
+                    path,
+                    &source,
+                    "fixture-content",
+                );
+                builder.add_extraction(&reading.result);
             }
             builder.finish()
         };
@@ -657,16 +713,16 @@ mod tests {
         }
     }
 
-    /// GIVEN one small source file, WHEN the tree-sitter producer (defines
+    /// GIVEN one small source file, WHEN the extraction producer (defines
     /// facts) AND the RuntimeObserver producer (reference facts over the
     /// SAME file) feed ONE `FactBatchBuilder` snapshot, THEN every
-    /// RuntimeObserver reference fact JOINs the tree-sitter entity of its
+    /// RuntimeObserver reference fact JOINs the extracted entity of its
     /// enclosing symbol in the [`SnapshotEntityView`] (E38.1 CP-3): the
     /// LSP-only call edge `main → unused_fn` is visible on the `main`
     /// entity. RED-first: with raw container-name subjects the LSP fact
     /// cannot join, so the edge is invisible in the view.
     #[tokio::test]
-    async fn lsp_reference_facts_join_tree_sitter_defines_entities() {
+    async fn lsp_reference_facts_join_extraction_defines_entities() {
         // 0-based tree-sitter rows: helper=0, unused_fn=4, main=6.
         let source = r#"fn helper(x: u32) -> u32 {
     x + 1
@@ -680,8 +736,9 @@ fn main() {
 "#;
         let path = Path::new("src/join.rs");
 
-        // Producer 1 (DeterministicAnalyzer): tree-sitter extraction.
-        let extraction = extract_file(&RUST_CONFIG, path, source, "hash");
+        // Producer 1 (DeterministicAnalyzer): the extraction of the file.
+        let reading = TreeSitterSourceExtraction.extract(Language::Rust, path, source, "hash");
+        let extraction = reading.result;
         assert!(
             extraction.error.is_none(),
             "extraction failed: {:?}",

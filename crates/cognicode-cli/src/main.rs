@@ -8,12 +8,6 @@ use cognicode_cli::cli::{ParsedCli, parse_cli};
 use rayon::ThreadPoolBuilder;
 use tracing::info;
 
-// E1.W3 — Evidence CLI adapter for the LadybugDB-backed
-// `EvidenceStore`. Compiled only under `--features ladybug`; the
-// default build skips this module entirely.
-#[cfg(feature = "ladybug")]
-mod evidence_cmd;
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Parse command line arguments.
@@ -55,6 +49,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         unsafe { std::env::set_var("RUST_LOG", "debug") };
     }
 
+    // `--trust-workspace` is the statement the process makes about the
+    // workspace it was pointed at: a language server runs the workspace
+    // build, so one only starts when the operator confirmed it. The
+    // environment variable is the single place that says so; the flag
+    // states it for this process.
+    if cli.trust_workspace {
+        // SAFETY: called before any threads are spawned
+        unsafe {
+            std::env::set_var(
+                cognicode_core::infrastructure::lsp::trust::TRUST_ENV_VAR,
+                "1",
+            )
+        };
+    }
+
     let json_capabilities = matches!(
         &cli.command,
         Some(CliCommand::Capabilities { format, json }) if *json || format == "json"
@@ -88,17 +97,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     info!("Starting CogniCode CLI v{}", env!("CARGO_PKG_VERSION"));
 
-    // E1.W3 — Register the Ladybug-backed evidence backend factory
-    // so `cognicode evidence list|search` can resolve to the real
-    // implementation. When the CLI is built without `--features ladybug`
-    // (the default), this branch compiles to a no-op.
-    #[cfg(feature = "ladybug")]
-    {
-        if let Err(e) = evidence_cmd::register() {
-            eprintln!("warning: failed to register evidence backend: {e}");
-        }
-    }
-
     // Initialize Rayon global thread pool with 8 MB stack size
     match ThreadPoolBuilder::new()
         .stack_size(8 * 1024 * 1024) // 8 MB per thread
@@ -124,9 +122,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     //
     // `CommandOutput::Other` covers every sub-command that still
     // emits text inline (Capabilities, Doctor, FindUsages,
-    // Refactor, Navigate, Analyze, ExportAssurance, Evidence,
-    // DocsIngest, IssuesIngest). For those, `execute_*` has
-    // already written stdout; the bin is a no-op.
+    // Refactor, Navigate, Analyze, ExportAssurance). For those,
+    // `execute_*` has already written stdout; the bin is a no-op.
     //
     // For `Index` and `Graph` (including `Graph::Full` and
     // `Graph::Mermaid` — their per-subcommand --format flag is

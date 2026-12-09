@@ -88,6 +88,10 @@ fn spawn_binary(cwd: &Path) -> WithOwnCache<Child> {
     // server's default surface announces the goals that answer before the
     // analysis, and that list neither paginates nor is a tool list.
     cmd.arg("--profile").arg("full");
+    // The walk measures the whole catalogue, and the catalogue holds the
+    // tools that mutate. The writable posture is what publishes them, so
+    // without it the walk loses exactly those.
+    cmd.arg("--allow-write");
     cmd.env("MCP_TRANSPORT", "stdio");
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -273,11 +277,26 @@ fn process_is_alive(pid: u32) -> bool {
 /// so it walks and reads every file — the cheapest way to hand the
 /// server a dispatch that overruns its per-category budget without
 /// needing a network, a fake clock, or a `sleep` inside the handler.
+///
+/// The corpus stays **under the text-index threshold** on purpose. The
+/// search builds a trigram index for a corpus over 2 MiB, and that
+/// build is a one-time cost the dispatch window does not cover: measured
+/// on this machine, the build costs ≈3.2 ms per file, so the 25 000
+/// files of the corpus below would spend ≈80 s of CPU inside a window
+/// the product publishes as 30 s — and the deadline, which is real,
+/// would cut the call and answer with a timeout. That is the product
+/// behaving as published, not the guarantee this test pins; the
+/// guarantee is about the *walk*, so the walk is what the corpus
+/// measures. 25 000 small files cost ≈2.8 s of walk (measured), which
+/// is past the narrowest window the product has (500 ms) and far
+/// inside the window the search actually gets (30 s).
 fn write_scan_corpus(root: &Path, count: usize) {
-    let line = "let value = compute(alpha, beta, gamma) + delta_epsilon * foxtrot;\n";
-    let body: String = std::iter::repeat_n(line, 60).collect();
+    // One line per file: 25 000 files ≈ 1.2 MB, under the 2 MiB the
+    // index policy measures. The walk reads every file either way; what
+    // the size decides is whether the search also builds an index.
+    let body = "let value = compute(alpha, beta, gamma) + delta_epsilon * foxtrot;\n";
     for i in 0..count {
-        std::fs::write(root.join(format!("f{i:05}.rs")), &body).expect("write corpus file");
+        std::fs::write(root.join(format!("f{i:05}.rs")), body).expect("write corpus file");
     }
 }
 
@@ -708,10 +727,16 @@ fn slow_tool_call_is_bounded_and_does_not_wedge_the_transport() {
     /// assertion, but far above the ~2 ms a no-op round trip costs.
     const MIN_USEFUL_WORK_MS: u128 = 150;
 
-    /// ~25k small files (≈100 MB). A scan whose pattern matches
+    /// ~25k small files (≈1.2 MB). A scan whose pattern matches
     /// nothing cannot stop on `max_results`, so it reads the whole
-    /// tree — measured ≈0.65 s, past the narrowest window the product
-    /// has, while costing only ~2 s to materialise.
+    /// tree — measured ≈2.8 s, past the narrowest window the product
+    /// has and far inside the window the search gets, while costing
+    /// only a couple of seconds to materialise.
+    ///
+    /// The corpus stays under the text-index threshold (2 MiB) on
+    /// purpose: the index build is a one-time cost the dispatch window
+    /// does not cover, and this test measures the walk. See
+    /// `write_scan_corpus`.
     const CORPUS_FILES: usize = 25_000;
 
     let workspace = TempDir::new().expect("tempdir");

@@ -8,12 +8,11 @@
 //! turns this captured baseline into the bridge's own reference.
 //!
 //! Run (advisory capture):
-//! `cargo bench -p cognicode-core --bench fact_bridge_benchmarks --features evidence-kernel,multimodal`
+//! `cargo bench -p cognicode-core --bench fact_bridge_benchmarks --features evidence-kernel`
 //!
-//! Everything is feature-gated behind `evidence-kernel` (the generic
-//! projection additionally needs `multimodal`); with the feature off the
-//! bench target compiles to an empty binary so the default bench sweep is
-//! unaffected.
+//! Everything is feature-gated behind `evidence-kernel`; with the feature
+//! off the bench target compiles to an empty binary so the default bench
+//! sweep is unaffected.
 
 // `criterion_group!` / `criterion_main!` are macros consumed at the
 // bottom of this file under `#[cfg(feature = "evidence-kernel")]`.  When
@@ -31,23 +30,18 @@ mod bridge_benches {
     use criterion::{Criterion, black_box};
 
     use cognicode_core::application::fact_bridge::FactBatchBuilder;
-    use cognicode_core::application::ingest::extractor::extract_file;
     use cognicode_core::domain::evidence_kernel::bootstrap::bootstrap_registry;
     use cognicode_core::domain::evidence_kernel::fact::Fact;
     use cognicode_core::domain::evidence_kernel::ids::SnapshotId;
     use cognicode_core::domain::evidence_kernel::ports::{FactStore, SchemaRegistry};
-    // The generic-projection surface is dual-gated (`evidence-kernel` AND
-    // `multimodal`, DEAD-1): gate these references so the bench compiles
-    // with `evidence-kernel` alone (the two fact-path benches stay valid).
-    #[cfg(feature = "multimodal")]
     use cognicode_core::domain::ports::generic_graph_projection::GenericGraphProjectionPort;
     use cognicode_core::domain::value_objects::WorkspaceId;
     use cognicode_core::infrastructure::evidence_kernel::in_memory::{
         InMemoryFactStore, InMemorySchemaRegistry,
     };
     use cognicode_core::infrastructure::graph::CallGraphProjection;
-    #[cfg(feature = "multimodal")]
     use cognicode_core::infrastructure::graph::generic_graph_projection::FactGenericGraphProjection;
+    use cognicode_core::infrastructure::ingest::extractor::extract_file;
     use cognicode_core::infrastructure::parser::language_config::PYTHON_CONFIG;
 
     const SNAPSHOT: SnapshotId = SnapshotId::new(1);
@@ -124,8 +118,6 @@ mod bridge_benches {
 
     /// Generic projection build over the committed 1000-file batch (port
     /// path: `facts_in_snapshot` + fact→node/edge mapping), design D5/D8.
-    /// Requires `multimodal` for the `GraphNode`/`GraphEdge` output types.
-    #[cfg(feature = "multimodal")]
     pub fn generic_projection_1000_files(c: &mut Criterion) {
         let facts = build_facts();
         let store = fresh_store();
@@ -145,19 +137,12 @@ mod bridge_benches {
     }
 }
 
-#[cfg(all(feature = "evidence-kernel", feature = "multimodal"))]
+#[cfg(feature = "evidence-kernel")]
 criterion_group!(
     benches,
     bridge_benches::fact_commit_1000_files,
     bridge_benches::call_graph_from_facts_1000_files,
     bridge_benches::generic_projection_1000_files,
-);
-
-#[cfg(all(feature = "evidence-kernel", not(feature = "multimodal")))]
-criterion_group!(
-    benches,
-    bridge_benches::fact_commit_1000_files,
-    bridge_benches::call_graph_from_facts_1000_files,
 );
 
 #[cfg(feature = "evidence-kernel")]

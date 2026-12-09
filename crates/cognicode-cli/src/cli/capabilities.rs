@@ -32,7 +32,7 @@ use serde_json::Value;
 ///      posture; overrides the published `mutating` flag if the two
 ///      disagree — the runtime is authoritative).
 ///   4. `CogniCodeHandler::MUTATING_TOOLS` (canonical runtime
-///      mutating set; the source of truth for `--read-only` filtering).
+///      mutating set; the source of truth for the read-only posture).
 ///   5. `git rev-parse HEAD` for `source_commit` (best-effort).
 ///
 /// No network, no mutation. Reading from `product/*.json` falls back
@@ -111,7 +111,7 @@ pub(crate) fn build_capabilities_doc(json_emission: bool) -> Value {
     doc["tools"] = Value::Array(tools_arr);
 
     // Derived from the tools' own declarations, so this report cannot
-    // disagree with what `--read-only` actually refuses.
+    // disagree with what the read-only posture actually refuses.
     let mutating_tools: Vec<String> = catalog
         .iter()
         .filter(|descriptor| descriptor.authority != "read")
@@ -157,11 +157,13 @@ pub(crate) fn resolve_product_assets_root() -> PathBuf {
 /// `git rev-parse HEAD` via subprocess; returns the empty string if
 /// git is missing or the working tree is not a git checkout.
 fn current_source_commit(workspace_root: &Path) -> String {
-    std::process::Command::new("git")
-        .arg("rev-parse")
-        .arg("HEAD")
-        .current_dir(workspace_root)
-        .output()
+    // The ONE hardened constructor. `HEAD` travels behind
+    // `--end-of-options`, so it is data and never an option; `--verify
+    // --quiet` turns a reference that does not resolve into a named
+    // absence instead of an echo of the argument.
+    cognicode_core::infrastructure::git::GitCommand::new()
+        .in_dir(workspace_root)
+        .output_with_operands(&["rev-parse", "--verify", "--quiet"], &["HEAD"])
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())

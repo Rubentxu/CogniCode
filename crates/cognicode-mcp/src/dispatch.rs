@@ -19,7 +19,7 @@ use opentelemetry::KeyValue;
 use rmcp::model::CallToolRequestParams;
 use std::time::Instant;
 
-use crate::rmcp_adapter::{lookup_category, tool_is_mutating};
+use crate::rmcp_adapter::lookup_category;
 
 /// The text of this module, for the parity oracle.
 ///
@@ -90,10 +90,12 @@ pub async fn call_tool_handler_with_window(
     // runs. Error is typed/honest (isError text), not a silent success.
     // Authority comes from the declared `cognicode.authority` field (primary oracle),
     // with no second list to fall back to.
-    if tool_is_mutating(tool_name) && ctx.is_read_only() {
-        return Err(InterfaceError::ReadOnly {
-            tool: tool_name.to_string(),
-        });
+    //
+    // The rule itself lives in `crate::authority`, the one place that
+    // decides what this server may serve, so the MCP border and this
+    // dispatch cannot drift apart.
+    if let Some(refusal) = crate::authority::read_only_refusal(tool_name, ctx.is_read_only()) {
+        return Err(refusal);
     }
 
     // UAT 2026-08-10 DEFECT-1: BC layer for parameter naming.
@@ -221,6 +223,7 @@ pub async fn call_tool_handler_with_window(
                     cognicode_core::application::services::graph_insights::GraphInsightsService::analyze(
                         &graph,
                         projection.as_ref(),
+                        &cognicode_core::infrastructure::graph::analytics::community_detection::LabelPropagationDetection,
                     )
                         .health_score;
                     if let Some(m) = &metrics {
@@ -288,10 +291,10 @@ pub async fn call_tool_handler_with_window(
                         .await?;
                 Ok(serde_json::to_string(&output)?)
             }
-            // E1.W3 — EvidenceStore MCP tools. Mirror `cognicode evidence
-            // list|search` so the equivalence test pins the same JSON
-            // schema on both surfaces. See `cognicode-cli/tests/
-            // evidence_cli_mcp_equivalence.rs`.
+            // E1.W3 — EvidenceStore MCP tools. The CLI `evidence`
+            // subcommand that mirrored these tools was retired in
+            // CGH-212.04.01; the JSON schema lives in
+            // `cognicode_core::application::evidence_rows`.
             #[cfg(feature = "evidence-cli-ladybug")]
             "list_evidence" => {
                 use cognicode_core::application::evidence_backend;

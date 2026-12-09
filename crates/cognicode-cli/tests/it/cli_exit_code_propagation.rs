@@ -272,9 +272,9 @@ fn dispatch_arm_names(source: &str) -> Vec<String> {
 ///
 /// Se aceptan las dos formas de un variant de clap: con campos
 /// (`Some(CliCommand::Index { command })`) y de tupla
-/// (`Some(CliCommand::Evidence(cmd))`). Buscar solo la primera deja fuera el
-/// brazo `Evidence` sin avisar, que es como un extractor se convierte en una
-/// lista que miente.
+/// (`Some(CliCommand::AdvisoriesFetch(args))`). Buscar solo la primera deja
+/// fuera el brazo de tupla sin avisar, que es como un extractor se convierte
+/// en una lista que miente.
 fn arm_header_line(lines: &[&str], name: &str) -> Option<usize> {
     lines.iter().position(|l| {
         let Some(rest) = l.trim().strip_prefix("Some(CliCommand::") else {
@@ -333,30 +333,28 @@ const EXEMPT: &[(&str, &str)] = &[(
 /// Brazos que el build por defecto no compila, porque viven detrás de un
 /// `#[cfg(feature = …)]` que `cognicode-cli` no declara.
 ///
-/// No son exentos por merced: el `return Err` se les puso en N+82, y lo que
-/// no se puede comprobar desde el build por defecto es **su existencia**, que
-/// es justo lo que este contrato documenta. Se listan con su feature para que
-/// un día que la feature se declare, alguien sepa que hay dos brazos que
-/// aparecen de golpe y hay que revisarlos.
-const FEATURE_GATED: &[(&str, &str)] = &[
-    ("DocsIngest", "multimodal"),
-    ("IssuesIngest", "multimodal"),
-    ("Evidence", "evidence-cli-ladybug"),
-];
+/// La lista está vacía desde CGH-212.04.01 (ronda B): los dos únicos brazos
+/// detrás de `multimodal` (`DocsIngest`, `IssuesIngest`) se retiraron con la
+/// ingestion multimodal que vivir en cognicode-explorer. El mecanismo queda:
+/// si algún día reaparece un brazo detrás de una feature no declarada,
+/// listarlo aquí es lo que hace revisable su existencia desde el build por
+/// defecto, en vez de aparecer de golpe.
+const FEATURE_GATED: &[(&str, &str)] = &[];
 
 #[test]
 fn every_dispatch_arm_is_accounted_for() {
     let arms = dispatch_arm_names(&dispatch_source());
 
     // La enumeración viene del código, no de una lista mantenida a mano: si
-    // mañana hay 13 brazos, este test ve 13. Los tres detrás de `#[cfg]` no
-    // aparecen en el build por defecto, así que se cuentan aparte.
+    // mañana hay 13 brazos, este test ve 13. Los brazos detrás de `#[cfg]` no
+    // aparecen en el build por defecto, así que se cuentan aparte; desde
+    // CGH-212.04.01 (ronda B) no hay ninguno.
     let gated: Vec<&str> = FEATURE_GATED.iter().map(|(n, _)| *n).collect();
     let compiled = arms.iter().filter(|a| !gated.contains(&a.as_str())).count();
 
     assert_eq!(
-        compiled, 13,
-        "se esperaban 13 brazos CliCommand compilados en el build por defecto; \
+        compiled, 14,
+        "se esperaban 14 brazos CliCommand compilados en el build por defecto; \
          se encontraron {arms:?}. Si has añadido uno, clasifícalo aquí o exímelo \
          con un motivo. Variantes añadidas desde el pin a 9: `Identity` (B1.W2, \
          commit 336e743, lectura-only Ok(CommandOutput::Other) — propaga \
@@ -367,7 +365,10 @@ fn every_dispatch_arm_is_accounted_for() {
          y emite PROPOSED y el aviso de deprecación a stderr), y `Hooks` (CAA-10/CGH-028, \
          delega en execute_hooks: los errores viajan como Err del brazo y el exit code del \
          gate viaja como dato en CommandOutput::Rendered, nunca matando el proceso desde la \
-         lib). Verifica con `grep Some\\ \
+         lib), y `AdvisoriesFetch` (CGH-130, delega en FetchArgs::execute: el fallo del feed \
+         viaja como exit_code Some(1) dentro de CommandOutput::Rendered, como en `Hooks` — \
+         sale no-cero de una operación que no se hizo, nunca lo imprime y sale con 0). \
+         Verifica con `grep Some\\ \
          (CliCommand:: crates/cognicode-cli/src/cli/commands.rs`."
     );
     assert!(
@@ -548,10 +549,10 @@ fn every_cli_command_variant_has_a_dispatch_arm() {
 
     // El enum se recorta en **su** llave de cierre. Sin este corte, el
     // recorrido sigue hasta el final del fichero y recoge las variantes de
-    // `EvidenceCommand` (`List`, `Search`), que no son subcomandos de
-    // `cognicode`: son subcomandos de `cognicode evidence`, y un día de
-    // estos dos se separan en ficheros distintos. Es el mismo error que
-    // cometió N+81 al medir por prosa lo que el código ya decidía.
+    // los enums siguientes (`HooksCommand`, `IndexCommand`, …), que no son
+    // subcomandos de `cognicode`: son subcomandos de `cognicode hooks`,
+    // `cognicode index`, etc. Es el mismo error que cometió N+81 al medir
+    // por prosa lo que el código ya decidía.
     let mut depth = 0i32;
     let mut enum_end = enum_text.len();
     for (i, line) in enum_text.lines().enumerate() {
@@ -655,17 +656,18 @@ fn index_build_on_real_empty_dir_still_exits_zero() {
 // salida 1, stderr vacio"— se cumple igual, y ahora la libreria es una
 // libreria: no mata el proceso.
 //
-// Las cinco llamadas que quedan estan tras `#[cfg(feature = "multimodal")]`,
-// que el binario publicado no habilita. MEDIDO sobre el binario real del
-// candidato: `cognicode docs-ingest` responde `unrecognized subcommand`. Solo
-// existen en un build de workspace, donde la unificacion de features de Cargo
-// los enciende desde otro crate.
+// Las cinco llamadas que quedaban estaban tras la feature `multimodal`
+// (retirada en CGH-212.04.02), que el binario publicado no habilita: solo
+// existian en un build de workspace, donde la unificacion de features de
+// Cargo las encendia desde otro crate. Se retiraron con la ingestion
+// multimodal en CGH-212.04.01 (ronda B) y el ratchet llego a cero.
 //
 // Este test no arregla nada: hace la deuda ENUMERABLE y la acota. Un ratchet
-// que solo puede bajar convierte "hay cinco" en un hecho que se puede revisar,
-// y sobre todo impide que pasen a seis. Un numero que se puede subir en la
-// misma respiracion en que se escribe no es un ratchet: es un changelog — que
-// es exactamente el defecto del ratchet de CR-06, y alli esta escrito.
+// que solo puede bajar convierte "cuantas hay" en un hecho que se puede
+// revisar —y cuando se va la ultima, la tabla se vacia— y sobre todo impide
+// que vuelvan a subir. Un numero que se puede subir en la misma respiracion en
+// que se escribe no es un ratchet: es un changelog — que es exactamente el
+// defecto del ratchet de CR-06, y alli esta escrito.
 //
 // Por que la deuda de doctor se arreglo sin tocar el contrato publicado: el
 // contrato es "informe en stdout, salida 1, stderr vacio", y `main` es
@@ -677,29 +679,18 @@ fn index_build_on_real_empty_dir_still_exits_zero() {
 // firma de `CommandExecutor::execute` no cambio: cambio lo que devuelve.
 // ===========================================================================
 
-/// Las cinco llamadas, agrupadas por la funcion que las contiene, y por que
-/// cada grupo esta donde esta.
+/// Las llamadas que matan el proceso desde la libreria, agrupadas por la
+/// funcion que las contiene.
 ///
-/// Una fila por FUNCION, no por llamada: las cinco llamadas de
-/// `multimodal` comparten la misma razon, y repetirla cinco veces no la
-/// hace mas cierta, solo mas largo de mantener —`cargo fmt` la despliega a
-/// once lineas para que las cinco quepan en una pantalla—.
+/// La tabla esta vacia desde CGH-212.04.01 (ronda B): las cinco llamadas
+/// vivian en `execute_docs_ingest` (2) y `execute_issues_ingest` (3), ambas
+/// detras de la feature `multimodal`, y las dos funciones se
+/// retiraron con la ingestion multimodal que vivo en cognicode-explorer.
 ///
-/// Subir cualquiera de estos numeros exige la razon de la nueva, en el mismo
-/// commit. Un `process::exit` nuevo en la libreria que no aparece aqui es un
-/// fallo de este test, no una excepcion nueva.
-const CORE_PROCESS_EXITS: [(&str, usize, &str); 2] = [
-    (
-        "execute_docs_ingest",
-        2,
-        "cfg(multimodal): ausente en el binario publicado",
-    ),
-    (
-        "execute_issues_ingest",
-        3,
-        "cfg(multimodal): ausente en el binario publicado",
-    ),
-];
+/// El ratchet queda: un `process::exit` nuevo en la libreria que no aparezca
+/// aqui es un fallo de este test, no una excepcion nueva. Si se anade uno,
+/// la funcion y su razon van en el mismo commit.
+const CORE_PROCESS_EXITS: [(&str, usize, &str); 0] = [];
 
 /// El nombre de la funcion dueña de la linea `line`, o `None` si la linea
 /// esta antes de la primera declaracion `fn` del fichero.
@@ -736,16 +727,16 @@ fn enclosing_function(lines: &[&str], line: usize) -> Option<String> {
     None
 }
 
-/// Si la declaracion de `function` esta cerrada por
-/// `#[cfg(feature = "multimodal")]`, caminando hacia arriba por el bloque de
+/// Si la declaracion de `function` esta cerrada por la feature `multimodal`
+/// (retirada en CGH-212.04.02), caminando hacia arriba por el bloque de
 /// atributos y doc que la precede.
 ///
 /// Se mide el atributo ADYACENTE a la declaracion, no "el primero del
-/// fichero". MEDIDO: `commands.rs` abre con `#[cfg(feature = "multimodal")]`
-/// en la linea 95, sobre las variantes del enum de subcomandos, muy por
-/// encima de las seis salidas. Comparar contra la PRIMERA anotacion del
-/// fichero no mide nada: da 0 salidas vivas cuando hay 1. La anotacion que
-/// apaga una funcion es la suya, la que esta pegada a su declaracion.
+/// fichero": comparar contra la PRIMERA anotacion del fichero no mide nada
+/// (puede estar muy por encima de una salida y dar 0 salidas vivas cuando
+/// hay alguna). La anotacion que apaga una funcion es la suya, la que esta
+/// pegada a su declaracion. Desde CGH-212.04.01 no hay salidas en
+/// `commands.rs`, pero el mecanismo queda para el ratchet.
 fn is_multimodal_gated(lines: &[&str], declaration: usize) -> bool {
     for candidate in (0..declaration).rev() {
         let trimmed = lines[candidate].trim();
@@ -761,8 +752,10 @@ fn is_multimodal_gated(lines: &[&str], declaration: usize) -> bool {
     false
 }
 
-/// Las seis llamadas, con la funcion que las contiene y si esa funcion esta
-/// cerrada por la feature que el binario publicado no enciende.
+/// Las llamadas a `std::process::exit` del fuente, con la funcion que las
+/// contiene y si esa funcion esta cerrada por la feature que el binario
+/// publicado no enciende. Desde CGH-212.04.01 (ronda B) el resultado es
+/// vacio: las cinco que habia estaban detras de `multimodal` y se retiraron.
 fn measured_process_exits() -> Vec<(usize, String, bool)> {
     let path = common::repo_root().join("crates/cognicode-cli/src/cli/commands.rs");
     let text =
@@ -843,17 +836,16 @@ fn the_library_terminates_the_process_only_where_the_ratchet_says() {
 
 #[test]
 fn the_library_does_not_kill_the_process_and_the_doctor_travels_as_data() {
-    // CERO llamadas vivas: la de `execute_doctor` ya no
+    // CERO llamadas vivas, dos veces: la de `execute_doctor` ya no
     // esta —el comando devuelve el informe y el codigo de salida, y `main`
-    // sale con el codigo— y las cinco que quedan viven en funciones cerradas
-    // por `#[cfg(feature = \"multimodal\")]`, que el binario publicado no
-    // habilita —MEDIDO sobre el binario del candidato:
-    // `cognicode docs-ingest` responde `unrecognized subcommand`—.
+    // sale con el codigo— y las cinco que quedaban vivian en funciones
+    // cerradas por `#[cfg(feature = \"multimodal\")]` —
+    // `execute_docs_ingest` y `execute_issues_ingest`—, que se retiraron
+    // con la ingestion multimodal en CGH-212.04.01 (ronda B).
     //
     // Y por que se mide por duena y no por posicion: comparar con la primera
-    // anotacion `multimodal` del fichero no mide nada. MEDIDO: la primera esta
-    // en la linea 95, sobre las variantes del enum de subcomandos, muy por
-    // encima de las salidas, y da 0 salidas vivas cuando hay 1. Un
+    // anotacion `multimodal` del fichero no mide nada —puede estar muy por
+    // encima de una salida y dar 0 salidas vivas cuando hay alguna—. Un
     // contador de llaves tampoco: abre, aplica y cierra en la primera llave
     // que encuentra, asi que produce un numero que PARECE medido y no lo esta
     // —esa version dio 4 en vez de 1—, y un ratchet con un numero inventado es
@@ -867,7 +859,7 @@ fn the_library_does_not_kill_the_process_and_the_doctor_travels_as_data() {
     // sobre el artefacto publicado, porque un binario puede llevar una
     // combinacion de features que ningun test sobre texto predice. Lo que este
     // test puede afirmar sin mentir es lo mas fuerte que el fuente sostiene:
-    // no hay ninguna salida alcanzable sin `multimodal`.
+    // hoy no hay ninguna llamada a `std::process::exit`.
     let measured = measured_process_exits();
 
     let live: Vec<&str> = measured

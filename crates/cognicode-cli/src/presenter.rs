@@ -1103,6 +1103,80 @@ pub fn present_graph_impact(
     Ok(())
 }
 
+/// Text format for `GraphResult::GraphQuery`.
+///
+/// The traversal the question walked: the nodes it reached, the edges it
+/// followed, and what cut the answer. The CLI publishes no cursor — the
+/// cursor is anchored to a workspace and to a revision, and that is the
+/// MCP surface's business — so the answer says whether a next page
+/// exists and stops there.
+pub fn present_graph_query(
+    result: &crate::cli::result::GraphResult,
+    w: &mut dyn std::io::Write,
+) -> std::io::Result<()> {
+    if let crate::cli::result::GraphResult::GraphQuery {
+        question,
+        max_depth,
+        budget,
+        nodes,
+        edges,
+        truncated,
+        truncation_reason,
+        has_more,
+        budget_used,
+        elapsed_ms,
+    } = result
+    {
+        writeln!(w, "Traversal for \"{question}\":")?;
+        writeln!(
+            w,
+            "  {} nodes, {} edges (max_depth {max_depth}, budget {budget_used}/{budget})",
+            nodes.len(),
+            edges.len()
+        )?;
+        for node in nodes {
+            let why = if node.why_matched.is_empty() {
+                String::new()
+            } else {
+                format!("  matched: {}", node.why_matched.join(", "))
+            };
+            writeln!(
+                w,
+                "  node  {}  {} ({}){why}",
+                node.id, node.label, node.kind
+            )?;
+        }
+        for edge in edges {
+            writeln!(
+                w,
+                "  edge  {} -> {}  {}  ({}, {:.2}, discovers={})",
+                edge.source,
+                edge.target,
+                edge.relation,
+                edge.provenance,
+                edge.confidence,
+                edge.discovers
+            )?;
+        }
+        if *truncated {
+            match truncation_reason.as_deref() {
+                Some(reason) => writeln!(w, "  cut by {reason}")?,
+                None => writeln!(w, "  cut")?,
+            }
+        }
+        if *has_more {
+            writeln!(w, "  a bigger budget continues this traversal")?;
+        }
+        writeln!(w, "  walked in {elapsed_ms}ms")?;
+    } else {
+        panic!(
+            "present_graph_query called with non-GraphQuery GraphResult: {:?}",
+            result
+        );
+    }
+    Ok(())
+}
+
 // ===================================================================
 // T1-5.6a — Presenter for `NavigateResult` (text format).
 // ===================================================================
@@ -1164,6 +1238,7 @@ pub fn present_navigate_definition(
         column,
         workspace,
         location,
+        note,
     } = result
     {
         // Progress lines — same as commands.rs:1614..1618.
@@ -1185,6 +1260,9 @@ pub fn present_navigate_definition(
             None => {
                 writeln!(w, "No definition found for {}:{}", file, line)?;
             }
+        }
+        if let Some(note) = note {
+            writeln!(w, "Note: {}", note)?;
         }
     } else {
         panic!(
@@ -1221,6 +1299,7 @@ pub fn present_navigate_hover(
         column,
         workspace,
         info,
+        note,
     } = result
     {
         writeln!(
@@ -1248,6 +1327,9 @@ pub fn present_navigate_hover(
             None => {
                 writeln!(w, "No hover information found for {}:{}", file, line)?;
             }
+        }
+        if let Some(note) = note {
+            writeln!(w, "Note: {}", note)?;
         }
     } else {
         panic!(
@@ -1286,6 +1368,7 @@ pub fn present_navigate_references(
         workspace,
         include_declaration: _,
         references,
+        note,
     } = result
     {
         writeln!(
@@ -1312,6 +1395,9 @@ pub fn present_navigate_references(
                     rfile, rline, rcol, kind, container
                 )?;
             }
+        }
+        if let Some(note) = note {
+            writeln!(w, "Note: {}", note)?;
         }
     } else {
         panic!(
@@ -1439,6 +1525,7 @@ fn present_graph_result(result: &GraphResult, w: &mut dyn Write) -> io::Result<(
         GraphResult::Hierarchy { .. } => present_graph_hierarchy(result, w),
         GraphResult::Complexity { .. } => present_graph_complexity(result, w),
         GraphResult::Impact { .. } => present_graph_impact(result, w),
+        GraphResult::GraphQuery { .. } => present_graph_query(result, w),
         // The composite answer has a shape of its own; the top-level
         // dispatcher writes it as it is.
         GraphResult::CompositeImpact { .. } => Ok(()),

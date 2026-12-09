@@ -205,11 +205,14 @@ fn index_query_cost_before_and_after() {
     let shared = start.elapsed();
 
     // ANTES: cada consulta clonaba el índice entero y consultaba la copia.
+    // El puerto ya no deja clonar el índice: la copia entera dejó de ser
+    // algo que un llamante puede hacer, y lo que queda es la respuesta
+    // que la consulta paga.
     let index = service.shared_symbol_index(&root);
     let start = Instant::now();
     for _ in 0..QUERIES {
-        let snapshot = index.as_ref().clone();
-        let _ = snapshot.find_symbol(target);
+        let snapshot = index.lookup(target);
+        let _ = snapshot.len();
     }
     let cloned = start.elapsed();
 

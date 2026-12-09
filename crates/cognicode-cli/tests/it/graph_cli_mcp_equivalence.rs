@@ -27,6 +27,9 @@ use crate::common;
 use cognicode_core::domain::aggregates::call_graph::CallGraph;
 use cognicode_core::domain::value_objects::{MermaidFormat, published_line};
 use cognicode_core::interface::coverage::{PendingReason, PendingReferenceInfo};
+use cognicode_core::interface::mcp::handlers::graph_query_handlers::{
+    GraphQueryInput, handle_graph_query,
+};
 use cognicode_core::interface::mcp::handlers::{
     BuildGraphInput, HandlerContext, handle_analyze_impact, handle_build_graph,
     handle_export_mermaid, handle_get_call_hierarchy, handle_get_entry_points,
@@ -220,6 +223,106 @@ async fn the_cli_names_the_terraform_resource_the_way_the_file_declares_it() {
         "the graph declares the resource the way the file declares it. \
          got: {declarations:?}"
     );
+}
+
+/// The CLI and the MCP put the same question to the same graph, so they
+/// walk the same traversal.
+///
+/// The CLI publishes `graph query` and the MCP publishes `graph_query`.
+/// Both ask the same application use case, so both answer with the same
+/// nodes in the same order, and with the same edges in the same order. A
+/// surface that walked the graph on its own would publish a second
+/// answer to the same question, and the reader would get whichever one it
+/// happened to ask.
+///
+/// The fixture is a call graph: `main` reaches four more symbols, so the
+/// traversal has nodes AND edges to disagree about.
+#[tokio::test]
+async fn the_cli_and_the_mcp_walk_the_same_traversal() {
+    let project = callgraph_project();
+
+    let from_cli = run_cli(&[
+        "graph",
+        "query",
+        "main",
+        "--max-depth",
+        "3",
+        "--budget",
+        "1500",
+        &project.to_string_lossy(),
+    ]);
+
+    let ctx = HandlerContext::builder().with_working_dir(&project).build();
+    handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            directory: Some(project.to_string_lossy().into_owned()),
+        },
+    )
+    .await
+    .expect("the MCP builds the graph");
+    let from_mcp = handle_graph_query(
+        &ctx,
+        GraphQueryInput {
+            question: "main".to_string(),
+            max_depth: 3,
+            budget: 1500,
+            continuation_token: None,
+        },
+    )
+    .await
+    .expect("the MCP answers the question");
+
+    let cli_nodes = from_cli["nodes"]
+        .as_array()
+        .expect("the CLI answers with the nodes it reached")
+        .clone();
+    let mcp_nodes = serde_json::to_value(&from_mcp.nodes).expect("the MCP answer serializes");
+    assert!(
+        !cli_nodes.is_empty(),
+        "the question names a symbol of the fixture, so the traversal is not \
+         empty: {cli_nodes:?}"
+    );
+    assert_eq!(
+        Value::Array(cli_nodes),
+        mcp_nodes,
+        "the CLI and the MCP reached different nodes for the same question"
+    );
+
+    let cli_edges = from_cli["edges"]
+        .as_array()
+        .expect("the CLI answers with the edges it followed")
+        .clone();
+    let mcp_edges = serde_json::to_value(&from_mcp.edges).expect("the MCP answer serializes");
+    assert!(
+        !cli_edges.is_empty(),
+        "the fixture has calls to follow, so the traversal has edges: \
+         {cli_edges:?}"
+    );
+    assert_eq!(
+        Value::Array(cli_edges),
+        mcp_edges,
+        "the CLI and the MCP followed different edges for the same question"
+    );
+}
+
+/// The project with a call graph in it, copied to a directory of its own.
+///
+/// Its own directory, named uniquely: the tests of this file run in
+/// parallel, and two tests sharing one tree would measure each other's
+/// writes.
+fn callgraph_project() -> PathBuf {
+    let source = common::repo_root().join("sandbox/fixtures/rust-callgraph");
+    let target = std::env::temp_dir().join(format!(
+        "cognicode-cli-graph-query-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default()
+    ));
+    copy_tree(&source, &target);
+    target
 }
 
 /// A project with a reference that nobody satisfies, so the two surfaces

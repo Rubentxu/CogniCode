@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SDK architecture document contract.
 
-`docs/distribution/SDK_ARCHITECTURE.md` describes the four library crates that
+`docs/distribution/SDK_ARCHITECTURE.md` describes the library crates that
 `SDK_SURFACES.json` classifies as `library`. This contract keeps that document
 honest in three ways:
 
@@ -421,7 +421,10 @@ class EvidenceLedgerSection(unittest.TestCase):
         body = document.get("Evidence ledger", "")
         self.assertTrue(body, "no Evidence ledger section")
         counts = ledger_claim_counts(body)
-        for crate in ("cognicode-graph-wasm", "cognicode-macros"):
+        # `cognicode-graph-wasm` left the workspace (CGH-212.05.01): its
+        # document section went with it, so only the crates still documented
+        # are compared against the ledger counts.
+        for crate in ("cognicode-macros",):
             with self.subTest(crate=crate):
                 crate_body = document[crate]
                 documented = documented_functions(crate_body)

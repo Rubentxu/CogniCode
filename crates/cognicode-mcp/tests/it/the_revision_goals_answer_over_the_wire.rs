@@ -52,9 +52,10 @@ fn repository() -> tempfile::TempDir {
 }
 
 async fn call(workspace: &Path, cache: &Path, tool: &str, arguments: Value) -> Value {
-    let mut session = McpSession::spawn_with_cache(workspace, cache)
-        .await
-        .expect("spawn");
+    let mut session =
+        McpSession::spawn_with_cache_and_flags(workspace, cache, &["--profile", "full"])
+            .await
+            .expect("spawn");
     let response = session
         .request("tools/call", json!({"name": tool, "arguments": arguments}))
         .await

@@ -58,7 +58,7 @@ async fn spawn_run_kill_with_cache(
     tool: &str,
     args: serde_json::Value,
 ) -> PathBuf {
-    let mut s = McpSession::spawn_with_cache(ws, cache)
+    let mut s = McpSession::spawn_with_cache_and_flags(ws, cache, &["--profile", "full"])
         .await
         .expect("spawn");
     // Run the tool so the build pipeline actually creates files.
@@ -191,7 +191,9 @@ async fn prf_f5_w3_sigkill_then_fresh_session_recovers() {
     .await;
 
     // Second session: must complete build_graph successfully.
-    let mut s2 = McpSession::spawn(&ws_copy).await.expect("spawn fresh");
+    let mut s2 = McpSession::spawn_with_flags(&ws_copy, &["--profile", "full"])
+        .await
+        .expect("spawn fresh");
     let resp = s2
         .call_tool(
             "build_graph",

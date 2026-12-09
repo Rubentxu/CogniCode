@@ -3,16 +3,16 @@
 #![allow(clippy::map_flatten)]
 
 use crate::cli::capabilities::{build_capabilities_doc, format_capabilities_text};
+pub use crate::cli::format::{ExportFormat, Format};
 use crate::cli::mermaid_format;
 use crate::cli::progress::progress_line;
 use crate::cli::result::{
     CommandOutput, GraphResult, IndexError, IndexResult, NavigateError, NavigateResult,
 };
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 use cognicode_core::application::analysis_basis;
 use cognicode_core::application::services::{analysis_service::AnalysisService, graph_queries};
 use cognicode_core::domain::services::CallGraphAnalyzer;
-use cognicode_core::domain::traits::code_intelligence::CodeIntelligenceProvider;
 use cognicode_core::domain::value_objects::{published_column, published_line};
 use cognicode_core::infrastructure::graph::{
     GraphStrategy, GraphStrategyFactory, LightweightStrategy, OnDemandStrategy, PerFileStrategy,
@@ -28,11 +28,19 @@ use tracing::info;
 /// CLI arguments for CogniCode
 #[derive(Debug, Parser)]
 #[command(name = "cognicode", version)]
-#[command(about = "Premium LSP server for AI agents with code analysis and refactoring", long_about = None)]
+#[command(
+    about = "Premium LSP server for AI agents with code analysis and refactoring",
+    long_about = include_str!("help/long_about.txt")
+)]
 pub struct Cli {
     /// Enable verbose logging
     #[arg(short, long)]
     pub verbose: bool,
+
+    /// Trust the workspace: a language server runs the workspace build, so
+    /// one only starts in a workspace that was confirmed.
+    #[arg(long)]
+    pub trust_workspace: bool,
 
     /// Output format for structured commands (index, graph, and other
     /// commands that expose a `--format` flag). Sub-commands with their
@@ -45,19 +53,6 @@ pub struct Cli {
     /// The command to execute
     #[command(subcommand)]
     pub command: Option<CliCommand>,
-}
-
-/// T1-5.5 — Output format dispatch.
-///
-/// The bin (cognicode-cli) inspects `CommandOutput` together with this
-/// value to decide text vs JSON. `Text` is the default and preserves
-/// byte-identical output with the pre-T1-5.5 behavior; `Json` emits
-/// the structured `*Result` via `serde_json::to_writer_pretty`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-#[clap(rename_all = "lower")]
-pub enum Format {
-    Text,
-    Json,
 }
 
 /// Available CLI commands
@@ -131,43 +126,6 @@ pub enum CliCommand {
         #[arg(short, long, default_value = ".")]
         cwd: String,
     },
-    /// Ingest Markdown / ADR files into the Generic Graph
-    /// Layer. Compiled in ONLY when the `multimodal` Cargo
-    /// feature is active — on a default build the variant is
-    /// absent and `cognicode docs-ingest` returns
-    /// "Unknown command".
-    #[cfg(feature = "multimodal")]
-    #[command(name = "docs-ingest")]
-    DocsIngest {
-        /// Path to ingest: a single `.md`/`.markdown`/`.mdx`
-        /// file or a directory to walk.
-        #[arg(long)]
-        path: String,
-        /// When `path` is a directory, recurse into
-        /// subdirectories. Ignored for single-file inputs.
-        #[arg(long, default_value_t = true)]
-        recursive: bool,
-    },
-    /// Ingest GitHub issues from the given owner/repo into
-    /// the Generic Graph Layer. Compiled in ONLY when the
-    /// `multimodal` Cargo feature is active — on a default
-    /// build the variant is absent and `cognicode issues-ingest`
-    /// returns "Unknown command".
-    #[cfg(feature = "multimodal")]
-    #[command(name = "issues-ingest")]
-    IssuesIngest {
-        /// GitHub owner / organisation name.
-        #[arg(long)]
-        owner: String,
-        /// GitHub repository name.
-        #[arg(long)]
-        repo: String,
-        /// When true (default), also parse git commit
-        /// references to issues from the local git log.
-        #[arg(long, default_value_t = true)]
-        include_git_log: bool,
-    },
-
     /// L1.4 / F0.1 — Find all usages of a symbol across the workspace
     /// (AST-based, NO LSP required). Equivalent to MCP tool `find_usages`.
     ///
@@ -233,19 +191,6 @@ pub enum CliCommand {
         command: ExportAssuranceCommand,
     },
 
-    /// E1.W3 — Query the LadybugDB-backed EvidenceStore. Mirrors the
-    /// `list_evidence` / `search_evidence` MCP tool family so the CLI
-    /// and the MCP surface stay in lockstep (see equivalence test in
-    /// `cognicode-cli/tests/evidence_cli_mcp_equivalence.rs`).
-    ///
-    /// Activated only when the `evidence-cli-ladybug` feature is on
-    /// (which is in turn activated by `cognicode-cli`'s `--features
-    /// ladybug`). The default build (no features) does NOT compile
-    /// this variant — keeping the lbug native dep opt-in.
-    #[cfg(feature = "ladybug")]
-    #[command(name = "evidence", subcommand)]
-    Evidence(EvidenceCommand),
-
     /// A-014 / CP2.4 — Machine-readable capability discovery.
     ///
     /// Emits a single JSON document on stdout (schema
@@ -302,6 +247,8 @@ pub enum CliCommand {
         #[command(subcommand)]
         command: HooksCommand,
     },
+    /// Refresh the pinned OSV feed (opt-in network)
+    AdvisoriesFetch(crate::cli::advisory_feed::FetchArgs),
 }
 
 /// Subcommands of `cognicode hooks`. The installed scripts are shims
@@ -359,75 +306,6 @@ pub enum ExportAssuranceCommand {
     },
 }
 
-/// Formato del envelope. `cbor` es canónico (lo consume el provider de
-/// pipelinek-assurance); `json` es solo debug / inspeccion humana.
-#[derive(clap::ValueEnum, Clone, Debug, PartialEq, Eq)]
-pub enum ExportFormat {
-    Cbor,
-    Json,
-}
-
-/// E1.W3 — `cognicode evidence <list|search>`.
-///
-/// Subcommand surface mirrors the MCP `list_evidence` / `search_evidence`
-/// tools 1:1 so the equivalence test can compare CLI JSON vs MCP JSON on
-/// identical inputs. Output formats are `text` (human) and `json`
-/// (machine) — both stable contracts.
-///
-/// Compiled only under `feature = "ladybug"`. The enum lives
-/// in core because the CLI variant `CliCommand::Evidence` references it;
-/// moving it into the cli crate would split the clap derive across two
-/// files and force a re-export dance for no benefit.
-#[cfg(feature = "ladybug")]
-#[derive(Debug, Subcommand)]
-pub enum EvidenceCommand {
-    /// List evidence rows for a workspace, optionally filtered by kind.
-    #[command(name = "list")]
-    List {
-        /// Workspace identifier (matches the per-workspace scope used
-        /// by the LadybugDB tables; defaults to `.` resolved against
-        /// the CWD).
-        #[arg(short = 'w', long, default_value = ".")]
-        workspace: String,
-
-        /// Filter by evidence kind: log | trace | measurement | external.
-        #[arg(short = 'k', long, value_parser = ["log", "trace", "measurement", "external"])]
-        kind: Option<String>,
-
-        /// LadybugDB file path. Defaults to `<cwd>/.cognicode/evidence.lbdb`
-        /// (created on first run if absent — the schema is idempotent).
-        #[arg(long)]
-        db_path: Option<String>,
-
-        /// Output format: text | json.
-        #[arg(short = 'f', long, default_value = "text")]
-        format: String,
-    },
-
-    /// Full-text search across evidence titles and excerpts.
-    #[command(name = "search")]
-    Search {
-        /// Query string (substring match against title + excerpt).
-        query: String,
-
-        /// Workspace identifier (see `list`).
-        #[arg(short = 'w', long, default_value = ".")]
-        workspace: String,
-
-        /// Maximum rows returned (default 25).
-        #[arg(short = 'l', long, default_value_t = 25)]
-        limit: usize,
-
-        /// LadybugDB file path (see `list`).
-        #[arg(long)]
-        db_path: Option<String>,
-
-        /// Output format: text | json.
-        #[arg(short = 'f', long, default_value = "text")]
-        format: String,
-    },
-}
-
 /// Index subcommands
 #[derive(Debug, Subcommand)]
 pub enum IndexCommand {
@@ -473,138 +351,11 @@ pub enum IndexCommand {
     },
 }
 
-/// Graph subcommands
-#[derive(Debug, Subcommand)]
-pub enum GraphCommand {
-    /// Build on-demand call subgraph
-    OnDemand {
-        /// Symbol to build subgraph around
-        symbol: String,
-        /// Traversal depth
-        #[arg(short = 'd', long, default_value = "3")]
-        depth: u32,
-        /// Direction: in, out, both
-        #[arg(long, default_value = "both")]
-        direction: String,
-        /// Directory to search in
-        #[arg(default_value = ".")]
-        path: String,
-    },
-    /// Get per-file graph
-    PerFile {
-        /// File path to get graph for
-        file: String,
-    },
-    /// Get full project graph
-    Full {
-        /// Rebuild the full graph
-        #[arg(long)]
-        rebuild: bool,
-        /// Output format: text or json (PRF-CLI-02: json mode writes
-        /// schema-versioned structured data to stdout; logs stay on stderr)
-        #[arg(long, default_value = "text")]
-        format: String,
-        /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
-    },
-    /// Find hot paths (most called functions)
-    HotPaths {
-        /// Maximum number of results
-        #[arg(short = 'n', long, default_value = "10")]
-        limit: usize,
-        /// Minimum fan-in (number of callers)
-        #[arg(long, default_value = "1")]
-        min_fan_in: usize,
-        /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
-    },
-    /// Get entry points (symbols with no incoming edges)
-    EntryPoints {
-        /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
-    },
-    /// Get leaf functions (symbols with no outgoing edges)
-    LeafFunctions {
-        /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
-    },
-    /// Trace execution path between two symbols
-    TracePath {
-        /// Source symbol name
-        from: String,
-        /// Target symbol name
-        to: String,
-        /// Maximum depth of the path (0 means no limit)
-        #[arg(long, default_value = "10")]
-        max_depth: usize,
-        /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
-    },
-    /// Export graph to Mermaid format
-    Mermaid {
-        /// File to export (or directory for full graph)
-        #[arg(default_value = ".")]
-        path: String,
-        /// The format the graph publishes the diagram in.
-        #[arg(long, default_value = mermaid_format::DEFAULT, help = mermaid_format::help())]
-        format: String,
-    },
-    /// Get call hierarchy for a symbol
-    Hierarchy {
-        /// Symbol name
-        symbol: String,
-        /// Maximum depth
-        #[arg(short = 'd', long, default_value = "3")]
-        depth: u32,
-        /// Direction: in (callers), out (callees)
-        #[arg(long, default_value = "out")]
-        direction: String,
-        /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
-    },
-    /// Get complexity metrics
-    Complexity {
-        /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
-    },
-    /// Analyze impact of changing a symbol
-    Impact {
-        /// Symbol name to analyze
-        symbol: String,
-        /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
-    },
-    /// B4.W5 — Composite impact query for agents. Aggregates
-    /// impact paths + architecture observations + quality findings
-    /// + suggested follow-ups / prerequisites for a symbol.
-    ///
-    /// INVESTIGATIVE, NOT AUTHORITATIVE: the result carries
-    /// `verdict_refused: true` precisely so the agent never treats
-    /// this as a verdict. Use the suggested follow-ups
-    /// (`suggested_follow_ups`) and prerequisites
-    /// (`suggested_prerequisites`) to investigate each piece.
-    #[command(name = "impact-composite")]
-    ImpactComposite {
-        /// Symbol qualified name to investigate. Must match a
-        /// `ToolDescriptor::name` in the catalog for follow-ups /
-        /// prerequisites to surface.
-        symbol: String,
-        /// Optional depth limit for the impact extractor (B4.W1).
-        #[arg(short = 'd', long)]
-        depth: Option<usize>,
-        /// Directory to analyze (workspace root for the query).
-        #[arg(default_value = ".")]
-        path: String,
-    },
-}
+/// The graph subcommands, asked from the command line.
+///
+/// They live in their own module: they are one family, and this file is
+/// over the size the ratchet allows.
+pub use crate::cli::graph_cmd::GraphCommand;
 
 /// Navigate subcommands (LSP-based)
 #[derive(Debug, Subcommand)]
@@ -665,9 +416,8 @@ impl CommandExecutor {
     /// the structured `*Result` without the library doing the
     /// formatting itself. Sub-commands that still emit text inline
     /// (Navigate, Analyze, Doctor, FindUsages, Capabilities,
-    /// ExportAssurance, Refactor, Evidence, DocsIngest,
-    /// IssuesIngest) return `CommandOutput::Other` and the bin
-    /// passes them through unchanged.
+    /// ExportAssurance, Refactor) return `CommandOutput::Other` and
+    /// the bin passes them through unchanged.
     pub async fn execute(cli: Cli) -> Result<CommandOutput, Box<dyn std::error::Error>> {
         if cli.verbose {
             // SAFETY: Setting RUST_LOG env var during CLI verbose mode is safe
@@ -863,23 +613,12 @@ impl CommandExecutor {
                 Self::execute_export_assurance(command).await?;
                 Ok(CommandOutput::Other)
             }
-            #[cfg(feature = "multimodal")]
-            Some(CliCommand::DocsIngest { path, recursive }) => {
-                Ok(Self::execute_docs_ingest(path, *recursive).await?)
-            }
-            #[cfg(feature = "multimodal")]
-            Some(CliCommand::IssuesIngest {
-                owner,
-                repo,
-                include_git_log,
-            }) => Ok(Self::execute_issues_ingest(owner, repo, *include_git_log).await?),
-            #[cfg(feature = "ladybug")]
-            Some(CliCommand::Evidence(cmd)) => Ok(Self::execute_evidence(cmd).await?),
             Some(CliCommand::Capabilities { format, json }) => {
                 let effective = if *json { "json" } else { format.as_str() };
                 Ok(Self::execute_capabilities(effective).await?)
             }
             Some(CliCommand::Hooks { command }) => Self::execute_hooks(command),
+            Some(CliCommand::AdvisoriesFetch(args)) => Ok(args.execute()),
             None => {
                 info!("CogniCode CLI initialized");
                 // The help, if no command was given — the tree with the
@@ -1603,6 +1342,16 @@ impl CommandExecutor {
                     })?;
                 Ok(GR::CompositeImpact { body })
             }
+            GraphCommand::Query {
+                question,
+                max_depth,
+                budget,
+                path,
+            } => {
+                // The question has one owner: the MCP asks it too, and
+                // both walk the same traversal.
+                crate::cli::graph_cmd::run_query(question, *max_depth, *budget, path)
+            }
         }
     }
 
@@ -1664,16 +1413,19 @@ impl CommandExecutor {
                 // the one the user named.
                 let location = Location::new(file.clone(), line, column);
 
-                let def_location = match provider.get_definition(&location).await {
-                    Ok(Some(def)) => Some(DefinitionLocation {
-                        file: def.file().to_string(),
-                        // The backend answers in the base the product
-                        // publishes, so the data side carries it as it
-                        // is and the presenter does no arithmetic.
-                        line: def.line(),
-                        column: def.column(),
-                    }),
-                    Ok(None) => None,
+                let (def_location, note) = match provider.get_definition_with_note(&location).await
+                {
+                    Ok(answer) => (
+                        answer.value.map(|def| DefinitionLocation {
+                            file: def.file().to_string(),
+                            // The backend answers in the base the product
+                            // publishes, so the data side carries it as it
+                            // is and the presenter does no arithmetic.
+                            line: def.line(),
+                            column: def.column(),
+                        }),
+                        answer.note,
+                    ),
                     Err(e) => {
                         // Decisión T1-5.4: los errores del backend
                         // van a stderr como partial-warning. El
@@ -1698,6 +1450,7 @@ impl CommandExecutor {
                     column,
                     workspace: path.clone(),
                     location: def_location,
+                    note,
                 })
             }
             NavigateCommand::Hover { position, path } => {
@@ -1713,12 +1466,14 @@ impl CommandExecutor {
                 // base: the line travels to the backend as it is.
                 let location = Location::new(file.clone(), line, column);
 
-                let hover_info = match provider.hover(&location).await {
-                    Ok(Some(info)) => Some(HoverResult {
-                        type_info: info.content,
-                        documentation: info.documentation,
-                    }),
-                    Ok(None) => None,
+                let (hover_info, note) = match provider.hover_with_note(&location).await {
+                    Ok(answer) => (
+                        answer.value.map(|info| HoverResult {
+                            type_info: info.content,
+                            documentation: info.documentation,
+                        }),
+                        answer.note,
+                    ),
                     Err(e) => {
                         eprintln!("Error: {}", e);
                         return Err(NavigateError::Backend {
@@ -1738,6 +1493,7 @@ impl CommandExecutor {
                     column,
                     workspace: path.clone(),
                     info: hover_info,
+                    note,
                 })
             }
             NavigateCommand::References {
@@ -1757,11 +1513,11 @@ impl CommandExecutor {
                 // base: the line travels to the backend as it is.
                 let location = Location::new(file.clone(), line, column);
 
-                let refs: Vec<DomainReference> = match provider
-                    .find_references(&location, *include_declaration)
+                let (refs, note): (Vec<DomainReference>, Option<String>) = match provider
+                    .find_references_with_note(&location, *include_declaration)
                     .await
                 {
-                    Ok(refs) => refs,
+                    Ok(answer) => (answer.value, answer.note),
                     Err(e) => {
                         eprintln!("Error: {}", e);
                         return Err(NavigateError::Backend {
@@ -1798,6 +1554,7 @@ impl CommandExecutor {
                     workspace: path.clone(),
                     include_declaration: *include_declaration,
                     references: entries,
+                    note,
                 })
             }
         }
@@ -2011,149 +1768,6 @@ impl CommandExecutor {
         } else {
             format_capabilities_text(&doc)
         };
-        Ok(CommandOutput::rendered(text))
-    }
-
-    /// Execute the `docs-ingest` subcommand (T15). Walks
-    /// `path` with the [`DocsExtractor`] and prints a
-    /// structured summary to stdout. Idempotent: re-running on
-    /// the same file produces the same `NodeId`s, so a future
-    /// persistence upsert will collapse duplicates.
-    ///
-    /// Exit codes (per the spec):
-    /// - `0` on success (every file yielded at least one
-    ///   candidate or was empty).
-    /// - `1` on partial failure (e.g. the path doesn't exist,
-    ///   the extractor returned an error, or no files matched).
-    /// - `2` on hard extractor failure (e.g. invalid UTF-8 on
-    ///   the only file).
-    #[cfg(feature = "multimodal")]
-    async fn execute_docs_ingest(
-        path: &str,
-        _recursive: bool,
-    ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
-        use cognicode_core::domain::traits::source_extractor::{SourceExtractor, SourcePath};
-        use cognicode_core::infrastructure::extraction::docs_extractor::DocsExtractor;
-        use std::path::PathBuf;
-
-        let path_buf = PathBuf::from(path);
-        if !path_buf.exists() {
-            eprintln!("docs-ingest: path does not exist: {path}");
-            std::process::exit(1);
-        }
-        let source = if path_buf.is_dir() {
-            SourcePath::Directory(path_buf)
-        } else {
-            SourcePath::File(path_buf)
-        };
-        let extractor = DocsExtractor::new();
-        let result = match extractor.extract(source).await {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("docs-ingest: extractor error: {e}");
-                std::process::exit(2);
-            }
-        };
-        // Tally: distinct source paths processed, total nodes,
-        // total edges. The output is a 3-line human summary
-        // plus a JSON block the future `ExplorerService` can
-        // pipe into the PG repository.
-        let files_processed = result
-            .iter()
-            .map(|n| n.potential_node.source_path.clone())
-            .flatten()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect::<std::collections::BTreeSet<_>>()
-            .len();
-        let nodes_created = result.len();
-        let edges_created: usize = result.iter().map(|n| n.potential_edges.len()).sum();
-        // The structured JSON form is the wire-level contract
-        // (matches the MCP `docs_ingest` envelope payload).
-        let payload = serde_json::json!({
-            "files_processed": files_processed,
-            "nodes_created":   nodes_created,
-            "edges_created":   edges_created,
-            "errors":          Vec::<String>::new(),
-        });
-        // The core renders the answer and returns it; the presenter
-        // writes it. Exit 0 when the extractor produced at least one
-        // candidate OR the input was a non-empty directory
-        // (recursive walks of empty dirs are also exit 0 —
-        // the operation is a no-op success).
-        let mut text = String::new();
-        text.push_str(&format!(
-            "docs-ingest: files_processed = {files_processed}\n"
-        ));
-        text.push_str(&format!("docs-ingest: nodes_created   = {nodes_created}\n"));
-        text.push_str(&format!("docs-ingest: edges_created   = {edges_created}\n"));
-        text.push_str(&format!("docs-ingest: payload = {payload}\n"));
-        Ok(CommandOutput::rendered(text))
-    }
-
-    /// Execute the `issues-ingest` subcommand (T13). Fetches
-    /// GitHub issues from the given `owner`/`repo` via the
-    /// `IssuesExtractor` and prints a structured summary to
-    /// stdout. When `include_git_log` is true (default), also
-    /// parses `git log` output from the current directory for
-    /// commit-issue references.
-    ///
-    /// Exit codes (mirrors `docs-ingest`):
-    /// - `0` on success (issues were fetched or repo was empty).
-    /// - `1` on invalid input (missing owner/repo).
-    /// - `2` on extractor failure (network / API error).
-    #[cfg(feature = "multimodal")]
-    async fn execute_issues_ingest(
-        owner: &str,
-        repo: &str,
-        _include_git_log: bool,
-    ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
-        use cognicode_core::domain::traits::source_extractor::{SourceExtractor, SourcePath};
-        use cognicode_core::infrastructure::extraction::issues_extractor::IssuesExtractor;
-        use cognicode_core::infrastructure::github::client::GitHubClient;
-        use cognicode_core::infrastructure::github::octocrab_client::OctocrabClient;
-        use std::sync::Arc;
-
-        if owner.is_empty() {
-            eprintln!("issues-ingest: owner is required");
-            std::process::exit(1);
-        }
-        if repo.is_empty() {
-            eprintln!("issues-ingest: repo is required");
-            std::process::exit(1);
-        }
-
-        let client: Arc<dyn GitHubClient> = Arc::new(OctocrabClient::new());
-        let extractor =
-            IssuesExtractor::with_repo_override(client, owner.to_string(), repo.to_string());
-        let url = format!("https://github.com/{owner}/{repo}");
-        let result = match extractor.extract(SourcePath::Url(url)).await {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("issues-ingest: extractor error: {e}");
-                std::process::exit(2);
-            }
-        };
-
-        let issues_processed = result.len();
-        let nodes_created = result.len();
-        let edges_created: usize = result.iter().map(|n| n.potential_edges.len()).sum();
-        let payload = serde_json::json!({
-            "issues_processed": issues_processed,
-            "nodes_created":    nodes_created,
-            "edges_created":    edges_created,
-            "errors":           Vec::<String>::new(),
-        });
-        let mut text = String::new();
-        text.push_str(&format!(
-            "issues-ingest: issues_processed = {issues_processed}\n"
-        ));
-        text.push_str(&format!(
-            "issues-ingest: nodes_created   = {nodes_created}\n"
-        ));
-        text.push_str(&format!(
-            "issues-ingest: edges_created   = {edges_created}\n"
-        ));
-        text.push_str(&format!("issues-ingest: payload = {payload}\n"));
         Ok(CommandOutput::rendered(text))
     }
 
@@ -2621,196 +2235,9 @@ impl CommandExecutor {
             Err(e) => Err(Box::new(e) as Box<dyn std::error::Error>),
         }
     }
-
-    /// E1.W3 — Drive `cognicode evidence <list|search>`.
-    ///
-    /// Flow:
-    ///   1. Look up the registered `EvidenceBackend` (set at CLI
-    ///      startup by the `--features ladybug` adapter). If absent,
-    ///      return a clear "backend not registered" error.
-    ///   2. Dispatch `list` / `search` to the backend.
-    ///   3. Render results as text (human) or json (machine) using
-    ///      a stable schema — the same schema the MCP `list_evidence`
-    ///      tool emits, so the equivalence test in
-    ///      `cognicode-cli/tests/evidence_cli_mcp_equivalence.rs`
-    ///      can byte-compare JSON outputs.
-    #[cfg(feature = "ladybug")]
-    async fn execute_evidence(
-        cmd: &EvidenceCommand,
-    ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
-        use cognicode_core::application::evidence_backend;
-        use cognicode_core::domain::ports::evidence_store::EvidenceKind;
-        use std::path::PathBuf;
-
-        // Pull the per-invocation `--db-path` (if any) so the factory
-        // can open the right file.
-        let db_path: Option<PathBuf> = match cmd {
-            EvidenceCommand::List { db_path, .. } => db_path
-                .as_deref()
-                .map(PathBuf::from)
-                .or_else(|| Some(default_evidence_db_path())),
-            EvidenceCommand::Search { db_path, .. } => db_path
-                .as_deref()
-                .map(PathBuf::from)
-                .or_else(|| Some(default_evidence_db_path())),
-        };
-
-        let factory = evidence_backend::evidence_backend_factory().ok_or(
-            "evidence backend not registered: this CLI build does not have the \
-             `ladybug` feature enabled, or the backend registration step was \
-             skipped at startup. Recompile with `--features ladybug`.",
-        )?;
-        let backend =
-            factory(db_path.as_ref()).map_err(|e| format!("opening evidence backend: {e}"))?;
-
-        let (rows, format) = match cmd {
-            EvidenceCommand::List {
-                workspace,
-                kind,
-                format,
-                ..
-            } => {
-                // Parse the kind string eagerly so a typo errors out
-                // before we touch the backend.
-                let kind = match kind.as_deref() {
-                    None => None,
-                    Some("log") => Some(EvidenceKind::Log),
-                    Some("trace") => Some(EvidenceKind::Trace),
-                    Some("measurement") => Some(EvidenceKind::Measurement),
-                    Some("external") => Some(EvidenceKind::External),
-                    Some(other) => {
-                        return Err(format!(
-                            "unknown evidence kind: {other} (expected one of \
-                             log | trace | measurement | external)"
-                        )
-                        .into());
-                    }
-                };
-                let rows = backend
-                    .list(workspace, kind)
-                    .map_err(|e| format!("list_evidence: {e}"))?;
-                (rows, format.as_str())
-            }
-            EvidenceCommand::Search {
-                query,
-                workspace,
-                limit,
-                format,
-                ..
-            } => {
-                let rows = backend
-                    .search(workspace, query, *limit)
-                    .map_err(|e| format!("search_evidence: {e}"))?;
-                (rows, format.as_str())
-            }
-        };
-
-        Ok(CommandOutput::rendered(render_evidence_rows(rows, format)))
-    }
 }
 
-/// E1.W3 — Default LadybugDB location for the CLI.
-///
-/// Matches the policy documented in the `EvidenceCommand` clap help:
-/// `<cwd>/.cognicode/evidence.lbdb`. Created on first run by the
-/// adapter via `LadybugStore::open` (which initializes the schema
-/// idempotently).
-#[cfg(feature = "ladybug")]
-fn default_evidence_db_path() -> std::path::PathBuf {
-    let mut p = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    p.push(".cognicode");
-    let _ = std::fs::create_dir_all(&p);
-    p.push("evidence.lbdb");
-    p
-}
-
-#[cfg(feature = "ladybug")]
-pub(crate) use cognicode_core::application::evidence_rows::render_evidence_rows_json;
-
-/// E1.W3 — Text (human) renderer for `cognicode evidence`.
-#[cfg(feature = "ladybug")]
-fn render_evidence_rows(
-    rows: Vec<cognicode_core::domain::ports::evidence_store::EvidenceSummary>,
-    format: &str,
-) -> String {
-    use cognicode_core::domain::ports::evidence_store::EvidenceKind;
-
-    if format == "json" {
-        return format!("{}\n", render_evidence_rows_json(rows));
-    }
-    let mut text = String::new();
-    if rows.is_empty() {
-        text.push_str("(no evidence rows match the query)\n");
-        return text;
-    }
-    text.push_str(&format!(
-        "{:<60}  {:<12}  {:<7}  TITLE\n",
-        "ID", "KIND", "CONF"
-    ));
-    for r in rows {
-        let kind = match r.kind {
-            EvidenceKind::Log => "log",
-            EvidenceKind::Trace => "trace",
-            EvidenceKind::Measurement => "measurement",
-            EvidenceKind::External => "external",
-        };
-        text.push_str(&format!(
-            "{:<60}  {:<12}  {:<7.2}  {}\n",
-            r.id, kind, r.confidence, r.title
-        ));
-    }
-    text
-}
-
-/// The text answer of `find-usages`, rendered and not printed.
-///
-/// One usage per line, `file:line:column: context`, with `def ` before the
-/// declaration. An answer that did not cover the whole tree says so after the
-/// usages and names each file it could not read: "no usages found" over a
-/// file nobody could open is not a finding. Machine consumers use
-/// `--format json`.
-///
-/// The core returns the text and the presenter writes it: a core that prints
-/// its own answer can interleave it with the document a consumer is parsing.
-fn render_text(out: &cognicode_core::interface::mcp::schemas::FindUsagesOutput) -> String {
-    let mut text = String::new();
-    let covered = out.coverage.status == "complete";
-    if out.usages.is_empty() {
-        text.push_str(if covered {
-            "(no usages found)\n"
-        } else {
-            "(no usages found in what could be searched)\n"
-        });
-    }
-    for u in &out.usages {
-        let prefix = if u.is_definition { "def " } else { "    " };
-        text.push_str(&format!(
-            "{prefix}{file}:{line}:{col}: {ctx}\n",
-            file = u.file,
-            line = u.line,
-            col = u.column,
-            ctx = u.context,
-        ));
-    }
-    if !covered {
-        text.push_str(&format!("coverage: {}\n", out.coverage.status));
-        for file in &out.coverage.skipped_files {
-            text.push_str(&format!(
-                "  not searched: {} ({})\n",
-                file.path, file.reason
-            ));
-        }
-    }
-    if out.truncation_reason.is_some() {
-        // The reason is in the line above (the file the search did not
-        // reach carries it); what is missing here is the count.
-        text.push_str(&format!(
-            "  truncated: {} files left out\n",
-            out.omitted.unwrap_or_default()
-        ));
-    }
-    text
-}
+use crate::cli::find_usages_text::render_text;
 
 #[cfg(test)]
 mod w2_uat_tests {
@@ -2841,6 +2268,7 @@ mod w2_uat_tests {
         let good = w2_corpus().join("src/good.rs");
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::Graph {
                 command: GraphCommand::PerFile {
@@ -2866,6 +2294,7 @@ mod w2_uat_tests {
         let broken = w2_corpus().join("src/broken_syntax.rs");
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::Graph {
                 command: GraphCommand::PerFile {
@@ -2889,6 +2318,7 @@ mod w2_uat_tests {
         let missing = w2_corpus().join("src/does_not_exist.rs");
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::Graph {
                 command: GraphCommand::PerFile {
@@ -2945,6 +2375,7 @@ mod f0_1_find_usages_tests {
 
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::FindUsages {
                 symbol: "alpha".to_string(),
@@ -2976,6 +2407,7 @@ mod f0_1_find_usages_tests {
 
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::FindUsages {
                 symbol: "alpha".to_string(),
@@ -3001,6 +2433,7 @@ mod f0_1_find_usages_tests {
     async fn uat_cli_find_usages_invalid_cwd_returns_error() {
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::FindUsages {
                 symbol: "alpha".to_string(),
@@ -3026,6 +2459,7 @@ mod f0_1_find_usages_tests {
         let dir = tempfile::tempdir().expect("create tempdir");
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::FindUsages {
                 symbol: "alpha".to_string(),
@@ -3055,6 +2489,7 @@ mod f0_1_find_usages_tests {
 
         let cli = Cli {
             verbose: false,
+            trust_workspace: false,
             format: Format::Text,
             command: Some(CliCommand::FindUsages {
                 symbol: "no_existe_este_symbol_en_ningun_lado".to_string(),
@@ -3208,7 +2643,7 @@ mod f0_1_find_usages_tests {
 /// builds its own graph answers with different facts than the MCP would
 /// hand out for the same tree. And the build's skips travel with it, so a
 /// command that shows one and hides the other tells half the truth.
-fn project_graph_of(
+pub(crate) fn project_graph_of(
     dir: &std::path::Path,
 ) -> Result<cognicode_core::interface::project_graph::ProjectGraph, Box<dyn std::error::Error>> {
     let built = cognicode_core::interface::project_graph::project_graph(dir)
@@ -3221,8 +2656,9 @@ impl CommandExecutor {
     /// CAA-10 / CGH-028 — opt-in Git hooks as thin coordinator clients.
     fn execute_hooks(command: &HooksCommand) -> Result<CommandOutput, Box<dyn std::error::Error>> {
         use cognicode_core::application::change_tracking::hooks as git_hooks;
+        use cognicode_core::infrastructure::git::SystemGit;
         let repo = std::env::current_dir()?;
-        let runner = git_hooks::SystemGit::new();
+        let runner = SystemGit::new();
         match command {
             HooksCommand::Install => {
                 let dir = git_hooks::resolve_hooks_dir(&runner, &repo)?;
@@ -3377,5 +2813,27 @@ fn hook_verdict(
             Verdict::Pass
         }
         _ => Verdict::Pass,
+    }
+}
+
+#[cfg(test)]
+mod on_demand_help_contract {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn graph_on_demand_help_says_it_is_a_call_path_route() {
+        let mut cmd = Cli::command();
+        let graph = cmd.find_subcommand_mut("graph").expect("graph command");
+        let on_demand = graph
+            .find_subcommand_mut("on-demand")
+            .expect("on-demand command");
+        let help = on_demand.render_long_help().to_string();
+        let flat = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat.contains("call-path subgraph"), "{flat}");
+        assert!(
+            flat.contains("no inheritance or construction relations"),
+            "{flat}"
+        );
     }
 }

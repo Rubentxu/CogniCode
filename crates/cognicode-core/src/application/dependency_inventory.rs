@@ -1,30 +1,49 @@
-//! The use case behind the dependency inventory: read the Cargo files of a
-//! revision, reconcile them, and answer the three questions a consumer asks
-//! of it (the inventory, who depends on a package, what changed since a
-//! base revision).
+//! The use case behind the dependency inventory: read the dependency files of
+//! a revision, reconcile them, and answer the three questions a consumer asks
+//! of it (the inventory, who depends on a package, what changed since a base
+//! revision).
 //!
 //! The CLI and the MCP server reach this module through one goal, so both
 //! surfaces get the same answer and the same limits. Reading is offline and
-//! bounded: only the bytes of tracked `Cargo.toml` and `Cargo.lock` files
-//! are read, through the revision reader, and Cargo is never launched.
+//! bounded: only the bytes of the tracked files of the ecosystems that have
+//! an adapter are read, through the revision reader, and no package manager
+//! is ever launched.
+//!
+//! Every ecosystem enters through the same seam, the adapter of
+//! [`crate::domain::dependency_inventory::ecosystem`], and every ecosystem
+//! answers through this one function. The answer states which ecosystems it
+//! covers and which it does not: a coverage is never inferred from a lockfile
+//! that happens to be in the tree.
+//!
+//! The native resolution of a unit is the one thing here that leaves the
+//! bytes of the revision: it asks the package manager itself what it
+//! resolved, and only when the operator asked for it, authorised it and an
+//! isolation-capable backend can serve it. It is an enrichment of the
+//! resolved layer with a coverage of its own, never a replacement of it.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::application::artifact_sbom::{DistributionAnswer, DistributionQuery, distribute};
+use crate::application::dependency_inventory_native::CollectedNative;
+use crate::application::ports::extraction::SourceExtraction;
+use crate::domain::dependency_inventory::ecosystem::{self, EcosystemAdapter, EcosystemCoverage};
+use crate::domain::dependency_inventory::observed::apply as apply_observed_layer;
 use crate::domain::dependency_inventory::sbom::SbomLimits;
 use crate::domain::dependency_inventory::{
     DependentsReport, Discrepancy, DiscrepancyKind, InventoryDelta, LockFreshness, SourceFile,
-    WorkspaceInventory, dependents_of, diff_inventories, diff_packages, inventory_unit, plan_units,
+    WorkspaceInventory, dependents_of, diff_inventories, diff_packages,
 };
 use crate::domain::scm::{BlobRead, PathKey, RevisionReader, ScmError, SourceRef, SourceRevision};
+
+mod observed;
 
 /// How much of a repository the reader is willing to read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InventoryLimits {
-    /// The largest single Cargo file read, in bytes.
+    /// The largest single dependency file read, in bytes.
     pub max_file_bytes: u64,
-    /// The most Cargo files read from one revision.
+    /// The most dependency files read from one revision.
     pub max_files: usize,
     /// The bounds of an SBOM document.
     pub sbom: SbomLimits,
@@ -69,9 +88,15 @@ pub struct RevisionAnchor {
     pub content_digest: String,
 }
 
-/// A Cargo file the reader could not use.
+/// A dependency file the reader could not use.
+///
+/// This is not the graph's skipped file: that one is a source file the walk
+/// left out of the graph, with a structured reason; this one is a file of
+/// the ecosystems the inventory reader covers that it could not read, with
+/// the reader's own message. Two facts, one name each, and no confusion
+/// between them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SkippedFile {
+pub struct SkippedDependencyFile {
     /// The repository-relative path.
     pub path: String,
     /// Why it was not read.
@@ -85,9 +110,9 @@ pub struct SourceCoverage {
     pub cargo_files_tracked: usize,
     /// The Cargo files that were read.
     pub cargo_files_read: usize,
-    /// The ones that were not.
-    pub skipped: Vec<SkippedFile>,
-    /// Whether every tracked Cargo file was read.
+    /// The ones that were not, of any ecosystem.
+    pub skipped: Vec<SkippedDependencyFile>,
+    /// Whether every tracked file of every ecosystem was read.
     pub complete: bool,
 }
 
@@ -117,6 +142,9 @@ pub enum UnitChange {
 /// The change of one unit's resolved layer between two revisions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitDelta {
+    /// The ecosystem of the unit.
+    #[serde(default)]
+    pub ecosystem: String,
     /// The unit root.
     pub root: String,
     /// How the unit differs.
@@ -153,6 +181,9 @@ pub struct DependencyInventoryAnswer {
     pub coverage: SourceCoverage,
     /// The ecosystems that were inventoried.
     pub ecosystems: Vec<String>,
+    /// What the answer covers of every ecosystem it knows about.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ecosystem_coverage: Vec<EcosystemCoverage>,
     /// One inventory per workspace unit, by root.
     pub units: Vec<WorkspaceInventory>,
     /// The dependents of the queried package, when one was asked for.
@@ -169,29 +200,76 @@ struct Collected {
     anchor: RevisionAnchor,
     coverage: SourceCoverage,
     units: Vec<WorkspaceInventory>,
+    /// The files of the revision each ecosystem tracks.
+    tracked: BTreeMap<String, usize>,
 }
 
-fn is_cargo_file(path: &str) -> bool {
-    matches!(path.rsplit('/').next(), Some("Cargo.toml" | "Cargo.lock"))
+/// The name of a tracked file.
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
 }
 
-fn read_cargo_files(
+/// The files the revision tracks, and how many of them each ecosystem owns.
+fn tracked_by_ecosystem(paths: &[PathKey]) -> BTreeMap<String, usize> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for adapter in ecosystem::adapters() {
+        let count = paths
+            .iter()
+            .filter(|path| adapter.owns_file(path.as_str()))
+            .count();
+        counts.insert(adapter.id().to_string(), count);
+    }
+    for gap in ecosystem::UNCOVERED_ECOSYSTEMS {
+        let count = paths
+            .iter()
+            .filter(|path| file_name(path.as_str()) == gap.marker)
+            .count();
+        counts.insert(gap.id.to_string(), count);
+    }
+    counts
+}
+
+/// What was read of a revision: the files of the ecosystems that have an
+/// adapter, what was read of them, and how many files each ecosystem
+/// tracks.
+struct Read {
+    files: Vec<SourceFile>,
+    coverage: SourceCoverage,
+    tracked: BTreeMap<String, usize>,
+}
+
+fn read_ecosystem_files(
     reader: &dyn RevisionReader,
     revision: &SourceRevision,
     limits: &InventoryLimits,
-) -> Result<(Vec<SourceFile>, SourceCoverage), ScmError> {
+) -> Result<Read, ScmError> {
     let inventory = reader.inventory(revision)?;
-    let tracked: Vec<PathKey> = inventory
+    let adapters = ecosystem::adapters();
+    let every: Vec<PathKey> = inventory
         .entries()
         .iter()
-        .filter(|entry| is_cargo_file(entry.path.as_str()))
         .map(|entry| entry.path.clone())
         .collect();
+    let tracked: Vec<PathKey> = every
+        .iter()
+        .filter(|path| {
+            adapters
+                .iter()
+                .any(|adapter| adapter.owns_file(path.as_str()))
+        })
+        .cloned()
+        .collect();
+    // The files of an ecosystem without an adapter are counted too: the
+    // answer says the ecosystem is there and is not covered.
+    let tracked_counts = tracked_by_ecosystem(&every);
     let mut skipped = Vec::new();
     let (wanted, beyond) = tracked.split_at(tracked.len().min(limits.max_files));
-    skipped.extend(beyond.iter().map(|path| SkippedFile {
+    skipped.extend(beyond.iter().map(|path| SkippedDependencyFile {
         path: path.as_str().to_string(),
-        reason: format!("more than {} Cargo files are tracked", limits.max_files),
+        reason: format!(
+            "more than {} dependency files are tracked",
+            limits.max_files
+        ),
     }));
     let answers = reader.contents(revision, wanted, limits.max_file_bytes);
     let mut files = Vec::new();
@@ -201,47 +279,94 @@ fn read_cargo_files(
                 path: path.as_str().to_string(),
                 bytes,
             }),
-            Ok(BlobRead::TooLarge { bytes }) => skipped.push(SkippedFile {
+            Ok(BlobRead::TooLarge { bytes }) => skipped.push(SkippedDependencyFile {
                 path: path.as_str().to_string(),
                 reason: format!(
                     "{bytes} bytes exceed the {} byte limit",
                     limits.max_file_bytes
                 ),
             }),
-            Err(error) => skipped.push(SkippedFile {
+            Err(error) => skipped.push(SkippedDependencyFile {
                 path: path.as_str().to_string(),
                 reason: error.to_string(),
             }),
         }
     }
+    let cargo_files_read = files
+        .iter()
+        .filter(|file| {
+            ecosystem::adapters()
+                .iter()
+                .find(|adapter| adapter.id() == "cargo")
+                .is_some_and(|adapter| adapter.owns_file(&file.path))
+        })
+        .count();
     let coverage = SourceCoverage {
-        cargo_files_tracked: tracked.len(),
-        cargo_files_read: files.len(),
+        cargo_files_tracked: tracked_counts.get("cargo").copied().unwrap_or(0),
+        cargo_files_read,
         complete: skipped.is_empty(),
         skipped,
     };
-    Ok((files, coverage))
+    Ok(Read {
+        files,
+        coverage,
+        tracked: tracked_counts,
+    })
 }
 
 /// A lockfile that could not be read must not look like a missing one.
-fn account_for_skipped(units: &mut [WorkspaceInventory], skipped: &[SkippedFile]) {
-    for unit in units {
-        let lock_path = if unit.root == "." {
-            "Cargo.lock".to_string()
-        } else {
-            format!("{}/Cargo.lock", unit.root)
-        };
-        let Some(skip) = skipped.iter().find(|skip| skip.path == lock_path) else {
+fn account_for_skipped(
+    unit: &mut WorkspaceInventory,
+    root: &str,
+    adapter: &dyn EcosystemAdapter,
+    skipped: &[SkippedDependencyFile],
+) {
+    let lock_path = if root.is_empty() {
+        adapter.lock_file_name().to_string()
+    } else {
+        format!("{}/{}", root, adapter.lock_file_name())
+    };
+    let Some(skip) = skipped.iter().find(|skip| skip.path == lock_path) else {
+        return;
+    };
+    unit.discrepancies.push(Discrepancy {
+        kind: DiscrepancyKind::UnreadableFile,
+        subject: lock_path,
+        detail: skip.reason.clone(),
+    });
+    if unit.freshness == LockFreshness::NoLockfile {
+        unit.freshness = LockFreshness::Partial;
+    }
+}
+
+/// The root of a unit, as the answer writes it: the repository root is
+/// `.`, and the paths of the tree are relative to it.
+fn normalise_root(root: &str) -> &str {
+    if root == "." { "" } else { root }
+}
+
+/// The observed layer of every unit of the answer.
+///
+/// The facts are read once per revision and assigned to the unit and the
+/// member each source file belongs to: the deepest unit root wins, and
+/// inside the unit the deepest member directory wins. The layer is then
+/// crossed with the declared one by the domain, which owns what a
+/// disagreement means.
+fn fill_observed_layers(units: &mut [WorkspaceInventory], observed: &observed::ObservedRevision) {
+    let roots: Vec<String> = units
+        .iter()
+        .map(|unit| normalise_root(&unit.root).to_string())
+        .collect();
+    for unit in units.iter_mut() {
+        // The sources this inventory reads are the Rust ones, and the
+        // ecosystem that declares Rust packages is Cargo: a unit of another
+        // ecosystem has no source this collection read, and its layer says
+        // so instead of claiming a coverage nobody measured.
+        if unit.ecosystem != "cargo" {
             continue;
-        };
-        unit.discrepancies.push(Discrepancy {
-            kind: DiscrepancyKind::UnreadableFile,
-            subject: lock_path,
-            detail: skip.reason.clone(),
-        });
-        if unit.freshness == LockFreshness::NoLockfile {
-            unit.freshness = LockFreshness::Partial;
         }
+        let facts = observed::facts_for_unit(unit, &roots, observed);
+        apply_observed_layer(unit, &facts);
     }
 }
 
@@ -250,20 +375,43 @@ fn collect(
     source: &SourceRef,
     reference: &str,
     limits: &InventoryLimits,
+    with_observed: bool,
+    extraction: &dyn SourceExtraction,
 ) -> Result<Collected, ScmError> {
     let revision = reader.resolve(source, reference)?;
-    let (files, coverage) = read_cargo_files(reader, &revision, limits)?;
-    let mut units: Vec<WorkspaceInventory> = plan_units(files).iter().map(inventory_unit).collect();
-    account_for_skipped(&mut units, &coverage.skipped);
-    units.sort_by(|a, b| a.root.cmp(&b.root));
+    let read = read_ecosystem_files(reader, &revision, limits)?;
+    let observed = if with_observed {
+        observed::collect(reader, &revision, limits, extraction)?
+    } else {
+        observed::ObservedRevision::default()
+    };
+    let mut units: Vec<WorkspaceInventory> = Vec::new();
+    for adapter in ecosystem::adapters() {
+        let owned: Vec<SourceFile> = read
+            .files
+            .iter()
+            .filter(|file| adapter.owns_file(&file.path))
+            .cloned()
+            .collect();
+        for unit in adapter.plan_units(owned) {
+            let mut inventory = adapter.inventory_unit(&unit);
+            account_for_skipped(&mut inventory, &unit.root, adapter, &read.coverage.skipped);
+            units.push(inventory);
+        }
+    }
+    fill_observed_layers(&mut units, &observed);
+    units.sort_by(|a, b| {
+        (a.ecosystem.as_str(), a.root.as_str()).cmp(&(b.ecosystem.as_str(), b.root.as_str()))
+    });
     Ok(Collected {
         anchor: RevisionAnchor {
             requested_ref: reference.to_string(),
             revision: revision.handle().as_str().to_string(),
             content_digest: revision.content().as_hex().to_string(),
         },
-        coverage,
+        coverage: read.coverage,
         units,
+        tracked: read.tracked,
     })
 }
 
@@ -280,16 +428,20 @@ fn in_scope(root: &str, scope: &str) -> bool {
 }
 
 fn compare_units(base: &[WorkspaceInventory], head: &[WorkspaceInventory]) -> Vec<UnitDelta> {
-    let before: BTreeMap<&str, &WorkspaceInventory> =
-        base.iter().map(|unit| (unit.root.as_str(), unit)).collect();
-    let after: BTreeMap<&str, &WorkspaceInventory> =
-        head.iter().map(|unit| (unit.root.as_str(), unit)).collect();
-    let roots: std::collections::BTreeSet<&str> =
-        before.keys().chain(after.keys()).copied().collect();
+    let before: BTreeMap<(&str, &str), &WorkspaceInventory> = base
+        .iter()
+        .map(|unit| ((unit.ecosystem.as_str(), unit.root.as_str()), unit))
+        .collect();
+    let after: BTreeMap<(&str, &str), &WorkspaceInventory> = head
+        .iter()
+        .map(|unit| ((unit.ecosystem.as_str(), unit.root.as_str()), unit))
+        .collect();
+    let roots: BTreeSet<(&str, &str)> = before.keys().chain(after.keys()).copied().collect();
     roots
         .into_iter()
-        .map(|root| {
-            let (old, new) = (before.get(root), after.get(root));
+        .map(|key| {
+            let (old, new) = (before.get(&key), after.get(&key));
+            let (ecosystem, root) = key;
             let (change, delta) = match (old, new) {
                 (Some(old), Some(new)) => {
                     let delta = diff_inventories(old, new);
@@ -305,6 +457,7 @@ fn compare_units(base: &[WorkspaceInventory], head: &[WorkspaceInventory]) -> Ve
                 (None, None) => unreachable!("a root comes from one of the two sides"),
             };
             UnitDelta {
+                ecosystem: ecosystem.to_string(),
                 root: root.to_string(),
                 change,
                 base_lock_digest: old
@@ -321,18 +474,38 @@ fn compare_units(base: &[WorkspaceInventory], head: &[WorkspaceInventory]) -> Ve
         .collect()
 }
 
+/// The native resolution of the unit the operator named.
+///
+/// The resolution belongs to the unit it was run in: the packages of the
+/// publication are matched with the packages of the inventory by name,
+/// version and source. The layer is the one of the unit, with its own
+/// coverage: it says when it was not collected and why, so the absence of
+/// the facts is never read as their absence in the unit.
+fn fill_native_layer(units: &mut [WorkspaceInventory], collected: &CollectedNative) {
+    let root = normalise_root(&collected.unit_root);
+    let Some(unit) = units
+        .iter_mut()
+        .find(|unit| normalise_root(&unit.root) == root)
+    else {
+        return;
+    };
+    unit.native = Some(collected.layer.clone());
+}
+
 /// Answers `query` over the revisions the reader serves.
 pub fn answer(
     reader: &dyn RevisionReader,
     source: &SourceRef,
     query: &InventoryQuery,
     limits: &InventoryLimits,
+    native: Option<&CollectedNative>,
+    extraction: &dyn SourceExtraction,
 ) -> Result<DependencyInventoryAnswer, ScmError> {
-    let head = collect(reader, source, &query.revision, limits)?;
+    let head = collect(reader, source, &query.revision, limits, true, extraction)?;
     let base = query
         .base
         .as_deref()
-        .map(|reference| collect(reader, source, reference, limits))
+        .map(|reference| collect(reader, source, reference, limits, false, extraction))
         .transpose()?;
     let keep = |unit: &WorkspaceInventory| {
         query
@@ -350,6 +523,9 @@ pub fn answer(
         }
     });
     let mut units: Vec<WorkspaceInventory> = head.units.into_iter().filter(|u| keep(u)).collect();
+    if let Some(collected) = native {
+        fill_native_layer(&mut units, collected);
+    }
     let distributed = query
         .distribution
         .as_ref()
@@ -363,10 +539,19 @@ pub fn answer(
             })
             .collect()
     });
+    let adapters = ecosystem::adapters();
+    let ecosystems: Vec<String> = units
+        .iter()
+        .map(|unit| unit.ecosystem.clone())
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .collect();
+    let ecosystem_coverage = ecosystem::coverage(&adapters, &units, &head.tracked);
     Ok(DependencyInventoryAnswer {
         revision: head.anchor,
         coverage: head.coverage,
-        ecosystems: vec!["cargo".to_string()],
+        ecosystems,
+        ecosystem_coverage,
         units,
         dependents,
         comparison,
@@ -376,6 +561,12 @@ pub fn answer(
 
 #[cfg(test)]
 mod tests {
+    /// The adapter the tests read the sources with.
+    fn extraction() -> crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    {
+        crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    }
+
     use super::*;
     use crate::domain::scm::{
         ContentDigest, InventoryEntry, ProviderCapabilities, RevisionHandle, SourceInventory,
@@ -480,6 +671,8 @@ mod tests {
             &source(),
             &query("head"),
             &InventoryLimits::default(),
+            None,
+            &extraction(),
         )
         .expect("answer");
 
@@ -502,7 +695,15 @@ mod tests {
             ..InventoryLimits::default()
         };
 
-        let answer = answer(&reader, &source(), &query("head"), &limits).expect("answer");
+        let answer = answer(
+            &reader,
+            &source(),
+            &query("head"),
+            &limits,
+            None,
+            &extraction(),
+        )
+        .expect("answer");
 
         assert!(!answer.coverage.complete);
         assert_eq!(answer.coverage.skipped[0].path, "Cargo.lock");
@@ -526,7 +727,15 @@ mod tests {
             ..query("head")
         };
 
-        let answer = answer(&reader, &source(), &ask, &InventoryLimits::default()).expect("answer");
+        let answer = answer(
+            &reader,
+            &source(),
+            &ask,
+            &InventoryLimits::default(),
+            None,
+            &extraction(),
+        )
+        .expect("answer");
 
         let comparison = answer.comparison.expect("comparison");
         assert_eq!(comparison.base.revision, "rev-base");
@@ -549,7 +758,15 @@ mod tests {
             ..query("head")
         };
 
-        let answer = answer(&reader, &source(), &ask, &InventoryLimits::default()).expect("answer");
+        let answer = answer(
+            &reader,
+            &source(),
+            &ask,
+            &InventoryLimits::default(),
+            None,
+            &extraction(),
+        )
+        .expect("answer");
 
         let unit = &answer.comparison.expect("comparison").units[0];
         assert_eq!(unit.change, UnitChange::Added);
@@ -563,7 +780,15 @@ mod tests {
             dependents: Some("serde".into()),
             ..query("head")
         };
-        let known = answer(&reader, &source(), &ask, &InventoryLimits::default()).expect("answer");
+        let known = answer(
+            &reader,
+            &source(),
+            &ask,
+            &InventoryLimits::default(),
+            None,
+            &extraction(),
+        )
+        .expect("answer");
         let unknown = answer(
             &reader,
             &source(),
@@ -572,6 +797,8 @@ mod tests {
                 ..query("head")
             },
             &InventoryLimits::default(),
+            None,
+            &extraction(),
         )
         .expect("answer");
 
@@ -600,8 +827,167 @@ mod tests {
             &source(),
             &query("nope"),
             &InventoryLimits::default(),
+            None,
+            &extraction(),
         );
 
         assert!(matches!(result, Err(ScmError::ReferenceNotFound { .. })));
+    }
+
+    const NPM_MANIFEST: &str =
+        r#"{"name":"npm-workspace","version":"1.0.0","dependencies":{"is-number":"^7.0.0"}}"#;
+
+    const NPM_LOCK: &str = r#"{
+        "name": "npm-workspace",
+        "version": "1.0.0",
+        "lockfileVersion": 3,
+        "packages": {
+            "": {
+                "name": "npm-workspace",
+                "version": "1.0.0",
+                "dependencies": { "is-number": "^7.0.0" }
+            },
+            "node_modules/is-number": {
+                "version": "7.0.0",
+                "resolved": "https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz",
+                "integrity": "sha512-abc"
+            }
+        }
+    }"#;
+
+    fn npm_files() -> BTreeMap<String, Vec<u8>> {
+        BTreeMap::from([
+            ("package.json".to_string(), NPM_MANIFEST.as_bytes().to_vec()),
+            (
+                "package-lock.json".to_string(),
+                NPM_LOCK.as_bytes().to_vec(),
+            ),
+        ])
+    }
+
+    fn coverage_of<'a>(
+        answer: &'a DependencyInventoryAnswer,
+        ecosystem: &str,
+    ) -> &'a crate::domain::dependency_inventory::EcosystemCoverage {
+        answer
+            .ecosystem_coverage
+            .iter()
+            .find(|row| row.ecosystem == ecosystem)
+            .unwrap_or_else(|| panic!("{ecosystem} is in the coverage"))
+    }
+
+    #[test]
+    fn an_ecosystem_without_a_validated_adapter_is_declared_as_not_covered() {
+        let reader = Memory(HashMap::from([("head".to_string(), files("1.0.1"))]));
+
+        let answer = answer(
+            &reader,
+            &source(),
+            &query("head"),
+            &InventoryLimits::default(),
+            None,
+            &extraction(),
+        )
+        .expect("answer");
+
+        assert_eq!(
+            coverage_of(&answer, "cargo").status,
+            crate::domain::dependency_inventory::CoverageStatus::Collected
+        );
+        let pnpm = coverage_of(&answer, "pnpm");
+        assert_eq!(
+            pnpm.status,
+            crate::domain::dependency_inventory::CoverageStatus::NotCollected
+        );
+        assert!(pnpm.note.contains("not covered"), "{}", pnpm.note);
+        assert_eq!(pnpm.units, 0);
+    }
+
+    #[test]
+    fn the_lockfile_of_an_ecosystem_without_an_adapter_never_claims_coverage() {
+        let mut tracked = files("1.0.1");
+        tracked.insert(
+            "pnpm-lock.yaml".to_string(),
+            b"lockfileVersion: '9.0'".to_vec(),
+        );
+        let reader = Memory(HashMap::from([("head".to_string(), tracked)]));
+
+        let answer = answer(
+            &reader,
+            &source(),
+            &query("head"),
+            &InventoryLimits::default(),
+            None,
+            &extraction(),
+        )
+        .expect("answer");
+
+        let pnpm = coverage_of(&answer, "pnpm");
+        assert_eq!(
+            pnpm.status,
+            crate::domain::dependency_inventory::CoverageStatus::NotCollected
+        );
+        assert_eq!(pnpm.tracked_files, 1, "the lockfile is there");
+        assert!(
+            !answer.ecosystems.contains(&"pnpm".to_string()),
+            "{:?}",
+            answer.ecosystems
+        );
+    }
+
+    #[test]
+    fn an_npm_workspace_enters_the_answer_as_its_own_ecosystem() {
+        let reader = Memory(HashMap::from([("head".to_string(), npm_files())]));
+
+        let answer = answer(
+            &reader,
+            &source(),
+            &query("head"),
+            &InventoryLimits::default(),
+            None,
+            &extraction(),
+        )
+        .expect("answer");
+
+        assert_eq!(answer.ecosystems, vec!["npm".to_string()]);
+        assert_eq!(answer.units.len(), 1);
+        let unit = &answer.units[0];
+        assert_eq!(unit.ecosystem, "npm");
+        assert_eq!(
+            unit.packages
+                .iter()
+                .find(|package| package.name == "is-number")
+                .and_then(|package| package.purl.as_deref()),
+            Some("pkg:npm/is-number@7.0.0")
+        );
+        assert_eq!(
+            coverage_of(&answer, "npm").status,
+            crate::domain::dependency_inventory::CoverageStatus::Collected
+        );
+    }
+
+    #[test]
+    fn a_repository_with_two_ecosystems_answers_with_a_unit_of_each() {
+        let mut tracked = files("1.0.1");
+        tracked.extend(npm_files());
+        let reader = Memory(HashMap::from([("head".to_string(), tracked)]));
+
+        let answer = answer(
+            &reader,
+            &source(),
+            &query("head"),
+            &InventoryLimits::default(),
+            None,
+            &extraction(),
+        )
+        .expect("answer");
+
+        assert_eq!(
+            answer.ecosystems,
+            vec!["cargo".to_string(), "npm".to_string()]
+        );
+        assert_eq!(answer.units.len(), 2);
+        assert_eq!(answer.units[0].ecosystem, "cargo");
+        assert_eq!(answer.units[1].ecosystem, "npm");
     }
 }

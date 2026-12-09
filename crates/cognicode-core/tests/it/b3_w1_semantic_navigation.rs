@@ -414,6 +414,7 @@ fn sample_find_references_output() -> FindReferencesOutput {
         total: 1,
         precision: precision_floor_for_tool("find_references"),
         provider: default_provider_for_tool("find_references").to_string(),
+        message: None,
     }
 }
 

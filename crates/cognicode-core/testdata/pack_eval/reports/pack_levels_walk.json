@@ -1,0 +1,381 @@
+{
+  "instrument": "pack_levels_walk",
+  "binary": "target/debug/cognicode-mcp",
+  "host": {
+    "cores": 12,
+    "loadavg_before": [
+      3.23388671875,
+      3.673828125,
+      3.47607421875
+    ],
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+    "loadavg_after": [
+      3.23388671875,
+      3.673828125,
+      3.47607421875
+    ]
+  },
+  "tokenizer": {
+    "library": "tiktoken",
+    "encoding": "o200k_base",
+    "version": "0.14.0",
+    "available": true,
+    "reason": null
+  },
+  "policy": {
+    "model": "a deterministic follow policy: no language model takes part in the measurement",
+    "budget": {
+      "max_tokens": 2000,
+      "tokenizer": "lexical-v1"
+    },
+    "follow_by_task": {
+      "locate": [
+        "read-range",
+        "inspect-contract"
+      ],
+      "diagnose": [
+        "read-range",
+        "inspect-contract",
+        "trace-consumers"
+      ],
+      "impact": [
+        "inspect-contract",
+        "trace-consumers"
+      ],
+      "edit": [
+        "read-range",
+        "inspect-contract"
+      ]
+    },
+    "fact_rels": [
+      "read-range",
+      "inspect-contract",
+      "trace-consumers"
+    ],
+    "inferred_rels": [
+      "inspect-component",
+      "inspect-overview"
+    ]
+  },
+  "cases": {
+    "architecture": {
+      "case": "architecture",
+      "question": "who depends on `hub`",
+      "ground_truth": {
+        "reachable": null,
+        "symbols": []
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 12875,
+        "tokens": 4380,
+        "success": true,
+        "verdict": "found",
+        "missing": [],
+        "facts_found": "12/12",
+        "stop_verdict": "may_stop",
+        "links_offered": [
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ]
+      },
+      "pack_links": {
+        "calls": 2,
+        "bytes": 15383,
+        "tokens": 5207,
+        "success": true,
+        "verdict": "found",
+        "missing": [],
+        "facts_found": "12/12",
+        "followed": [
+          {
+            "rel": "trace-consumers",
+            "followed": true,
+            "tool": "trace",
+            "authority": "read",
+            "link_reason": "L2 (fact): `<fixture>/src/lib.rs:hub:7` has 12 direct callers in the graph",
+            "calls": 1,
+            "bytes": 2508,
+            "tokens": 827,
+            "failed": false
+          }
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "may_stop"
+      },
+      "files": {
+        "calls": 6,
+        "bytes": 779,
+        "tokens": 269,
+        "delivered": true,
+        "files_read": 5,
+        "terms": [
+          "hub"
+        ],
+        "success": true,
+        "verdict": "found",
+        "missing": [],
+        "facts_found": "12/12"
+      }
+    },
+    "bug": {
+      "case": "bug",
+      "question": "`hub` returns the wrong value: read the code that is at fault",
+      "ground_truth": {
+        "reachable": null,
+        "symbols": []
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 14089,
+        "tokens": 4830,
+        "success": true,
+        "verdict": "found",
+        "missing": [],
+        "facts_found": "1/1",
+        "stop_verdict": "may_stop",
+        "links_offered": [
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ]
+      },
+      "pack_links": {
+        "calls": 2,
+        "bytes": 14477,
+        "tokens": 4975,
+        "success": true,
+        "verdict": "found",
+        "missing": [],
+        "facts_found": "1/1",
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<fixture>/src/lib.rs:hub:7`, lines 8-10 of src/lib.rs (3 lines)",
+            "calls": 1,
+            "bytes": 388,
+            "tokens": 145,
+            "failed": false
+          }
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "may_stop"
+      },
+      "files": {
+        "calls": 6,
+        "bytes": 779,
+        "tokens": 269,
+        "delivered": true,
+        "files_read": 5,
+        "terms": [
+          "hub"
+        ],
+        "success": true,
+        "verdict": "found",
+        "missing": [],
+        "facts_found": "1/1"
+      }
+    }
+  },
+  "arms": {
+    "pack_only": {
+      "cases": 2,
+      "positive_cases": 2,
+      "calls_total": 2,
+      "calls_mean": 1.0,
+      "bytes_total": 26964,
+      "tokens_total": 9210,
+      "tokens_mean": 4605.0,
+      "tokens_measured": 2,
+      "successes": 2,
+      "success_rate": 1.0,
+      "false_discards": 0,
+      "verdicts": {
+        "found": 2
+      }
+    },
+    "pack_links": {
+      "cases": 2,
+      "positive_cases": 2,
+      "calls_total": 4,
+      "calls_mean": 2.0,
+      "bytes_total": 29860,
+      "tokens_total": 10182,
+      "tokens_mean": 5091.0,
+      "tokens_measured": 2,
+      "successes": 2,
+      "success_rate": 1.0,
+      "false_discards": 0,
+      "verdicts": {
+        "found": 2
+      }
+    },
+    "files": {
+      "cases": 2,
+      "positive_cases": 2,
+      "calls_total": 12,
+      "calls_mean": 6.0,
+      "bytes_total": 1558,
+      "tokens_total": 538,
+      "tokens_mean": 269.0,
+      "tokens_measured": 2,
+      "successes": 2,
+      "success_rate": 1.0,
+      "false_discards": 0,
+      "verdicts": {
+        "found": 2
+      }
+    }
+  },
+  "links": {
+    "offered": {
+      "trace-consumers": 1,
+      "read-range": 1
+    },
+    "followed": {
+      "trace-consumers": 1,
+      "read-range": 1
+    },
+    "authorities": {
+      "read-range": [
+        "read"
+      ],
+      "trace-consumers": [
+        "read"
+      ]
+    },
+    "by_rel": {
+      "trace-consumers": {
+        "followed": 1,
+        "bytes": 2508,
+        "tokens": 827,
+        "tokens_measured": 1,
+        "tools": [
+          "trace"
+        ],
+        "authorities": [
+          "read"
+        ],
+        "tokens_mean": 827.0
+      },
+      "read-range": {
+        "followed": 1,
+        "bytes": 388,
+        "tokens": 145,
+        "tokens_measured": 1,
+        "tools": [
+          "read_file"
+        ],
+        "authorities": [
+          "read"
+        ],
+        "tokens_mean": 145.0
+      }
+    },
+    "widened": []
+  },
+  "link_follow": {
+    "min_offers": 20,
+    "links": [
+      {
+        "rel": "resolve-ambiguity",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "continue",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "inspect-callers",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "reindex",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "inspect-risk",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "preview-change",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "retry",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "read-range",
+        "offered": 2,
+        "followed": 1,
+        "rate": 0.5,
+        "verdict": "seguido"
+      },
+      {
+        "rel": "inspect-contract",
+        "offered": 2,
+        "followed": 0,
+        "rate": 0.0,
+        "verdict": "pocas ofertas"
+      },
+      {
+        "rel": "trace-consumers",
+        "offered": 2,
+        "followed": 1,
+        "rate": 0.5,
+        "verdict": "seguido"
+      },
+      {
+        "rel": "inspect-component",
+        "offered": 2,
+        "followed": 0,
+        "rate": 0.0,
+        "verdict": "pocas ofertas"
+      },
+      {
+        "rel": "inspect-overview",
+        "offered": 2,
+        "followed": 0,
+        "rate": 0.0,
+        "verdict": "pocas ofertas"
+      }
+    ]
+  },
+  "unresolved": []
+}

@@ -20,6 +20,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use cognicode_core::domain::traits::code_intelligence::{PrecisionTier, ProviderDiagnostic};
+use cognicode_core::domain::value_objects::WorkspaceTrust;
 use cognicode_core::infrastructure::lsp::providers::composite::{CompositeProvider, TierPolicy};
 
 use harness::{
@@ -241,7 +242,8 @@ async fn java_without_its_server_degrades_by_declaration() {
             fallback_readiness: Duration::from_secs(5),
             ..TierPolicy::all()
         },
-    );
+    )
+    .with_trust(WorkspaceTrust::Trusted);
 
     let observations = harness::observe_all(&provider, &root, &manifest).await;
     println!("== java provider conformance (declared-unavailable) ==");
@@ -292,7 +294,8 @@ async fn java_lsp_targets_verify_when_the_server_is_available() {
             fallback_readiness: Duration::from_secs(30),
             ..TierPolicy::all()
         },
-    );
+    )
+    .with_trust(WorkspaceTrust::Trusted);
 
     let observations = harness::observe_all(&provider, &root, &manifest).await;
     println!("== java provider conformance (live {JAVA_SERVER_BINARY}) ==");

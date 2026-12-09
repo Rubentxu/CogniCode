@@ -34,6 +34,7 @@ use super::ports::Relevance;
 use super::service::ItemSelection;
 use crate::application::services::graph_queries::hot_paths;
 use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
+use crate::domain::findings::digest::sha256_hex;
 
 /// The most candidates a selection holds.
 pub const MAX_CANDIDATES: usize = 200;
@@ -99,6 +100,20 @@ pub enum Reason {
         /// The kind of the edge, as the graph publishes it.
         edge: String,
     },
+    /// It depends on a symbol the change deleted, through an edge of the
+    /// base snapshot: the head holds no edge to a symbol it does not have.
+    ConsumerOfDeleted {
+        /// The deleted symbol it depended on, in the base snapshot.
+        deleted: SymbolId,
+        /// The kind of the edge, as the graph publishes it.
+        edge: String,
+        /// How the edge was obtained.
+        provenance: String,
+        /// The confidence the edge carries.
+        confidence: f64,
+        /// The snapshot the edge comes from: `base:<revision>`.
+        snapshot: String,
+    },
     /// It is a test the reader marked, and the graph reaches a changed
     /// symbol from it.
     TestOfChange {
@@ -122,6 +137,7 @@ impl Reason {
             Reason::HotPath { .. } => "hot_path",
             Reason::ChangedSymbol { .. } => "changed_symbol",
             Reason::ConsumerOfChange { .. } => "consumer_of_change",
+            Reason::ConsumerOfDeleted { .. } => "consumer_of_deleted_symbol",
             Reason::ContractOfChange { .. } => "contract_of_change",
             Reason::TestOfChange { .. } => "test_of_change",
         }
@@ -158,6 +174,17 @@ impl Reason {
                 confidence,
             } => Some(format!(
                 "{edge} {changed} ({}, confidence {confidence:.2})",
+                provenance.to_lowercase()
+            )),
+            Reason::ConsumerOfDeleted {
+                deleted,
+                edge,
+                provenance,
+                confidence,
+                snapshot,
+            } => Some(format!(
+                "{snapshot} holds {deleted} and this symbol depends on it through {edge} \
+                 ({}, confidence {confidence:.2})",
                 provenance.to_lowercase()
             )),
             Reason::ContractOfChange { changed, edge } => Some(format!("{changed} {edge}")),
@@ -300,6 +327,25 @@ pub(super) fn intent_terms(intent: &str) -> Vec<String> {
         }
     }
     terms
+}
+
+/// The words a request's bodies are shaped with.
+///
+/// The focus of a request is the part of what the caller said that decides
+/// which statements of a slice are shown. It is published here because the
+/// slices of a pack are shaped with it.
+pub fn focus_terms(intent: Option<&str>) -> Vec<String> {
+    intent.map_or_else(Vec::new, intent_terms)
+}
+
+/// The digest of the focus of a request.
+///
+/// The digest is what a context delta compares between two turns: the words
+/// themselves are not kept anywhere, because they are part of what the
+/// caller said.
+pub fn focus_digest(intent: Option<&str>) -> String {
+    let terms = focus_terms(intent);
+    format!("sha256:{}", sha256_hex(terms.join(" ").as_bytes()))
 }
 
 /// The candidates the intent names, best first.

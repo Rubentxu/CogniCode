@@ -15,7 +15,7 @@ use crate::application::dto::{
     CONFIDENCE_NAME_MATCH, CONFIDENCE_SAME_COMMUNITY, CONFIDENCE_SAME_FILE, RelationCandidate,
 };
 use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
-use crate::infrastructure::graph::analytics::community_detector::CommunityDetector;
+use crate::domain::ports::community_detection::CommunityDetectionPort;
 
 /// Confidence thresholds for deduplication
 const MIN_TOKEN_LENGTH: usize = 3;
@@ -79,7 +79,11 @@ impl CandidateFinder {
     /// Find all relation candidates for a dead symbol (one with no callers).
     ///
     /// Returns an empty vec if the symbol already has callers.
-    pub fn find_candidates(graph: &CallGraph, symbol_id: &str) -> Vec<RelationCandidate> {
+    pub fn find_candidates(
+        graph: &CallGraph,
+        symbol_id: &str,
+        detection: &dyn CommunityDetectionPort,
+    ) -> Vec<RelationCandidate> {
         let target_id = SymbolId::new(symbol_id);
 
         // If symbol has callers, it's not dead - return empty
@@ -101,7 +105,7 @@ impl CandidateFinder {
             .collect();
 
         // Run community detection once and reuse the result
-        let community_result = CommunityDetector::detect(graph, 100);
+        let community_result = detection.detect(graph, 100);
         let node_communities = &community_result.node_communities;
         let target_community = node_communities.get(symbol_id).copied();
 
@@ -253,6 +257,16 @@ mod tests {
         let _ = graph.add_dependency(&id(a, fa), &id(b, fb), DependencyType::Calls);
     }
 
+    /// The community detection the finder asks.
+    ///
+    /// The finder reads the communities through the port, and these tests
+    /// wire the real adapter: the candidates the finder publishes are
+    /// about the communities a real graph holds.
+    fn detection()
+    -> crate::infrastructure::graph::analytics::community_detection::LabelPropagationDetection {
+        crate::infrastructure::graph::analytics::community_detection::LabelPropagationDetection
+    }
+
     #[test]
     fn test_tokenize_snake_case() {
         let tokens = CandidateFinder::tokenize("my_function_name");
@@ -282,7 +296,7 @@ mod tests {
         let mut graph = CallGraph::new();
         add_edge(&mut graph, "caller", "mod.rs", "callee", "mod.rs");
 
-        let candidates = CandidateFinder::find_candidates(&graph, "mod.rs:callee:1");
+        let candidates = CandidateFinder::find_candidates(&graph, "mod.rs:callee:1", &detection());
         assert!(candidates.is_empty());
     }
 
@@ -292,7 +306,7 @@ mod tests {
         graph.add_symbol(sym("dead_fn", "mod.rs"));
         graph.add_symbol(sym("other_fn", "mod.rs"));
 
-        let candidates = CandidateFinder::find_candidates(&graph, "mod.rs:dead_fn:1");
+        let candidates = CandidateFinder::find_candidates(&graph, "mod.rs:dead_fn:1", &detection());
         assert!(!candidates.is_empty());
 
         let same_file: Vec<_> = candidates
@@ -316,7 +330,7 @@ mod tests {
         // Isolated dead symbol
         graph.add_symbol(sym("dead", "mod2.rs"));
 
-        let candidates = CandidateFinder::find_candidates(&graph, "mod2.rs:dead:1");
+        let candidates = CandidateFinder::find_candidates(&graph, "mod2.rs:dead:1", &detection());
         // Dead is isolated, so no same-community candidates
         let community: Vec<_> = candidates
             .iter()
@@ -333,7 +347,8 @@ mod tests {
         graph.add_symbol(sym("process_user_data", "mod1.rs"));
         graph.add_symbol(sym("dead_user", "mod2.rs")); // shares "user" token
 
-        let candidates = CandidateFinder::find_candidates(&graph, "mod2.rs:dead_user:1");
+        let candidates =
+            CandidateFinder::find_candidates(&graph, "mod2.rs:dead_user:1", &detection());
         let name_match: Vec<_> = candidates
             .iter()
             .filter(|c| c.reason == "name_match")

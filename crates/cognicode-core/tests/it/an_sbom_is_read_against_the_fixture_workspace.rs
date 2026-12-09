@@ -12,8 +12,8 @@ use cognicode_core::application::artifact_sbom::{
     distribute,
 };
 use cognicode_core::domain::dependency_inventory::sbom::{
-    BindingState, DistributionFindingKind, DistributionReport, SbomLimits, SbomStage,
-    SubjectResolution,
+    BindingState, DistributionFindingKind, DistributionReport, EdgeStatement, SbomDiagnosticKind,
+    SbomLimits, SbomStage, SubjectResolution,
 };
 use cognicode_core::domain::dependency_inventory::{
     CoverageStatus, DependencyLayer, SourceFile, UnitInput, WorkspaceInventory, inventory_unit,
@@ -135,7 +135,11 @@ fn the_guard_export_lists_the_dev_and_build_packages_it_cannot_tell_apart() {
         .collect();
     assert_eq!(flagged.len(), 2, "{:?}", report.findings);
     assert!(flagged.contains(&"autocfg@1.5.1") && flagged.contains(&"itoa@1.0.19"));
-    assert_eq!(kinds(report).len(), 2);
+    assert_eq!(
+        kinds(report).len(),
+        3,
+        "the two flagged packages and the document that states no edges"
+    );
 }
 
 #[test]
@@ -214,10 +218,104 @@ fn an_answer_round_trips_through_its_wire_form_for_every_fixture() {
         "cargo-workspace.cargo-cyclonedx.cdx.json",
         "cargo-workspace.guard.cdx.json",
         "external-image.cdx.json",
+        "external-image.spdx.json",
     ] {
         let (answer, _) = run(&query(name, Some("app")));
         let wire = serde_json::to_string(&answer).expect("serialises");
         let back: DistributionAnswer = serde_json::from_str(&wire).expect("deserialises");
         assert_eq!(back, answer, "{name}");
     }
+}
+
+#[test]
+fn an_external_spdx_document_is_compared_and_reports_what_it_cannot_resolve() {
+    let mut asked = query("external-image.spdx.json", Some("app"));
+    asked.artifact_digest = Some(ContentDigest::from_hex(IMAGE_DIGEST).expect("hex"));
+    let (answer, _) = run(&asked);
+    let report = report(&answer);
+
+    assert_eq!(report.claim.format, "spdx");
+    assert_eq!(report.claim.stage, SbomStage::Unstated);
+    assert!(matches!(report.subject, SubjectResolution::Member { .. }));
+    assert_eq!(report.artifact_binding.state, BindingState::Agrees);
+    let diagnostics: Vec<SbomDiagnosticKind> =
+        report.claim.diagnostics.iter().map(|d| d.kind).collect();
+    for expected in [
+        SbomDiagnosticKind::MissingPurl,
+        SbomDiagnosticKind::DuplicateSpdxId,
+        SbomDiagnosticKind::UnresolvedRelationship,
+    ] {
+        assert!(
+            diagnostics.contains(&expected),
+            "{expected:?} in {diagnostics:?}"
+        );
+    }
+    assert_eq!(report.claim.diagnostics_total, 3, "{diagnostics:?}");
+    assert_eq!(
+        report.counts.not_comparable_components, 2,
+        "a deb and a package with no purl"
+    );
+}
+
+fn edge_subjects(report: &DistributionReport, kind: DistributionFindingKind) -> Vec<&str> {
+    report
+        .findings
+        .iter()
+        .filter(|finding| finding.kind == kind)
+        .map(|finding| finding.subject.as_str())
+        .collect()
+}
+
+#[test]
+fn stated_edges_agree_with_the_resolved_graph_or_are_reported_on_one_side() {
+    let (answer, _) = run(&query("external-image.cdx.json", Some("app")));
+    let found = report(&answer);
+
+    assert_eq!(found.edges.statement, EdgeStatement::Stated);
+    assert_eq!(found.edges.compared, 3);
+    assert_eq!(found.edges.agreeing, 3);
+    assert_eq!(found.edges.only_in_sbom, 0);
+    assert_eq!(found.edges.unresolved, 2, "a deb and a dangling ref");
+    let resolved_only = edge_subjects(found, DistributionFindingKind::EdgeOnlyResolved);
+    assert!(
+        resolved_only.contains(&"app@0.3.0 -> libc@0.2.191"),
+        "{resolved_only:?}"
+    );
+    assert!(
+        resolved_only.contains(&"util@0.1.0 -> memchr@2.8.3"),
+        "{resolved_only:?}"
+    );
+
+    let (answer, _) = run(&query("external-image-edges.cdx.json", Some("app")));
+    let found = report(&answer);
+    assert_eq!(found.edges.only_in_sbom, 1);
+    assert_eq!(
+        edge_subjects(found, DistributionFindingKind::EdgeOnlyInSbom),
+        vec!["smallvec@1.16.5 -> bitflags@1.3.2"]
+    );
+}
+
+#[test]
+fn a_document_without_dependency_entries_does_not_state_edges() {
+    let (answer, _) = run(&query("cargo-workspace.guard.cdx.json", None));
+    let found = report(&answer);
+
+    assert_eq!(found.edges.statement, EdgeStatement::NotStated);
+    assert_eq!(found.edges.only_resolved, 0, "nothing is held against it");
+    let seen = kinds(found);
+    assert!(seen.contains(&DistributionFindingKind::EdgesNotStated));
+    assert!(!seen.contains(&DistributionFindingKind::EdgeOnlyResolved));
+}
+
+#[test]
+fn spdx_relationships_are_compared_as_edges_too() {
+    let (answer, _) = run(&query("external-image.spdx.json", Some("app")));
+    let found = report(&answer);
+
+    assert_eq!(found.edges.statement, EdgeStatement::Stated);
+    assert_eq!(found.edges.compared, 0);
+    assert_eq!(
+        edge_subjects(found, DistributionFindingKind::EdgeUnresolved),
+        vec!["SPDXRef-Package-smallvec -> SPDXRef-Package-missing"]
+    );
 }

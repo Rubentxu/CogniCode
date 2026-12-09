@@ -13,7 +13,7 @@
 use std::io::BufRead;
 use std::path::Path;
 
-use cognicode_core::application::ingest::extractor::extract_file_checked;
+use cognicode_core::infrastructure::ingest::extractor::extract_file_checked;
 use cognicode_core::infrastructure::parser::LanguageConfig;
 
 fn main() {

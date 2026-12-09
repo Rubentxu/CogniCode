@@ -33,6 +33,13 @@
 //! on both sides looks unchanged, which is exactly the false negative
 //! the planner exists to prevent.
 //!
+//! A file the bundled grammar cannot read is a gap with a cause of its
+//! own: a [`GapReason::GrammarLimit`] when a reader that is not the
+//! grammar says the file is well-formed code, and a
+//! [`GapReason::SyntaxError`] when it does not. The reader is asked only
+//! about the files the grammar could not read, so its cost is paid only
+//! there (see [`produce_revision_facts_judging`]).
+//!
 //! A Helm chart template is the one analyzable file that is not read as
 //! its extension says: it is Go-template text until rendered, so it is
 //! decided by a render check of its chart instead
@@ -48,8 +55,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::application::fact_bridge::FactBatchBuilder;
-use crate::application::ingest::extractor::{HandlerOutcome, SyntaxFault, extract_file_checked};
-use crate::application::ingest::independent_syntax::is_independently_well_formed;
+use crate::application::ingest::independent_syntax::{
+    IndependentSyntaxReader, NoIndependentSyntax, is_independently_well_formed,
+};
+use crate::application::ingest::types::{HandlerOutcome, SyntaxFault};
+use crate::application::ports::extraction::SourceExtraction;
 use crate::application::revision_snapshots::{
     ExtractionObject, ProducerVersions, RevisionSnapshot,
 };
@@ -66,8 +76,6 @@ use crate::domain::scm::{
 };
 use crate::domain::value_objects::Language;
 
-use crate::application::ingest::extractor::{SourceLanguage, language_for_extension};
-
 use super::helm_templates::{
     ChartFiles, ChartRender, ChartRenderCheck, NoChartRender, below_root, chart_roots,
     is_chart_file, template_chart_root,
@@ -76,6 +84,16 @@ use super::planner::{AffectedWorkPlan, ExecutionDependency, WorkDisposition, Wor
 use super::scm_delta::{
     RevisionFacts, ScmDeltaError, delta_from_change_set, plan_between, snapshot_id_for,
 };
+
+/// The published producers of the facts of a revision.
+///
+/// The producer that takes its reader as a port is
+/// [`produce_revision_facts_with_extraction`]. These two are the
+/// published shape: the same producers, with the core's own extractor
+/// supplied for them. They live in the compatibility seam because the
+/// extractor is an infrastructure adapter and the application layer
+/// must not depend on infrastructure (see [`crate::compat`]).
+pub use crate::compat::revision_facts::{produce_revision_facts, produce_revision_facts_rendering};
 
 /// The version of the fact assembly itself. It is part of every object
 /// key and of the producer identity of every persisted snapshot: a change
@@ -377,31 +395,44 @@ fn is_manifest(path: &PathKey) -> bool {
     MANIFEST_NAMES.contains(&name)
 }
 
-fn language_of(path: &PathKey) -> Option<&'static SourceLanguage> {
+fn language_of(path: &PathKey) -> Option<Language> {
     let extension = Path::new(path.as_str()).extension()?.to_str()?;
-    language_for_extension(extension)
+    Language::from_extension(Some(std::ffi::OsStr::new(extension)))
 }
 
-/// Assembles the facts of `revision`.
+/// Assembles the facts of `revision`, read through the extraction port.
 ///
 /// `objects`, when given, serves and receives per-file fact objects; with
 /// `None` every file is parsed (a cold rebuild). The two produce the same
 /// facts.
 ///
+/// This is the producer that takes its reader as a port. The published
+/// producer, which read the source with the core's own extractor, lives in
+/// the compatibility seam.
+///
 /// # Errors
 /// The inventory of the revision could not be read: with no inventory
 /// there is no honest partial answer. Per-file failures are
 /// [`FactGap`]s, not errors.
-pub fn produce_revision_facts(
+pub fn produce_revision_facts_with_extraction(
     reader: &dyn RevisionReader,
     revision: &SourceRevision,
     objects: Option<&FactObjectStore>,
     limits: &FactsLimits,
+    extraction: &dyn SourceExtraction,
 ) -> Result<ProducedRevision, ScmError> {
-    produce_revision_facts_rendering(reader, revision, objects, limits, &NoChartRender)
+    produce_revision_facts_rendering_with_extraction(
+        reader,
+        revision,
+        objects,
+        limits,
+        &NoChartRender,
+        extraction,
+    )
 }
 
-/// [`produce_revision_facts`] with a render check for Helm charts.
+/// [`produce_revision_facts_with_extraction`] with a render check for Helm
+/// charts.
 ///
 /// A chart template is not YAML until rendered, so it never reaches the
 /// YAML grammar (see [`super::helm_templates`]): `charts` decides, once per
@@ -410,13 +441,47 @@ pub fn produce_revision_facts(
 /// [`GapReason::TemplateNotRendered`] gap.
 ///
 /// # Errors
-/// As [`produce_revision_facts`].
-pub fn produce_revision_facts_rendering(
+/// As [`produce_revision_facts_with_extraction`].
+pub fn produce_revision_facts_rendering_with_extraction(
     reader: &dyn RevisionReader,
     revision: &SourceRevision,
     objects: Option<&FactObjectStore>,
     limits: &FactsLimits,
     charts: &dyn ChartRenderCheck,
+    extraction: &dyn SourceExtraction,
+) -> Result<ProducedRevision, ScmError> {
+    produce_revision_facts_judging(
+        reader,
+        revision,
+        objects,
+        limits,
+        charts,
+        extraction,
+        &NoIndependentSyntax,
+    )
+}
+
+/// [`produce_revision_facts_rendering_with_extraction`] with an independent
+/// reader for the languages the core cannot judge on its own.
+///
+/// A file the bundled grammar could not read is a
+/// [`GapReason::GrammarLimit`] gap when a reader that is not the grammar
+/// says the file is well-formed code, and a
+/// [`GapReason::SyntaxError`] gap otherwise (see
+/// [`crate::application::ingest::independent_syntax`]). `syntax` is that
+/// reader; with [`NoIndependentSyntax`] no file is confirmed and every one
+/// of them stays a syntax error.
+///
+/// # Errors
+/// As [`produce_revision_facts_with_extraction`].
+pub fn produce_revision_facts_judging(
+    reader: &dyn RevisionReader,
+    revision: &SourceRevision,
+    objects: Option<&FactObjectStore>,
+    limits: &FactsLimits,
+    charts: &dyn ChartRenderCheck,
+    extraction: &dyn SourceExtraction,
+    syntax: &dyn IndependentSyntaxReader,
 ) -> Result<ProducedRevision, ScmError> {
     let inventory = reader.inventory(revision)?;
     let snapshot_id = snapshot_id_for(revision);
@@ -428,7 +493,7 @@ pub fn produce_revision_facts_rendering(
     let mut unanalyzed = BTreeSet::new();
     let mut per_file: BTreeMap<PathKey, Vec<Fact>> = BTreeMap::new();
     let mut files: BTreeMap<PathKey, ExtractionObject> = BTreeMap::new();
-    let mut pending: Vec<(&InventoryEntry, &SourceLanguage)> = Vec::new();
+    let mut pending: Vec<(&InventoryEntry, Language)> = Vec::new();
     let roots = chart_roots(inventory.entries().iter().map(|entry| entry.path.as_str()));
     let mut templates: BTreeMap<String, Vec<PathKey>> = BTreeMap::new();
 
@@ -484,7 +549,15 @@ pub fn produce_revision_facts_rendering(
                     path: entry.path.as_str().to_string(),
                 })
             });
-            match extract_one(blob, &entry.path, content, config, limits) {
+            match extract_one(
+                blob,
+                &entry.path,
+                content,
+                *config,
+                extraction,
+                limits,
+                syntax,
+            ) {
                 Ok(facts) => {
                     coverage.parsed_files += 1;
                     let artifact = artifact_of(&facts).unwrap_or_default();
@@ -882,8 +955,10 @@ fn extract_one(
     blob: Result<BlobRead, ScmError>,
     path: &PathKey,
     content_hex: &str,
-    config: &SourceLanguage,
+    language: Language,
+    extraction: &dyn SourceExtraction,
     limits: &FactsLimits,
+    syntax: &dyn IndependentSyntaxReader,
 ) -> Result<Vec<Fact>, GapReason> {
     let bytes = match blob.map_err(|error| GapReason::Unreadable(error.to_string()))? {
         BlobRead::Bytes(bytes) if bytes.len() <= limits.max_file_bytes => bytes,
@@ -901,17 +976,23 @@ fn extract_one(
         }
     };
     let source = String::from_utf8(bytes).map_err(|_| GapReason::NotText)?;
-    let (result, outcome, fault) =
-        extract_file_checked(config, Path::new(path.as_str()), &source, content_hex);
-    if let Some(error) = result.error {
+    let reading = extraction.extract(language, Path::new(path.as_str()), &source, content_hex);
+    if let Some(error) = reading.result.error {
         return Err(GapReason::ExtractionFailed(error));
     }
-    if let HandlerOutcome::Failed(cause) = outcome {
+    if let HandlerOutcome::Failed(cause) = reading.outcome {
         return Err(GapReason::ExtractionFailed(cause));
     }
-    if let Some(fault) = fault {
-        return Err(gap_for_fault(config.language, &source, fault));
+    if let Some(fault) = reading.fault {
+        return Err(gap_for_fault(
+            language,
+            path.as_str(),
+            &source,
+            fault,
+            syntax,
+        ));
     }
+    let result = reading.result;
     // The snapshot id of a per-file batch is a placeholder: the facts are
     // re-pinned to the revision when they are assembled.
     let mut builder = FactBatchBuilder::new(SnapshotId::new(1));
@@ -921,8 +1002,14 @@ fn extract_one(
 
 /// The gap a damaged tree becomes: a grammar limit when an independent reader
 /// accepts the file, a syntax error otherwise. Either way the file has no facts.
-fn gap_for_fault(language: Language, source: &str, fault: SyntaxFault) -> GapReason {
-    if is_independently_well_formed(language, source) {
+fn gap_for_fault(
+    language: Language,
+    path: &str,
+    source: &str,
+    fault: SyntaxFault,
+    syntax: &dyn IndependentSyntaxReader,
+) -> GapReason {
+    if is_independently_well_formed(language, source) || syntax.accepts(language, path, source) {
         GapReason::GrammarLimit(fault)
     } else {
         GapReason::SyntaxError(fault)
@@ -1273,6 +1360,16 @@ mod tests {
         SourceRef::new("fake", "demo").expect("source")
     }
 
+    /// The extraction the tests read their files with.
+    ///
+    /// The production seam reads the files through the port; the tests
+    /// wire the real adapter, because the facts they assert on are the
+    /// facts a real tree-sitter walk produces.
+    fn extraction() -> crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    {
+        crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction
+    }
+
     /// A revision name, its parents and its files.
     type RevisionSpec<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, &'a [u8])]);
 
@@ -1298,17 +1395,46 @@ mod tests {
         name: &str,
         objects: Option<&FactObjectStore>,
     ) -> ProducedRevision {
-        produce_revision_facts(
+        produce_revision_facts_with_extraction(
             fake,
             &revision(fake, name),
             objects,
             &FactsLimits::default(),
+            &extraction(),
         )
         .expect("facts")
     }
 
     fn path(text: &str) -> PathKey {
         PathKey::new(text).expect("path")
+    }
+
+    /// A reader that confirms every file, to decide the gap without a
+    /// toolchain.
+    struct ConfirmingReader;
+
+    impl IndependentSyntaxReader for ConfirmingReader {
+        fn accepts(&self, _language: Language, _path: &str, _source: &str) -> bool {
+            true
+        }
+    }
+
+    /// The facts of a revision, with a reader that decides the faults.
+    fn produce_judging(
+        fake: &FakeSource,
+        name: &str,
+        syntax: &dyn IndependentSyntaxReader,
+    ) -> ProducedRevision {
+        produce_revision_facts_judging(
+            fake,
+            &revision(fake, name),
+            None,
+            &FactsLimits::default(),
+            &NoChartRender,
+            &extraction(),
+            syntax,
+        )
+        .expect("facts")
     }
 
     fn triples(facts: &RevisionFacts) -> BTreeSet<(u64, String, String)> {
@@ -1578,7 +1704,9 @@ mod tests {
 
     #[test]
     fn the_assembly_is_the_union_of_a_one_shot_batch() {
-        use crate::application::ingest::extractor::extract_file;
+        use crate::application::ports::extraction::SourceExtraction;
+        use crate::domain::value_objects::Language;
+        use crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction;
         let fake = two_branches();
         let produced = produce(&fake, "main", None);
 
@@ -1586,13 +1714,13 @@ mod tests {
         for (file, bytes) in [("src/a.rs", ALPHA_V1), ("src/b.rs", BETA)] {
             let text = std::str::from_utf8(bytes).expect("utf8");
             let hash = crate::domain::scm::ContentDigest::from_bytes(bytes);
-            let result = extract_file(
-                language_for_extension("rs").expect("Rust is supported"),
+            let reading = TreeSitterSourceExtraction.extract(
+                Language::Rust,
                 Path::new(file),
                 text,
                 hash.as_hex(),
             );
-            batch.add_extraction(&result);
+            batch.add_extraction(&reading.result);
         }
         let one_shot = RevisionFacts {
             snapshot: produced.facts.snapshot,
@@ -1831,6 +1959,58 @@ mod tests {
         }
     }
 
+    /// Valid Kotlin and Java that the bundled grammar still cannot read: the
+    /// compiler of each language accepts every one of them.
+    const VALID_JVM_THE_GRAMMAR_CANNOT_READ: [(&str, &[u8]); 2] = [
+        (
+            "src/ExpectConstructor.kt",
+            b"expect open class ByteString\n// Trusted internal constructor doesn't clone data.\ninternal constructor(data: ByteArray) : Comparable<ByteString> {\n}\n",
+        ),
+        (
+            "src/NulByte.java",
+            b"public class NulByte {\n    public static String payload() {\n        return \"a\0b\";\n    }\n}\n",
+        ),
+    ];
+
+    #[test]
+    fn valid_jvm_the_grammar_cannot_read_is_a_grammar_limit_when_a_reader_confirms_it() {
+        for (file, source) in VALID_JVM_THE_GRAMMAR_CANNOT_READ {
+            let fake = provider(&[("main", &[], &[(file, source)])]);
+
+            let confirmed = produce_judging(&fake, "main", &ConfirmingReader);
+            let [gap] = confirmed.coverage.gaps.as_slice() else {
+                panic!(
+                    "{file}: exactly one gap expected: {:?}",
+                    confirmed.coverage.gaps
+                );
+            };
+            assert_eq!(gap.path, path(file));
+            assert!(
+                matches!(gap.reason, GapReason::GrammarLimit(_)),
+                "{file}: {:?}",
+                gap.reason
+            );
+            assert!(
+                gap.reason.describe().contains("grammar"),
+                "{file}: {}",
+                gap.reason.describe()
+            );
+
+            // Without a reader that confirms it, the same file stays a
+            // syntax error: it is never silently read.
+            let unconfirmed = produce(&fake, "main", None);
+            assert!(
+                matches!(
+                    unconfirmed.coverage.gaps[0].reason,
+                    GapReason::SyntaxError(_)
+                ),
+                "{file}: {:?}",
+                unconfirmed.coverage.gaps[0].reason
+            );
+            assert!(!unconfirmed.coverage.is_complete(), "{file} is not a Pass");
+        }
+    }
+
     #[test]
     fn broken_sources_stay_syntax_errors_in_every_language() {
         for (file, source) in BROKEN_SOURCES {
@@ -2008,8 +2188,14 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
             max_files: 1,
             max_file_bytes: 8,
         };
-        let produced =
-            produce_revision_facts(&fake, &revision(&fake, "main"), None, &tiny).expect("facts");
+        let produced = produce_revision_facts_with_extraction(
+            &fake,
+            &revision(&fake, "main"),
+            None,
+            &tiny,
+            &extraction(),
+        )
+        .expect("facts");
 
         let reasons: Vec<&GapReason> = produced.coverage.gaps.iter().map(|g| &g.reason).collect();
         assert!(
@@ -2505,12 +2691,13 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
         objects: Option<&FactObjectStore>,
         charts: &dyn ChartRenderCheck,
     ) -> ProducedRevision {
-        produce_revision_facts_rendering(
+        produce_revision_facts_rendering_with_extraction(
             fake,
             &revision(fake, "main"),
             objects,
             &FactsLimits::default(),
             charts,
+            &extraction(),
         )
         .expect("facts")
     }
@@ -2647,9 +2834,7 @@ unsafe extern \"C\" { pub fn abs(input: i32) -> i32; }\n";
             "the plain YAML of the chart and src/ok.rs are parsed; the templates are not"
         );
         assert!(
-            paths_of(&produced)
-                .iter()
-                .any(|path| *path == "deploy/web/templates/deployment.yaml"),
+            paths_of(&produced).contains(&"deploy/web/templates/deployment.yaml"),
             "static template-reference facts retain their source path"
         );
         assert!(

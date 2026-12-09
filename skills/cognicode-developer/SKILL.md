@@ -61,9 +61,9 @@ through a work unit.
 
 ```bash
 # Build
-just build                          # the whole workspace (the Explorer API
-                                    # lives in Rubentxu/cognicode-explorer)
-just build-wasm                     # explorer frontend (apps/explorer-ui)
+just build                          # the whole workspace (the Explorer, UI
+                                    # and API, lives in
+                                    # Rubentxu/cognicode-explorer)
 
 # The gate: unit tests + integration tests + mutants. All three, or it is red.
 just gate                           # bash scripts/test-gate.sh

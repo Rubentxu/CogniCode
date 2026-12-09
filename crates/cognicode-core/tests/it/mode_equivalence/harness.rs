@@ -42,7 +42,7 @@ use cognicode_core::application::change_tracking::mode_benchmark::{
 use cognicode_core::application::change_tracking::planner::WorkDisposition;
 use cognicode_core::application::change_tracking::revision_facts::{
     FactObjectStore, FactsLimits, ProducedRevision, dependencies_on,
-    produce_revision_facts_rendering,
+    produce_revision_facts_rendering_with_extraction,
 };
 use cognicode_core::application::change_tracking::scm_delta::{
     delta_from_change_set, plan_between,
@@ -361,20 +361,22 @@ pub fn produce(fixture: &Fixture) -> Produced {
         .changes_between(&base_revision, &head_revision)
         .expect("changes between");
     Produced {
-        base: produce_revision_facts_rendering(
+        base: produce_revision_facts_rendering_with_extraction(
             &fixture.adapter,
             &base_revision,
             None,
             &limits,
             fixture.charts.as_ref(),
+            &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
         )
         .expect("base facts"),
-        head: produce_revision_facts_rendering(
+        head: produce_revision_facts_rendering_with_extraction(
             &fixture.adapter,
             &head_revision,
             None,
             &limits,
             fixture.charts.as_ref(),
+            &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
         )
         .expect("head facts"),
         changes,
@@ -497,20 +499,22 @@ fn warm_equals_cold(fixture: &Fixture, produced: &Produced) -> bool {
             .resolve(&fixture.source, sha)
             .expect("resolve")
     };
-    let _prime = produce_revision_facts_rendering(
+    let _prime = produce_revision_facts_rendering_with_extraction(
         &fixture.adapter,
         &revision(&fixture.base_sha),
         Some(&store),
         &limits,
         fixture.charts.as_ref(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("prime");
-    let warm = produce_revision_facts_rendering(
+    let warm = produce_revision_facts_rendering_with_extraction(
         &fixture.adapter,
         &revision(&fixture.head_sha),
         Some(&store),
         &limits,
         fixture.charts.as_ref(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
     )
     .expect("warm head");
     format!("{:?}", warm.facts.facts) == format!("{:?}", produced.head.facts.facts)

@@ -22,13 +22,22 @@ pub struct LspProcess {
 }
 
 impl LspProcess {
-    pub async fn spawn(language: Language, workspace_root: &Path) -> Result<Self, LspProcessError> {
-        let binary = language.lsp_server_binary();
+    /// Starts the language server of `language` from `server_binary`.
+    ///
+    /// The binary is a parameter and not a lookup: the caller that owns the
+    /// workspace owns the binary too, and a test can substitute a
+    /// deterministic double for the server the product would really start.
+    pub async fn spawn(
+        language: Language,
+        workspace_root: &Path,
+        server_binary: &Path,
+    ) -> Result<Self, LspProcessError> {
+        let binary = server_binary.to_path_buf();
         let args = language.lsp_args();
 
-        info!("Spawning {} for {:?}", binary, language);
+        info!("Spawning {} for {:?}", binary.display(), language);
 
-        let mut child = Command::new(binary)
+        let mut child = Command::new(&binary)
             .args(args)
             .current_dir(workspace_root)
             .stdin(std::process::Stdio::piped())
@@ -36,7 +45,7 @@ impl LspProcess {
             .stderr(std::process::Stdio::piped())
             .spawn()
             .map_err(|e| LspProcessError::SpawnFailed {
-                binary: binary.to_string(),
+                binary: binary.display().to_string(),
                 reason: e.to_string(),
             })?;
 
@@ -44,7 +53,7 @@ impl LspProcess {
             .stdin
             .take()
             .ok_or_else(|| LspProcessError::SpawnFailed {
-                binary: binary.to_string(),
+                binary: binary.display().to_string(),
                 reason: "Failed to capture stdin".to_string(),
             })?;
 
@@ -52,7 +61,7 @@ impl LspProcess {
             .stdout
             .take()
             .ok_or_else(|| LspProcessError::SpawnFailed {
-                binary: binary.to_string(),
+                binary: binary.display().to_string(),
                 reason: "Failed to capture stdout".to_string(),
             })?;
 

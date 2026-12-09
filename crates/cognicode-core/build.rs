@@ -26,8 +26,16 @@ fn main() {
     let package_dir = PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"),
     );
+    run(&package_dir);
+}
 
-    let tree = analyzer_source::collect(&package_dir)
+/// Bakes the analyzer's identity into the crate that is being built.
+///
+/// The package directory is a parameter and not the environment, because the
+/// domain crate asks for the same identity: the analyzer is the core and the
+/// domain together, and the identity of one is the identity of the other.
+pub fn run(package_dir: &Path) {
+    let tree = analyzer_source::collect(package_dir)
         .unwrap_or_else(|error| panic!("the analyzer's source cannot be read: {error}"));
     println!(
         "cargo:rustc-env=COGNICODE_ANALYZER_SOURCE_DIGEST={}",

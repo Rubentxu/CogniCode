@@ -30,25 +30,21 @@
 //! degrade to `vec![]` / empty map / empty pair so callers can render
 //! "no data" messages uniformly.
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
-#![allow(clippy::for_kv_map, clippy::items_after_test_module, unused_imports)]
+#![allow(clippy::for_kv_map, clippy::items_after_test_module)]
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use petgraph::graph::NodeIndex;
-use petgraph::visit::{EdgeRef, IntoEdgeReferences, NodeIndexable};
-
 use crate::domain::aggregates::{CallGraph, SymbolId};
 use crate::domain::analytics::{
     AdmissionError, AlgorithmDescriptor, AlgorithmExecute, AlgorithmId, AnalyticsError,
-    AnalyticsMode, DeterminismKind, RunLineage, RunLineageFilter, RunLineageStore, RunStatus,
+    AnalyticsMode, RunLineage, RunLineageStore, RunStatus,
 };
 use crate::domain::plan::limits::PlanLimits;
 use crate::domain::ports::call_graph_projection::{
     CallGraphProjectionFactory, CallGraphProjectionPort,
 };
 use crate::domain::value_objects::{RevisionId, WorkspaceId};
-use cognicode_graph_algos::{self, GraphBuilder};
 
 /// Graph analytics service wrapping petgraph algorithms.
 ///
@@ -1089,7 +1085,6 @@ mod tests {
 
     #[test]
     fn apply_caller_limits_tightens_base_limits() {
-        use crate::domain::plan::limits::PlanLimitKind;
         use crate::domain::plan::limits::PlanLimits;
 
         let base = PlanLimits {

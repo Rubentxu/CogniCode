@@ -1,5 +1,7 @@
 //! VFS module - Virtual File System implementations
 
-mod virtual_file_system;
+mod editor;
+pub mod virtual_file_system;
 
+pub use editor::VirtualFileSystemEditor;
 pub use virtual_file_system::VirtualFileSystem;

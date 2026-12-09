@@ -70,9 +70,13 @@ use crate::domain::ports::call_graph_projection::{
 };
 use crate::domain::ports::compact_adjacency::{CompactAdjacency, EdgeSide, VisitedNodes};
 use crate::domain::value_objects::DependencyType;
+#[cfg(feature = "evidence-kernel")]
+use crate::domain::value_objects::Provenance;
 
 #[cfg(feature = "evidence-kernel")]
 use crate::domain::evidence_kernel::SymbolKindDetail;
+#[cfg(feature = "evidence-kernel")]
+use crate::domain::evidence_kernel::edge_score_detail::EdgeScoreDetail;
 #[cfg(feature = "evidence-kernel")]
 use crate::domain::evidence_kernel::identity::Identity;
 
@@ -735,7 +739,10 @@ impl CallGraphProjection {
         // Edges: `core:calls` facts only, resolved with the deterministic
         // tie-break; unresolved counted, self-loops and orphans skipped.
         let mut unresolved: usize = 0;
-        let mut edges: Vec<(String, String)> = Vec::new();
+        // The class of the edge rides along: the fact says how the reader
+        // obtained the relation, and the graph publishes the confidence the
+        // domain's rules assign to that class.
+        let mut edges: Vec<(String, String, Provenance, Option<String>)> = Vec::new();
         for fact in facts {
             if fact.predicate.as_str() != CALLS {
                 continue;
@@ -759,17 +766,27 @@ impl CallGraphProjection {
             if *caller_fqn == target_fqn {
                 continue; // self-loop: skipped
             }
-            edges.push((caller_fqn.clone(), target_fqn));
+            edges.push((
+                caller_fqn.clone(),
+                target_fqn,
+                fact.provenance.class,
+                fact.provenance.detail.clone(),
+            ));
         }
-        edges.sort();
-        for (source, target) in edges {
+        edges.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+        for (source, target, class, detail) in edges {
             let (Some(&src), Some(&dst)) = (
                 id_to_index.get(&SymbolId::new(source)),
                 id_to_index.get(&SymbolId::new(target)),
             ) else {
                 continue; // defensive: both endpoints are nodes by construction
             };
-            graph.add_edge(src, dst, (DependencyType::Calls, 1.0));
+            // The confidence the class is worth: the rules assign it, and
+            // an edge whose score the rules refuse is not published.
+            let Some(confidence) = EdgeScoreDetail::confidence_of(class, detail.as_deref()) else {
+                continue;
+            };
+            graph.add_edge(src, dst, (DependencyType::Calls, confidence));
         }
 
         Self {

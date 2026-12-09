@@ -26,17 +26,19 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::application::ingest::extractor::{HandlerOutcome, extract_file_with_outcome};
 use crate::application::ingest::types::{FileFacts, FileRelation, SemanticOutcome, TargetRef};
 use crate::domain::aggregates::GraphNode;
 use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
 use crate::domain::aggregates::symbol::Symbol;
 use crate::domain::findings::digest::sha256_raw;
+use crate::domain::services::ExtractionContext;
 use crate::domain::traits::ParseError;
 use crate::domain::value_objects::{
-    Declaration, DependencyType, Location, NodeKind, PendingClass, PendingReference, SymbolKind,
+    Declaration, DependencyType, EdgeWeight, Location, NodeKind, PendingClass, PendingReference,
+    SymbolKind,
 };
 use crate::infrastructure::graph::per_file_graph::content_hash_64;
+use crate::infrastructure::ingest::extractor::{HandlerOutcome, extract_file_with_outcome};
 use crate::infrastructure::parser::Language;
 use crate::infrastructure::parser::TreeSitterParser;
 use crate::infrastructure::parser::language_config::LanguageConfig;
@@ -176,10 +178,16 @@ pub fn semantic_facts_of(
                 ) else {
                     continue;
                 };
+                // The class the reader gave the edge travels with the
+                // relation: the graph publishes it, and this is the last
+                // place that still holds the reader's answer.
                 identified.push(FileRelation {
                     caller: from.clone(),
                     callee: to.clone(),
-                    kind,
+                    weight: EdgeWeight::new(
+                        kind,
+                        ExtractionContext::from_provenance(edge.provenance, edge.confidence),
+                    ),
                 });
             }
             TargetRef::Unresolved(target) => {
@@ -289,8 +297,14 @@ pub fn call_graph_from(facts: &FileFacts) -> CallGraph {
     }
     for relation in &facts.identified {
         // The reader tied both ends, and both ends are symbols of the
-        // file the reader read.
-        let attached = graph.add_dependency(&relation.caller, &relation.callee, relation.kind);
+        // file the reader read. The edge keeps the class the reader gave
+        // the relation.
+        let attached = graph.add_dependency_with_provenance(
+            &relation.caller,
+            &relation.callee,
+            relation.weight.kind,
+            relation.weight.context,
+        );
         debug_assert!(
             attached.is_ok(),
             "the file graph holds both ends of the relation: {attached:?}"
@@ -417,7 +431,9 @@ fn supertype_relations(
             Some(parent) => identified.push(FileRelation {
                 caller: source,
                 callee: parent,
-                kind: DependencyType::Inherits,
+                // A parent the file names is a relation read out of the
+                // code.
+                weight: EdgeWeight::direct(DependencyType::Inherits),
             }),
             None => pending.push(PendingReference {
                 origin_file: file_path.to_string(),

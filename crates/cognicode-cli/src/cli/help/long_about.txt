@@ -1,0 +1,13 @@
+Premium LSP server for AI agents with code analysis and refactoring.
+
+A language server is not a reader. `rust-analyzer` runs the workspace's
+`build.rs` and its proc-macros, and the Java and Kotlin servers import the
+Gradle build, so a read-only query (hover, go-to-definition,
+find-references) would run the code of the repository this command points
+at. A language server therefore only starts in a workspace that was
+confirmed.
+
+Grant the trust with `--trust-workspace`, or with the environment variable
+`COGNICODE_TRUST_WORKSPACE=1`. Without it, `hover`, `go-to-definition` and
+`find-references` answer from the tree-sitter fallback and say that the
+language server was not used.

@@ -328,7 +328,7 @@ def readme_reference_gaps(text: str, meta: dict, files: set[str], tools: set[str
     gaps += [f"bin {x}" for x in sorted(cited_bins - bins)]
     gaps += [f"tool {x}" for x in sorted(cited_tools - tools)]
     gaps += [f"path {x}" for x in missing_references(text, files, set())[0]]
-    source = CLI_SOURCE.read_text(encoding="utf-8")
+    source = cli_clap_surface()
     top, subs, positional = cli_references(text)
     known = clap_variants(source, "CliCommand")
     gaps += [f"cognicode {x}" for x in sorted(top - known - {"help"})]
@@ -349,6 +349,18 @@ BINARY_SURFACES = {
 }
 ARG_ATTR = re.compile(r"#\[(?:arg|clap)\(([^\]]*?)\)\]\s*(?:pub\s+)?(\w+)\s*:", re.S)
 BINARY_CALL = re.compile(r"(?:^|[\s/])(cogh|cognicode-release|cognicode-mcp|cognicode)(?=\s|$)(.*)$")
+
+
+def cli_clap_surface() -> str:
+    """The CLI's clap surface: every module of the CLI, joined.
+
+    A group's subcommands live in the enum that holds them, and that enum
+    is not bound to one file: the graph family has a module of its own.
+    The contract is about the surface the CLI publishes, not about the file
+    that declares it, so the scan follows the surface.
+    """
+    sources = BINARY_SURFACES["cognicode"][0]
+    return "\n".join(src.read_text(encoding="utf-8") for src in sources)
 
 
 def clap_flags(sources: list[Path]) -> set[str]:
@@ -627,7 +639,7 @@ def cli_workflow_gaps(body: str | None, closed: dict[tuple[str, str], set[str]])
     for command in WORKFLOW_COMMANDS:
         if not any(call == command or call.startswith(command + " ") for call in calls):
             gaps.append(f"command not walked through: {command}")
-    joined = COMMANDS_RS.read_text(encoding="utf-8")
+    joined = cli_clap_surface()
     for group, enum in CLI_GROUPS.items():
         known = clap_variants(joined, enum)
         for call in calls:
@@ -1138,7 +1150,10 @@ class ReadmeContract(unittest.TestCase):
 
 
     def test_both_readmes_state_the_security_boundaries_and_limitations(self):
-        flags = {"--read-only"} & clap_flags([MCP_MAIN])
+        # Both postures the binary offers: the flag that says the default
+        # and the flag that lifts it. A README that documents one and
+        # leaves the other unsaid does not describe the posture.
+        flags = {"--read-only", "--allow-write"} & clap_flags([MCP_MAIN])
         env = set(re.findall(r'var\("(COGNICODE_\w+)"\)', MCP_MAIN.read_text(encoding="utf-8")))
         env.add(re.search(r'LINK_TRACE_VARIABLE: &str = "(\w+)"', LINK_TRACE_RS.read_text(encoding="utf-8")).group(1))
         self.assertTrue(flags and len(env) >= 2, "flags or environment not read: the check would be vacuous")

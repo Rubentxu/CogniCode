@@ -3,13 +3,13 @@
 #![allow(clippy::needless_range_loop)]
 
 use crate::domain::aggregates::refactor::{Refactor, RefactorKind, RefactorParameters};
+use crate::domain::safety::{OperationType, SafetyGate, SafetyOperation};
 use crate::domain::traits::refactor_strategy::{
     PreparedEdits, RefactorError, RefactorStrategy, RefactorValidation, ValidationError,
     ValidationErrorCode,
 };
 use crate::domain::value_objects::{Location, SourceRange};
 use crate::infrastructure::parser::{Language, TreeSitterParser, naming};
-use crate::infrastructure::safety::{OperationType, SafetyGate, SafetyOperation};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,21 +21,11 @@ pub struct ExtractStrategy {
 }
 
 /// Represents a code block that can be extracted
-#[derive(Debug, Clone)]
-pub struct ExtractableBlock {
-    /// The source code of the block
-    pub code: String,
-    /// The range in the source file
-    pub range: SourceRange,
-    /// Variables used from outer scope (free variables)
-    pub free_variables: Vec<String>,
-    /// Variables defined within the block (local variables)
-    pub local_variables: Vec<String>,
-    /// The return expression if any
-    pub return_expression: Option<String>,
-    /// Whether the block has a trailing expression suitable for return
-    pub has_return_value: bool,
-}
+///
+/// The type is the domain's; it is re-exported under the name this
+/// module always published, so the consumers that already spelled it
+/// keep compiling unchanged.
+pub use crate::domain::value_objects::ExtractableBlock;
 
 /// Represents an extraction plan for applying the refactor
 #[derive(Debug, Clone)]

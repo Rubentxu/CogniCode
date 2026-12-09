@@ -5,7 +5,16 @@ pub mod architecture;
 // B3.W4 — análisis incremental fiable (SHA-256 + CacheStore por sesión).
 pub mod application;
 pub mod assurance_export;
-pub mod domain;
+// The compatibility seam of the published API: the paths a consumer of
+// the published crate still spells, kept alive so that publishing the
+// new core breaks nobody (CGH-209).
+pub mod compat;
+// The domain layer is a crate of its own: `cognicode-domain` holds the
+// vocabulary and the ports, with no grammar and no protocol attached.
+// The core re-exports it under the path it always had, so every
+// consumer that spells `cognicode_core::domain::…` keeps compiling
+// unchanged.
+pub use cognicode_domain as domain;
 // B4.W5 — Composite impact query for agents (evidence, not verdict).
 pub mod impact;
 pub mod incremental;
@@ -29,7 +38,7 @@ pub mod schemas;
 // product does not have. They live here so that the tests of four
 // modules share one way of doing them.
 #[cfg(test)]
-pub(crate) mod test_support;
+pub mod test_support;
 
 // Re-export the main facade
 pub use application::dto;

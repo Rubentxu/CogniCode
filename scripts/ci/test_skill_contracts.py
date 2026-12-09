@@ -157,7 +157,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-COMMANDS_RS = REPO_ROOT / "crates" / "cognicode-cli" / "src" / "cli" / "commands.rs"
+CLI_DIR = REPO_ROOT / "crates" / "cognicode-cli" / "src" / "cli"
+COMMANDS_RS = CLI_DIR / "commands.rs"
 RELEASE_CONTRACT_RS = (
     REPO_ROOT / "crates" / "cognicode-cli" / "src" / "cmd" / "release_contract.rs"
 )
@@ -187,6 +188,22 @@ def skill_files() -> list[Path]:
     return sorted(SKILLS_DIR.glob("*/SKILL.md"))
 
 
+def signatures_source() -> str:
+    """La fuente de las firmas clap: todo el modulo `cli`.
+
+    La superficie de la CLI vive en `src/cli/`, no en un unico fichero:
+    `GraphCommand` se fue a `graph_cmd.rs`. Leer el modulo entero hace al
+    contrato inmune a ese reordenamiento; un enum movido sigue viéndose.
+    """
+    files = sorted(CLI_DIR.glob("*.rs"))
+    if not files:
+        raise AssertionError(
+            f"no hay ficheros en {CLI_DIR.relative_to(REPO_ROOT)}: el contrato "
+            "no puede leer las firmas y pasaria por verde sin mirar nada"
+        )
+    return "\n".join(path.read_text(encoding="utf-8") for path in files)
+
+
 # Enums de clap que describen la superficie de la CLI. `CliCommand` cuelga de la
 # raiz; los demas son los subcomandos de los que cuelgan por `#[command(subcommand)]`.
 SUBCOMMAND_ENUMS = (
@@ -194,7 +211,6 @@ SUBCOMMAND_ENUMS = (
     "IndexCommand",
     "GraphCommand",
     "NavigateCommand",
-    "EvidenceCommand",
 )
 
 # Tipos que ocupan un positional. `bool` es un flag en la derivada de clap
@@ -226,7 +242,7 @@ def _enum_body(source: str, enum_name: str) -> str:
     match = re.search(r"pub enum %s\b" % re.escape(enum_name), source)
     if match is None:
         raise AssertionError(
-            f"no se encontro `pub enum {enum_name}` en {COMMANDS_RS.name}: el "
+            f"no se encontro `pub enum {enum_name}` en el modulo cli: el "
             "contrato no puede leer las firmas y pasaria por verde sin mirar nada"
         )
     start = source.index("{", match.start())
@@ -305,12 +321,14 @@ def parse_specs(source: str) -> dict[str, dict[str, dict]]:
         body = _enum_body(source, enum)
         variants: dict[str, dict] = {}
         # La cabeza de una variante abre con `{` o con `(`. Hace falta las dos:
-        # `Evidence(EvidenceCommand)` es una variante de tupla, y si solo se
-        # reconoce la forma de llaves sus campos se cuelan en la variante
+        # si una variante de tupla —la que las ejercito fue
+        # `Evidence(EvidenceCommand)`, retirada con el CLI de evidence— se lee
+        # solo con la forma de llaves, sus campos se cuelan en la variante
         # anterior y esa variante parece colgar de subcomandos.
         heads = list(re.finditer(r"^    (\w+)\s*[({]", body, re.MULTILINE))
         # Y una variante de tupla lleva su tipo en la cabeza, no en una linea de
-        # campo, asi que se lee aparte: `Evidence(EvidenceCommand)`.
+        # campo, asi que se lee aparte: `Nombre(Tipo)`, como era
+        # `Evidence(EvidenceCommand)`.
         tuple_heads = {
             match.group(1): match.group(2)
             for match in re.finditer(r"^    (\w+)\s*\(\s*([\w:<>]+)\s*\)", body, re.MULTILINE)
@@ -494,7 +512,7 @@ def check_invocation(
 
 
 def audit_invocations(specs: dict[str, dict[str, dict]], files: list[Path]) -> list[str]:
-    flags = cli_root_flags(COMMANDS_RS.read_text(encoding="utf-8"))
+    flags = cli_root_flags(signatures_source())
     problems: list[str] = []
     for path in files:
         text = path.read_text(encoding="utf-8")
@@ -642,22 +660,22 @@ ROOT_FLAGS: set[str] | None = None
 def _specs() -> dict[str, dict[str, dict]]:
     global SPECS
     if SPECS is None:
-        SPECS = parse_specs(COMMANDS_RS.read_text(encoding="utf-8"))
+        SPECS = parse_specs(signatures_source())
     return SPECS
 
 
 def _root_flags() -> set[str]:
     global ROOT_FLAGS
     if ROOT_FLAGS is None:
-        ROOT_FLAGS = cli_root_flags(COMMANDS_RS.read_text(encoding="utf-8"))
+        ROOT_FLAGS = cli_root_flags(signatures_source())
     return ROOT_FLAGS
 
 
 def test_the_clap_source_the_contract_parses_exists() -> None:
     """Un fichero movido debe fallar aqui, con su ruta, y no como once errores de E/S."""
-    assert COMMANDS_RS.is_file(), (
-        f"el contrato lee las firmas de {COMMANDS_RS.relative_to(REPO_ROOT)} y ese "
-        "fichero no existe: si se movio, actualiza COMMANDS_RS"
+    assert CLI_DIR.is_dir() and any(CLI_DIR.glob("*.rs")), (
+        f"el contrato lee las firmas de {CLI_DIR.relative_to(REPO_ROOT)} y ese "
+        "directorio no existe o esta vacio: si se movio, actualiza CLI_DIR"
     )
 
 
@@ -681,13 +699,15 @@ def test_the_parser_reads_the_real_signatures() -> None:
 
 
 def test_a_tuple_variant_does_not_leak_into_the_previous_one() -> None:
-    """`Evidence(EvidenceCommand)` es una variante de tupla, no de llaves.
+    """Una variante de tupla no roba los campos de la variante siguiente.
 
-    Si el parser solo reconoce la forma `Nombre {`, los campos de `Evidence` se
-    atribuyen a `FindUsages`, y `find-usages` —que no cuelga de ningun
-    subcomando— pasa a parecer que si. El sintoma es desconcertante: el
-    contrato rechaza `cognicode find-usages <symbol>` diciendo que no existen
-    subcomandos, con la lista vacia.
+    El caso que hizo nacer esta guarda era `Evidence(EvidenceCommand)`, una
+    variante de tupla: si el parser solo reconoce la forma `Nombre {`, sus
+    campos se atribuyen a `FindUsages`, y `find-usages` —que no cuelga de
+    ningun subcomando— pasa a parecer que si. `Evidence` se retiro con la
+    superficie de evidence del CLI (CGH-212.04.01), pero el parser sigue
+    leyendo las dos formas y la guarda queda para la siguiente variante de
+    tupla.
     """
     specs = _specs()
     assert specs["CliCommand"]["find-usages"]["subcommand"] is None, (
@@ -696,9 +716,6 @@ def test_a_tuple_variant_does_not_leak_into_the_previous_one() -> None:
     )
     assert specs["CliCommand"]["find-usages"]["required"] == 1, (
         f"find-usages pide 1 symbol; el parser leyo {specs['CliCommand']['find-usages']['required']}"
-    )
-    assert specs["CliCommand"]["evidence"]["subcommand"] == "EvidenceCommand", (
-        "evidence cuelga de EvidenceCommand y el parser deberia verlo"
     )
 
 

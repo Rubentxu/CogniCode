@@ -35,7 +35,7 @@
 //!     por el envelope con etiqueta explicita, no como un empty.
 //!   - `features()` lista solo las que fueron ON al compilar. No
 //!     incluye features que el workspace declara pero este crate no
-//!     usa (e.g. `multimodal` declarada pero no enlazada aqui).
+//!     usa.
 //!   - El byte stream de `--version` NO cambia (T1-5.1 snapshot pin
 //!     preservado). El byte stream NUEVO vive en `identity`.
 
@@ -47,17 +47,16 @@ use cognicode_core::domain::value_objects::{ANALYZER_COMMIT, ANALYZER_SOURCE_DIG
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Lista de features que estaban ON al compilar este binario.
-#[allow(unused_mut)] // `mut` solo se usa bajo `#[cfg(feature = "ladybug")]`
-#[allow(clippy::vec_init_then_push)] // cada feature anade su propio `push` bajo `#[cfg]`
 pub fn features() -> Vec<&'static str> {
     // Lista hardcoded contra `cognicode-cli/Cargo.toml [features]`.
     // Si anades una feature a `cognicode-cli`, agregala aqui.
     // El binario NO expone features que otros crates declaran pero
     // este no usa.
-    let mut out: Vec<&'static str> = Vec::new();
-    #[cfg(feature = "ladybug")]
-    out.push("ladybug");
-    out
+    //
+    // La feature `ladybug` se retiro en CGH-212.04.01: el adaptador
+    // de evidencia y sus subcomandos viven en cognicode-explorer.
+    // Hoy ninguna feature del CLI esta gateada en este binario.
+    Vec::new()
 }
 
 /// La SHA corta del commit del que sale un build de release, o
@@ -93,9 +92,8 @@ pub fn print(w: &mut dyn Write) -> io::Result<()> {
     // El source URL es lo que el contrato B1.W2 espera como segunda
     // pieza de identidad. Para builds desde este repo, el remote
     // origen esta en `git config --get remote.origin.url`.
-    let origin = std::process::Command::new("git")
-        .args(["config", "--get", "remote.origin.url"])
-        .output()
+    let origin = cognicode_core::infrastructure::git::GitCommand::new()
+        .output(&["config", "--get", "remote.origin.url"])
         .ok()
         .filter(|o| o.status.success())
         .and_then(|o| String::from_utf8(o.stdout).ok())

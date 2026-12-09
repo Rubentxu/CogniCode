@@ -3,21 +3,36 @@ resolver = "2"
 members = [
     "crates/cognicode",
     "crates/cognicode-core",
+    "crates/cognicode-domain",
     "crates/cognicode-mcp",
     "crates/cognicode-cli",
     "crates/cognicode-sandbox",
     "crates/cognicode-graph-algos",
-    "crates/cognicode-graph-wasm",
- 
     "crates/cognicode-macros",
     # Archived crates — see docs/adr/ADR-001-parked-crates.md (trigger b, 2026-06-25)
     # cognicode-axiom → docs/parked-crates/cognicode-axiom/
     # cognicode-quality → docs/parked-crates/cognicode-quality/
     # cognicode-rule-test-harness → docs/parked-crates/cognicode-rule-test-harness/
-    "crates/cognicode-ladybug",
+    # The governed-improvement loop (decision-004). A workspace member
+    # so the workspace lanes can build and test it, and NOT a default
+    # member: the default build of the product does not compile it.
+    "crates/cognicode-governed-improvement",
+]
+
+# The default build is the product's build. The governed-improvement
+# loop is deliberately outside it (decision-004): the loop is not part
+# of what the product ships.
+default-members = [
+    "crates/cognicode",
+    "crates/cognicode-core",
+    "crates/cognicode-domain",
+    "crates/cognicode-mcp",
+    "crates/cognicode-cli",
+    "crates/cognicode-sandbox",
+    "crates/cognicode-graph-algos",
+    "crates/cognicode-macros",
 ]
 exclude = [
-    "crates/spike-ladybug",
     # The SCIP fixture is the project the index in `tests/data/scip` was
     # produced from. It travels with the index so the fixture can be
     # reproduced; it is not a package of this workspace.
@@ -62,6 +77,10 @@ criterion = "0.5"
 cognicode-core = { path = "crates/cognicode-core", version = "0.107.0" }
 cognicode-mcp = { path = "crates/cognicode-mcp" }
 cognicode-graph-algos = { path = "crates/cognicode-graph-algos", version = "0.107.0" }
+# The domain layer is a crate of its own. Its features are the features of
+# the core, which forwards them; the defaults live in the core, so the
+# dependency does not turn them on twice.
+cognicode-domain = { path = "crates/cognicode-domain", version = "0.107.0", default-features = false }
 # cognicode-axiom = { path = "crates/cognicode-axiom" }  # PARKED
 cognicode-macros = { path = "crates/cognicode-macros", version = "0.107.0" }
 
@@ -186,13 +205,6 @@ ciborium = "0.2"
 # content timing to attackers. Avoids the well-known foot-gun of
 # `if a == b { ok }` for secret comparison.
 subtle = "2.6"
-
-# Markdown parser — pulled in by `cognicode-core` (under the
-# `multimodal` feature) to drive the `DocsExtractor`. Industry-standard
-# event-based parser with zero-copy iteration. Bump the version
-# consciously: the 0.10+ releases split off the `Options` builder, so
-# any consumer that touches the API must recompile.
-pulldown-cmark = { version = "0.10", default-features = false, features = ["html"] }
 
 # Parallelism
 rayon = "1.11.0"

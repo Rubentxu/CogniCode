@@ -5,14 +5,18 @@
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
 #![allow(clippy::unnecessary_to_owned, clippy::unnecessary_unwrap)]
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::HashSet;
 
 use crate::application::graph_measure::GraphMeasure;
+use crate::application::services::analysis_service::AnalysisService;
 use crate::application::services::graph_operators::{
-    QueryError, Relation, Target, TypedQuery, run, symbols_named,
+    QueryError, Relation, Target, TypedQuery, run,
 };
 use crate::application::services::graph_queries::{
     CommunityDetection, CommunitySection, GraphQueryError, community_callflow,
+};
+use crate::application::services::graph_query::{
+    CommunityScope, GraphQueryRequest, TraversalFilter,
 };
 use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
 use crate::domain::value_objects::{Provenance, SymbolKind, published_line};
@@ -164,347 +168,10 @@ impl GraphQueryBasis {
     }
 }
 
-#[derive(Debug, Clone, serde::Serialize, JsonSchema)]
-pub struct GraphQueryNode {
-    pub id: String,
-    pub label: String,
-    pub kind: String,
-    pub source_path: Option<String>,
-    /// The words of the question that matched this node as a seed. Empty
-    /// for a node the walk discovered.
-    pub why_matched: Vec<String>,
-}
-
-/// One relation the walk followed, as the graph holds it.
-#[derive(Debug, Clone, serde::Serialize, JsonSchema)]
-pub struct GraphQueryEdge {
-    pub source: String,
-    pub target: String,
-    /// The kind of relation: `calls`, `imports`, `inherits`,
-    /// `uses_generic`, `references`, `defines`, `annotated_by` or
-    /// `contains`.
-    pub relation: String,
-    /// How the graph established the relation: `Extracted`, `Inferred`,
-    /// `Ambiguous`, `Manual` or `Tested`.
-    pub provenance: String,
-    /// How sure the graph is, as it recorded it.
-    pub confidence: f64,
-    /// Whether this edge is the one through which the walk first reached
-    /// its target. `false` for a relation that reaches a node the walk
-    /// already knew, or a second relation between the same two nodes.
-    pub discovers: bool,
-}
-
-/// What a filtered query left out of the walk because a filter excluded it,
-/// as opposed to the budget or the depth.
-///
-/// The counts are over the part of the walk that ran: when the answer is
-/// cut, what lies beyond the cut is counted by nobody.
-#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, JsonSchema)]
-pub struct FilteredOut {
-    /// Distinct symbols the walk reached and a node filter excluded: seeds
-    /// and discovered nodes alike.
-    pub nodes: usize,
-    /// Relations the walk met and a filter excluded: those whose provenance
-    /// is not admitted, and those that lead to an excluded node.
-    pub edges: usize,
-}
-
-/// How a walk stopped.
-#[derive(Debug, Default)]
-struct Walk {
-    nodes: Vec<GraphQueryNode>,
-    edges: Vec<GraphQueryEdge>,
-    budget_reached: bool,
-    unexpanded: usize,
-    depth_reached: usize,
-    filtered_out: FilteredOut,
-    /// How many traversal elements sit before the page window: the earlier
-    /// pages' items the walk walked through without holding. The cursor
-    /// offset is exactly this count once the window opened.
-    skipped: usize,
-}
-
-/// What the page window does with the traversal element the walk is at.
-enum PageItem {
-    /// The element sits before the window: earlier pages own it. The walk
-    /// still walks through it — what lies behind it is reachable only
-    /// through it — but this page does not hold it.
-    Before,
-    /// The element is kept in this page.
-    Keep,
-    /// The page is full and this element is the one past it: its existence
-    /// is the proof that a next page has something to resume into, and the
-    /// walk stops here without needing to traverse the rest of the graph.
-    Proof,
-}
-
-impl Walk {
-    /// How many elements this page holds.
-    fn held(&self) -> usize {
-        self.nodes.len() + self.edges.len()
-    }
-
-    /// Where the element at the next traversal position goes.
-    ///
-    /// The traversal is the sequence the unbounded walk produces — one
-    /// position per seed, discovered node and followed edge, in discovery
-    /// order — and the page is the window `[start, start + budget)` of it.
-    /// An element past the window is the proof there is a next page: the
-    /// walk stops at it instead of walking the whole graph to count what
-    /// is left.
-    fn page_item(&mut self, start: usize, budget: usize) -> PageItem {
-        if self.skipped + self.held() < start {
-            self.skipped += 1;
-            PageItem::Before
-        } else if self.held() < budget {
-            PageItem::Keep
-        } else {
-            PageItem::Proof
-        }
-    }
-}
-
-fn node_of(graph: &CallGraph, id: &SymbolId, why_matched: Vec<String>) -> Option<GraphQueryNode> {
-    let symbol = graph.get_symbol(id)?;
-    Some(GraphQueryNode {
-        id: id.as_str().to_string(),
-        label: symbol.name().to_string(),
-        kind: symbol.kind().name().to_string(),
-        source_path: Some(symbol.location().file().to_string()),
-        why_matched,
-    })
-}
-
-/// The seeds of a question: the symbols a word of it names, each once, with
-/// every word that named it.
-///
-/// The order is the order of the words, and within a word the order of the
-/// symbol ids: it does not depend on how the graph was written.
-fn seeds_of(graph: &CallGraph, keywords: &[String]) -> Vec<(SymbolId, Vec<String>)> {
-    let mut seeds: Vec<(SymbolId, Vec<String>)> = Vec::new();
-    let mut position: HashMap<String, usize> = HashMap::new();
-    for keyword in keywords {
-        for id in symbols_named(graph, keyword) {
-            match position.get(id.as_str()) {
-                Some(&at) => seeds[at].1.push(keyword.clone()),
-                None => {
-                    position.insert(id.as_str().to_string(), seeds.len());
-                    seeds.push((id, vec![keyword.clone()]));
-                }
-            }
-        }
-    }
-    seeds
-}
-
-/// What a walk is allowed to follow and to return.
-///
-/// The default admits everything: it is the traversal `graph_query` runs.
-/// `graph_query_filtered` narrows that same traversal, so a filter restricts
-/// what the walk follows (and so what it can reach through it), never what
-/// the answer claims to have looked at.
-#[derive(Debug, Default)]
-struct QueryFilter {
-    /// Provenances the walk follows. `None` follows every provenance.
-    provenance: Option<HashSet<Provenance>>,
-    /// Kinds a node must have. `None` admits every kind.
-    kinds: Option<HashSet<SymbolKind>>,
-    /// Kinds no node may have. Wins over `kinds`.
-    excluded_kinds: HashSet<SymbolKind>,
-    /// The community every node must belong to.
-    community: Option<CommunityScope>,
-}
-
-/// A community, as the detection that `graph_communities` runs numbers it.
-#[derive(Debug)]
-struct CommunityScope {
-    id: u32,
-    /// Community of every symbol, by symbol id.
-    members: HashMap<String, u32>,
-}
-
-impl QueryFilter {
-    fn admits_edge(&self, provenance: Provenance) -> bool {
-        self.provenance
-            .as_ref()
-            .is_none_or(|admitted| admitted.contains(&provenance))
-    }
-
-    /// Whether the walk may reach `id`. A relation to something the graph
-    /// holds no symbol for is not the filter's to judge: the walk drops it
-    /// on its own, as it does without filters.
-    fn admits_node(&self, graph: &CallGraph, id: &SymbolId) -> bool {
-        let Some(symbol) = graph.get_symbol(id) else {
-            return true;
-        };
-        let kind = symbol.kind();
-        if self.excluded_kinds.contains(kind) {
-            return false;
-        }
-        if self
-            .kinds
-            .as_ref()
-            .is_some_and(|kinds| !kinds.contains(kind))
-        {
-            return false;
-        }
-        self.community
-            .as_ref()
-            .is_none_or(|scope| scope.members.get(id.as_str()) == Some(&scope.id))
-    }
-
-    /// Whether `id` has an outgoing relation this filter lets the walk
-    /// follow.
-    fn has_followable_outgoing(&self, graph: &CallGraph, id: &SymbolId) -> bool {
-        graph
-            .dependencies_with_metadata(id)
-            .any(|(target, _, provenance, _)| {
-                self.admits_edge(provenance) && self.admits_node(graph, target)
-            })
-    }
-}
-
-/// Breadth-first walk from the seeds along the outgoing edges, windowed to
-/// a page.
-///
-/// The traversal is the sequence the unbounded walk produces — one position
-/// per seed, discovered node and followed edge, in discovery order — and it
-/// depends on the question, the depth and the graph, never on the budget.
-/// The page is the window `[start, start + budget)` of that sequence: the
-/// walk still walks through the elements before `start` (what lies behind
-/// them is reachable only through them) but holds none of them, and stops
-/// at the first element past the window — that element is the proof a next
-/// page has something to resume into, so the rest of the graph never has to
-/// be traversed for it. With `start = 0` this is the answer CGH-084 pinned:
-/// a prefix of the unbounded one whatever the budget is. The edges of a
-/// node come out in the graph's canonical order, and a node is emitted
-/// before the edge that discovers it. The filter decides what is followed
-/// before the budget sees it: an excluded element is counted in
-/// `filtered_out` and costs no budget.
-fn walk(
-    graph: &CallGraph,
-    filter: &QueryFilter,
-    seeds: Vec<(SymbolId, Vec<String>)>,
-    max_depth: usize,
-    budget: usize,
-    start: usize,
-) -> Walk {
-    let mut walk = Walk::default();
-    let mut known: HashSet<SymbolId> = HashSet::new();
-    let mut excluded: HashSet<SymbolId> = HashSet::new();
-    // The third field says whether this queued node is held by the page:
-    // the walk expands the nodes before the window as well — what lies
-    // behind them is reachable only through them — but the depth answers
-    // (unexpanded, depth reached) belong to the page, not to the road.
-    let mut queue: VecDeque<(SymbolId, usize, bool)> = VecDeque::new();
-
-    for (id, words) in seeds {
-        let Some(node) = node_of(graph, &id, words) else {
-            continue;
-        };
-        if !filter.admits_node(graph, &id) {
-            excluded.insert(id);
-            continue;
-        }
-        let held = match walk.page_item(start, budget) {
-            PageItem::Before => false,
-            PageItem::Keep => {
-                walk.nodes.push(node);
-                true
-            }
-            PageItem::Proof => {
-                walk.filtered_out.nodes = excluded.len();
-                return stopped_by_budget(graph, filter, walk, queue, max_depth);
-            }
-        };
-        known.insert(id.clone());
-        queue.push_back((id, 0, held));
-    }
-
-    while let Some((current, depth, held)) = queue.pop_front() {
-        if depth >= max_depth {
-            if held && filter.has_followable_outgoing(graph, &current) {
-                walk.unexpanded += 1;
-            }
-            continue;
-        }
-        for (target, dependency, provenance, confidence) in
-            graph.dependencies_with_metadata(&current)
-        {
-            if !filter.admits_edge(provenance) {
-                walk.filtered_out.edges += 1;
-                continue;
-            }
-            let discovers = !known.contains(target);
-            if discovers {
-                if !filter.admits_node(graph, target) {
-                    excluded.insert(target.clone());
-                    walk.filtered_out.edges += 1;
-                    continue;
-                }
-                // A relation to something the graph holds no symbol for is
-                // not a relation between two nodes.
-                let Some(node) = node_of(graph, target, Vec::new()) else {
-                    continue;
-                };
-                let node_held = match walk.page_item(start, budget) {
-                    PageItem::Before => false,
-                    PageItem::Keep => {
-                        walk.nodes.push(node);
-                        walk.depth_reached = walk.depth_reached.max(depth + 1);
-                        true
-                    }
-                    PageItem::Proof => {
-                        walk.filtered_out.nodes = excluded.len();
-                        return stopped_by_budget(graph, filter, walk, queue, max_depth);
-                    }
-                };
-                known.insert(target.clone());
-                queue.push_back((target.clone(), depth + 1, node_held));
-            }
-            match walk.page_item(start, budget) {
-                PageItem::Before => {}
-                PageItem::Keep => walk.edges.push(GraphQueryEdge {
-                    source: current.as_str().to_string(),
-                    target: target.as_str().to_string(),
-                    relation: dependency.to_string(),
-                    provenance: provenance.to_string(),
-                    confidence,
-                    discovers,
-                }),
-                PageItem::Proof => {
-                    walk.filtered_out.nodes = excluded.len();
-                    return stopped_by_budget(graph, filter, walk, queue, max_depth);
-                }
-            }
-        }
-    }
-    walk.filtered_out.nodes = excluded.len();
-    walk
-}
-
-/// The walk, stopped because the next element did not fit.
-///
-/// The nodes still waiting at the last depth are counted as unexpanded, as
-/// the ones the walk reached before the stop were: the depth is a limit of
-/// the answer too, and it is reported whether or not the budget came first.
-fn stopped_by_budget(
-    graph: &CallGraph,
-    filter: &QueryFilter,
-    mut walk: Walk,
-    queue: VecDeque<(SymbolId, usize, bool)>,
-    max_depth: usize,
-) -> Walk {
-    walk.budget_reached = true;
-    walk.unexpanded += queue
-        .iter()
-        .filter(|(id, depth, held)| {
-            *held && *depth >= max_depth && filter.has_followable_outgoing(graph, id)
-        })
-        .count();
-    walk
-}
+// The shape of the answer is the application use case's: the traversal
+// owns the nodes and the edges it reached, and the surface that shows
+// them publishes them as they are.
+pub use crate::application::services::graph_query::{FilteredOut, GraphQueryEdge, GraphQueryNode};
 
 /// The graph a `graph_query` reads, with what is known about it.
 pub(crate) struct GraphRead {
@@ -575,20 +242,21 @@ fn summary_of(
 /// The traversal both graph query tools run: the seeds the question names,
 /// the walk under `filter`, and the limits and coverage of what was read.
 ///
-/// The answer is a function of the graph, the question, the limits and the
-/// filter; nothing else decides what comes out.
+/// The walk itself has one owner — the application use case — so this
+/// function is the adapter: it asks the owner, and it adds what belongs to
+/// the surface, the coverage of the graph that was read and the summary
+/// that says what the answer covers.
 ///
 /// `start` is the offset into the canonical traversal this page windows:
 /// zero for a whole answer. The third element of the result says whether
-/// the walk met an element past the window — a next page exists, even if
-/// this page held nothing (a zero-budget page proves the traversal is not
-/// over without continuing it).
+/// a next page exists, even if this page held nothing (a zero-budget page
+/// proves the traversal is not over without continuing it).
 fn answer_for(
     read: GraphRead,
     question: String,
     max_depth: usize,
     budget: usize,
-    filter: &QueryFilter,
+    filter: &TraversalFilter,
     start: usize,
 ) -> (GraphQueryOutput, FilteredOut, bool) {
     let GraphRead { graph, measure } = read;
@@ -598,54 +266,43 @@ fn answer_for(
     };
     let basis = measure.as_ref().and_then(GraphQueryBasis::of);
 
-    let keywords = extract_keywords(&question);
-    let seeds = seeds_of(&graph, &keywords);
-    let walk = walk(&graph, filter, seeds, max_depth, budget, start);
-    let more_items = walk.budget_reached;
+    let request = GraphQueryRequest {
+        question: question.clone(),
+        max_depth,
+        budget,
+        start,
+    };
+    let walked = AnalysisService::graph_query(&graph, &request, filter);
 
-    let truncation_reason = if walk.budget_reached {
-        Some("budget")
-    } else if walk.unexpanded > 0 {
-        Some("max_depth")
-    } else {
-        None
-    };
-    let explanation = if keywords.is_empty() {
-        "No keywords extracted from question.".to_string()
-    } else {
-        format!(
-            "Found {} nodes, {} edges in {} hops. Query: '{}'",
-            walk.nodes.len(),
-            walk.edges.len(),
-            max_depth,
-            question
-        )
-    };
     let summary = summary_of(
         &question,
-        walk.nodes.len(),
-        walk.edges.len(),
+        walked.nodes.len(),
+        walked.edges.len(),
         &coverage,
-        truncation_reason,
-        &walk.filtered_out,
+        walked.truncation_reason.map(|reason| reason.as_str()),
+        &walked.filtered_out,
     );
     let limits = GraphQueryLimits {
         max_depth,
-        depth_reached: walk.depth_reached,
+        depth_reached: walked.depth_reached,
         budget,
-        budget_used: walk.nodes.len() + walk.edges.len(),
+        budget_used: walked.budget_used,
     };
+    let truncation_reason = walked
+        .truncation_reason
+        .map(|reason| reason.as_str().to_string());
+    let filtered_out = walked.filtered_out;
     let answer = GraphQueryOutput {
         question,
-        nodes: walk.nodes,
-        edges: walk.edges,
-        explanation,
+        nodes: walked.nodes,
+        edges: walked.edges,
+        explanation: walked.explanation,
         summary,
         mode: "traversal".into(),
         direction: "outgoing".into(),
-        truncated: truncation_reason.is_some(),
-        truncation_reason: truncation_reason.map(str::to_string),
-        unexpanded_nodes: walk.unexpanded,
+        truncated: walked.truncated,
+        truncation_reason,
+        unexpanded_nodes: walked.unexpanded_nodes,
         limits,
         coverage,
         basis,
@@ -656,7 +313,7 @@ fn answer_for(
         has_more: false,
         next_continuation_token: None,
     };
-    (answer, walk.filtered_out, more_items)
+    (answer, filtered_out, walked.has_more)
 }
 
 /// The tag a `graph_query` cursor carries: a token minted by another
@@ -794,20 +451,20 @@ pub async fn handle_graph_query(
         Some(token) => cursor_offset(token, &cursor_ctx, &input.question, input.max_depth)?,
     };
 
-    let (mut answer, _, more_items) = answer_for(
+    let (mut answer, _, has_more) = answer_for(
         read,
         input.question.clone(),
         input.max_depth,
         input.budget,
-        &QueryFilter::default(),
+        &TraversalFilter::default(),
         start,
     );
 
-    // A page that brought nothing cannot continue: a zero-budget page, or
-    // one that ran past the end of the traversal, would mint a cursor to
-    // the offset it was already at, and a chain of tokens that never
-    // advances is worse than no token at all.
-    answer.has_more = more_items && !answer.nodes.is_empty();
+    // Whether a next page exists is the traversal's answer, not this
+    // handler's: the owner knows whether the budget cut the walk and
+    // whether the page held anything. What the handler owns is the
+    // cursor that resumes it.
+    answer.has_more = has_more;
     answer.next_continuation_token = answer.has_more.then(|| {
         cursor::encode_signed(
             &cursor_ctx,
@@ -985,79 +642,6 @@ pub async fn handle_graph_explain(
         callees_truncated,
         summary,
     })
-}
-
-// ============================================================================
-// Helpers
-// ============================================================================
-
-static STOP_WORDS: &[&str] = &[
-    "the",
-    "a",
-    "an",
-    "is",
-    "are",
-    "was",
-    "were",
-    "does",
-    "do",
-    "did",
-    "what",
-    "how",
-    "who",
-    "where",
-    "when",
-    "why",
-    "which",
-    "whom",
-    "connects",
-    "connect",
-    "connected",
-    "connecting",
-    "between",
-    "from",
-    "to",
-    "in",
-    "on",
-    "at",
-    "of",
-    "for",
-    "with",
-    "and",
-    "or",
-    "but",
-    "not",
-    "this",
-    "that",
-    "these",
-    "those",
-    "it",
-    "its",
-    "they",
-    "them",
-    "we",
-    "you",
-    "i",
-    "me",
-    "my",
-];
-
-fn extract_keywords(question: &str) -> Vec<String> {
-    let words: Vec<String> = question
-        .to_lowercase()
-        .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
-        .filter(|w| w.len() > 1 && !STOP_WORDS.contains(w))
-        .map(|w| w.to_string())
-        .collect();
-
-    let mut seen = std::collections::HashSet::new();
-    let mut unique: Vec<String> = Vec::new();
-    for w in words {
-        if seen.insert(w.clone()) {
-            unique.push(w);
-        }
-    }
-    unique
 }
 
 // ============================================================================
@@ -1489,8 +1073,8 @@ fn community_scope(graph: &CallGraph, id: usize) -> HandlerResult<(CommunityScop
 fn filter_of(
     graph: &CallGraph,
     filters: Option<QueryFilters>,
-) -> HandlerResult<(QueryFilter, Vec<String>)> {
-    let mut filter = QueryFilter::default();
+) -> HandlerResult<(TraversalFilter, Vec<String>)> {
+    let mut filter = TraversalFilter::default();
     let mut applied = Vec::new();
     let Some(filters) = filters else {
         return Ok((filter, applied));

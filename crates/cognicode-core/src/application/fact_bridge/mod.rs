@@ -15,7 +15,7 @@
 //! symbol. RuntimeObserver observations therefore JOIN the tree-sitter
 //! entities in the snapshot view:
 //!
-//! - [`tree_sitter_facts`] subjects are symbol FQNs (defines/calls/
+//! - [`extraction_facts`] subjects are symbol FQNs (defines/calls/
 //!   references) or file paths (contains/imports) — the fact-side grammar.
 //! - [`lsp_facts`] container references resolve the reported container
 //!   name against the extraction context (the `get_symbols` symbols of the
@@ -42,13 +42,14 @@
 //! - [`entity_table`] — snapshot-scoped sorted `EntityId(1..N)` assignment
 //!   (no hashing; design D3).
 //! - [`batch_builder`] — canonical batch assembly (`FactBatchBuilder`).
-//! - [`tree_sitter_facts`] — `extract_file` output adapter (producer
+//! - [`extraction_facts`] — `extract_file` output adapter (producer
 //!   `DeterministicAnalyzer`).
 //! - [`lsp_facts`] — `CodeIntelligenceProvider` observation adapter
 //!   (producer `RuntimeObserver`).
 
 pub mod batch_builder;
 pub mod entity_table;
+pub mod extraction_facts;
 pub mod lsp_facts;
 pub mod production_grounding;
 pub mod tree_sitter_facts;

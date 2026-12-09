@@ -10,6 +10,64 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 > tienen entradas aquí; el historial completo puede reconstruirse
 > desde `docs/roadmap/ROADMAP.md` (la autoridad de agenda).
 
+## [Unreleased]
+
+### Breaking changes
+
+- **La feature `multimodal` del workspace desaparece (CGH-212.04.02).** Se
+  retira la declaración en los cuatro manifiestos que la llevaban —
+  `cognicode-domain` (la raíz), `cognicode-core` y los passthroughs
+  `cognicode-cli` y `cognicode-mcp` — y ningún `cfg(feature = "multimodal")`
+  queda vivo en el workspace. Quien dependa de `cognicode-core/multimodal`
+  (o de los passthroughs `cognicode-cli/multimodal` y
+  `cognicode-mcp/multimodal`) deja de compilar: esta es la rotura de API
+  cubierta por el minor 0.108.0 (decisión de la persona, 2026-11-23); el tag
+  y el bump son CGH-212.04.03. Las variantes del vocabulario del grafo que
+  estaban gateadas — `NodeKind::{Issue, Component, Container, System,
+  Route}` y `EdgeKind::{PartOf, DeployedAs, InSystem, DependsOn, HttpCalls,
+  GraphqlCalls, GrpcCalls, TrpcCalls}` — quedan siempre presentes, sin cfg,
+  con los mismos discriminantes y strings de parseo; su semántica no cambia.
+  Detalle en `docs/roadmap/ROADMAP.md` §17.
+
+### Removed
+
+- **El material multimodal que ya vive en `cognicode-explorer` sale del core
+  (CGH-212.04.01).** Ronda A: el módulo de federación, los value objects
+  `Space`/`SpaceId`, el servicio de corroboración, los puertos
+  `FederationStore` e `IngestCommitPort` y el crate `cognicode-ladybug`
+  (adaptador LadybugDB). Con ellos, la feature `ladybug` del CLI y los
+  subcomandos `cognicode evidence list|search` (decisión de la persona,
+  comentario #2 de CGH-212.04.01); la capacidad de evidence queda en
+  Explorer, que tiene el store. Se conservan la feature
+  `evidence-cli-ladybug` y la costura `evidence_backend`, que consumen las
+  tools MCP `list_evidence`/`search_evidence`. Detalle en
+  `docs/roadmap/ROADMAP.md` §16.
+- **La ingestion multimodal también muda a `cognicode-explorer`
+  (CGH-212.04.01, ronda B).** Salen del core los extractores de
+  documentación y de issues con sus reglas de confianza
+  (`infrastructure/extraction/`), el parser de issues de commits
+  (`CommitIssueParser`), la pila de clientes GitHub de issues (el trait
+  `GitHubClient` + `RawIssue`, `OctocrabClient` y su mock en memoria), el
+  trait `SourceExtractor` y el esquema congelado de issues
+  (`IssueProperties`). Con ellos se retiran los dos subcomandos
+  experimentales del CLI que los consumían — `cognicode docs-ingest` y
+  `cognicode issues-ingest` (decisión, comentario #6 de CGH-212.03.02)—.
+  La feature `multimodal` del CLI queda como passthrough puro sin
+  consumidor; su retirada es CGH-212.04.02. El subsistema de forge y la
+  proyección genérica del grafo no se tocan. El test de regresión de
+  corpus de `docs_extractor` se muda a `cognicode-explorer-ingest` con su
+  fixture. Detalle en `docs/roadmap/ROADMAP.md` §16.
+- **CogniCode deja de publicar `cognicode-graph-wasm` (CGH-212.05.01).** El
+  crate —el shim WASM de los algoritmos de grafos— sale de los miembros del
+  workspace y de la lista de crates publicables, y su copia en `crates/` se
+  borra. Sale también del orden de publicación de los cinco scripts de
+  `scripts/distribution/` y de `docs/distribution/SDK_SURFACES.json`. El código
+  ya vive en `cognicode-explorer`, que pasa a ser el repositorio dueño: el
+  crate se publica desde allí (la puesta en forma publicable y la publicación
+  continua desde explorer son CGH-212.05.02). La serie ya publicada en
+  crates.io (`0.102.1`, `0.103.0`, `0.103.1`, `0.105.0`) no se ve afectada:
+  crates.io no libera el nombre.
+
 ## [v0.107.0] — 2026-11-18
 
 **Minor: el producto selecciona contexto para un agente (goal `pack`), lee
@@ -1807,7 +1865,7 @@ Cycle-by-cycle highlights:
 - **E22 Knowledge Layer** (v0.74.x): `feat(e22-knowledge-layer)` Phase 1
 - **E28.x Conformance Audit** (v0.75.0): E28 program complete
 - **E29 PostgreSQL → LadybugDB Migration** (v0.76.5 — v0.80.1):
-  - 6/6 spike stages (S1 build, S2 schema-load, S3 concurrency,
+  - 6/6 validation stages (S1 build, S2 schema-load, S3 concurrency,
     S4 crash-recovery, S5 latency, S6 cypher-compat)
   - Phase 0 (clean-ports + define-new-ports + refactor-call-sites)
   - Phase 1 (9/9 lbug ports in `cognicode-ladybug` crate)

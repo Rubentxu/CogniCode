@@ -49,6 +49,7 @@ pub fn context(fixture: &Fixture) -> BenchContext<'_, GitScmAdapter> {
         &fixture.base_sha,
         &fixture.head_sha,
         fixture.charts.as_ref(),
+        &cognicode_core::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
         workspace(),
         || Box::new(InMemoryEvidenceStore::new()),
     )

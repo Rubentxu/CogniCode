@@ -1,8 +1,8 @@
 //! Production grounding activation (e67).
 //!
-//! Wires the existing tree-sitter extraction pipeline
-//! (`extract_file` + `tree_sitter_facts::collect` + `FactBatchBuilder`) to the
-//! canonical [`FactStore`] port. This is the first production call-site of
+//! Wires the existing extraction pipeline (the `SourceExtraction` port +
+//! `extraction_facts::collect` + `FactBatchBuilder`) to the canonical
+//! [`FactStore`] port. This is the first production call-site of
 //! `FactStore::commit` in the codebase (e67 explore phase verified there are
 //! zero pre-existing callers).
 //!
@@ -24,20 +24,29 @@
 //!
 //! - Domain: `Fact`, `FactId`, `FactStore`, `WorkspaceId`, `SnapshotId`,
 //!   `RelationKind`, `KernelError`.
-//! - Application: `extract_file`, `tree_sitter_facts::collect`,
-//!   `FactBatchBuilder`, `RUST_CONFIG`.
+//! - Application: the `SourceExtraction` port, `extraction_facts::collect`,
+//!   `FactBatchBuilder`.
 //! - No `tree-sitter` types in the public signature.
 //! - No concrete `FactStore` adapter.
 
 use std::path::Path;
 
-use crate::application::fact_bridge::{batch_builder::FactBatchBuilder, tree_sitter_facts};
-use crate::application::ingest::extractor::extract_file;
+use crate::application::fact_bridge::{batch_builder::FactBatchBuilder, extraction_facts};
+use crate::application::ports::extraction::SourceExtraction;
 use crate::domain::evidence_kernel::ids::SnapshotId;
 use crate::domain::evidence_kernel::ports::{FactStore, KernelError};
 use crate::domain::kernel_ids::FactId;
-use crate::domain::value_objects::WorkspaceId;
-use crate::infrastructure::parser::language_config::RUST_CONFIG;
+use crate::domain::value_objects::{Language, WorkspaceId};
+
+/// The published grounding seam.
+///
+/// The seam that takes its reader as a port is
+/// [`ingest_rust_facts_with_extraction`]. This one is the published
+/// shape: the same seam, with the core's own extractor supplied for it.
+/// It lives in the compatibility seam because the extractor is an
+/// infrastructure adapter and the application layer must not depend on
+/// infrastructure (see [`crate::compat`]).
+pub use crate::compat::production_grounding::ingest_rust_facts;
 
 /// Receipt returned by [`ingest_rust_facts`].
 ///
@@ -70,24 +79,31 @@ pub enum ProductionGroundingError {
 /// Async end-to-end ingestion seam (e67 WU1).
 ///
 /// Flow:
-/// 1. `extract_file(RUST_CONFIG, path, source, hash)` (sync, local)
+/// 1. `extraction.extract(Language::Rust, path, source, hash)` (sync, local)
 /// 2. On extraction failure → return [`ProductionGroundingError::Extract`]
-/// 3. `tree_sitter_facts::collect(&mut builder, &result)` (sync)
+/// 3. `extraction_facts::collect(&mut builder, &result)` (sync)
 /// 4. `builder.finish() -> Vec<Fact>` (sync, canonical ordering)
 /// 5. `fact_store.commit(ws, snap, batch).await` (async, propagates)
 /// 6. Return [`GroundedIngestReceipt`]
 ///
 /// `FactStore::commit(...).await` propagates to the caller. The caller owns
 /// async execution. There is no sync wrapper around the async call.
-pub async fn ingest_rust_facts(
+///
+/// This is the seam that takes its reader as a port. The published seam,
+/// which read the source with the core's own extractor, is
+/// [`ingest_rust_facts`].
+pub async fn ingest_rust_facts_with_extraction(
     fact_store: &dyn FactStore,
+    extraction: &dyn SourceExtraction,
     ws: &WorkspaceId,
     snap: &SnapshotId,
     path: &Path,
     source: &str,
     hash: &str,
 ) -> Result<GroundedIngestReceipt, ProductionGroundingError> {
-    let result = extract_file(&RUST_CONFIG, path, source, hash);
+    let result = extraction
+        .extract(Language::Rust, path, source, hash)
+        .result;
     if let Some(err) = result.error.as_ref() {
         return Err(ProductionGroundingError::Extract {
             path: path.display().to_string(),
@@ -96,7 +112,7 @@ pub async fn ingest_rust_facts(
     }
 
     let mut builder = FactBatchBuilder::new(*snap);
-    tree_sitter_facts::collect(&mut builder, &result);
+    extraction_facts::collect(&mut builder, &result);
     let facts: Vec<_> = builder.finish();
 
     let fact_ids = fact_store.commit(ws, snap, facts).await?;
@@ -186,9 +202,17 @@ mod tests {
         let snap = SnapshotId::new(1);
         let (path, source, hash) = load_fixture();
 
-        let receipt = ingest_rust_facts(&*store, &ws, &snap, &path, &source, &hash)
-            .await
-            .expect("ingest succeeds");
+        let receipt = ingest_rust_facts_with_extraction(
+            &*store,
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+            &ws,
+            &snap,
+            &path,
+            &source,
+            &hash,
+        )
+        .await
+        .expect("ingest succeeds");
 
         assert!(
             receipt.fact_count >= 3,
@@ -221,9 +245,17 @@ mod tests {
         let snap = SnapshotId::new(1);
         let (path, source, hash) = load_fixture();
 
-        ingest_rust_facts(&*store, &ws, &snap, &path, &source, &hash)
-            .await
-            .expect("ingest succeeds");
+        ingest_rust_facts_with_extraction(
+            &*store,
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+            &ws,
+            &snap,
+            &path,
+            &source,
+            &hash,
+        )
+        .await
+        .expect("ingest succeeds");
 
         let facts = store
             .facts_in_snapshot(&ws, &snap)
@@ -259,12 +291,28 @@ mod tests {
         let store_a = fresh_store();
         let store_b = fresh_store();
 
-        let receipt_a = ingest_rust_facts(&*store_a, &ws, &snap, &path, &source, &hash)
-            .await
-            .expect("ingest A succeeds");
-        let receipt_b = ingest_rust_facts(&*store_b, &ws, &snap, &path, &source, &hash)
-            .await
-            .expect("ingest B succeeds");
+        let receipt_a = ingest_rust_facts_with_extraction(
+            &*store_a,
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+            &ws,
+            &snap,
+            &path,
+            &source,
+            &hash,
+        )
+        .await
+        .expect("ingest A succeeds");
+        let receipt_b = ingest_rust_facts_with_extraction(
+            &*store_b,
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+            &ws,
+            &snap,
+            &path,
+            &source,
+            &hash,
+        )
+        .await
+        .expect("ingest B succeeds");
 
         // Determinism: same number of facts (FactIds themselves are batch-local
         // so they need not match across independent stores).
@@ -283,9 +331,17 @@ mod tests {
         let snap = SnapshotId::new(1);
         let (path, source, hash) = load_fixture();
 
-        let receipt = ingest_rust_facts(&*store, &ws, &snap, &path, &source, &hash)
-            .await
-            .expect("ingest succeeds");
+        let receipt = ingest_rust_facts_with_extraction(
+            &*store,
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+            &ws,
+            &snap,
+            &path,
+            &source,
+            &hash,
+        )
+        .await
+        .expect("ingest succeeds");
         assert!(receipt.fact_count > 0);
 
         // Read back: for every persisted FactId, the snapshot must contain
@@ -313,9 +369,17 @@ mod tests {
         let snap2 = SnapshotId::new(2);
         let (path, source, hash) = load_fixture();
 
-        let receipt1 = ingest_rust_facts(&*store, &ws, &snap1, &path, &source, &hash)
-            .await
-            .expect("ingest snap1 succeeds");
+        let receipt1 = ingest_rust_facts_with_extraction(
+            &*store,
+            &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
+            &ws,
+            &snap1,
+            &path,
+            &source,
+            &hash,
+        )
+        .await
+        .expect("ingest snap1 succeeds");
         assert!(receipt1.fact_count > 0);
 
         let snap2_facts = store

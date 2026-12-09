@@ -51,8 +51,8 @@ use std::sync::Arc;
 
 /// The retrieval of the candidates and their verification, with the budget
 /// that bounds them.
-mod retrieval;
-mod search_content;
+pub mod retrieval;
+pub(crate) mod search_content;
 
 /// The digest of the content the destination holds, if it holds any.
 ///
@@ -78,6 +78,54 @@ fn refuse_if_version_differs(declared: &str, actual: &str) -> AppResult<()> {
     }
     Err(AppError::InvalidParameter(format!(
         "The file is not the version the caller read: declared {declared}, found {actual}"
+    )))
+}
+
+/// Whether the path points inside a `.git` directory.
+///
+/// The judgement is lexical and it is made before any effect: a `.git`
+/// component anywhere in the path is enough — `.git/config`,
+/// `sub/.git/HEAD`, and the `.git` *file* a worktree keeps alike. The
+/// repository's own history is not a file this service writes, and a hook
+/// that runs on the next commit is not a decision the caller gets to make
+/// by naming a path.
+fn is_inside_git_dir(path: &Path) -> bool {
+    path.components().any(|component| {
+        matches!(component, std::path::Component::Normal(name) if name == std::ffi::OsStr::new(".git"))
+    })
+}
+
+/// Refuses a write or an edit that points inside a `.git` directory.
+///
+/// The veto belongs to the service that performs the effect, not to the
+/// border that called it: every consumer — the MCP server, the CLI, the
+/// SDK — goes through here, so a caller that changes border does not
+/// change the rule.
+fn refuse_if_inside_git_dir(path: &Path) -> AppResult<()> {
+    if is_inside_git_dir(path) {
+        return Err(AppError::InvalidParameter(format!(
+            "Refusing to write inside a .git directory: {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+/// Refuses a write over a file that exists when the caller declares no
+/// version of it.
+///
+/// Replacing a whole file is how one agent's work disappears under
+/// another's. The declared version is what makes the two comparable, so a
+/// write over an existing file without one has nothing to compare and is
+/// refused before anything is written.
+fn refuse_if_overwriting_without_a_version(path: &Path, declared: Option<&str>) -> AppResult<()> {
+    if declared.is_some() || !path.exists() {
+        return Ok(());
+    }
+    Err(AppError::InvalidParameter(format!(
+        "The file already exists, so the write has to declare the version it replaces \
+         (expected_content_hash): {}",
+        path.display()
     )))
 }
 
@@ -1310,6 +1358,11 @@ impl FileOperationsService {
             .resolve_for_creation(Path::new(&input.path))
             .map_err(Self::policy_error)?;
 
+        // The repository's own directory is refused before anything is
+        // created: a write that is refused leaves nothing behind, and a
+        // hook that runs on the next commit is not the caller's to invoke.
+        refuse_if_inside_git_dir(&resolved)?;
+
         // FW-5: Enforce size limit (10MB default). The limit is judged
         // before any effect on the filesystem: it is the one control that
         // depends on the request alone, so it cannot arrive after the
@@ -1326,6 +1379,7 @@ impl FileOperationsService {
         // The version the caller declares is judged before anything is
         // created: a request that is refused leaves the file as it was, and
         // not even the directories it asked for.
+        refuse_if_overwriting_without_a_version(&resolved, input.expected_content_hash.as_deref())?;
         refuse_if_changed(&resolved, None, input.expected_content_hash.as_deref())?;
 
         if input.create_dirs.unwrap_or(false)
@@ -1379,6 +1433,11 @@ impl FileOperationsService {
     /// is validated with tree-sitter for syntax errors.
     pub fn edit_file(&self, input: EditFileRequest) -> AppResult<EditFileResult> {
         let validated_path = self.validate_path(&input.path)?;
+
+        // The repository's own directory is refused before the file is read:
+        // an edit is a write, and a write inside `.git` is not one this
+        // service performs.
+        refuse_if_inside_git_dir(Path::new(&validated_path))?;
 
         // Read current content
         let original_content = fs::read_to_string(&validated_path)
@@ -1587,8 +1646,20 @@ impl FileOperationsService {
     ///
     /// Supports literal and regex patterns, case-insensitive search,
     /// and returns matches with surrounding context lines.
+    ///
+    /// The search answers to a bound: the walk of the tree stops when the
+    /// bound is reached, and the answer says that it stopped. The bound is
+    /// the one the product declares for this work
+    /// (`search_content::SEARCH_CONTENT_BUDGET`), so the walk is never
+    /// unbounded work and the answer never claims to have covered a tree
+    /// it did not read.
     pub fn search_content(&self, input: SearchContentRequest) -> AppResult<SearchContentResult> {
-        self.search_content_until(input, None)
+        self.search_content_until(
+            input,
+            Some(Bound::starting_now_within(
+                search_content::SEARCH_CONTENT_BUDGET,
+            )),
+        )
     }
 
     /// Validates a regex pattern before processing

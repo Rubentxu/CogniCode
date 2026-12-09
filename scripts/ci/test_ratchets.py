@@ -75,20 +75,19 @@ is trying to catch.
 
 ## What this asserts
 
-1. An entry counts as *production debt* only if its dependency path really is
-   imported outside `#[cfg(test)]` in the file it names. The classification is
-   derived from the source, not from the entry's own `rationale` string — a
-   relabelled rationale must not buy an exemption.
-2. Production debt on the branch may not exceed production debt at the PR's
-   base commit. Compared against the base, not against a constant, so there is
-   no number in this file to raise.
-3. The comparison is fail-closed. If the base cannot be resolved, this does not
+1. The inventory may not grow against the PR's base commit. Compared against the
+   base, not against a constant, so there is no number in this file to raise.
+2. The comparison is fail-closed. If the base cannot be resolved, this does not
    pass vacuously.
 
-`cfg(test)` entries are excluded from the count on purpose. A behaviour test
-that composes the real tree-sitter adapter is not architectural debt, and three
-such guards exist today (all `team:st-01`). Counting them would make the only
-honest response to "add a regression guard" be to let the ceiling drift.
+Every entry in the inventory is *production* debt, and that is not this file's
+job to decide: the evaluator knows which dependencies are test code, and the
+Rust test `every_entry_is_production_debt` (cr06_allowlist.rs) asks it. This
+file used to answer the same question with a second implementation — a Python
+scanner that read `#[cfg(test)]` scopes on its own — and the two could
+disagree, which is the failure this repository already paid for once, with
+`EvidenceStore`. The mirror is gone: the question has one owner, and the
+inventory it measures holds production debt only.
 
 ## What an entry matches
 
@@ -102,11 +101,11 @@ than naming a prefix, and growth has to be approved below.
 ## Approving growth deliberately
 
 Add the `(file_path, dependency_path)` pair to `APPROVED_PRODUCTION_ENTRIES`
-in this file, with a comment naming who approved it and why. The list is
-empty today, so every pull request that grows the production allowlist is
-expected to fail. The list is named rather than counted on purpose: a count
-is a ceiling that any later pull request can spend without saying what it
-spent it on, and a pair only authorises the debt it names.
+in this file, with a comment naming who approved it and why. Every pull
+request that grows the allowlist is expected to fail until the pair is named
+there. The list is named rather than counted on purpose: a count is a ceiling
+that any later pull request can spend without saying what it spent it on, and
+a pair only authorises the debt it names.
 
 # Part III -- one content digest
 
@@ -484,6 +483,12 @@ APPROVED_PRODUCTION_ENTRIES: set[tuple[str, str]] = {
     # Approved by the maintainer (Rubentxu) on 2026-11-13, when asked to
     # confirm or refuse these pairs. Refusing would have meant keeping the two
     # broad entries, which is the hole the task closes.
+    #
+    # The `lsp_proxy_service.rs` pair that used to close this list is gone:
+    # the service moved to the integration-test tree, where the suite that is
+    # the only thing that exercises it still finds it. A test-scoped
+    # dependency is not production debt, and an approval that names a file
+    # that is no longer in `src/` authorises nothing.
     ("application/services/analysis_service.rs", "infrastructure::graph::per_file_graph"),
     ("application/services/analysis_service.rs", "infrastructure::graph::per_file_graph::"),
     ("application/services/analysis_service.rs", "infrastructure::graph::reuse::"),
@@ -495,10 +500,6 @@ APPROVED_PRODUCTION_ENTRIES: set[tuple[str, str]] = {
     ("application/services/analysis_service.rs", "infrastructure::graph::PerFileGraphCache"),
     ("application/services/analysis_service.rs", "infrastructure::parser::TreeSitterParser"),
     ("application/services/analysis_service.rs", "infrastructure::parser::language_config::"),
-    (
-        "application/services/lsp_proxy_service.rs",
-        "infrastructure::lsp::providers::composite::CompositeProvider",
-    ),
 }
 
 # An inventory entry is a call to the local `ex(...)` helper that opens on its
@@ -507,14 +508,6 @@ APPROVED_PRODUCTION_ENTRIES: set[tuple[str, str]] = {
 # anywhere found it, and a definition is not an exception.
 EX_OPEN = re.compile(r"^([ \t]+)ex\($", re.MULTILINE)
 QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
-
-# A line that is a real Rust item declaration. Anchored at the start of the
-# line so that a `//` comment mentioning `use`, or a string literal containing
-# one, cannot be mistaken for an import. Item lines are what the dependency is
-# actually named on.
-ITEM_LINE = re.compile(
-    r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use|mod|extern\s+crate)\b"
-)
 
 # The comment scanner is shared. This ratchet has to blank the comments out
 # before it counts anything else, and the comment-standard ratchet has to
@@ -563,309 +556,6 @@ def parse_entries(text: str) -> list[dict[str, str]]:
             }
         )
     return entries
-
-
-def count_braces(line: str) -> int:
-    """Net brace delta, ignoring braces inside string literals.
-
-    Mirrors `count_braces` in cr06_allowlist.rs. A `"{"` in a message must not
-    open a scope.
-    """
-    delta = 0
-    in_string = False
-    previous = ""
-    for char in line:
-        if char == '"' and previous != "\\":
-            in_string = not in_string
-        if not in_string:
-            if char == "{":
-                delta += 1
-            elif char == "}":
-                delta -= 1
-        previous = char
-    return delta
-
-
-def cfg_test_line_spans(text: str) -> set[int]:
-    """1-based line numbers that sit inside an open `#[cfg(test)]` scope.
-
-    This mirrors `classify_imports` in cr06_allowlist.rs, and deliberately so:
-    the Rust version is the authority for whether an entry is test-only, and a
-    second implementation with different semantics would be a second source of
-    truth for the same question — the failure mode this repository already paid
-    for once, with `EvidenceStore`.
-
-    The first attempt here read "a `#[cfg(test)]` marker followed by a `mod`"
-    and marked only the attribute's own line otherwise. That is wrong, and it
-    was caught by measurement rather than by reading: in
-    `application/workspace_session.rs:193` the import
-
-        #[cfg(test)]
-        pub(crate) async fn new(workspace_root: impl AsRef<Path>) -> ... {
-            use crate::interface::mcp::security::InputValidator;
-
-    is test-only by scope depth, and a line-based reading called it production.
-    The attribute gates whatever item follows it, `mod` or not.
-    """
-    spans: set[int] = set()
-    depth = 0
-    open_scopes: list[int] = []
-    pending_cfg_test = False
-    for index, raw in enumerate(text.splitlines(), start=1):
-        trimmed = raw.strip()
-        if trimmed == "#[cfg(test)]":
-            pending_cfg_test = True
-            continue
-        if open_scopes:
-            spans.add(index)
-        if pending_cfg_test:
-            open_scopes.append(depth)
-            pending_cfg_test = False
-        depth += count_braces(trimmed)
-        open_scopes = [level for level in open_scopes if level < depth]
-    return spans
-
-
-def dependency_leaves(path: str) -> list[str]:
-    """Leaf names a dependency path covers.
-
-    An entry names an exact path, or a module's subtree when it ends in `::`;
-    the evaluator reports a group it cannot resolve as the bare module path.
-    A bare module segment therefore has to match on its last component, or the
-    entry would look unused and be misfiled as retired.
-    """
-    return [part for part in path.split("::") if part]
-
-
-def item_statements(text: str) -> list[tuple[int, str]]:
-    """(start_line, joined_text) for every `use` / `mod` item declaration.
-
-    Statements, not lines. Measured 2026-10-02: 167 lines under
-    `cognicode-core/src/application/` open a brace block —
-
-        use crate::infrastructure::graph::{
-            GraphCache, TraversalDirection,
-        };
-
-    — so the leaf name the allowlist names often sits on a continuation line.
-    Reading one line per import found 31 production entries; reading whole
-    statements finds more, and the difference is debt this ratchet would have
-    failed to see. Under-counting is the one error direction that makes a
-    ratchet useless, so the statement is the unit.
-
-    A `#[cfg(test)]` attribute is carried on the statement too: it is a line
-    above the item, and the attribute is the only thing marking some test
-    imports.
-    """
-    lines = text.splitlines()
-    statements: list[tuple[int, str]] = []
-    index = 0
-    while index < len(lines):
-        line = lines[index]
-        if not ITEM_LINE.match(line):
-            index += 1
-            continue
-        parts = [line]
-        cursor = index
-        # A statement ends at its semicolon. The cap keeps a malformed file
-        # from swallowing the rest of the file into one "statement".
-        while ";" not in parts[-1] and cursor - index < 30:
-            cursor += 1
-            if cursor >= len(lines):
-                break
-            parts.append(lines[cursor])
-        start = index + 1
-        # Pull in an attribute comment directly above the item.
-        if start >= 2 and "cfg(test)" in lines[start - 2]:
-            start -= 1
-            parts.insert(0, lines[start - 1])
-        statements.append((start, " ".join(parts)))
-        index = cursor + 1
-    return statements
-
-
-def _split_top_level(text: str) -> list[str]:
-    """Split on the commas that are not inside a nested `{ .. }` group."""
-    parts: list[str] = []
-    depth = 0
-    current: list[str] = []
-    for char in text:
-        if char == "{":
-            depth += 1
-        elif char == "}":
-            depth -= 1
-        if char == "," and depth == 0:
-            parts.append("".join(current))
-            current = []
-        else:
-            current.append(char)
-    parts.append("".join(current))
-    return [part.strip() for part in parts if part.strip()]
-
-
-def expand_use_tree(tree: str, prefix: str = "") -> list[str]:
-    """Every full path a `use` tree imports, with its groups flattened.
-
-    `crate::a::{b::{C, D}, E}` is `crate::a::b::C`, `crate::a::b::D` and
-    `crate::a::E`. `self` names the group's own path, and `as` renames only
-    what is bound, not what is imported.
-    """
-    tree = tree.strip()
-    brace = tree.find("{")
-    if brace == -1:
-        leaf = tree.split(" as ")[0].strip()
-        if leaf == "self":
-            return [prefix[:-2]] if prefix.endswith("::") else [prefix]
-        return [prefix + leaf]
-    head = "".join(tree[:brace].split())
-    inner = tree[brace + 1 : tree.rindex("}")] if "}" in tree else tree[brace + 1 :]
-    paths: list[str] = []
-    for part in _split_top_level(inner):
-        paths.extend(expand_use_tree(part, prefix + head))
-    return paths
-
-
-USE_TREE = re.compile(r"\buse\s+(.*?)\s*;", re.DOTALL)
-
-
-def imported_paths(statement: str) -> list[str]:
-    """The full paths one `use` statement imports; empty for any other item."""
-    match = USE_TREE.search(statement)
-    return expand_use_tree(match.group(1)) if match else []
-
-
-def imported_in_production(file_text: str, dependency_path: str) -> bool:
-    """Does the named dependency appear in this file outside `#[cfg(test)]`?
-
-    Matched on the full path the dependency names, in either spelling: a
-    `use` statement (`use crate::infrastructure::parser::Language;`) or an
-    inline path (`crate::infrastructure::parser::Language::new(..)`). The
-    architectural guard reports both, so this classification has to read
-    both: a drift the guard calls production cannot be filed as test-only
-    here.
-
-    The path is matched whole rather than by its last segment, so that the
-    mirror and the Rust guard ask the same question. Matching by segment
-    alone reads `use crate::domain::aggregates::call_graph::SymbolId;` as
-    an import of `infrastructure::graph::`, because "graph" is a substring
-    of "call_graph" — a production import that never happened.
-
-    A leaf inside an import group is a hit too. `use crate::a::{B, C};`
-    never contains the text `crate::a::C`, and an allowlist entry that names
-    exact leaves (`a::C`) would then be filed as test-only and left out of the
-    count: an under-count, the one error direction that makes a ratchet
-    useless. The group is flattened to the paths it imports before matching.
-
-    Comment lines are not hits: a path written in prose is not a
-    dependency.
-    """
-    needle = "crate::" + dependency_path
-    test_lines = cfg_test_line_spans(file_text)
-
-    for start, statement in item_statements(file_text):
-        if start in test_lines:
-            continue
-        if needle in statement:
-            return True
-        if any(needle in path for path in imported_paths(statement)):
-            return True
-
-    for index, raw in enumerate(file_text.splitlines(), start=1):
-        if index in test_lines:
-            continue
-        if raw.strip().startswith("//"):
-            continue
-        if needle in raw:
-            return True
-    return False
-
-
-# The (file_path, dependency_path) pairs the Rust guard
-# `cfg_test_only_entries_really_have_no_production_import` asserts are test-only,
-# read straight out of its GUARDED constant so this mirror cannot drift from
-# the authority it mirrors. Parsed rather than duplicated: a second hand-kept
-# copy of the same list is exactly the drift this is meant to catch.
-GUARDED_CONST = re.compile(
-    r"const GUARDED: &\[\(&str, &str\)\] = &\[(.*?)\n        \];", re.DOTALL
-)
-GUARDED_PAIR = re.compile(
-    r'\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,?\s*\)', re.DOTALL
-)
-
-
-def rust_guarded_pairs() -> list[tuple[str, str]]:
-    """The Rust guard's own test-only list, read from its source."""
-    text = working_tree_source(ALLOWLIST_REL)
-    if text is None:
-        return []
-    match = GUARDED_CONST.search(comment_scan.strip_rust_comments(text))
-    if not match:
-        failures.append(
-            "cannot find the GUARDED constant in cr06_allowlist.rs, so this "
-            "contract cannot cross-check itself against the Rust guard. If it "
-            "was renamed, update GUARDED_CONST here — do not delete the check, "
-            "because two implementations of the same question disagreeing "
-            "silently is the failure this ratchet exists to prevent"
-        )
-        return []
-    return GUARDED_PAIR.findall(match.group(1))
-
-
-def cross_check_against_rust_guard(
-    entries: list[dict[str, str]],
-    production_keys: set[tuple[str, str]],
-) -> None:
-    """The mirror and the Rust guard must agree on every shared entry.
-
-    The Rust guard is the authority: it is compiled and run by `cargo test`.
-    This contract exists to count debt per PR, which cargo cannot do. Where
-    both have an opinion — the entries in GUARDED, which the guard proves are
-    test-only — a disagreement means one implementation is wrong, and the only
-    honest response is to fail rather than pick a winner.
-    """
-    guarded = rust_guarded_pairs()
-    check(
-        bool(guarded),
-        "the Rust guard's GUARDED list is empty or unreadable; a cross-check "
-        "against nothing is not a cross-check",
-    )
-    inventory = {(e["file_path"], e["dependency_path"]) for e in entries}
-    for pair in guarded:
-        check(
-            pair in inventory,
-            f"the Rust guard lists {pair[0]} :: {pair[1]} as a cfg(test)-only "
-            f"entry, but this contract cannot find it in the inventory. One of "
-            f"the two is reading a stale list",
-        )
-        check(
-            pair not in production_keys,
-            f"the Rust guard proves {pair[0]} :: {pair[1]} has no production "
-            f"import, and this contract classified it as production debt. The "
-            f"two implementations of the same question disagree",
-        )
-
-
-def production_entries(allowlist_text: str, read_source) -> list[dict[str, str]]:
-    """Entries whose dependency is imported outside `#[cfg(test)]`.
-
-    `read_source(rel_path)` supplies file contents for a given ref, so the same
-    classification runs against the base commit and the branch head.
-    """
-    production: list[dict[str, str]] = []
-    for entry in parse_entries(allowlist_text):
-        file_rel = f"{CORE_SRC}/{entry['file_path']}"
-        source = read_source(file_rel)
-        if source is None:
-            # The file the entry names does not exist at this ref. The Rust-side
-            # test `every_entry_points_at_an_existing_file` covers the working
-            # tree; here, an unreadable file means the entry cannot be shown to
-            # be test-only, so it counts as production.
-            entry = dict(entry, unreadable_source=True)
-            production.append(entry)
-            continue
-        if imported_in_production(source, entry["dependency_path"]):
-            production.append(entry)
-    return production
 
 
 def working_tree_source(rel_path: str) -> str | None:
@@ -939,20 +629,19 @@ class Cr06Measurement:
         self.base: str | None = None
         self.base_allowlist: str | None = None
         self.head_allowlist: str | None = None
-        self.base_production: list[dict[str, str]] = []
-        self.head_production: list[dict[str, str]] = []
+        self.base_present: bool = False
+        self.head_present: bool = False
+        self.base_entries: list[dict[str, str]] = []
         self.head_entries: list[dict[str, str]] = []
         self.added: list[dict[str, str]] = []
         self.removed: list[dict[str, str]] = []
 
     def resolve(self) -> None:
         self.head_allowlist = working_tree_source(ALLOWLIST_REL)
-        if self.head_allowlist is None:
-            failures.append(
-                f"allowlist not found: {REPO_ROOT / ALLOWLIST_REL}. The ratchet "
-                f"has nothing to measure and refuses to report no-growth"
-            )
-            return
+        # An inventory that is gone is an inventory with no entries: the
+        # debt was retired, and the ratchet measures the retirement. A
+        # missing file is not a missing measurement.
+        self.head_present = self.head_allowlist is not None
 
         self.base = resolve_base()
         if self.base is None:
@@ -966,29 +655,29 @@ class Cr06Measurement:
             return
 
         self.base_allowlist = read_at(self.base, ALLOWLIST_REL)
-        if self.base_allowlist is None:
-            failures.append(
-                f"{ALLOWLIST_REL} does not exist at the base commit "
-                f"{self.base}. The ratchet cannot classify debt it has no "
-                f"baseline for"
-            )
-            return
+        # The same at the base: a base with no inventory had no debt, and
+        # "no growth" is measured against zero.
+        self.base_present = self.base_allowlist is not None
 
-        self.base_production = production_entries(
-            self.base_allowlist, lambda rel: read_at(self.base, rel)
+        # The inventory holds production debt and nothing else: the
+        # evaluator owns the question of what is test code, and the Rust
+        # test `every_entry_is_production_debt` asks it. So every entry
+        # this file parses is debt, and the measurement is the inventory
+        # itself.
+        self.base_entries = (
+            parse_entries(self.base_allowlist) if self.base_allowlist else []
         )
-        self.head_production = production_entries(
-            self.head_allowlist, working_tree_source
+        self.head_entries = (
+            parse_entries(self.head_allowlist) if self.head_allowlist else []
         )
-        self.head_entries = parse_entries(self.head_allowlist)
 
-        base_keys = {(e["file_path"], e["dependency_path"]) for e in self.base_production}
+        base_keys = {(e["file_path"], e["dependency_path"]) for e in self.base_entries}
         head_keys = {
-            (e["file_path"], e["dependency_path"]) for e in self.head_production
+            (e["file_path"], e["dependency_path"]) for e in self.head_entries
         }
-        self.added = [e for e in self.head_production
+        self.added = [e for e in self.head_entries
                       if (e["file_path"], e["dependency_path"]) not in base_keys]
-        self.removed = [e for e in self.base_production
+        self.removed = [e for e in self.base_entries
                         if (e["file_path"], e["dependency_path"]) not in head_keys]
 
 
@@ -1006,41 +695,22 @@ def test_a_merge_waits_on_this_ratchet() -> None:
 
 
 def test_inventory_is_parsed() -> None:
-    """A ratchet that reads zero entries reports no growth while measuring nothing."""
+    """A ratchet that reads zero entries reports no growth while measuring nothing.
+
+    The one case where zero entries is the measurement is an inventory that is
+    gone: the debt was retired, the file was deleted, and the retirement is
+    what the ratchet reports. Every other zero is a measurement that failed.
+    """
     check(
-        bool(CR06.head_entries),
+        bool(CR06.head_entries) or not CR06.head_present,
         f"no CR-06 entries were parsed out of {ALLOWLIST_REL}. The allowlist "
         f"format changed or the file is empty",
     )
 
 
-def test_production_and_test_only_partition_the_inventory() -> None:
-    """The classification must be a partition, and must not be entirely empty."""
-    check(
-        len(CR06.head_production) <= len(CR06.head_entries),
-        f"classified {len(CR06.head_production)} production entries out of "
-        f"{len(CR06.head_entries)} total, which is impossible: the classification "
-        f"counts something the inventory does not contain",
-    )
-    check(
-        bool(CR06.head_production),
-        "every CR-06 entry classified as cfg(test)-only. If ST-01..ST-05 really "
-        "did retire all production drift, delete the allowlist rather than "
-        "leaving a ratchet over an empty list",
-    )
-
-
-def test_classification_agrees_with_the_rust_guard() -> None:
-    """The compiled Rust guard is the authority; this mirror must not diverge."""
-    cross_check_against_rust_guard(
-        CR06.head_entries,
-        {(e["file_path"], e["dependency_path"]) for e in CR06.head_production},
-    )
-
-
 def test_production_debt_did_not_grow() -> None:
     """The ratchet itself: production debt on this branch <= debt at the base."""
-    if CR06.base is None or CR06.base_allowlist is None:
+    if CR06.base is None:
         return  # already reported as a failure by test_inventory_is_parsed's peers
     added = "\n".join(
         f"      + {e['file_path']} :: {e['dependency_path']} ({e['owner']})"
@@ -1051,8 +721,8 @@ def test_production_debt_did_not_grow() -> None:
             (e["file_path"], e["dependency_path"]) in APPROVED_PRODUCTION_ENTRIES
             for e in CR06.added
         ),
-        f"CR-06 production debt grew from {len(CR06.base_production)} to "
-        f"{len(CR06.head_production)} against base {CR06.base[:12]} "
+        f"CR-06 production debt grew from {len(CR06.base_entries)} to "
+        f"{len(CR06.head_entries)} against base {CR06.base[:12]} "
         f"({len(CR06.added)} added, {len(CR06.removed)} retired):\n{added}\n"
         f"    ST-01..ST-05 retire these; they do not add them. If this growth "
         f"was decided, add the pair to APPROVED_PRODUCTION_ENTRIES in this file "
@@ -1060,67 +730,25 @@ def test_production_debt_did_not_grow() -> None:
     )
 
 
-def test_a_leaf_inside_an_import_group_is_a_production_import() -> None:
-    """An exact-leaf entry must not be filed as test-only because the import is grouped."""
-    grouped = (
-        "use crate::infrastructure::graph::{\n"
-        "    GraphCache,\n"
-        "    per_file_graph::{BuildReport, SkippedFile},\n"
-        "};\n"
-    )
-    check(
-        imported_in_production(grouped, "infrastructure::graph::per_file_graph::SkippedFile"),
-        "a leaf named inside a nested import group was classified as not imported",
-    )
-    check(
-        imported_in_production(grouped, "infrastructure::graph::GraphCache"),
-        "a leaf named in a one-level import group was classified as not imported",
-    )
-    check(
-        not imported_in_production(grouped, "infrastructure::graph::reuse::ReuseLedger"),
-        "a path the group does not import was classified as imported",
-    )
-    in_tests = (
-        "#[cfg(test)]\n"
-        "mod tests {\n"
-        "    use super::*;\n"
-        "    use crate::infrastructure::graph::{GraphCache};\n"
-        "}\n"
-    )
-    check(
-        not imported_in_production(in_tests, "infrastructure::graph::GraphCache"),
-        "an import inside a cfg(test) scope was classified as production",
-    )
-    check(
-        expand_use_tree("crate::a::{self, b::C as D}") == ["crate::a", "crate::a::b::C"],
-        "`self` and `as` are not expanded to the paths they import",
-    )
-
-
 def test_a_relabelled_rationale_does_not_buy_an_exemption() -> None:
-    """Classification is derived from the source, never from the entry's text.
+    """The rationale of an entry is prose, never an exemption.
 
     The cheapest way to defeat a ratchet keyed on the allowlist is to relabel a
-    production exception's `rationale` as `cfg(test)-only:` — the phrase is
-    already in three strings in that file, so it looks like the vocabulary the
-    classifier reads. If it were the input, one edit would move entries out of
-    the count without retiring any debt.
+    production exception's `rationale` as `cfg(test)-only:` — the phrase looks
+    like the vocabulary the classifier reads. The classifier is gone: the
+    evaluator owns the question of what is test code, and the inventory holds
+    production debt only. The property the classifier protected still holds,
+    and it holds for a simpler reason: an entry is debt because it is in the
+    inventory, and the inventory counts every entry it holds.
 
-    Relabels a known production entry in memory and asserts it is still
-    classified as production. The allowlist on disk is not touched; only the
-    text handed to the classifier changes.
+    Relabels a known entry in memory and asserts the inventory still holds it.
+    The allowlist on disk is not touched; only the text handed to the parser
+    changes.
     """
     text = CR06.head_allowlist
     if text is None:
         return
-    production_keys = {
-        (e["file_path"], e["dependency_path"]) for e in CR06.head_production
-    }
-    victim = next(
-        (e for e in CR06.head_entries
-         if (e["file_path"], e["dependency_path"]) in production_keys),
-        None,
-    )
+    victim = CR06.head_entries[0] if CR06.head_entries else None
     if victim is None:
         return
 
@@ -1145,15 +773,14 @@ def test_a_relabelled_rationale_does_not_buy_an_exemption() -> None:
 
     after = {
         (e["file_path"], e["dependency_path"])
-        for e in production_entries(relabelled, working_tree_source)
+        for e in parse_entries(relabelled)
     }
     check(
         (victim["file_path"], victim["dependency_path"]) in after,
         f"relabelling the rationale of {victim['file_path']} :: "
         f"{victim['dependency_path']} to say cfg(test)--only removed it from the "
-        f"production count. The classifier is reading the entry's own text "
-        f"instead of the source, which is the loophole this ratchet exists to "
-        f"close",
+        f"inventory. The rationale is prose for the reader, never a way to "
+        f"retire a debt, which is the loophole this ratchet exists to close",
     )
 
 def setup_cr06() -> None:
@@ -1171,7 +798,9 @@ def setup_cr06() -> None:
 
 # --- Part III: one content digest ------------------------------------------------
 
-DIGEST_OWNER = f"{CORE_SRC}/domain/findings/digest.rs"
+# CGH-195 moved the domain out of the core: the owners live in their own crate now.
+DOMAIN_SRC = "crates/cognicode-domain/src"
+DIGEST_OWNER = f"{DOMAIN_SRC}/findings/digest.rs"
 COMPETING_HASHER = re.compile(r"\bDefaultHasher\b|\bRandomState\b|\bblake3\b")
 
 
@@ -1294,7 +923,7 @@ def test_no_file_gained_a_second_hasher() -> None:
 INFRA = f"{CORE_SRC}/infrastructure"
 SOURCE_INVENTORY = f"{INFRA}/graph/source_files.rs"
 WALK_POLICY = f"{INFRA}/walk_policy.rs"
-WALK_FILTER = f"{CORE_SRC}/domain/value_objects/walk_filter.rs"
+WALK_FILTER = f"{DOMAIN_SRC}/value_objects/walk_filter.rs"
 
 TRAVERSAL_CALL = re.compile(
     r"\bcontained_walk\s*\(|\bcontained_ignore_walk\s*\(|\bWalkDir::new\b"
@@ -1338,12 +967,9 @@ REGISTERED_TRAVERSALS: dict[str, str] = {
         "decided here, not by a tree walk",
     # -- evidence and documentation corpora: a directory the caller names for a
     # -- purpose of its own, not the source files of the project.
-    "crates/cognicode-core/src/application/self_hosting/acceptance.rs":
+    "crates/cognicode-governed-improvement/src/application/self_hosting/acceptance.rs":
         "enumerates every regular file of the directory the self-hosting acceptance "
         "digests: a baseline of evidence, not the source set",
-    "crates/cognicode-core/src/infrastructure/extraction/docs_extractor.rs":
-        "reads the markdown documentation corpus and the ADR directory: documents, "
-        "not the source files of the project",
     # -- project readers that keep a list of their own because the list is part
     # -- of a published answer; aligning it changes that answer.
     "crates/cognicode-core/src/application/architecture/control_query.rs":
@@ -1368,6 +994,10 @@ REGISTERED_TRAVERSALS: dict[str, str] = {
         "content search deliberately walks caller-selected paths for arbitrary file types, "
         "using its own ignore/hidden policy to produce matches and a revision-bound cursor; "
         "the graph inventory's source-name pruning is not the search result set",
+    "crates/cognicode-core/src/application/services/text_index_policy.rs":
+        "measures the corpus a content search reads, and must use that search's exact ignore/hidden "
+        "configuration; the application layer cannot name the walk owner in infrastructure, so it "
+        "repeats the search's configuration and a test compares the two entry sets",
     "crates/cognicode-core/src/assurance_export/workspace_extractor.rs":
         "the assurance export walks Rust files sorted by path with its own skip "
         "list; the export digest is computed over what it reads. Measured in "
@@ -1595,11 +1225,17 @@ def main() -> int:
     )
     if CR06.head_entries:
         print(
-            f"CR-06 production debt: {len(CR06.base_production)} @ "
-            f"{(CR06.base or '?')[:12]} -> {len(CR06.head_production)} on this branch "
-            f"({len(CR06.added)} added, {len(CR06.removed)} retired); "
-            f"{len(CR06.head_entries) - len(CR06.head_production)} of "
-            f"{len(CR06.head_entries)} entries are cfg(test)-only, not counted"
+            f"CR-06 production debt: {len(CR06.base_entries)} @ "
+            f"{(CR06.base or '?')[:12]} -> {len(CR06.head_entries)} on this branch "
+            f"({len(CR06.added)} added, {len(CR06.removed)} retired); every entry "
+            f"in the inventory is production debt"
+        )
+    elif CR06.removed:
+        print(
+            f"CR-06 production debt: {len(CR06.base_entries)} @ "
+            f"{(CR06.base or '?')[:12]} -> 0 on this branch "
+            f"({len(CR06.added)} added, {len(CR06.removed)} retired); the "
+            f"inventory is empty"
         )
 
     if failures:

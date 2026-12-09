@@ -1,6 +1,116 @@
-# scripts/measure
+## Huecos de sintaxis: la gramática no lee, el compilador sí
 
-Instrumentos de medición. Ninguno forma parte del core ni del gate.
+`syntax_gaps.py` lista los ficheros de un corpus que la gramática empaquetada
+no lee y la tasa de ese fallo por corpus y por lenguaje. No decide qué significa
+un fallo: un fichero puede estar roto o ser código válido que la gramática no
+sabe leer. `judge_syntax_gaps.py` es esa decisión: consume lo que el primero
+escribió (su lista `--faults` y su tabla `--json`) y pregunta al compilador de
+cada lenguaje por cada fichero con fallo.
+
+```sh
+python3 scripts/measure/syntax_gaps.py --git okio=/ruta/a/okio \
+    --git commons-lang=/ruta/a/commons-lang --json > rates.json --faults faults.tsv
+python3 scripts/measure/judge_syntax_gaps.py --rates rates.json --faults faults.tsv \
+    --classified classified.tsv
+```
+
+Decide el compilador, nunca la gramática. En Java se le pide que pare justo
+después de analizar (`-XDshould-stop.ifNoError=PARSE`), así que lo que contesta
+es el analizador: un símbolo que no resuelve o una dependencia que falta son
+cosa del resolutor, no un fallo de sintaxis. En Kotlin el compilador nombra la
+familia de cada diagnóstico (`-Xrender-internal-diagnostic-names`), y solo un
+`SYNTAX` habla de la sintaxis. Un fichero que el compilador no puede juzgar
+(no está instalado, no corre, no contesta) se declara **no clasificable** y se
+cuenta aparte: nunca se arrima a ningún bando.
+
+Medido el 2026-11-21 con `javac` 21.0.13 y `kotlinc` 2.5.0-RC:
+
+| corpus | lenguaje | leídos | con fallo | falsos huecos | inválidos | no clasificables |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| okio | Kotlin | 327 | 6 | 6 | 0 | 0 |
+| okio | Java | 28 | 0 | 0 | 0 | 0 |
+| commons-lang | Java | 647 | 1 | 1 | 0 | 0 |
+| gson | Java | 268 | 0 | 0 | 0 | 0 |
+
+La tasa de falsos huecos, con su denominador: **okio Kotlin 6/6 ficheros con
+fallo (100 %) y 6/327 ficheros leídos (1,835 %)**; **commons-lang Java 1/1
+fichero con fallo (100 %) y 1/647 ficheros leídos (0,155 %)**. Los seis ficheros
+de Kotlin de okio son un `expect` de plataforma con su constructor; el de
+commons-lang es un literal de cadena con un byte NUL, la forma que deja un
+payload de fuzz. Los siete los analizza el compilador sin un solo error de
+sintaxis: el fallo es de la gramática, y por eso son huecos falsos y no
+errores.
+
+### Qué demuestra cada cosa
+
+- **La medición** demuestra que los huecos que la gramática deja en los
+  corpus son **falsos**: los compiladores reales del host analizan los siete
+  ficheros sin un solo error de sintaxis. El instrumento no pasa por la
+  confección del producto, porque no la necesita: sólo juzga ficheros.
+- **El lector del producto**
+  (`crates/cognicode-core/src/infrastructure/jvm/compiler_syntax.rs`) demuestra
+  otra cosa: sólo confirma un fichero cuando hay un compilador real
+  disponible, y lo sondea **dentro de su propia confección** antes de
+  preguntar por nada. Un binario que está en el `PATH` pero que no puede
+  correr ahí —el shim de un gestor de versiones, que resuelve el binario real
+  por el `HOME` de quien llama— no es un lector: el producto lo dice con su
+  motivo y el fichero se queda como error de sintaxis. Y un compilador que no
+  contesta nunca confirma nada: su silencio no es un veredicto.
+
+Las dos cosas se necesitan y no se sustituyen: la medición dice que los huecos
+son falsos, y el lector del producto dice que sólo se confirma cuando hay un
+compilador real que responda.
+
+## El coste de lo que rodea al benchmark
+
+`scenario_cost.py` mide, sobre el mismo corpus que el benchmark de equivalencia
+(`crates/cognicode-core/testdata/mode_equivalence`), lo que este no cronometra:
+las etapas de puerta de cada lenguaje (`corpus-gates`), el delta del guard
+(`guard-delta`), las operaciones de rama y worktree (`worktree`) y lo que
+cuestan los checks alojados y el ciclo de vida de un PR (`pr-checks`).
+
+```sh
+python3 scripts/measure/scenario_cost.py corpus-gates --runs 20
+python3 scripts/measure/scenario_cost.py pr-checks --repo Rubentxu/CogniCode --count 10
+python3 scripts/measure/scenario_cost.py check-publication --repo Rubentxu/CogniCode --count 20
+```
+
+Las etapas de puerta por lenguaje, tal y como las sostiene esta máquina:
+
+| parte | etapas | herramientas |
+| --- | --- | --- |
+| `rust` | fmt, clippy, build, test | `cargo` |
+| `helm` | lint, template | `helm` |
+| `java` | compile | `javac` |
+| `kotlin` | compile | `kotlinc` |
+| `go` | build, vet, test, format | `go`, `gofmt` |
+| `terraform` | format | `terraform` |
+
+Una etapa se define para un lenguaje solo cuando la máquina puede ejecutarla. Un
+formateador de java, un linter de kotlin o un `terraform validate` (que descarga
+el provider) no están en la lista: no se declaran como «herramienta ausente»,
+que es un `not_evaluated` con su motivo, sino que no existen como puerta.
+
+De dónde sale cada número, y por qué el informe lo declara en `wall_time_source`:
+**este repositorio no tiene lane de PipelineK** (laslanes de CI se retiraron en
+`67c474e2`; lo que queda como puerta es el `justfile` y el workflow
+`policy-guard.yml`). El tiempo de pared por etapa sale por tanto de la ruta
+`corpus-gates`, que llama a las mismas herramientas que la puerta usaría, etapa
+por etapa, con `lock_wait_ms` aparte de `compute_ms`, percentiles nearest-rank y
+la carga media antes y después. El brazo `pr-checks` lee duraciones de check
+run desde la API de GitHub: es la duración del check alojado, no un tiempo de
+publicación medido donde una lane publica, y el informe lo dice así.
+
+El brazo `check-publication` mide el tiempo de publicación donde ocurre: el
+trabajo de la lane termina cuando su último paso se completa, y el check se
+publica cuando el alojamiento registra la conclusión del check run. La distancia
+entre ambos instantes es el retardo de publicación, y la duración del check
+alojado se reporta al lado, nunca en su lugar. La resolución de la API es de un
+segundo, así que el retardo se lee cuantizado.
+
+Nada se estima: una ejecución fallida no se dobla como si hubiera pasado (los
+códigos de salida se cuentan al lado de los tiempos), y una herramienta que no
+está da `not_evaluated` con el motivo exacto.
 
 ## Qué enlaces sigue un agente real (TASK-94)
 
@@ -61,6 +171,105 @@ en tokens; un campo que la respuesta no trae es `false`, no una estimación. La
 comparación vale dentro de un mismo binario (uno debug es mucho más lento que
 uno release).
 
+### El corpus congelado y los brazos
+
+El instrumento mide sobre un corpus congelado por revisión
+(`crates/cognicode-core/testdata/pack_eval/corpus.json`): casos `locate`,
+`diagnose`, `impact` y `edit`, con la verdad terreno de símbolos y líneas
+escrita a mano, el test que la confirma, y casos negativos (la respuesta
+correcta es que el árbol no tiene eso). El congelado se comprueba antes de
+medir: si el `HEAD` del checkout no es la revisión del corpus, o si algún
+árbol tiene cambios sin commitear, el instrumento lo dice y sale con código 2
+(`--allow-revision-mismatch` mide igual y deja la discrepancia escrita).
+
+Los brazos son superficies del servidor, no algoritmos del instrumento:
+
+| Brazo | Qué es |
+| --- | --- |
+| `lexical` | `smart_search` con la petición tal cual. |
+| `lexical_ident` | `smart_search` con las palabras unidas por `_`, como escribe quien conoce el repo. |
+| `idf` | `graph_search_idf`: el rango por identificador sobre el grafo. |
+| `codebase_map` | `codebase_map`: el mapa del proyecto en prosa. |
+| `ppr` | `graph_pagerank`: la centralidad del grafo, que no lee la petición. |
+| `graph_tools` | `find_usages` sobre el símbolo que la petición nombra: la línea base honesta de una tarea relacional. |
+| `hybrid` | `pack`: la política del modo, la caminata del grafo y el presupuesto. |
+| `diff_seed` | `pack --change-scope`: el pack sembrado por un cambio del repositorio. |
+
+Cada respuesta se clasifica, no se promedia en silencio: `found`,
+`partly_found`, `not_found`, `missed`, `abstained_correct`, `false_positive`,
+`search_failure` y `unknown_coverage`. Los tres últimos son los que separan
+«no había nada» de «no lo encontró» de «no lo sé»: una ausencia solo es
+evidencia cuando la cobertura del snapshot o del grafo lo permite, y el
+informe mide esa cobertura (ficheros del snapshot frente a los del árbol,
+cobertura del grafo, referencias pendientes).
+
+El informe solo acepta un ahorro cuando la calidad es equivalente y los
+errores son estables; cuando no, dice por qué y enseña las dos columnas
+juntas.
+
+```sh
+python3 -I scripts/measure/context_pack_ab.py --server <cognicode-mcp> \
+  --repo . --sessions 2 --rounds 3 \
+  --out crates/cognicode-core/testdata/pack_eval/reports/pack_eval_arms.json
+```
+
+### Medir un subconjunto de brazos
+
+`--arms` acepta los nombres de la tabla de arriba, y un subconjunto es una
+forma legítima de medir (un brazo suelto, o los tres de la búsqueda textual).
+El veredicto de ahorro compara `lexical` (la base) con `hybrid` (el
+contender): cuando el subconjunto no trae los dos, no se puede decidir el
+ahorro, y el instrumento lo dice con su motivo en vez de callarlo
+(`an arm has no measurement`). El veredicto trae siempre las mismas tres
+claves —`accepted`, `cheaper` y `reason`— con `cheaper=false` cuando no se
+puede decidir, y el informe se escribe igual.
+
+```sh
+python3 -I scripts/measure/context_pack_ab.py --server <cognicode-mcp> \
+  --repo . --arms lexical,lexical_ident,idf --sessions 1 --rounds 2 \
+  --out /tmp/pack-eval-subset-arms.json
+```
+
+El congelado se comprueba igual que en la medición completa: el checkout tiene
+que estar en la revisión que nombra el corpus, o la marca
+`--allow-revision-mismatch` deja la discrepancia escrita en el informe.
+
+Los contratos del veredicto tienen su prueba:
+
+```sh
+python3 -m unittest discover -s scripts/measure -p 'test_context_pack_ab.py'
+```
+
+## El flujo de agente real
+
+`pack_agent_flow.py` es un agente de verdad: un modelo decide qué herramienta
+llamar, la herramienta responde por una sesión MCP real, y el modelo decide
+cuándo tiene bastante. Los brazos son el mismo agente con otra superficie:
+`no_pack` (las herramientas de recuperación de hoy), `with_pack` (las mismas y
+el pack), `navigate` (las de siempre, con el protocolo de navegación activa:
+mirar, inspeccionar, navegar, comparar y parar) y `pack_static` (el pack como
+contexto y la instrucción de responder con lo que trae).
+
+Por caso mide: si la respuesta nombra el símbolo que el corpus exige, las
+llamadas y los bytes leídos, el coste hasta el éxito (las llamadas y los bytes
+que llevaba gastados cuando alcanzó el símbolo) y los falsos descartes (los
+símbolos esperados que vio en una respuesta y no llevó a la respuesta final).
+
+Los prompts de la sesión no se guardan nunca en disco: lo que se escribe es la
+traza de las llamadas (herramienta, bytes, tiempo) y la respuesta redactada,
+donde la raíz del árbol y el home del usuario son `<repo>` y `<home>`. El
+modelo, el endpoint y el protocolo que se usaron quedan declarados en el
+informe.
+
+```sh
+python3 -I scripts/measure/pack_agent_flow.py \
+  --server <cognicode-mcp> --repo . \
+  --corpus crates/cognicode-core/testdata/pack_eval/corpus.json \
+  --arm with_pack \
+  --out crates/cognicode-core/testdata/pack_eval/reports/pack_agent_flow.json
+```
+
+
 ## Pack de un cambio frente a `git diff` y leer ficheros
 
 `change_pack_ab.py` crea en un directorio temporal un repositorio Rust escrito a
@@ -105,25 +314,99 @@ indirectos no llegan.
 
 ## Navegar los niveles desde un `pack`
 
-`pack_levels_walk.py` abre una sesión MCP real (`--profile full`) sobre un
-fixture con `hub` y doce llamantes en cuatro ficheros, y para una tarea de
-arquitectura («quién depende de `hub`») y una de fallo («lee el código de
-`hub`») compara tres brazos: `pack_only` (una llamada), `pack_links` (el
-`pack` y solo los enlaces `_links` del nivel que la tarea necesita, con los
-argumentos que traen) y `files` (`git grep -l -w` y leer entero cada fichero
-que casa). Por brazo: llamadas, bytes que lee el agente y éxito contra la
-verdad terreno (cada hecho como palabra completa, solo en lo entregado), más
-la autoridad de cada enlace seguido (`widened` vacío = ningún enlace ensancha
+`pack_levels_walk.py` abre una sesión MCP real (`--profile full`) y compara los
+brazos que un agente tiene delante para llegar a la verdad terreno de una tarea:
+
+| Brazo | Qué es |
+| --- | --- |
+| `pack_only` | Una llamada a `pack`: el pack estático. |
+| `pack_links` | El mismo `pack` y solo los enlaces `_links` del nivel que la tarea necesita —`read-range`, `inspect-contract`, `trace-consumers`—, con los argumentos que traen. |
+| `pack_links_inferred` | Los mismos hechos y además los dos niveles que el grafo infiere (`inspect-component`, `inspect-overview`), que el propio enlace declara como inferencias y no como hechos del código. |
+| `files` | Lo que haría hoy un agente sin grafo: `git grep -l -w` por las palabras de la petición (casa con cualquiera de ellas) y leer entero cada fichero que casa. |
+
+Por brazo y caso: llamadas, tokens reales con tokenizador, bytes que lee el
+agente y éxito contra la verdad terreno, con los falsos descartes (la verdad
+terreno que era alcanzable en el árbol medido y el brazo no encontró), más la
+autoridad de cada enlace seguido (`widened` vacío = ningún enlace ensancha
 permisos) y el consejo de parada del `pack`.
+
+La política de seguimiento es determinista y es la misma en los dos brazos de
+`pack`: lo que cambia entre brazos es la superficie (seguir o no los enlaces),
+nunca el criterio, el presupuesto ni la revisión.
+
+### Sobre el corpus congelado de CPK-06
+
+Por defecto el instrumento mide sobre el corpus congelado de CPK-06
+(`crates/cognicode-core/testdata/pack_eval/corpus.json`): sus tres árboles y sus
+22 casos, con la verdad terreno escrita a mano. El congelado se comprueba antes
+de medir: si el `HEAD` del checkout no es la revisión que nombra el corpus, el
+instrumento lo dice y sale con código 2 (`--allow-revision-mismatch` mide igual
+y deja la discrepancia escrita). Además, el informe dice si los árboles del
+corpus cambiaron entre la revisión congelada y el `HEAD` medido
+(`tree_drift`), y comprueba que cada símbolo de la verdad terreno sigue
+declarado donde el corpus lo declara: un falso descarte solo puede atribuirse
+al brazo cuando la verdad terreno era alcanzable en el árbol medido.
+
+El tokenizador se declara en el informe: `tiktoken` con la codificación
+`o200k_base`. Sin `tiktoken` los tokens no se
+miden —el informe lo dice con el motivo— y los bytes se siguen guardando
+aparte, sin convertirse en tokens. El `pack` se pide con el presupuesto en el
+tokenizador que publica el servidor (`lexical-v1`), cuyo conteo exacto el
+propio `pack` declara en su respuesta (`budget.used`).
 
 ```sh
 cargo build -p cognicode-mcp
+uv run --no-project --with tiktoken==0.14.0 python3 -I scripts/measure/pack_levels_walk.py \
+  --binary target/debug/cognicode-mcp --repo . \
+  --corpus crates/cognicode-core/testdata/pack_eval/corpus.json \
+  --allow-revision-mismatch \
+  --out crates/cognicode-core/testdata/pack_eval/reports/pack_links_bench.json \
+  --trace-out /tmp/cognicode-links-cgh153.jsonl
+```
+
+La traza que genera la corrida es la que cuenta `link_follow.py`, y el informe
+trae ya ese conteo (`link_follow`). La traza no se versiona: lleva argumentos de
+llamadas (ver `SECURITY.md`).
+
+El fixture del script se conserva (`--corpus ""`): `hub` y doce llamantes en
+cuatro ficheros, con una tarea de arquitectura y una de fallo.
+
+```sh
 python3 -I scripts/measure/pack_levels_walk.py \
-  --binary <target>/debug/cognicode-mcp --out /tmp/pack-levels-walk.json
+  --binary <target>/debug/cognicode-mcp --corpus "" \
+  --out crates/cognicode-core/testdata/pack_eval/reports/pack_levels_walk.json
 ```
 
 Límites: la política de seguimiento es determinista (no es un agente), el
-fixture es diminuto (un fichero entero cuesta menos bytes que la respuesta de
-un `pack`, que lleva envoltorio, enlaces y evidencia), los bytes no se
-convierten en tokens, una sola pasada, host compartido (se guarda la carga) y
-no es el baseline de recuperación real del Context Pack.
+fixture es diminuto, una sola pasada por caso, host compartido (se guarda la
+carga) y la comparación vale dentro de un mismo binario, un mismo árbol y una
+misma revisión.
+
+Los contratos del instrumento tienen su prueba:
+
+```sh
+python3 -m unittest discover -s scripts/measure -p 'test_pack_levels_walk.py'
+```
+
+
+## La búsqueda de contenido con la cota que declara
+
+`bounded_content_search.py` mide una búsqueda de contenido por el cable real: arranca
+el servidor MCP, llama a `search_content` y dice lo que costó y lo que respondió —
+el tiempo de reloj, el tiempo de CPU del propio servidor (leído de
+`/proc/<pid>/stat`), el estado de cobertura que publicó la respuesta y si la
+respuesta llegó. Con `--repeat` hace varias llamadas sobre el mismo corpus, que es
+lo que separa el coste en frío (la construcción del índice) del coste caliente.
+
+El instrumento no decide nada: no juzga si una respuesta es buena, sólo la mide. Una
+llamada que no llega es una llamada que no llegó, y se reporta como tal y no como un
+número.
+
+```sh
+python3 scripts/measure/bounded_content_search.py \
+  --server <target>/debug/cognicode-mcp --workspace <corpus> \
+  --pattern <patrón> --repeat 3
+```
+
+Con `--capture` escribe el `tools/list` real a un fichero: es el modo con el que se
+refresca la procedencia del catálogo publicado cuando el runtime publica algo nuevo.

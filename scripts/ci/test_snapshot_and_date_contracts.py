@@ -96,7 +96,7 @@ def source(relative: str) -> str:
 # ---------------------------------------------------------------------------
 # Parte A: una fecha se publica solo si se midio
 # ---------------------------------------------------------------------------
-OWNER = "crates/cognicode-core/src/domain/value_objects/file_time.rs"
+OWNER = "crates/cognicode-domain/src/value_objects/file_time.rs"
 DTO = "crates/cognicode-core/src/application/dto/common.rs"
 CRATE_SRC = "crates"
 
@@ -563,7 +563,7 @@ def test_the_date_detectors_see_a_violation_when_there_is_one() -> None:
 # ---------------------------------------------------------------------------
 # Parte B: el snapshot dice quien lo produjo
 # ---------------------------------------------------------------------------
-KEY_OWNER = "crates/cognicode-core/src/domain/value_objects/snapshot_key.rs"
+KEY_OWNER = "crates/cognicode-domain/src/value_objects/snapshot_key.rs"
 HANDLERS = "crates/cognicode-core/src/interface/mcp/handlers/mod.rs"
 # The published basis has its own module: it is a document with a
 # published shape, and the contract follows the code to wherever the
@@ -963,7 +963,7 @@ def test_the_snapshot_detectors_see_a_violation_when_there_is_one() -> None:
         ),
         (
             the_declared_capabilities_match_the_manifest,
-            ("cfg!(feature = \"multimodal\")\n", ["persistence", "multimodal"]),
+            ("cfg!(feature = \"ownership\")\n", ["persistence", "ownership"]),
         ),
         (
             the_snapshot_carries_the_key,

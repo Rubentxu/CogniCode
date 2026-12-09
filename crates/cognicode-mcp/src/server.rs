@@ -47,20 +47,36 @@ use cognicode_mcp::exposure::{
 use cognicode_mcp::request_limits::{RequestLimits, enforce};
 
 #[derive(Debug, Parser)]
-#[command(name = "cognicode-mcp-server", version)]
+#[command(
+    name = "cognicode-mcp-server",
+    version,
+    long_about = include_str!("help/long_about.txt")
+)]
 struct Args {
     #[arg(short, long, default_value = ".")]
     cwd: PathBuf,
+    /// Trust the workspace: a language server runs the workspace build, so
+    /// one only starts in a workspace that was confirmed.
+    #[arg(long, default_value_t = false)]
+    trust_workspace: bool,
     /// The address to listen on. Port `0` asks for any free port; the
     /// address actually bound is written to stderr as
     /// `listening on <address>` once the socket is open.
     #[arg(long, default_value = DEFAULT_LISTEN)]
     listen: SocketAddr,
-    /// Run in read-only mode. The tools that mutate the workspace
-    /// (write_file, edit_file, reparse_on_edit) are hidden from `tools/list`
-    /// and rejected when called, the same as `cognicode-mcp --read-only`.
-    #[arg(long, default_value_t = false)]
+    /// Run in read-only mode. This is the default posture, the same one
+    /// `cognicode-mcp` starts in: the tools that mutate the workspace
+    /// (`change`, `edit_file`, `reparse_on_edit`, `write_file`) are hidden
+    /// from `tools/list` and rejected when called. Kept because it says
+    /// what the default already says, and it cannot be combined with
+    /// `--allow-write`.
+    #[arg(long, default_value_t = false, conflicts_with = "allow_write")]
     read_only: bool,
+    /// Let the server run the tools that mutate the workspace (`change`,
+    /// `edit_file`, `reparse_on_edit`, `write_file`). Without this flag the
+    /// server is read-only.
+    #[arg(long, default_value_t = false)]
+    allow_write: bool,
     /// TASK-84: the surface this server publishes in `tools/list`.
     ///
     /// `default` publishes the goals that answer before the analysis,
@@ -221,6 +237,22 @@ fn refresh_daemon_index(
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
+
+    // `--trust-workspace` is the statement the process makes about the
+    // workspace it was pointed at: a language server runs the workspace
+    // build, so one only starts when the operator confirmed it. The
+    // environment variable is the single place that says so; the flag
+    // states it for this process.
+    if args.trust_workspace {
+        // SAFETY: called before any threads are spawned
+        unsafe {
+            std::env::set_var(
+                cognicode_core::infrastructure::lsp::trust::TRUST_ENV_VAR,
+                "1",
+            )
+        };
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
@@ -244,7 +276,10 @@ async fn main() -> anyhow::Result<()> {
             tracing::info!("Mode C: auth DISABLED (loopback address only)");
         }
     }
-    if args.read_only {
+    // The posture is read-only unless the operator asks for the writes
+    // with `--allow-write`, the same default the stdio server starts in.
+    let read_only = args.read_only || !args.allow_write;
+    if read_only {
         tracing::info!("read-only: the tools that mutate the workspace are refused");
     }
 
@@ -287,7 +322,7 @@ async fn main() -> anyhow::Result<()> {
     let mut ctx_builder = HandlerContext::builder()
         .with_working_dir(cwd.clone())
         .with_cache_root(cache_root.clone())
-        .with_read_only(args.read_only);
+        .with_read_only(read_only);
     // This server is the daemon: it is the one that watches the tree, and
     // its word is about the index it keeps. Asking it is not a second
     // opinion —it is the only watcher there is— and the answer says who

@@ -513,6 +513,7 @@ pub async fn handle_graph_insights(
     let report = crate::application::services::graph_insights::GraphInsightsService::analyze(
         &graph,
         projection.as_ref(),
+        &crate::infrastructure::graph::analytics::community_detection::LabelPropagationDetection,
     );
     let payload = serde_json::json!({
         "summary": {
@@ -573,6 +574,7 @@ pub async fn handle_graph_suggest_questions(
     let report = crate::application::services::graph_insights::GraphInsightsService::analyze(
         &graph,
         projection.as_ref(),
+        &crate::infrastructure::graph::analytics::community_detection::LabelPropagationDetection,
     );
     let payload = serde_json::json!({
         "question_count": report.suggested_questions.len(),

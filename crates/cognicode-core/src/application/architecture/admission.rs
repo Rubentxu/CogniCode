@@ -20,8 +20,10 @@
 //!   the disposition. The service does not return one without the
 //!   other.
 //!
-//! Pure orchestration: no I/O, no `sqlx`/`tokio`. The clock is a port
-//! ([`ArchitectureClock`]) so tests can fix the timestamp.
+//! Pure orchestration: no I/O, no `sqlx`/`tokio`. Both clocks are ports
+//! ([`ArchitectureClock`] for the admission stamp, [`ArchitectureDateClock`]
+//! for the civil date that the expiry comparisons use) so tests can fix
+//! the time.
 
 use std::fmt;
 
@@ -93,6 +95,69 @@ impl ArchitectureClock for SystemArchitectureClock {
             .unwrap_or(0);
         format!("admitted@{nanos}")
     }
+}
+
+/// Clock port for the **civil date** that expiry comparisons use.
+///
+/// The admission timestamp and the expiry date answer two different
+/// questions, so they have two ports: [`ArchitectureClock`] stamps
+/// the admission log with an opaque token, while this one answers
+/// "what day is it" with a calendar date (`YYYY-MM-DD`) — the shape
+/// [`crate::domain::architecture::TemporaryException::is_expired`]
+/// compares against.
+///
+/// A caller that needs a fixed date installs its own implementation
+/// (see
+/// [`ArchitectureRegistry::with_date_clock`](crate::application::architecture::ArchitectureRegistry::with_date_clock)).
+/// Production code uses [`SystemArchitectureDateClock`], which reads
+/// the system clock.
+pub trait ArchitectureDateClock: std::fmt::Debug + Send + Sync {
+    /// Today's civil date, ISO-8601 `YYYY-MM-DD`.
+    fn today_iso(&self) -> String;
+}
+
+/// Real-world date clock: today's civil date, computed from the
+/// system clock.
+///
+/// This is the **default** implementation, the one a production
+/// registry installs. It is the only place in the architecture
+/// subsystem that reads the system clock for a date, so a caller that
+/// wants a deterministic verdict fixes the date through the port
+/// instead of waiting for the wall clock to move.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SystemArchitectureDateClock;
+
+impl ArchitectureDateClock for SystemArchitectureDateClock {
+    fn today_iso(&self) -> String {
+        today_iso_date()
+    }
+}
+
+/// Today's date in ISO-8601 `YYYY-MM-DD` form, computed from the
+/// system clock (`std::time::SystemTime`).
+///
+/// A clock before the UNIX epoch is read as `1970-01-01`: every
+/// exception is then expired, which is the safest default (the
+/// inventory stops suppressing and the drift becomes visible again).
+fn today_iso_date() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // Civil-from-days algorithm (Howard Hinnant). Days since 1970-01-01 → (Y, M, D).
+    let days = (secs / 86_400) as i64;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{:04}-{:02}-{:02}", y, m, d)
 }
 
 /// The admission service. Holds the set of currently admitted
@@ -195,6 +260,9 @@ fn rule_body_valid(candidate: &ConstraintCandidate) -> bool {
     use crate::domain::architecture::ArchitectureConstraintKind;
     match &candidate.kind {
         ArchitectureConstraintKind::LayerDependency(rule) => !rule.forbidden_targets.is_empty(),
+        ArchitectureConstraintKind::ScopedLayerDependency(rule) => {
+            !rule.forbidden_targets.is_empty()
+        }
         ArchitectureConstraintKind::ForbiddenDependency(rule) => !rule.forbidden_paths.is_empty(),
         ArchitectureConstraintKind::NamespaceBoundary(rule) => {
             !rule.caller_namespace.is_empty() && !rule.forbidden_targets.is_empty()

@@ -17,7 +17,7 @@ lenguajes de serie: 20 con evidencia de aceptación completa y 11 experimentales
 
 ## Características
 
-- **95 herramientas MCP** — 78 herramientas y los 17 goals que las responden: grafos de llamadas, análisis de impacto, búsqueda difusa de símbolos, refactorización segura, métricas de complejidad y más
+- **96 herramientas MCP** — 78 herramientas y los 18 goals que las responden: grafos de llamadas, análisis de impacto, búsqueda difusa de símbolos, refactorización segura, métricas de complejidad y más
 - **31 lenguajes** — 20 `supported` (Rust, Python, TypeScript, JavaScript, Java, Go, C, C++, C#, Ruby, PHP, Swift, Scala, Haskell, Lua, Bash, JSON, YAML, Kotlin, Groovy) y 11 `experimental`, todos mediante Tree-sitter. El desglose exacto, con la evidencia de cada nivel, está en [`product/languages.json`](product/languages.json)
 - **3 estrategias de grafo** — `full`, `lightweight`, `on_demand`
 - **Caché persistente** — RedbGraphStore sobrevive entre sesiones (base de datos embebida `redb`)
@@ -139,7 +139,7 @@ Añade CogniCode como servidor MCP en la configuración de tu cliente de IA:
 
 ## Herramientas MCP
 
-CogniCode publica **95 herramientas MCP**: 78 herramientas y los 17 goals que
+CogniCode publica **96 herramientas MCP**: 78 herramientas y los 18 goals que
 las responden. Las tablas siguientes son una
 **selección curada**, agrupada por la capacidad que más le importa al lector,
 no la superficie completa. La lista autoritativa, generada desde el código y
@@ -220,6 +220,7 @@ cognicode index symbol-code <archivo> <línea> <col>
 cognicode graph full [--rebuild] [ruta]
 cognicode graph hot-paths [-n 10] [ruta]
 cognicode graph trace-path <desde> <hasta> [ruta]
+cognicode graph query <pregunta> [ruta]
 cognicode graph mermaid [ruta] [--format svg|txt]
 cognicode graph complexity [ruta]
 cognicode graph impact <símbolo> [ruta]
@@ -345,9 +346,8 @@ CogniCode sigue **Domain-Driven Design** con Clean Architecture y 4 bounded cont
 | `cognicode-sandbox` | Testing automatizado de escenarios y benchmarking |
 | `cognicode-graph-algos` | Librería del SDK: algoritmos de grafos sin dependencias |
 | `cognicode-macros` | Librería del SDK: macros procedurales de los tipos de dominio |
-| `cognicode-graph-wasm` | Librería del SDK: bindings WebAssembly de los algoritmos de grafos |
 
-Las crates `cognicode-core`, `cognicode-graph-algos`, `cognicode-macros` y `cognicode-graph-wasm` forman la superficie del SDK. Están publicadas en crates.io; consulta [Consumir el SDK](docs/distribution/INSTALL.md#consuming-the-sdk) para los comandos exactos.
+Las crates `cognicode-core`, `cognicode-graph-algos` y `cognicode-macros` forman la superficie del SDK. Están publicadas en crates.io; consulta [Consumir el SDK](docs/distribution/INSTALL.md#consuming-the-sdk) para los comandos exactos. `cognicode-graph-wasm` salió de este workspace (CGH-212.05.01): se publica desde cognicode-explorer, y las versiones ya publicadas en crates.io no se ven afectadas.
 
 ## Binarios
 
@@ -361,6 +361,7 @@ Solo `cogh`, `cognicode` y `cognicode-mcp` se publican como assets de release. C
 | `cognicode-release` | `cognicode-cli` | no (herramienta de release) |
 | `cognicode-mcp-server` | `cognicode-mcp` | no (`src/server.rs`) |
 | `mcp-client` | `cognicode-mcp` | no (cliente de test) |
+| `dump_output_contracts` | `cognicode-mcp` | no (deriva los contratos publicados de las herramientas) |
 | `sandbox-orchestrator` | `cognicode-sandbox` | no (ejecutor de escenarios) |
 | `cognicode-control-plane`, `explorer-api`, `explorer-mcp` | [Rubentxu/cognicode-explorer](https://github.com/Rubentxu/cognicode-explorer) | no (Explorer, ver [traspaso](docs/distribution/EXPLORER_HANDOFF.md)) |
 
@@ -389,8 +390,10 @@ necesita red. Los límites que importan al ejecutarla, descritos completos en
 
 - **El repositorio analizado es dato, no instrucciones.** Los ficheros, los
   comentarios y los resultados de herramientas nunca se tratan como órdenes.
-- **Modo de solo lectura.** Arranca el servidor con `--read-only` para ocultar
-  las herramientas que modifican de `tools/list` y rechazarlas.
+- **Solo lectura por defecto.** El servidor arranca en solo lectura: las
+  herramientas que modifican se ocultan de `tools/list` y se rechazan al
+  llamarlas. `--read-only` dice lo que el valor por defecto ya dice;
+  arráncalo con `--allow-write` para permitirlas.
 - **Sin telemetría por defecto.** `COGNICODE_TELEMETRY=1` activa la exportación
   de métricas; nunca se envía código fuente. `COGNICODE_LINK_TRACE=<fichero>`
   activa un registro local de llamadas; puede contener rutas y nombres de
@@ -501,7 +504,7 @@ trazado de rutas de ejecución** y mucho más.
   (inventario de Cargo, comparación con un SBOM CycloneDX, feed OSV fijado),
   consultas tipadas y acotadas sobre el grafo, búsqueda de símbolos por
   candidatos, ámbitos de lectura por fichero y envío de detectores para quien
-  usa la librería (95 herramientas MCP, 17 de ellas goals). Los assets
+  usa la librería (96 herramientas MCP, 18 de ellas goals). Los assets
   binarios se generan con la release factory desde el mismo árbol. Los cuatro
   crates de librería del SDK siguen publicados en crates.io en `0.103.1`;
   se publican en `0.107.0` con el procedimiento de release del SDK, una

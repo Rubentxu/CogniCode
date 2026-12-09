@@ -131,9 +131,9 @@ medido, y ninguno se vuelve a intentar aquí:
   `-p <dir>`). Es una SEGUNDA fuente de verdad del mapa suite->crate, que ya
   vive —y sólo vive— dentro del `case` de `run_suite()`, y que el contrato
   `test_the_selector_doc_and_the_runner_agree` pina ahí. Además da un ROJO
-  FALSO: `crates/spike-ladybug/` está excluido del workspace, así que
-  `cargo test -p spike-ladybug` responde «package ID specification
-  `spike-ladybug` did not match any packages» y el lazo de feedback se rompe
+  FALSO en cualquier crate que no sea miembro del workspace, así que
+  `cargo test -p <crate>` responde «package ID specification
+  `<crate>` did not match any packages» y el lazo de feedback se rompe
   con un error que no habla del cambio.
 - **Añadir reglas al selector para los crates que no mapea.** Amplía el radio
   de acción —cabecera del selector, `run_suite()` y el contrato que obliga a
@@ -198,11 +198,9 @@ integración; el selector mapea 197 —`core` (131), `cli` (33), `mcp` (17),
 (1), `cognicode-macros` (1) y `cognicode-sandbox` (0). El motivo es uno solo y no
 es un descuido: el mapa suite->crate del selector no tiene caso para ellos, y
 esta unidad no amplía el radio de acción del selector. El `full` sí los corre
-—`cargo test --workspace` los incluye—, salvo `spike-ladybug`, que está
-EXCLUIDO del workspace y por tanto no lo corre ningún lane de cargo: 9 targets
-de integración sin carril en ninguna parte, que quedan aquí declarados. Y para
-que el `fast` no pueda dar un verde vacío sin decirlo, el `fallback` cuenta los
-targets que ha ejecutado y, si no ha corrido ninguno, lo dice: un wrapper que
+—`cargo test --workspace` los incluye—. Y para que el `fast` no pueda dar un
+verde vacío sin decirlo, el `fallback` cuenta los targets que ha ejecutado y,
+si no ha corrido ninguno, lo dice: un wrapper que
 no puede decir que no, aquí, no puede decir nada.
 
 **Lo que este corte NO arregla.** El `merge-gate` nunca estuvo mal: corre

@@ -706,7 +706,7 @@ qué incluye se lee como si incluyera todo lo demás:
 | `cognicode-runtime` (1.1k), `cognicode-mcp` (874) | **Coste**: sobre `cognicode-core`, ~140 s de reconstrucción y ~80 s de test por mutante. Su agujero conocido (la telemetría opt-in) está cerrado con un test y su único mutante equivalente (el tamaño de pila de Rayon) está declarado. |
 | `cognicode-graph-wasm` (102 mutantes) | **Trabajo sin hacer**: medido el 2026-11-04, 88 sobrevivieron. |
 | `cognicode-macros` (155 mutantes) | **Trabajo sin hacer**: medido el 2026-11-04, 99 sobrevivieron. |
-| `cognicode-ladybug` (6.7k, 305 mutantes) | **Trabajo sin hacer**, sin medir todavía. |
+| `cognicode-ladybug` (6.7k, 305 mutantes) | **Retirado** (2026-12-08, CGH-212.04.01): el crate ya no existe en este repositorio; el adaptador y su README viven en `cognicode-explorer` desde CGH-212.03.03. Los 305 mutantes sin medir se van con él. |
 
 **Extender el alcance a `cognicode-graph-algos` fue el movimiento de cierre de
 esta unidad, y su coste son los tests que ahora existen.** El crate tenía
@@ -801,3 +801,156 @@ los siete casos de `cogh_cli`, tres casos de paridad/JSON del binario
 eliminaron después de comprobar que solo el handler estaba modificado. Esta
 evidencia verifica AC2 y AC3 de forma focal; no ejecuta el gate global ni
 marca AC1, que conserva su evidencia separada de manifiesto/metadata.
+
+## 15. E29 — la validación de `lbug` 0.19 y el retiro de su código (CGH-212.02)
+
+La validación de la que salió el adaptador LadybugDB —E29, etapas S1 a S6:
+arranque, esquema y carga, concurrencia, recuperación tras crash, latencia y
+compatibilidad Cypher contra `lbug` 0.19— ya no tiene código en este
+repositorio: el 2026-11-23 (CGH-212.02) se retiró su carpeta, sus recipes de
+`just` y la entrada que lo excluía del workspace.
+
+Lo que no se retira es su conclusión: vivió en
+`crates/cognicode-ladybug/README.md`, junto al adaptador que la continúa, y
+ese README viajó al repositorio del Explorer en la unidad siguiente
+(CGH-212.03). CGH-212.04.01 retiró el crate de este repositorio: la
+conclusión vive ahora en el crate homónimo de `cognicode-explorer`.
+
+Lo que la validación estableció, y lo que el adaptador da por bueno:
+
+- El esquema del grafo aplica entero sobre `lbug` 0.19, con las tres
+  correcciones que la validación destapó: nada de `NOT NULL` en el DDL, sin
+  índices secundarios (solo claves primarias de tabla de nodo) y `id(s)` es un
+  `InternalID`, no el `SERIAL id` de la columna.
+- La concurrencia es de un solo escritor a nivel de consulta —varias
+  conexiones conviven, las escrituras se serializan y el reintento tras el
+  commit funciona—, y no hay aislamiento MVCC: los lectores ven lo confirmado
+  de inmediato.
+- Los datos confirmados sobreviven a un `SIGKILL` real (1000 de 1000 filas
+  recuperadas, reapertura en 159–177 ms). Para escrituras pequeñas no hay WAL
+  persistido: los datos van directos al fichero `.lbdb`.
+- La compatibilidad Cypher cierra con veredicto **PROCEED**: 8 de 9 criterios
+  pasan limpios y el noveno pasa con la limitación documentada del acceso a MAP
+  por subíndice (`[]` resuelve a `LIST_EXTRACT`; el rodeo es devolver el MAP
+  entero y extraer en Rust).
+
+## 16. CGH-212.04.01 — el material multimodal que ya vive en Explorer sale del core
+
+El 2026-12-08 el core dejó de llevar lo que `cognicode-explorer` ya asumió.
+**Ronda A:** el módulo de federación (`FederatedNodeId`, `FederatedNode`,
+`SpaceRegistry`, `MergeDetector`, `MergeCandidate`, `FederatedGraphService`),
+los value objects `Space` y `SpaceId`, el servicio de puntuación de
+corroboración, los puertos `FederationStore` e `IngestCommitPort` y el crate
+`cognicode-ladybug` (el adaptador LadybugDB y sus nueve puertos). Todo eso
+vive en el repositorio `cognicode-explorer` (dominio en CGH-212.03.01,
+adaptador en CGH-212.03.03).
+
+Con el crate se va la superficie CLI de evidence: la feature `ladybug` del
+CLI y los subcomandos `cognicode evidence list|search` (decisión de la
+persona, comentario #2 de CGH-212.04.01). La capacidad de evidence queda en
+Explorer, que es quien tiene el store. Lo que se conserva en el core es la
+costura de lectura: la feature `evidence-cli-ladybug` y el puerto
+`evidence_backend`, que consumen las tools MCP `list_evidence` /
+`search_evidence`; el registro del backend lo hace el runtime que posee el
+store. El comentario que la feature `evidence-cli-ladybug` tenía en el
+`Cargo.toml` del core (que nombraba los subcomandos del CLI) quedó obsoleto y
+se actualizó.
+
+La suite de equivalencia CLI/MCP de evidence
+(`crates/cognicode-cli/tests/it/evidence_cli_mcp_equivalence.rs`) se retiró
+con el subcomando que pinsaba: su sujeto (el CLI) ya no existe, y la versión
+MCP-only exigiria exponer el dispatch del servidor MCP, que hoy es privado;
+el esquema JSON queda documentado en el renderizador de core
+(`crates/cognicode-core/src/application/evidence_rows.rs`).
+
+Lo que no se toca, a propósito: la proyección genérica del grafo y su puerto
+(el puente con el evidence kernel; Explorer no los usa), el subsistema de
+forge (`review_adapter`, `gh_runner`, los tests de conformidad,
+`domain::forge`, `domain::scm`) y la feature `multimodal` del CLI (su
+retirada es CGH-212.04.02).
+
+**Ronda B** (mismo día, tras la aceptación de CGH-212.03.02): la ingestion
+multimodal muda también. Salen del core los extractores de documentación y
+de issues con sus reglas de confianza (`infrastructure/extraction/`), el
+parser de issues de commits (`CommitIssueParser`), la pila de clientes
+GitHub de issues (el trait `GitHubClient` + `RawIssue`, `OctocrabClient` y
+su mock en memoria), el trait `SourceExtractor` (`domain::traits`) y el
+esquema congelado de issues (`IssueProperties`). Con ellos se retiran los
+dos subcomandos experimentales del CLI que los consumían — `docs-ingest` e
+`issues-ingest` (decisión registrada como comentario #6 de
+CGH-212.03.02—: no eran superficie de producto documentada y la capacidad
+equivalente vive en Explorer).
+
+Dos precisiones de la misma ronda. La primera: `GitCommand`
+(`infrastructure/git/git_command.rs`) se queda, contra lo que el borrador
+de la tarea sugería — lo consumen seis ficheros que siguen en el core
+(`scm_adapter`, `blame`, `git_history`, `change_source`, `hooks_runner`,
+`rename_evidence`) y el contrato CI `test_git_command_contract.py` exige su
+existencia con su hardening; lo que mudó a Explorer fue la copia de
+ingestion, que ya vive en `cognicode-explorer-ingest`. La segunda: la
+feature `multimodal` del CLI queda desde ahora como passthrough puro a
+`cognicode-core/multimodal` sin ningún consumidor en su fuente — los seis
+sitios `#[cfg]` que tenía eran los dos subcomandos retirados—; no se borra
+por iniciativa propia, su retirada es CGH-212.04.02. La feature
+`multimodal` de core y domain sí siguen con consumidor: la proyección
+genérica del grafo. El test de regresión de corpus de `docs_extractor`
+(fixture = corpus `docs/adr` de CogniCode) se muda a
+`cognicode-explorer-ingest` con su fixture preservado, en su propia rama
+`feat/cgh-212-04-01-corpus`.
+
+## 17. CGH-212.04.02 — la feature `multimodal` sale del workspace
+
+El 2026-12-08 el workspace de CogniCode deja de llevar la feature
+`multimodal`. La declaración se retira de los cuatro manifiestos que la
+llevaban — `cognicode-domain` (la raíz, `multimodal = []`),
+`cognicode-core` (`multimodal = ["cognicode-domain/multimodal"]`) y los dos
+passthroughs `cognicode-cli` y `cognicode-mcp`, que desde CGH-212.04.01 no
+tenían consumidor en su fuente — y ningún `cfg(feature = "multimodal")`
+queda vivo en el workspace: los 85 sitios que el grep de partida medía (73 en
+domain, 12 en core) resuelven a código siempre presente o a comentario de
+historia.
+
+Lo que no cambia es el vocabulario compartido del grafo, y es la decisión de
+la persona (2026-11-23, registrada en la tarea): las variantes que estaban
+gateadas — `NodeKind::{Issue, Component, Container, System, Route}` y
+`EdgeKind::{PartOf, DeployedAs, InSystem, DependsOn, HttpCalls, GraphqlCalls,
+GrpcCalls, TrpcCalls}` — quedan siempre presentes, sin cfg, con los mismos
+discriminantes y strings de parseo. Unos 134 sitios de código sin feature ya
+las tipaban, y el puerto `GraphRepository` lo implementan almacenes del core;
+el vocabulario se queda en el core sin feature. La proyección genérica del
+grafo y su puerto (el puente con el evidence kernel) tampoco pierden
+semántica: sus dos cfg combinados `all(feature = "evidence-kernel", feature
+= "multimodal")` de `infrastructure/graph/mod.rs` quedan gateados solo por
+`evidence-kernel`.
+
+La rotura de API está cubierta por el minor 0.108.0 (decisión de la persona,
+2026-11-23): quien dependa de `cognicode-core/multimodal` — o de los
+passthroughs `cognicode-cli/multimodal` y `cognicode-mcp/multimodal` — deja
+de compilar. El tag 0.108.0 y el bump de explorer son CGH-212.04.03 (otra
+tarea, requiere autorización humana); aquí no se creó tag ni bump.
+
+Acompañan a la retirada, en el mismo corte:
+
+- `scripts/feature-lanes.sh`: salen las tres lanes multimodal
+  (`cognicode-cli:multimodal`, `cognicode-core:multimodal`,
+  `cognicode-domain:multimodal`), y `cognicode-cli` sale de
+  `FEATURE_LANE_PACKAGES` — su única feature no default era el passthrough
+  `multimodal`.
+- El contrato `scripts/ci/test_snapshot_and_date_contracts.py`: su sonda
+  anti-vacuidad usaba la feature como muestra de violación; pasa a usar
+  `ownership`, control idéntico. La identidad del analizador
+  (`value_objects/snapshot_key.rs`) deja de declarar la capability
+  `multimodal`; el contrato de capacidades contra el manifiesto (7 features
+  declaradas, 7 `cfg!`) sigue en verde.
+- `sandbox/reports/evidence_map.yaml`: la entrada e40 del arnés de
+  equivalencia queda gated solo en `evidence-kernel`; las dos entradas
+  `legacy_obsolete` que mencionaban la feature registran su retirada.
+- Los comentarios de DDL de `m0009_graph_nodes_edges.sql` y
+  `m0010_spaces.sql` dejan de describir la feature como gate viva. `m0010`
+  sigue huérfano desde CGH-212.04.01: su limpieza es CGH-218, no se toca.
+- Los comentarios del ratchet de `process::exit` en
+  `crates/cognicode-cli/tests/it/cli_exit_code_propagation.rs` quedan
+  reescritos en pasado (la feature ya no existe); el ratchet no cambia.
+- Las tablas de features de los README de `cognicode-core` y
+  `cognicode-domain` dejan de listar la feature, y el comentario de
+  `cognicode-cli/src/identity.rs` que la mencionaba como ejemplo se elimina.

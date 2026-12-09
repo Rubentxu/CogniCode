@@ -5,6 +5,7 @@
 #![allow(clippy::len_zero, clippy::needless_range_loop)]
 
 use crate::domain::aggregates::refactor::{Refactor, RefactorKind, RefactorParameters};
+use crate::domain::safety::{OperationType, SafetyGate, SafetyOperation};
 use crate::domain::traits::refactor_strategy::{
     PreparedEdits, RefactorError, RefactorResult, RefactorStrategy, RefactorValidation,
     ValidationError, ValidationErrorCode,
@@ -12,7 +13,6 @@ use crate::domain::traits::refactor_strategy::{
 use crate::domain::value_objects::{Location, SourceRange};
 use crate::infrastructure::parser::TreeSitterParser;
 use crate::infrastructure::parser::naming;
-use crate::infrastructure::safety::{OperationType, SafetyGate, SafetyOperation};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -492,36 +492,18 @@ impl InlineStrategy {
 }
 
 /// Represents a call site of a function
-#[derive(Debug, Clone)]
-pub struct CallSite {
-    /// The location of the call
-    pub location: Location,
-    /// The source range of the call
-    pub range: SourceRange,
-    /// The arguments passed at this call site
-    pub arguments: Vec<String>,
-    /// Context (the line of code)
-    pub context: String,
-}
+///
+/// The type is the domain's; it is re-exported under the name this
+/// module always published, so the consumers that already spelled it
+/// keep compiling unchanged.
+pub use crate::domain::value_objects::RefactorCallSite as CallSite;
 
 /// Represents a function definition
-#[derive(Debug, Clone)]
-pub struct FunctionDefinition {
-    /// The function name
-    pub name: String,
-    /// The location of the function
-    pub location: Location,
-    /// The source range
-    pub range: SourceRange,
-    /// The parameter names
-    pub parameters: Vec<String>,
-    /// The function body
-    pub body: Option<String>,
-    /// The return type (if specified)
-    pub return_type: Option<String>,
-    /// The source code
-    pub source: Arc<str>,
-}
+///
+/// The type is the domain's; it is re-exported under the name this
+/// module always published, so the consumers that already spelled it
+/// keep compiling unchanged.
+pub use crate::domain::value_objects::FunctionDefinition;
 
 /// Represents an inlining plan for applying the refactor
 #[derive(Debug, Clone)]

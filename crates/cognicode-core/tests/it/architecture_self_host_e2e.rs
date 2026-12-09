@@ -28,10 +28,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use cognicode_core::application::architecture::{
-    ArchitectureRegistry, ArchitectureSource, SourceFile, canonical_constraints,
-    canonical_promoted_admitter, cr06_allowlist,
+    ArchitectureDateClock, ArchitectureRegistry, ArchitectureSource, ControlQueryService,
+    SourceFile, canonical_constraints, canonical_promoted_admitter,
 };
-use cognicode_core::domain::architecture::{Admitter, AdmitterRole, LayerId};
+use cognicode_core::domain::architecture::{
+    Admitter, AdmitterRole, ArchitectureViolation, LayerId,
+};
 use cognicode_core::domain::findings::{EvidenceClass, FindingGate, RiskLevel};
 
 const CORE_SRC_ROOT: &str = "src";
@@ -166,8 +168,7 @@ fn self_host_evaluator_finds_zero_drift_on_clean_source() {
     // The test is only meaningful if we actually have source files.
     assert!(!source.files.is_empty(), "no source files collected");
 
-    let mut registry =
-        ArchitectureRegistry::new().with_temporary_exceptions(cr06_allowlist::exceptions());
+    let mut registry = ArchitectureRegistry::new();
     let admitter = canonical_promoted_admitter();
     let clock = cognicode_core::application::architecture::admission::SystemArchitectureClock;
     for candidate in canonical_constraints() {
@@ -599,8 +600,7 @@ fn cr06_a_new_module_under_an_allowlisted_subtree_is_still_drift() {
         .source
         .push_str("\nuse crate::infrastructure::graph::brand_new_module::Thing;\n");
 
-    let mut registry =
-        ArchitectureRegistry::new().with_temporary_exceptions(cr06_allowlist::exceptions());
+    let mut registry = ArchitectureRegistry::new();
     let admitter = canonical_promoted_admitter();
     let clock = cognicode_core::application::architecture::admission::SystemArchitectureClock;
     for candidate in canonical_constraints() {
@@ -629,5 +629,384 @@ fn cr06_a_new_module_under_an_allowlisted_subtree_is_still_drift() {
         reported,
         vec![format!("{FILE} -> {NEW_COUPLING}")],
         "an import of a module that is not in the allowlist must be reported, and it must be the only thing reported"
+    );
+}
+
+/// A **production** import of the interface layer in
+/// `workspace_session.rs` makes the self-host fail.
+///
+/// This is the case that was not detected before 2026-10-01. The
+/// allowlist carried an entry for `interface::` in that file, and
+/// `TemporaryException::matches` ignores line numbers: one entry
+/// forgave every occurrence of the path in the file, so the
+/// `#[cfg(test)]` import it was written for was enough to make a
+/// production import of the same path disappear. Measured then:
+/// reintroducing `use crate::interface::mcp::security::InputValidator;`
+/// at the top of the file left the self-host green.
+///
+/// The exception is gone and the evaluator tells production code from
+/// test code, so the production import is a drift: the self-host
+/// reports it and the build fails.
+///
+/// The import is planted in the measured copy of the tree, never in the
+/// file on disk: a source file that carries it would leave the
+/// self-host red for every run that follows.
+#[test]
+fn a_production_import_of_the_interface_layer_fails_the_self_host() {
+    const FILE: &str = "application/workspace_session.rs";
+    const IMPORT: &str = "use crate::interface::mcp::security::InputValidator;\n";
+    const IMPORTED: &str = "interface::mcp::security::InputValidator";
+
+    let Some(crate_root) = locate_crate_root() else {
+        eprintln!("self-host skipped: CARGO_MANIFEST_DIR not set");
+        return;
+    };
+    let Some(mut source) = build_self_host_source(&crate_root) else {
+        eprintln!("self-host skipped: source tree not found");
+        return;
+    };
+    let target = source
+        .files
+        .iter_mut()
+        .find(|f| f.file_path == FILE)
+        .expect("the file the allowlist named must be in the measured tree");
+    // The import goes at the top of the file: production code, outside
+    // every `#[cfg(test)]` scope of the file.
+    target.source.insert_str(0, IMPORT);
+
+    let mut registry = ArchitectureRegistry::new();
+    let admitter = canonical_promoted_admitter();
+    let clock = cognicode_core::application::architecture::admission::SystemArchitectureClock;
+    for candidate in canonical_constraints() {
+        assert!(
+            registry
+                .admission
+                .admit(candidate, &admitter, &clock)
+                .result
+                .is_ok()
+        );
+    }
+
+    let mut reported: Vec<String> = Vec::new();
+    for constraint in registry.admission.admitted() {
+        let report = registry
+            .evaluate(constraint, &source)
+            .expect("self-host evaluation must succeed");
+        reported.extend(
+            report
+                .violations
+                .iter()
+                .map(|v| format!("{} -> {}", v.file_path, v.dependency_path)),
+        );
+    }
+    assert_eq!(
+        reported,
+        vec![format!("{FILE} -> {IMPORTED}")],
+        "a production import of the interface layer must be reported as \
+         drift: the allowlist no longer forgives the file, and the rule \
+         examines production code"
+    );
+}
+
+/// A date clock that always answers the same day.
+///
+/// The registry reads the civil date from this port instead of from the
+/// system clock, so a test can say "today is the day after the expiry"
+/// and get the same verdict every time.
+#[derive(Debug)]
+struct FixedDateClock(&'static str);
+
+impl ArchitectureDateClock for FixedDateClock {
+    fn today_iso(&self) -> String {
+        self.0.to_string()
+    }
+}
+
+/// The day after the expiry every CR-06 entry carries (`2026-12-31`).
+/// With this date the whole inventory is expired and nothing is
+/// suppressed.
+const AFTER_EXPIRY: &str = "2027-01-01";
+
+/// The day before it. With this date the inventory is alive and
+/// suppresses what it forgives.
+const BEFORE_EXPIRY: &str = "2026-12-30";
+
+/// The number of production dependencies that surface once the
+/// inventory expires.
+///
+/// Measured on the 10-entry inventory with the evaluator itself, over
+/// `cognicode-core`'s own source, with the date fixed the day after the
+/// expiry: **41** violations, all of them
+/// `architecture.application_no_infrastructure`, spread over 6 files
+/// (23 distinct `(file, dependency)` pairs, 20 distinct paths).
+///
+/// On the 20-entry inventory it was **67** violations over 7 files
+/// (42 distinct pairs, 38 distinct paths). The **26** that went away are
+/// the ten CR-06 entries `analysis_service.rs` carried: the service does
+/// not build the graph any more — it asks the port
+/// `application::ports::graph_build::GraphBuild`, and the pipeline that
+/// answers it lives in `infrastructure::graph::project_graph`.
+///
+/// On the 23-entry inventory it was **125** violations over 9 files
+/// (63 distinct pairs, 55 distinct paths). The **58** that went away are
+/// the build report vocabulary — `SkipReason`, `SkippedFile`,
+/// `BuildStatus`, `BuildReport`, `ManifestHole`, the two walk classifiers
+/// and `extract_docstring` — which is enums and structs of `String` that
+/// do no I/O and know nothing about tree-sitter: it moved to the domain,
+/// and `infrastructure` re-exports it under the names it already had.
+///
+/// Before this measurement it was **161** violations over 14 files
+/// (99 distinct pairs, 83 distinct paths). The **36** that went away are
+/// the production dependencies of the five files that no production path
+/// called: the extract stage, the refresh stage, the analyze stage, the
+/// AST lift and the LSP proxy. Four of them are deleted; the fifth (the
+/// LSP proxy) moved to the integration-test tree, and a test-scoped
+/// dependency is not a production one.
+///
+/// The number may only go **down**: every entry that is retired takes
+/// one or more of these dependencies with it, and a rise means new debt
+/// entered the tree.
+///
+/// The brief for this task quoted **135** for the same measurement. It
+/// does not reproduce here, and the number is not adjusted to match:
+/// the measurement is the evaluator's, and the evaluator is the owner
+/// of the question "is this a dependency?". A count taken from the
+/// source text (a grep over `use crate::infrastructure`, say) cannot
+/// see the dependencies that are written inline, where they are used, and
+/// it cannot tell a production dependency from a test-scoped one.
+///
+/// The ten entries `analysis_service.rs` carried are gone: the service
+/// names no infrastructure at all now, production or test. The number
+/// below was measured with this very instrument over the base and over
+/// the tree that retired them — 67 and then 41 — and the test prints the
+/// measurement it makes, so the ceiling is never alone.
+///
+/// The last ten are gone too. The application reaches its adapters
+/// through ports now — the parser and the strategies of a refactor, the
+/// community detection of a graph, the reading of a source file — and
+/// the inventory has nothing left to forgive. The measurement is **0**,
+/// and it was measured with this instrument: the same tree, the same
+/// date, the same evaluator.
+const EXPIRED_PRODUCTION_DEPENDENCIES: usize = 0;
+
+/// A registry over the canonical constraints and a **fixed** date.
+fn registry_with_date(date: &'static str) -> ArchitectureRegistry {
+    let mut registry = ArchitectureRegistry::new().with_date_clock(FixedDateClock(date));
+    let admitter = canonical_promoted_admitter();
+    let clock = cognicode_core::application::architecture::admission::SystemArchitectureClock;
+    for candidate in canonical_constraints() {
+        let out = registry.admission.admit(candidate, &admitter, &clock);
+        assert!(
+            out.result.is_ok(),
+            "self-host: failed to admit canonical constraint: {:?}",
+            out.result
+        );
+    }
+    registry
+}
+
+/// Every violation the registry reports for the source, across the
+/// admitted constraints.
+fn violations_of(
+    registry: &ArchitectureRegistry,
+    source: &ArchitectureSource,
+) -> Vec<ArchitectureViolation> {
+    let mut violations = Vec::new();
+    for constraint in registry.admission.admitted() {
+        let report = registry
+            .evaluate(constraint, source)
+            .expect("self-host evaluation must succeed");
+        violations.extend(report.violations);
+    }
+    violations
+}
+
+/// The self-host source, or a skip when the tree is not on disk.
+fn self_host_source() -> Option<ArchitectureSource> {
+    let crate_root = locate_crate_root()?;
+    build_self_host_source(&crate_root)
+}
+
+/// The 31 of December is visible from today.
+///
+/// The inventory expires on `2026-12-31`. On that day the whole
+/// CR-06 debt surfaces at once — without a line of code changing — and
+/// this test is what makes that day reviewable **before** it arrives:
+/// the date is fixed, so the number of production dependencies that
+/// would surface is a measurement, not a surprise.
+///
+/// The number may only go down.
+#[test]
+fn self_host_expiry_surfaces_the_pinned_number_of_production_dependencies() {
+    let Some(source) = self_host_source() else {
+        eprintln!("self-host skipped: source tree not found");
+        return;
+    };
+    assert!(!source.files.is_empty(), "no source files collected");
+
+    let registry = registry_with_date(AFTER_EXPIRY);
+    let violations = violations_of(&registry, &source);
+
+    // The measurement, published: the number of violations and the
+    // shape it is made of. An audit reads this line, not the constant
+    // alone: the constant is the ceiling, and the ceiling is only
+    // believable when the measurement that produced it is next to it.
+    let pairs: std::collections::HashSet<(String, String)> = violations
+        .iter()
+        .map(|violation| {
+            (
+                violation.file_path.clone(),
+                violation.dependency_path.clone(),
+            )
+        })
+        .collect();
+    let paths: std::collections::HashSet<String> = violations
+        .iter()
+        .map(|violation| violation.dependency_path.clone())
+        .collect();
+    let files: std::collections::HashSet<String> = violations
+        .iter()
+        .map(|violation| violation.file_path.clone())
+        .collect();
+    println!(
+        "EXPIRED PRODUCTION DEPENDENCIES: violations={} pairs={} paths={} files={}",
+        violations.len(),
+        pairs.len(),
+        paths.len(),
+        files.len()
+    );
+
+    assert!(
+        violations.is_empty(),
+        "the expired inventory surfaces {} production dependencies, and the \
+         inventory has nothing left to forgive: every application dependency \
+         on infrastructure went through a port:\n{}",
+        violations.len(),
+        violations
+            .iter()
+            .map(|v| format!(
+                "  {} @ {} -> {}",
+                v.constraint_id, v.file_path, v.dependency_path
+            ))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+    assert_eq!(
+        violations.len(),
+        EXPIRED_PRODUCTION_DEPENDENCIES,
+        "the expired inventory surfaces {} production dependencies, and the \
+         inventory has nothing left to forgive: every application dependency \
+         on infrastructure went through a port.",
+        violations.len(),
+    );
+}
+
+/// The verdict does not change because the clock moved.
+///
+/// With a date before the expiry the inventory is alive and the
+/// self-host says what it says today: no drift. The date is the only
+/// difference between this verdict and the expired one.
+#[test]
+fn self_host_before_the_expiry_keeps_the_current_verdict() {
+    let Some(source) = self_host_source() else {
+        eprintln!("self-host skipped: source tree not found");
+        return;
+    };
+
+    let registry = registry_with_date(BEFORE_EXPIRY);
+    let violations = violations_of(&registry, &source);
+    assert!(
+        violations.is_empty(),
+        "the self-host must stay green while the inventory is alive; the \
+         clock must not change the verdict:\n{}",
+        violations
+            .iter()
+            .map(|v| format!(
+                "{} @ {}:{} -> {}",
+                v.constraint_id.as_str(),
+                v.file_path,
+                v.line,
+                v.dependency_path
+            ))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+/// The inventory carries no exception.
+///
+/// The inventory was the freeze-and-track mechanism for the drift the
+/// application layer owed to infrastructure: every exception named one
+/// debt, with an owner and an expiry, and the registry suppressed it
+/// until the expiry passed. The last ten are gone, so the inventory is
+/// gone with them.
+///
+/// The mechanism stays — the registry still knows how to suppress a
+/// violation an exception names — but there is nothing to suppress, and
+/// this test is what says so: an inventory that grew again would hide a
+/// production dependency of the application layer behind a date.
+#[test]
+fn self_host_the_inventory_carries_no_exception() {
+    let Some(source) = self_host_source() else {
+        eprintln!("self-host skipped: source tree not found");
+        return;
+    };
+
+    let registry = registry_with_date(AFTER_EXPIRY);
+    assert!(
+        registry.temporary_exceptions().is_empty(),
+        "the CR-06 inventory is empty: every application dependency on \
+         infrastructure went through a port. The registry still carries \
+         {:?} exception(s), and each of them hides a production dependency \
+         until its expiry passes.",
+        registry.temporary_exceptions().len(),
+    );
+    let violations = violations_of(&registry, &source);
+    assert!(
+        violations.is_empty(),
+        "the source holds no application dependency on infrastructure, so \
+         the empty inventory forgives nothing that is there:\n{}",
+        violations
+            .iter()
+            .map(|v| format!(
+                "{} @ {}:{} -> {}",
+                v.constraint_id.as_str(),
+                v.file_path,
+                v.line,
+                v.dependency_path
+            ))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+/// The product query and the self-host see the same number.
+///
+/// The control-plane query projects the same registry over the same
+/// source, so the number of violations it reports is the number the
+/// self-host reports. The two paths cannot drift apart.
+#[test]
+fn self_host_the_product_query_sees_the_same_number_as_the_self_host() {
+    let Some(source) = self_host_source() else {
+        eprintln!("self-host skipped: source tree not found");
+        return;
+    };
+
+    let direct = violations_of(&registry_with_date(AFTER_EXPIRY), &source).len();
+    let service = ControlQueryService::new(registry_with_date(AFTER_EXPIRY));
+    let model = service.query_architecture("ws-self-host", None, &source);
+
+    assert_eq!(
+        model.violations.len(),
+        direct,
+        "the product query must report the same number of violations as \
+         the self-host over the same source and the same date"
+    );
+    assert_eq!(
+        model.violations.len(),
+        EXPIRED_PRODUCTION_DEPENDENCIES,
+        "the expired inventory surfaces {} production dependencies, and the \
+         inventory has nothing left to forgive.",
+        model.violations.len(),
     );
 }

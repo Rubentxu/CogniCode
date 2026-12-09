@@ -10,6 +10,8 @@
 //! * An SBOM supplied as a workspace file is compared with the inventory the
 //!   same way on both, and a pinned digest that does not match refuses it on
 //!   both.
+//! * An SPDX JSON SBOM goes through the same comparison on both surfaces and
+//!   reports what it cannot resolve.
 //! * Asking leaves the workspace tree and Git exactly as they were.
 
 use crate::common;
@@ -270,4 +272,90 @@ async fn asking_with_an_sbom_leaves_the_workspace_as_it_was() {
     mcp_answer(repo.path(), &json!({ "sbom": SBOM })).await;
 
     assert_eq!(tree(repo.path()), tree_before);
+}
+
+const SPDX: &str = "external-image.spdx.json";
+
+fn spdx_question() -> Value {
+    json!({
+        "sbom": SPDX,
+        "sbom_member": "app",
+        "artifact_digest": "1".repeat(64),
+    })
+}
+
+#[tokio::test]
+async fn an_spdx_sbom_is_compared_the_same_way_on_both_surfaces() {
+    let repo = repository();
+    let bytes = std::fs::read(Path::new(FIXTURE).join("..").join(SPDX)).expect("the SPDX fixture");
+    std::fs::write(repo.path().join(SPDX), &bytes).expect("sbom");
+
+    let from_cli = cli_answer(repo.path(), &spdx_question());
+    let from_mcp = mcp_answer(repo.path(), &spdx_question()).await;
+
+    assert_eq!(from_cli, from_mcp, "the two surfaces publish one answer");
+    let distributed = &from_cli["distributed"];
+    assert_eq!(distributed["status"], "usable");
+    assert_eq!(distributed["document"]["digest"], json!(sha256_hex(&bytes)));
+    let report = &distributed["units"][0]["report"];
+    assert_eq!(report["claim"]["format"], "spdx");
+    assert_eq!(report["artifact_binding"]["state"], "agrees");
+    let kinds: Vec<&str> = report["claim"]["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .iter()
+        .filter_map(|diagnostic| diagnostic["kind"].as_str())
+        .collect();
+    for expected in [
+        "missing_purl",
+        "duplicate_spdx_id",
+        "unresolved_relationship",
+    ] {
+        assert!(kinds.contains(&expected), "{expected} in {kinds:?}");
+    }
+}
+
+fn edge_subjects<'a>(report: &'a Value, kind: &str) -> Vec<&'a str> {
+    report["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter(|finding| finding["kind"] == kind)
+        .filter_map(|finding| finding["subject"].as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn sbom_dependency_edges_are_compared_the_same_way_on_both_surfaces() {
+    let repo = repository();
+    let fixtures = Path::new(FIXTURE).join("..");
+    for name in [
+        "external-image-edges.cdx.json",
+        "cargo-workspace.guard.cdx.json",
+    ] {
+        std::fs::copy(fixtures.join(name), repo.path().join(name)).expect("sbom");
+    }
+
+    let stating = json!({ "sbom": "external-image-edges.cdx.json", "sbom_member": "app" });
+    let from_cli = cli_answer(repo.path(), &stating);
+    let from_mcp = mcp_answer(repo.path(), &stating).await;
+    assert_eq!(from_cli, from_mcp, "the two surfaces publish one answer");
+    let report = &from_cli["distributed"]["units"][0]["report"];
+    assert_eq!(report["edges"]["statement"], "stated");
+    assert_eq!(report["edges"]["only_in_sbom"], 1);
+    assert_eq!(report["edges"]["only_resolved"], 4);
+    assert_eq!(
+        edge_subjects(report, "edge_only_in_sbom"),
+        vec!["smallvec@1.16.5 -> bitflags@1.3.2"]
+    );
+    assert!(edge_subjects(report, "edge_only_resolved").contains(&"app@0.3.0 -> libc@0.2.191"));
+
+    let silent = json!({ "sbom": "cargo-workspace.guard.cdx.json" });
+    let from_cli = cli_answer(repo.path(), &silent);
+    let from_mcp = mcp_answer(repo.path(), &silent).await;
+    assert_eq!(from_cli, from_mcp, "the two surfaces publish one answer");
+    let report = &from_cli["distributed"]["units"][0]["report"];
+    assert_eq!(report["edges"]["statement"], "not_stated");
+    assert_eq!(edge_subjects(report, "edges_not_stated").len(), 1);
+    assert!(edge_subjects(report, "edge_only_resolved").is_empty());
 }

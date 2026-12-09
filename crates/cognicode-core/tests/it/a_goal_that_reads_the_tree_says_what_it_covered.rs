@@ -36,7 +36,7 @@
 #![cfg(unix)]
 
 use cognicode_core::interface::cursor::CursorContext;
-use cognicode_core::interface::goals::{impact, overview, trace};
+use cognicode_core::interface::goals::{GoalEnvironment, impact, overview, trace};
 use cognicode_core::interface::hateoas::envelope_for;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -120,7 +120,8 @@ fn envelope_of(
 fn impact_publishes_what_it_covered() {
     let (_tmp, root) = readable_tree();
 
-    let answer = impact::impact(&root, None, "helper").expect("the goal answers");
+    let answer =
+        impact::impact(&GoalEnvironment::new(&root, None), "helper").expect("the goal answers");
     let answer = serde_json::to_value(answer).expect("the answer is JSON");
     let envelope = envelope_of("impact", &answer, &root);
 
@@ -144,8 +145,7 @@ fn trace_publishes_what_it_covered() {
     let (_tmp, root) = readable_tree();
 
     let answer = trace::trace(
-        &root,
-        None,
+        &GoalEnvironment::new(&root, None),
         "helper",
         "both",
         1,
@@ -174,7 +174,7 @@ fn trace_publishes_what_it_covered() {
 fn overview_publishes_when_its_answer_was_computed() {
     let (_tmp, root) = readable_tree();
 
-    let answer = overview::overview(&root, None).expect("the goal answers");
+    let answer = overview::overview(&GoalEnvironment::new(&root, None)).expect("the goal answers");
     let answer = serde_json::to_value(answer).expect("the answer is JSON");
     let envelope = envelope_of("overview", &answer, &root);
 
@@ -193,7 +193,7 @@ fn overview_publishes_when_its_answer_was_computed() {
 fn overview_publishes_the_coverage_of_the_graph_it_counts() {
     let (_tmp, root) = tree_with_an_ambiguous_call();
 
-    let answer = overview::overview(&root, None).expect("the goal answers");
+    let answer = overview::overview(&GoalEnvironment::new(&root, None)).expect("the goal answers");
     let answer = serde_json::to_value(answer).expect("the answer is JSON");
 
     let coverage = &answer["coverage"];
@@ -218,7 +218,8 @@ fn overview_publishes_the_coverage_of_the_graph_it_counts() {
 fn a_tree_with_a_hole_is_published_as_partial() {
     let (_tmp, root) = tree_with_a_hole();
 
-    let answer = impact::impact(&root, None, "helper").expect("the goal answers");
+    let answer =
+        impact::impact(&GoalEnvironment::new(&root, None), "helper").expect("the goal answers");
     let answer = serde_json::to_value(answer).expect("the answer is JSON");
     let envelope = envelope_of("impact", &answer, &root);
 

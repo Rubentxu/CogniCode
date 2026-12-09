@@ -35,18 +35,18 @@ identidad sin decirlo. Por eso cada entrada tiene que existir en el checkout.
 La poda documental se llevó `docs/inventory/`. Lo que dejó detrás eran
 configuraciones ejecutables que apuntaban allí:
 
-  - `apps/explorer-ui/playwright.config.ts` declaraba
+  - la configuración de navegador del frontend declaraba
     `coverageMatrix: "docs/inventory/e17-coverage-matrix.md"`;
-  - `apps/explorer-ui/scripts/coverage-matrix.ts` decía producir ese mismo
-    fichero, y lo escribía con `writeFileSync` en un directorio que ya no
-    existe;
-  - dos specs de `apps/explorer-ui/e2e/` citaban
-    `docs/inventory/e17-deferred-bugs.md`.
+  - su generador decía producir ese mismo fichero, y lo escribía con
+    `writeFileSync` en un directorio que ya no existe;
+  - dos specs de navegador citaban `docs/inventory/e17-deferred-bugs.md`.
 
 Las tres se retiraron el 2026-11-04, con la suite de navegador y su
-configuración. Los globs de `CONFIG_GLOBS` siguen nombrándolas: un glob que
-no casa ningún fichero no falla, y un fichero que vuelve tiene que volver
-sometido a la misma regla.
+configuración; el frontend entero se fue de este repositorio el 2026-11-23
+(CGH-212.01), a su propio repositorio. Los globs de `CONFIG_GLOBS` siguen
+nombrando las configuraciones ejecutables que quedan: un glob que no casa
+ningún fichero no falla, y un fichero que vuelve tiene que volver sometido a
+la misma regla.
 
 El daño que este contrato evita no es que el documento falte. El daño es que
 una configuración que apunta a un documento ausente describe mal lo que
@@ -187,12 +187,6 @@ def test_the_detector_sees_a_planted_absent_input() -> None:
 # al ejecutarse. Un documento puede citar lo que quiera; una configuración
 # no, porque lo que dice es lo que hace.
 CONFIG_GLOBS = (
-    "apps/explorer-ui/playwright.config.ts",
-    "apps/explorer-ui/vite.config.ts",
-    "apps/explorer-ui/vitest.config.ts",
-    "apps/explorer-ui/scripts/*.ts",
-    "apps/explorer-ui/scripts/*.mjs",
-    "apps/explorer-ui/e2e/*.spec.ts",
     "scripts/*.sh",
     "scripts/ci/*.sh",
     "*.pipeline.kts",

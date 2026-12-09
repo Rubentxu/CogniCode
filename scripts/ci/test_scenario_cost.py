@@ -9,6 +9,7 @@ translation the guard measurement depends on.
 
 from __future__ import annotations
 
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -110,12 +111,61 @@ def test_delta_outcome_keeps_the_verdict_next_to_the_speed() -> None:
     }
 
 
-def test_the_real_corpus_has_scenarios_and_every_language_without_a_gate_says_why() -> None:
+def test_the_real_corpus_has_scenarios_and_every_part_has_a_gate() -> None:
     found = cost.scenarios(REPO_ROOT / cost.CORPUS)
     assert found, "the corpus has no scenarios"
     for part, _klass, _overlay in found:
-        gated = part in ("rust", "cross", "helm")
-        assert gated or part in cost.LANGUAGE_TOOLS, f"part {part} has neither a gate nor a stated reason"
+        gates = cost.gates_part_for(part)
+        assert gates in cost.STAGES, f"part {part} has no gate defined in the instrument"
+
+
+def test_a_missing_gate_and_a_missing_tool_are_two_different_reasons() -> None:
+    assert cost.NO_GATE_REASON != cost.TOOL_MISSING_REASON
+    assert "no gate is defined" in cost.NO_GATE_REASON
+    assert "not installed" in cost.TOOL_MISSING_REASON
+
+
+def test_a_tool_this_host_lacks_is_named_in_the_reason() -> None:
+    real = shutil.which
+    try:
+        shutil.which = lambda name: None if name == "kotlinc" else real(name)
+        assert cost.missing_tool("kotlin") == "kotlinc"
+        assert cost.missing_tool("rust") is None
+    finally:
+        shutil.which = real
+
+
+def test_a_stage_names_its_sources_as_a_glob_resolved_where_it_runs() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        part = Path(tmp) / "java"
+        (part / "src" / "demo").mkdir(parents=True)
+        (part / "src" / "demo" / "Greeter.java").write_text("class Greeter {}\n")
+        (part / "src" / "demo" / "Shape.java").write_text("class Shape {}\n")
+        argv = cost.expand_argv(["javac", "-d", "out", "**/*.java"], part)
+        assert argv == ["javac", "-d", "out", "src/demo/Greeter.java", "src/demo/Shape.java"]
+
+
+def test_every_gate_stage_names_the_tool_it_needs() -> None:
+    for part, stages in cost.STAGES.items():
+        for name, argv, tool in stages:
+            assert argv, f"stage {name} of {part} has no command"
+            assert tool, f"stage {name} of {part} names no tool"
+
+
+def test_the_publication_lag_is_measured_between_the_last_step_and_the_published_check() -> None:
+    job = {"steps": [
+        {"name": "Validate the squash message", "completed_at": "2026-01-01T00:00:20Z"},
+        {"name": "Complete job", "completed_at": "2026-01-01T00:00:25Z"},
+    ]}
+    assert cost.last_step_completed_at(job) == "2026-01-01T00:00:25Z"
+    assert cost.publication_lag_ms("2026-01-01T00:00:25Z", "2026-01-01T00:00:27Z") == 2000.0
+    assert cost.job_id_of("https://github.com/o/r/actions/runs/1/job/2") == "2"
+    assert cost.job_id_of("https://example.com/not-a-job") is None
+    assert cost.job_id_of(None) is None
+
+
+def test_a_check_without_a_job_says_it_was_not_measured() -> None:
+    assert cost.last_step_completed_at({"steps": []}) is None
 
 
 if __name__ == "__main__":

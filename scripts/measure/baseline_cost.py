@@ -187,7 +187,7 @@ def attribution(binary: Path) -> dict[str, object]:
         info["binary_version"] = "unknown"
     schema = "unknown"
     try:
-        source = (REPO_ROOT / "crates/cognicode-core/src/domain/value_objects/snapshot_key.rs").read_text(
+        source = (REPO_ROOT / "crates/cognicode-domain/src/value_objects/snapshot_key.rs").read_text(
             encoding="utf-8"
         )
         match = re.search(r'SNAPSHOT_SCHEMA[^=]*=\s*"([^"]+)"', source)

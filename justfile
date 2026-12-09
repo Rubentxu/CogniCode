@@ -5,10 +5,10 @@
 # Uso:
 #   just                  → Muestra todos los comandos disponibles
 #   just build            → Build completo del workspace
-#   just build-wasm       → Build del frontend del Explorer
 #   just test             → Ejecuta todos los tests
 #   just doc              → Abre la documentación
 #   just fmt-check        → Formato: cargo fmt --all --check (M0.7)
+#   just fast             → El carril de un minuto: fmt + contratos, veredicto en una línea
 #   just docs-check       → Auditoría de rustdoc: cargo doc --no-deps (M0.8 audit)
 #
 # ============================================================================
@@ -18,8 +18,6 @@
 set dotenv-load
 set positional-arguments := false
 
-EXPLORER_UI_DIR := "apps/explorer-ui"
-EXPLORER_PORT := env_var_or_default("EXPLORER_PORT", "5180")
 PROJECT_PATH := env_var_or_default("COGNICODE_PROJECT_PATH", "")
 version := env_var_or_default("COGNICODE_VERSION", `sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1`)
 
@@ -35,11 +33,6 @@ default:
 build:
     @echo "🔨 Building the workspace..."
     bld rust cargo build --workspace
-
-# Build only the Explorer frontend
-build-wasm:
-    @echo "🔨 Building Explorer frontend..."
-    cd {{ EXPLORER_UI_DIR }} && npm ci && npm run build
 
 # Build the standalone lane: statically linked against musl, so the artifact
 # runs on any Linux x86_64 whatever glibc the host carries.
@@ -142,7 +135,6 @@ build-release:
 clean:
     @echo "🧹 Cleaning..."
     cargo clean
-    rm -rf {{ EXPLORER_UI_DIR }}/dist
     echo "Cleaned"
 
 # ─── Check ────────────────────────────────────────────────────────────────────
@@ -246,6 +238,18 @@ test-lifecycle:
     @echo "🧪 Running lifecycle tests..."
     bld rust cargo test -p cognicode-cli --bin cogh lifecycle -- --test-threads=1
 
+# ─── Fast lane ────────────────────────────────────────────────────────────────
+
+# The one-minute lane every merge has to pass: the format check and the
+# contract suite. Its last line is the verdict (`GATE fast PASS|FAIL <short
+# sha> <failed checks>`) and its exit code is that verdict; when something
+# fails, only the failing contracts are printed.
+#
+# It does NOT replace `just gate`: the gate is the background gate (an hour),
+# this one fits in a merge.
+fast:
+    bash scripts/ci/fast-gate.sh
+
 # ─── Docs ──────────────────────────────────────────────────────────────────────
 
 # Open documentation
@@ -257,7 +261,7 @@ doc:
 # Take screenshots for documentation
 docs-screenshots:
     @echo "📸 Taking screenshots..."
-    @echo "Screenshot capture is manual: run 'just explorer-dev' and capture with playwright-cli."
+    @echo "Screenshot capture is manual: run the Explorer from its own repository and capture with playwright-cli."
 
 # ─── Docker ────────────────────────────────────────────────────────────────────
 
@@ -291,8 +295,7 @@ push:
 status:
     @echo "📊 Project Status"
     @echo "================"
-    @echo "Explorer UI (mocks): just explorer-dev → http://localhost:{{ EXPLORER_PORT }}"
-    @echo "Explorer API:        construida y servida desde Rubentxu/cognicode-explorer"
+    @echo "Explorer (UI y API): en Rubentxu/cognicode-explorer"
     @echo ""
 
 # Install dependencies
@@ -302,68 +305,10 @@ install:
     npx playwright install chromium 2>/dev/null || true
     @echo "Dependencies installed"
 
-# Open dashboard in browser
-open:
-    @echo "🌐 Opening Explorer..."
-    @xdg-open http://localhost:{{ EXPLORER_PORT }} 2>/dev/null || \
-     open http://localhost:{{ EXPLORER_PORT }} 2>/dev/null || \
-     echo "Open http://localhost:{{ EXPLORER_PORT }} in your browser"
-
 # Full setup from scratch
 setup: install build
     @echo "✅ Setup complete!"
-    @echo "UI con mocks: just explorer-dev → http://localhost:{{ EXPLORER_PORT }}"
-    @echo "Explorer API: se construye y sirve desde Rubentxu/cognicode-explorer"
-
-# ============================================================================
-# Explorer UI (React + TypeScript)
-# ============================================================================
-
-# Quick start with mock data (no PG, no API needed)
-explorer-mock:
-    @echo "🚀 Starting Explorer UI with mock data (no backend)..."
-    cd {{ EXPLORER_UI_DIR }} && npm run dev:mock
-
-# Stop the Explorer UI dev server
-explorer-stop:
-    @echo "🛑 Stopping Explorer UI..."
-    @fuser -k {{ EXPLORER_PORT }}/tcp 2>/dev/null || true
-    @echo "✅ Explorer UI stopped"
-
-# Dev mode: frontend with MSW mocks (no backend needed)
-explorer-dev:
-    @echo "🚀 Starting Explorer UI with mock data..."
-    cd {{ EXPLORER_UI_DIR }} && npm run dev:mock
-
-# Build Explorer frontend for production
-explorer-build:
-    @echo "📦 Building Explorer UI..."
-    cd {{ EXPLORER_UI_DIR }} && npm ci && npm run build
-
-# Run Explorer unit tests
-explorer-test:
-    @echo "🧪 Running Explorer UI tests..."
-    cd {{ EXPLORER_UI_DIR }} && npm test
-
-explorer-lint:
-    @echo "🔍 Linting Explorer UI..."
-    cd {{ EXPLORER_UI_DIR }} && npm run lint
-
-# Explorer: run all checks (lint + unit)
-explorer-check: explorer-lint explorer-test
-
-# Explorer: measure the cost of a layout. It lives outside the suite on
-# purpose — a threshold on a clock is not a deterministic test — and it
-# is asked for when the cost of a re-layout matters.
-explorer-layout-bench:
-    @echo "⏱️  Measuring the cost of an Explorer layout..."
-    cd {{ EXPLORER_UI_DIR }} && npm run bench:layout
-
-# Explorer: capture screenshots for docs
-explorer-screenshots:
-    @echo "📸 Capturing Explorer screenshots..."
-    @test -d docs/explorer-ui/screenshots || mkdir -p docs/explorer-ui/screenshots
-    @echo "Run 'just explorer-dev' first, then use playwright-cli to capture."
+    @echo "Explorer (UI y API): se construye y se sirve desde Rubentxu/cognicode-explorer"
 
 # ─── Performance budget ──────────────────────────────────────────────────────
 
@@ -525,72 +470,6 @@ sandbox-results:
     else
         echo "No results found"
     fi
-
-# E29 S1 spike — build + run + test LadybugDB lbug 0.19.0 (prebuilt static lib, no cmake needed)
-spike-ladybug:
-    bld rust cargo build --release --manifest-path crates/spike-ladybug/Cargo.toml
-    cargo run --manifest-path crates/spike-ladybug/Cargo.toml --example s1_bootstrap
-    bld rust cargo test --manifest-path crates/spike-ladybug/Cargo.toml --tests
-
-# E29 S1 spike — clean cache + build artifacts (forces fresh prebuilt download)
-spike-ladybug-clean:
-    rm -rf crates/spike-ladybug/target crates/spike-ladybug/.cache
-
-# E29 S2 spike — schema load + COPY FROM + query validation
-spike-ladybug-s2:
-    cargo run --manifest-path crates/spike-ladybug/Cargo.toml --example s2_schema_create
-    cargo run --manifest-path crates/spike-ladybug/Cargo.toml --example s2_copy_from
-    cargo run --manifest-path crates/spike-ladybug/Cargo.toml --example s2_query_validation
-    bld rust cargo test --manifest-path crates/spike-ladybug/Cargo.toml --tests
-
-# E29 S2 spike — clean S2 .lbdb artifacts
-spike-ladybug-s2-clean:
-    rm -f s2_schema.lbdb s2_copy_from.lbdb s2_query_validation.lbdb
-
-# E29 S3 spike — run all S3 examples and tests end-to-end
-spike-ladybug-s3:
-    cargo run --manifest-path crates/spike-ladybug/Cargo.toml --example s3_lock_holder -- --mode=rw --path=/tmp/s3_e2e.lbdb --hold-secs=1
-    cargo run --manifest-path crates/spike-ladybug/Cargo.toml --example s3_concurrency
-    bld rust cargo test --manifest-path crates/spike-ladybug/Cargo.toml --test s3_concurrency
-    bld rust cargo test --manifest-path crates/spike-ladybug/Cargo.toml --test s3_multi_process
-
-# E29 S3 spike — clean S3 .lbdb artifacts
-spike-ladybug-s3-clean:
-    rm -f /tmp/s3_e2e.lbdb
-
-# E29 S4 spike — run all S4 examples and tests end-to-end
-spike-ladybug-s4:
-    cargo run --manifest-path crates/spike-ladybug/Cargo.toml --example s4_writer -- --mode=clean --path=/tmp/s4_e2e.lbdb --rows=1000
-    bld rust cargo test --manifest-path crates/spike-ladybug/Cargo.toml --test s4_crash_recovery
-
-# E29 S4 spike — clean S4 .lbdb artifacts
-spike-ladybug-s4-clean:
-    rm -f /tmp/s4_e2e.lbdb
-
-# E29 S5 spike — populate dual engines then run full benchmark tests
-# Requires PG running at postgres://cognicode:cognicode@localhost:5432/cognicode
-spike-ladybug-s5:
-    @echo "=== S5: Populating databases ==="
-    cargo run --manifest-path crates/spike-ladybug/Cargo.toml --example s5_populate -- \
-        --lbug-path=/tmp/s5_full6.lbdb \
-        --pg-url=postgres://cognicode:cognicode@localhost:5432/cognicode \
-        --rows=10000
-    @echo "=== S5: Running full latency benchmarks ==="
-    bld rust cargo test --manifest-path crates/spike-ladybug/Cargo.toml --test s5_latency -- --nocapture
-
-# E29 S5 spike — clean S5 artifacts
-spike-ladybug-s5-clean:
-    rm -f /tmp/s5_full6.lbdb
-    psql postgres://cognicode:cognicode@localhost:5432/cognicode -c "DROP TABLE IF EXISTS graph_edges; DROP TABLE IF EXISTS graph_nodes;" 2>/dev/null || true
-
-# E29 S6 spike — run S6 Cypher compatibility probes
-spike-ladybug-s6:
-    @echo "=== S6: Cypher compatibility probes ==="
-    cargo run --manifest-path crates/spike-ladybug/Cargo.toml --example s6_cypher_compat
-
-# E29 S6 spike — clean S6 artifacts
-spike-ladybug-s6-clean:
-    rm -f /tmp/s6_*.lbdb
 
 # Build musl bundle artifacts (tar.gz)
 bundle-musl: build-musl

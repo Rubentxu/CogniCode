@@ -78,6 +78,33 @@ pub const ENVELOPE_SCHEMA_VERSION: u32 = 1;
 /// los llamantes de un símbolo es ruido.
 const FAN_IN_THRESHOLD: usize = 8;
 
+/// Los niveles de la escalera que abre un `pack`, de la fuente al proyecto.
+///
+/// Los tres de abajo son hechos del código; los dos de arriba son
+/// inferencias del grafo, y el enlace lo dice. Son los nombres que el
+/// sobre publica y los que el delta de una sesión nombra al decir qué
+/// sobrevive a un cambio.
+pub const LEVEL_SOURCE: &str = "L0";
+pub const LEVEL_STRUCTURE: &str = "L1";
+pub const LEVEL_CONSUMERS: &str = "L2";
+pub const LEVEL_COMPONENT: &str = "L3";
+pub const LEVEL_OVERVIEW: &str = "L4";
+
+/// Los niveles que son hechos del código.
+pub const FACT_LEVELS: [&str; 3] = [LEVEL_SOURCE, LEVEL_STRUCTURE, LEVEL_CONSUMERS];
+
+/// Los niveles que son inferencias del grafo.
+pub const INFERRED_LEVELS: [&str; 2] = [LEVEL_COMPONENT, LEVEL_OVERVIEW];
+
+/// Todos los niveles, de la fuente al proyecto.
+pub const LEVELS: [&str; 5] = [
+    LEVEL_SOURCE,
+    LEVEL_STRUCTURE,
+    LEVEL_CONSUMERS,
+    LEVEL_COMPONENT,
+    LEVEL_OVERVIEW,
+];
+
 // --- El sobre ---
 
 /// La respuesta, con lo que la sostiene y lo que viene después.
@@ -424,7 +451,13 @@ fn links_for(
 /// says so: they are not facts of the code. Every link is a `read`: a
 /// pack is a read and offers nothing that changes the workspace. A symbol
 /// the pack left out has no entry in `items`, so a stale one is never
-/// offered; the rebuild is what brings it back.
+/// offered.
+///
+/// The ladder of a symbol survives a change of its body when its
+/// declaration does not change: the delta of the session says which levels
+/// survive and which are read again from the head. A change of signature, a
+/// rename and a deletion break it, and the rebuild is what brings the
+/// ladder back for those.
 fn pack_navigation_links(tool: &str, result: &Value, ctx: &HandleContext) -> Vec<Link> {
     if tool != "pack" {
         return Vec::new();
@@ -460,7 +493,8 @@ fn pack_navigation_links(tool: &str, result: &Value, ctx: &HandleContext) -> Vec
                 "read_file",
                 range,
                 format!(
-                    "L0 (fact): the source of `{id}`, lines {start}-{end} of {file} ({lines} {})",
+                    "{LEVEL_SOURCE} (fact): the source of `{id}`, lines {start}-{end} of {file} \
+                     ({lines} {})",
                     plural(lines as usize, "line")
                 ),
                 None,
@@ -470,7 +504,9 @@ fn pack_navigation_links(tool: &str, result: &Value, ctx: &HandleContext) -> Vec
             "inspect-contract",
             "inspect",
             contract,
-            format!("L1 (fact): the structure of {file}, the file that declares `{id}`"),
+            format!(
+                "{LEVEL_STRUCTURE} (fact): the structure of {file}, the file that declares `{id}`"
+            ),
             None,
         ),
         callers.filter(|callers| *callers > 0).and_then(|callers| {
@@ -479,7 +515,7 @@ fn pack_navigation_links(tool: &str, result: &Value, ctx: &HandleContext) -> Vec
                 "trace",
                 consumers,
                 format!(
-                    "L2 (fact): `{id}` has {callers} direct {} in the graph",
+                    "{LEVEL_CONSUMERS} (fact): `{id}` has {callers} direct {} in the graph",
                     plural(callers as usize, "caller")
                 ),
                 Some(mint_handle(HandleKind::Sym, ctx, &json!(id))),
@@ -489,15 +525,19 @@ fn pack_navigation_links(tool: &str, result: &Value, ctx: &HandleContext) -> Vec
             "inspect-component",
             "graph_communities",
             Map::new(),
-            "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component"
-                .to_string(),
+            format!(
+                "{LEVEL_COMPONENT} (inferred): the communities of the call graph; a grouping the \
+                 graph infers, not a declared component"
+            ),
             None,
         ),
         read_link(
             "inspect-overview",
             "overview",
             Map::new(),
-            "L4 (inferred): the overview of the project, derived from the graph".to_string(),
+            format!(
+                "{LEVEL_OVERVIEW} (inferred): the overview of the project, derived from the graph"
+            ),
             None,
         ),
     ]

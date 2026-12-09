@@ -76,7 +76,8 @@ impl PendingRef {
 pub struct ChangeGap {
     /// `unmapped_file`, `outside_symbols`, `inexact_diff`, `files_not_read`,
     /// `no_test_found`, `unresolved_reference`, `ambiguous_reference`,
-    /// `consumers_truncated`, `tests_truncated` or `candidates_truncated`.
+    /// `consumers_truncated`, `tests_truncated`, `candidates_truncated` or
+    /// `tests_not_delivered` (tests selected that the page budget cut).
     pub kind: String,
     /// What the gap is about: a path or a symbol id.
     pub subject: String,
@@ -332,11 +333,9 @@ fn consumers_of(graph: &CallGraph, symbol: &SeedSymbol) -> (Vec<Candidate>, Opti
 /// holds no path from does not reach it, and it is not offered.
 fn tests_of(graph: &CallGraph, symbol: &SeedSymbol) -> (Vec<Candidate>, Option<ChangeGap>) {
     let mut found: Vec<Candidate> = graph
-        .find_all_dependents(&symbol.id)
+        .find_reaching_paths(&symbol.id, 0)
         .into_iter()
-        .filter(|id| id != &symbol.id)
-        .filter(|id| is_test(graph, id))
-        .filter_map(|id| graph.find_path(&id, &symbol.id).map(|path| (id, path)))
+        .filter(|(id, _)| is_test(graph, id))
         .map(|(id, path)| Candidate {
             score: 1.0 / path.len().max(1) as f64,
             reason: Reason::TestOfChange {

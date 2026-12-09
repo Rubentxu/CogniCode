@@ -131,25 +131,27 @@ procedimiento de recuperación con una reparación de la instalación gestionada
 
 This section is written in English; the rest of this guide is in Spanish.
 
-The four `library` crates declared in
+The three `library` crates declared in
 [`SDK_SURFACES.json`](SDK_SURFACES.json) are the SDK. Their layout is described
 in [`SDK_ARCHITECTURE.md`](SDK_ARCHITECTURE.md) and the release procedure in
 [`SDK_RELEASE.md`](SDK_RELEASE.md).
 
-The four crates are published on crates.io at version `0.107.0`, and a clean
+The three crates are published on crates.io at version `0.107.0`, and a clean
 consumer project that depends on those exact versions builds and runs. You can
 repeat that check with
 `bash scripts/distribution/verify-sdk-consumer.sh --confirm-published`.
 
+`cognicode-graph-wasm` is no longer published from CogniCode: it left the
+workspace (CGH-212.05.01) and it is published from cognicode-explorer; the
+versions of it already on crates.io are unaffected.
+
 Add the crates in publication order, dependencies first
-(`cognicode-core` depends on `cognicode-graph-algos` and `cognicode-macros`;
-`cognicode-graph-wasm` depends on `cognicode-graph-algos`):
+(`cognicode-core` depends on `cognicode-graph-algos` and `cognicode-macros`):
 
 ```bash
 cargo add cognicode-graph-algos@=0.107.0
 cargo add cognicode-macros@=0.107.0
 cargo add cognicode-core@=0.107.0
-cargo add cognicode-graph-wasm@=0.107.0
 ```
 
 Add only the crates your project uses; the order matters for publishing, not
@@ -185,15 +187,33 @@ Arguments, as declared by the clap definition in `crates/cognicode-mcp/src/main.
 - `--cwd <dir>` (short `-c`): the project root to analyse. The default is the
   current directory of the client process, which is rarely the project, so set
   it. The server exits with an error if the directory does not exist.
-- `--read-only`: hide the mutating tools from `tools/list` and reject them.
+- `--read-only`: run in read-only mode. This is the default posture, so the
+  flag only says what the default already says; it cannot be combined with
+  `--allow-write`.
+- `--allow-write`: let the server run the tools that mutate the workspace
+  (`change`, `edit_file`, `reparse_on_edit`, `write_file`). Without it the
+  server is read-only, the mutating tools are hidden from `tools/list`, and
+  a call to one is refused with the typed `ReadOnly` error.
 - `--profile <name>`: the surface announced in `tools/list`. The accepted
   values are `default`, `full` and `legacy`; any other value makes the server
   exit with status 2. This is not the install profile of `cogh install`.
+  A tool the active surface does not publish is refused when it is called,
+  with the typed `NotAnnounced` error.
+
+- `--trust-workspace`: confirm the workspace, so that a language server may
+  start in it. A language server is not a reader: `rust-analyzer` runs the
+  workspace's `build.rs` and its proc-macros, so a read-only tool call would
+  run the code of the repository the server was pointed at. Without this flag
+  no language server is started; `hover`, `go-to-definition` and
+  `find-references` answer from the tree-sitter fallback and say that the
+  language server was not used.
 
 Environment:
 
 - `COGNICODE_TELEMETRY=1` enables metric export; it is off by default and no
   source code is ever sent.
+- `COGNICODE_TRUST_WORKSPACE=1` grants the same trust as `--trust-workspace`,
+  for a client that cannot pass the flag.
 - `RUST_LOG` sets the log filter (the default level is `info`).
 
 Streams: JSON-RPC messages travel on stdout and nothing else may be written

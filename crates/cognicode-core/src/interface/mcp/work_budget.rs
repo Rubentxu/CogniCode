@@ -7,10 +7,12 @@
 //! A work that carries its own budget is declared by the layer that does
 //! the work: the verification compiles every candidate it found, and that
 //! takes longer than the window of the `search` category its tool belongs
-//! to. The application owns that number (`application/services/
-//! verification.rs`), because the catalogue cannot own it: the catalogue
-//! lives in `infrastructure/`, and CR-06 does not let the application read
-//! it.
+//! to; the content search walks the corpus it reads, and that walk is the
+//! one part of its work that nothing else bounds. The application owns
+//! those numbers (`application/services/verification.rs` and
+//! `application/services/file_operations/search_content.rs`), because the
+//! catalogue cannot own them: the catalogue lives in `infrastructure/`,
+//! and CR-06 does not let the application read it.
 //!
 //! This module is the bridge. It names the tool of the wire and answers
 //! with the longest the work of that tool may take, so the server gives
@@ -18,6 +20,8 @@
 //! the same number, so the window and the work cannot disagree about the
 //! same call.
 
+use crate::application::analysis_basis::Budget;
+use crate::application::services::file_operations::search_content;
 use crate::application::services::verification;
 use std::time::Duration;
 
@@ -26,8 +30,25 @@ use std::time::Duration;
 /// The tools whose work the window of their category already covers answer
 /// with nothing.
 pub fn for_tool(tool_name: &str) -> Option<Duration> {
+    declared_budget(tool_name).and_then(|budget| budget.max_elapsed)
+}
+
+/// The budget a tool's work declares, when it declares one.
+///
+/// The bound is the primitive and the window is derived from it: this is
+/// the declaration the work answers to, with the two sides the domain's
+/// budget names — the time the work may take and the entities it may
+/// touch. The window reads the time side; the consumer reads both.
+///
+/// The tools whose work the window of their category already covers answer
+/// with nothing.
+pub fn declared_budget(tool_name: &str) -> Option<Budget> {
     match tool_name {
-        "retrieve_and_verify" => Some(verification::worst_case()),
+        "retrieve_and_verify" => Some(Budget {
+            max_elapsed: Some(verification::worst_case()),
+            max_entities: None,
+        }),
+        "search_content" => Some(search_content::SEARCH_CONTENT_BUDGET),
         _ => None,
     }
 }
@@ -51,16 +72,36 @@ mod tests {
         );
     }
 
+    /// The content search declares a bound too.
+    ///
+    /// It is the only walk of the corpus the product publishes without a
+    /// bound, and a walk without a bound is a walk that the dispatch
+    /// window cuts instead of the work stopping by itself.
+    #[test]
+    fn the_content_search_declares_the_bound_of_its_walk() {
+        assert_eq!(
+            for_tool("search_content"),
+            Some(search_content::worst_case()),
+            "the longest the content search may take is the one the work declares"
+        );
+        assert_eq!(
+            declared_budget("search_content"),
+            Some(search_content::SEARCH_CONTENT_BUDGET),
+            "the budget the window is derived from is the one the work answers to"
+        );
+    }
+
     /// A tool that carries no bound answers with nothing, so the window
     /// of its category covers its work.
     #[test]
     fn a_tool_without_work_budget_answers_with_nothing() {
-        assert_eq!(for_tool("search_content"), None);
         assert_eq!(for_tool("build_graph"), None);
+        assert_eq!(declared_budget("build_graph"), None);
         // The name is assembled at runtime: written out, it would be a
         // literal in this file, and the scan that looks for the names the
         // tests mention would find this one too.
         let unknown = ["a", "tool", "this", "product", "does", "not", "serve"].join("_");
         assert_eq!(for_tool(&unknown), None);
+        assert_eq!(declared_budget(&unknown), None);
     }
 }

@@ -12,7 +12,7 @@
 //! unreadable, never as empty.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::application::context_pack::change::input::{
     ChangeBytes, ChangeScope, ChangeSource, Content, FileDelta, MAX_CHANGED_FILES, MAX_FILE_BYTES,
@@ -22,7 +22,7 @@ use crate::domain::scm::{
     BlobRead, Change, ChangeKind, ChangeReader, ChangeSet, ContentDigest, PathKey, RevisionReader,
     ScmError, SourceRef, WorkingCopyReader,
 };
-use crate::infrastructure::git::GitScmAdapter;
+use crate::infrastructure::git::{GitCommand, GitScmAdapter};
 
 /// Where the head side of a change set keeps its bytes.
 enum HeadSide {
@@ -34,28 +34,57 @@ enum HeadSide {
 #[derive(Debug, Clone)]
 pub struct GitChangeSource {
     scm: GitScmAdapter,
+    /// The top level of the repository.
     root: PathBuf,
+    /// The workspace relative to the top level, `/`-terminated; empty when
+    /// the workspace is the top level.
+    prefix: String,
     source: SourceRef,
 }
 
 impl GitChangeSource {
-    /// Binds the source to the repository whose root is `root`.
+    /// Binds the source to the workspace at `workspace`, which is either the
+    /// top level of a Git repository or a directory inside one.
+    ///
+    /// The change is read from the whole repository, then narrowed to the
+    /// workspace: a changed path inside it is published relative to the
+    /// workspace, and a path outside it is left out of the change.
     ///
     /// # Errors
     ///
-    /// The root cannot be resolved to a directory.
-    pub fn new(root: impl Into<PathBuf>) -> Result<Self, String> {
-        let root = root
+    /// The workspace cannot be resolved to a directory.
+    pub fn new(workspace: impl Into<PathBuf>) -> Result<Self, String> {
+        let workspace = workspace
             .into()
             .canonicalize()
-            .map_err(|error| format!("cannot resolve the repository root: {error}"))?;
+            .map_err(|error| format!("cannot resolve the workspace: {error}"))?;
+        let (root, prefix) = locate_repository(&workspace);
         let source = SourceRef::new("git", &root.display().to_string())
             .map_err(|error| error.to_string())?;
         Ok(Self {
             scm: GitScmAdapter::new(root.clone()),
             root,
+            prefix,
             source,
         })
+    }
+
+    /// The path of a repository path relative to the workspace, or `None`
+    /// when the path is outside the workspace.
+    fn inside(&self, path: &str) -> Option<String> {
+        path.strip_prefix(self.prefix.as_str()).map(str::to_string)
+    }
+
+    /// The file with its paths relative to the workspace.
+    fn relative(&self, mut file: SourceChange) -> SourceChange {
+        let moved = |from: String| self.inside(&from).unwrap_or(from);
+        file.path = self.inside(&file.path).unwrap_or(file.path);
+        file.change = match file.change {
+            FileDelta::Renamed { from } => FileDelta::Renamed { from: moved(from) },
+            FileDelta::Copied { from } => FileDelta::Copied { from: moved(from) },
+            other => other,
+        };
+        file
     }
 
     fn staged(&self) -> Result<ChangeBytes, String> {
@@ -68,14 +97,13 @@ impl GitChangeSource {
             .scm
             .resolve(&self.source, commit)
             .map_err(unavailable)?;
-        let parent = self
-            .scm
-            .resolve(&self.source, &format!("{commit}^"))
-            .map_err(|_| format!("the commit `{commit}` has no first parent to compare against"))?;
-        let changes = self
-            .scm
-            .changes_between(&parent, &head)
-            .map_err(unavailable)?;
+        let changes = match self.scm.resolve(&self.source, &format!("{commit}^")) {
+            Ok(parent) => self.scm.changes_between(&parent, &head),
+            // A commit that resolves but has no first parent is a root
+            // commit: its change is everything it holds.
+            Err(_) => self.scm.changes_from_empty_tree(&head),
+        }
+        .map_err(unavailable)?;
         Ok(self.of_change_set(&changes, HeadSide::Revision))
     }
 
@@ -97,7 +125,11 @@ impl GitChangeSource {
 
     /// The change set of the kernel, with the bytes of both sides.
     fn of_change_set(&self, changes: &ChangeSet, head_side: HeadSide) -> ChangeBytes {
-        let mut listed: Vec<&Change> = changes.changes().iter().collect();
+        let mut listed: Vec<&Change> = changes
+            .changes()
+            .iter()
+            .filter(|change| self.inside(change.path().as_str()).is_some())
+            .collect();
         listed.sort_by(|a, b| a.path().as_str().cmp(b.path().as_str()));
         let files_not_read = listed.len().saturating_sub(MAX_CHANGED_FILES);
         listed.truncate(MAX_CHANGED_FILES);
@@ -139,12 +171,12 @@ impl GitChangeSource {
                         Content::Unreadable("unclassified".to_string()),
                     )
                 };
-                SourceChange {
+                self.relative(SourceChange {
                     path: change.path().as_str().to_string(),
                     change: file_change(change.kind()),
                     before,
                     after,
-                }
+                })
             })
             .collect();
         ChangeBytes {
@@ -180,6 +212,7 @@ impl GitChangeSource {
             .iter()
             .map(|change| change.path().clone())
             .chain(dirty)
+            .filter(|key| self.inside(key.as_str()).is_some())
         {
             candidates.insert(key.as_str().to_string(), key);
         }
@@ -212,7 +245,7 @@ impl GitChangeSource {
                 continue;
             }
             if let Some(file) = working_change(key, before_key, hint, before, after) {
-                files.push(file);
+                files.push(self.relative(file));
             }
         }
         Ok(ChangeBytes {
@@ -259,6 +292,25 @@ impl ChangeSource for GitChangeSource {
             ChangeScope::MergeCandidate { ours, theirs } => self.merge_candidate(ours, theirs),
         }
     }
+}
+
+/// The top level of the repository that holds `workspace`, and the
+/// workspace relative to it. A directory that Git does not place in a
+/// repository is its own top level, so the reads that follow name the cause.
+pub(crate) fn locate_repository(workspace: &Path) -> (PathBuf, String) {
+    let answer = GitCommand::new()
+        .in_repo(workspace)
+        .output(&["rev-parse", "--show-toplevel", "--show-prefix"])
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok());
+    let located = answer.as_deref().and_then(|text| {
+        let mut lines = text.lines();
+        let top = lines.next()?;
+        let prefix = lines.next().unwrap_or("");
+        Some((PathBuf::from(top).canonicalize().ok()?, prefix.to_string()))
+    });
+    located.unwrap_or_else(|| (workspace.to_path_buf(), String::new()))
 }
 
 fn unavailable(error: ScmError) -> String {

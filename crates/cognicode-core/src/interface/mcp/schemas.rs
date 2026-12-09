@@ -620,7 +620,7 @@ pub struct TracePathInput {
     /// Target symbol name (function or method)
     pub target: String,
 
-    /// Maximum depth for path search (default: 10)
+    /// Maximum depth for path search, counted in the symbols of the path (default: 10)
     #[serde(default = "default_depth")]
     pub max_depth: u8,
 
@@ -1603,6 +1603,14 @@ pub struct HoverOutput {
     pub content: Option<String>,
     pub documentation: Option<String>,
     pub kind: Option<String>,
+    /// Why the language server was not used, when it was not.
+    ///
+    /// The answer may come from the tree-sitter fallback because the
+    /// workspace was not trusted; the note says so, so the consumer can
+    /// tell "there was no language server" from "the language server said
+    /// nothing".
+    #[serde(default)]
+    pub message: Option<String>,
 }
 
 /// Input for find_references tool
@@ -1628,6 +1636,14 @@ pub struct FindReferencesOutput {
     pub precision: Precision,
     /// B4.W1 — provider that produced the result.
     pub provider: String,
+    /// Why the language server was not used, when it was not.
+    ///
+    /// The references may come from the tree-sitter fallback because the
+    /// workspace was not trusted; the note says so, so the consumer can
+    /// tell "there was no language server" from "the language server said
+    /// nothing".
+    #[serde(default)]
+    pub message: Option<String>,
 }
 
 /// Input for rename_preview tool

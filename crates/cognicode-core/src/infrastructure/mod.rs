@@ -3,20 +3,22 @@
 //! This module implements the domain traits using concrete technologies
 //! such as tree-sitter for parsing and petgraph for dependency graphs.
 
+pub mod artifact;
 pub mod avc;
 pub mod complexity;
 // LSI evidence kernel in-memory adapters (E36 M1, design D7). Hidden on
-// default builds so the byte-level surface is unchanged (`multimodal`
-// precedent). The LadybugDB adapter is deferred (D7).
+// default builds so the byte-level surface is unchanged. The LadybugDB
+// adapter is deferred (D7).
 #[cfg(feature = "evidence-kernel")]
 pub mod evidence_kernel;
-#[cfg(feature = "multimodal")]
-pub mod extraction;
 pub mod findings;
 pub mod git;
 pub mod github;
 pub mod graph;
 pub mod helm;
+// The readers of the languages the JVM compiles.
+pub mod ingest;
+pub mod jvm;
 // M7 — in-memory append-only Intelligence Event Log (reference oracle).
 pub mod intelligence_log;
 pub mod lsp;

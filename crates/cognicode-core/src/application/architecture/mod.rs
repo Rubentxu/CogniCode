@@ -12,7 +12,6 @@
 pub mod admission;
 pub mod canonical_constraints;
 pub mod control_query;
-pub mod cr06_allowlist;
 pub mod evaluator;
 pub mod evolution;
 pub mod grounding;
@@ -20,7 +19,7 @@ pub mod registry;
 
 pub use admission::{
     AdmissionError, AdmissionOutcome, ArchitectureAdmissionService, ArchitectureClock,
-    SystemArchitectureClock,
+    ArchitectureDateClock, SystemArchitectureClock, SystemArchitectureDateClock,
 };
 pub use canonical_constraints::{canonical_constraints, canonical_promoted_admitter};
 pub use control_query::{

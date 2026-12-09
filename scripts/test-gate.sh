@@ -1,16 +1,27 @@
 #!/usr/bin/env bash
 # scripts/test-gate.sh
 #
-# The gate. Three things, and nothing else:
+# The gate. Three measured things, and nothing else measured:
 #
 #   1. unit tests        — cargo nextest run --profile gate, over the radius
 #   2. integration tests — cargo nextest run --profile gate, over the radius
 #   3. mutants           — cargo mutants, over the crates the batch can break
 #
+# Alongside the three measurements the script carries the guard that keeps
+# the gate honest about the run itself: the tree witness (what the run left
+# behind). A guard is not a fourth measurement of the code; it is a step whose
+# red stops the gate.
+#
 # There is no CI lane behind this script. It was retired on 2026-11-04 with the
 # rest of the gate apparatus, and what replaced it is the tests themselves plus
 # a human who reads the diff. The three steps above are what "the gate is
 # green" means.
+#
+# And the FEATURE LANE, which is not one of the three and is the answer to a
+# hole: the three steps run with the DEFAULT features of every crate, so the
+# code behind a feature that is not default is not compiled by them and its
+# tests are not run by them. It can break with the gate in green. The lane
+# compiles it and runs its tests with the feature on, and it is in the verdict.
 #
 # THE RADIUS: WHAT THIS RUN MEASURES, AND WHY
 # --------------------------------------------
@@ -69,9 +80,15 @@
 # WORK — the measurement was made and the holes are real, so these crates
 # are waiting for their tests:
 #
-#   cognicode-graph-wasm   102 mutants, 88 survived the measurement
 #   cognicode-macros       155 mutants, 99 survived the measurement
-#   cognicode-ladybug      305 mutants, not measured yet
+#
+# `cognicode-graph-wasm` left this list with the crate itself: it left the
+# workspace in CGH-212.05.01 (it is published from `cognicode-explorer`), and
+# its measured mutants went with it; the counts are in the JOURNAL receipt.
+#
+# `cognicode-ladybug` left this list with the crate itself: it was retired in
+# CGH-212.04.01 (the adapter and its evidence store live in
+# `cognicode-explorer`), and its 305 unmeasured mutants went with it.
 #
 # The counts and the reason are in the JOURNAL receipt, so the exclusion is
 # visible rather than implied.
@@ -337,10 +354,9 @@ fi
 # 2026-11-12 over the workspace: `--lib` then `--tests` ran 9,254 tests for
 # 5,667 distinct ones, and the tests of the binaries only ran in step 2.
 #
-# A half can be empty for a real radius: `cognicode-ladybug` has no
-# integration target and `cognicode-graph-wasm` has no unit test. That half
-# says so in the log and does not fail, because the other half of the same
-# selection holds the tests. Both halves empty is a radius without a test,
+# A half can be empty for a real radius: a crate can have no unit test at all.
+# That half says so in the log and does not fail, because the other half
+# of the same selection holds the tests. Both halves empty is a radius without a test,
 # and that fails.
 
 # A half runs like any step, with one more answer: exit 4 is nextest's
@@ -370,6 +386,88 @@ require_a_test_in_the_radius() {
     overall_rc=1
   fi
 }
+
+# THE FEATURE LANE: THE CODE BEHIND A FEATURE IS NOT BEHIND THE GATE
+# ---------------------------------------------------------------
+# The three steps below run with the DEFAULT features of every crate. The code
+# behind a feature that is not default is behind a `cfg`: those steps do not
+# compile it and do not run its tests, so it can break with the gate in green.
+# Measured over the base `670a774b`, that was about 8900 lines and 217 tests
+# that no step of this gate looked at.
+#
+# The lane closes that hole, and it is a step like the others: it is in the
+# verdict, and a failure in it is a red gate.
+#
+#   1. the compile: `cargo check --workspace --all-features --all-targets`
+#      turns every feature of every crate on and type-checks every target,
+#      tests included. Measured on a warm target on 2026-11-22: 0.55 s when
+#      nothing changed, and it is the cheap step that fails first.
+#
+#   2. the tests: `cargo nextest run --profile gate` over the packages that
+#      declare a feature, with the features of `scripts/feature-lanes.sh`
+#      turned on. The features are NOT `--all-features`: they are the ones the
+#      declaration file names, one by one, so that the file and the run cannot
+#      disagree. Cargo rejects a feature that does not exist, so the run is
+#      the second witness of the declaration and the contract is the first.
+#
+# The lane does NOT follow the radius, and that is deliberate. The radius is
+# the closure of the crates the batch touched, and it works at the level of
+# the crate: the code behind a feature lives in the SAME crate as the code
+# the radius measures, behind a different `cfg`. A radius cannot see that
+# difference, so a lane that followed it would measure the gated code exactly
+# when it is the code that changed least.
+#
+# WHAT THE LANE NEEDS FROM THE MACHINE
+#
+# Nothing native: the lane that used to turn on `cognicode-cli/ladybug` —
+# and with it the LadybugDB native library (`lbug` 0.19, linked against
+# OpenSSL, which on some machines dies with
+# `mold: fatal: library not found: crypto`) — was retired with the adapter
+# in CGH-212.04.01; the evidence store lives in cognicode-explorer now.
+# Every feature the lane turns on (the inventory is owned by
+# `scripts/feature-lanes.sh`) is pure Rust.
+FEATURE_LANE_PACKAGES=""
+FEATURE_LANE_FEATURES=""
+if ! source "${REPO_ROOT}/scripts/feature-lanes.sh"; then
+  printf 'FAIL: scripts/feature-lanes.sh cannot be read: the feature lane has no owner\n' >&2
+  overall_rc=1
+fi
+
+FEATURE_LANE_PKG_ARGS=()
+for pkg in ${FEATURE_LANE_PACKAGES}; do
+  FEATURE_LANE_PKG_ARGS+=(-p "${pkg}")
+done
+
+FEATURE_LANE_FEATURE_ARGS=""
+FEATURE_LANE_FEATURE_COUNT=0
+for entry in ${FEATURE_LANE_FEATURES}; do
+  FEATURE_LANE_PKG="${entry%%:*}"
+  FEATURE_LANE_FEATURE="${entry##*:}"
+  if [ -n "${FEATURE_LANE_FEATURE_ARGS}" ]; then
+    FEATURE_LANE_FEATURE_ARGS="${FEATURE_LANE_FEATURE_ARGS},"
+  fi
+  FEATURE_LANE_FEATURE_ARGS="${FEATURE_LANE_FEATURE_ARGS}${FEATURE_LANE_PKG}/${FEATURE_LANE_FEATURE}"
+  FEATURE_LANE_FEATURE_COUNT=$((FEATURE_LANE_FEATURE_COUNT + 1))
+done
+
+printf '\n=== feature lane ===\n'
+printf 'packages:   %s\n' "${FEATURE_LANE_PACKAGES:-(none)}"
+printf 'features:   %s turned on\n' "${FEATURE_LANE_FEATURE_COUNT}"
+
+# The lane belongs to the test steps, so it runs when the test steps run:
+# `--mutants` still means "the mutation step, and nothing else".
+if $RUN_UNIT || $RUN_INTEGRATION; then
+  run_step "feature check (all features)" cargo check --workspace --all-features --all-targets
+
+  if [ "${#FEATURE_LANE_PKG_ARGS[@]}" -gt 0 ] && [ -n "${FEATURE_LANE_FEATURE_ARGS}" ]; then
+    run_step "tests (features)" cargo nextest run --profile gate "${FEATURE_LANE_PKG_ARGS[@]}" --features "${FEATURE_LANE_FEATURE_ARGS}" --tests --no-tests=fail
+  else
+    printf '\n--- tests (features) ---\n'
+    printf 'FAIL: the feature lane declares neither packages nor features\n'
+    printf '      without a lane, the code behind a feature is not looked at.\n'
+    overall_rc=1
+  fi
+fi
 
 # 1. Unit tests: the `#[cfg(test)]` modules inside the sources of the
 #    libraries and the binaries — one unit, in isolation, no process and no

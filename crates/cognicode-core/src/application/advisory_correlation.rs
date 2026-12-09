@@ -22,6 +22,7 @@ use crate::application::dependency_inventory::{
     DependencyInventoryAnswer, InventoryLimits, InventoryQuery, RevisionAnchor, SourceCoverage,
     answer as inventory,
 };
+use crate::application::ports::extraction::SourceExtraction;
 use crate::domain::advisory_matching::{
     Absence, AdvisoryReason, CRATES_IO, FeedError, FeedLimits, PackageResult, PackageState,
     ParsedFeed, RejectedRecord, Subject, correlate, parse_feed,
@@ -287,7 +288,7 @@ fn unusable(report: FeedReport) -> FeedEvaluation {
     }
 }
 
-fn status_of(error: &FeedError) -> FeedStatus {
+pub(crate) fn status_of(error: &FeedError) -> FeedStatus {
     match error {
         FeedError::TooLarge { .. } => FeedStatus::TooLarge,
         FeedError::Malformed { .. } => FeedStatus::Malformed,
@@ -297,10 +298,20 @@ fn status_of(error: &FeedError) -> FeedStatus {
 }
 
 fn freshness_of(parsed: &ParsedFeed, max_age_days: Option<u32>, now_unix: i64) -> FeedFreshness {
+    freshness_at(parsed.newest_modified_unix(), max_age_days, now_unix)
+}
+
+/// Judges a source dated `newest_unix` against the accepted window. Shared by
+/// every pinned input of this goal so they all age the same way.
+pub(crate) fn freshness_at(
+    newest_unix: Option<i64>,
+    max_age_days: Option<u32>,
+    now_unix: i64,
+) -> FeedFreshness {
     let Some(days) = max_age_days else {
         return FeedFreshness::Unchecked;
     };
-    match parsed.newest_modified_unix() {
+    match newest_unix {
         None => FeedFreshness::Undated,
         Some(newest) if now_unix.saturating_sub(newest) > i64::from(days) * DAY => {
             FeedFreshness::Stale
@@ -492,6 +503,7 @@ pub fn answer(
     query: &AdvisoryQuery,
     inventory_limits: &InventoryLimits,
     feed_limits: &FeedLimits,
+    extraction: &dyn SourceExtraction,
 ) -> Result<AdvisoryAnswer, ScmError> {
     let inventory_query = InventoryQuery {
         revision: query.revision.clone(),
@@ -500,7 +512,14 @@ pub fn answer(
         path: query.path.clone(),
         distribution: None,
     };
-    let packages = inventory(reader, source, &inventory_query, inventory_limits)?;
+    let packages = inventory(
+        reader,
+        source,
+        &inventory_query,
+        inventory_limits,
+        None,
+        extraction,
+    )?;
     Ok(correlate_inventory(
         &packages,
         evaluate_feed(query, feed_limits),

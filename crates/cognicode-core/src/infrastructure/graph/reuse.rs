@@ -73,7 +73,7 @@ use crate::domain::aggregates::call_graph::SymbolId;
 use crate::domain::aggregates::symbol::Symbol;
 use crate::domain::value_objects::pending_reference::ScopeAnswer;
 use crate::domain::value_objects::{
-    CallSite, DependencyType, PendingClass, PendingReference, Receiver,
+    CallSite, DependencyType, EdgeWeight, PendingClass, PendingReference, Receiver,
 };
 use crate::infrastructure::graph::package::{self, GoverningManifests};
 use crate::infrastructure::graph::per_file_graph::GlobalSymbolIndex;
@@ -372,7 +372,11 @@ impl ReuseLedger {
 #[derive(Debug, Default)]
 pub struct Resolution {
     /// The edges the relationships prove.
-    pub edges: Vec<(SymbolId, SymbolId, DependencyType)>,
+    ///
+    /// An edge carries the class the reader gave the call it came from:
+    /// the graph publishes the class, and the resolver is the last place
+    /// that still knows it.
+    pub edges: Vec<(SymbolId, SymbolId, EdgeWeight)>,
     /// The relationships that named no declaration.
     pub unresolved: usize,
     /// The refusals that are holes in what the graph knows: the calls
@@ -432,9 +436,11 @@ pub fn resolve(
 
         match answer {
             Answer::Found(target) => {
-                resolution
-                    .edges
-                    .push((site.source.clone(), target, DependencyType::Calls));
+                resolution.edges.push((
+                    site.source.clone(),
+                    target,
+                    EdgeWeight::new(DependencyType::Calls, site.extraction_context),
+                ));
             }
             Answer::Refused(class) => {
                 resolution.unresolved += 1;

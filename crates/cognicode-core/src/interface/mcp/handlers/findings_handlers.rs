@@ -221,6 +221,7 @@ pub async fn handle_explain_finding(
     let report = run_grounded_finding_flow(
         facts,
         evidence,
+        &crate::infrastructure::ingest::source_extraction::TreeSitterSourceExtraction,
         &workspace,
         snapshot,
         &path,

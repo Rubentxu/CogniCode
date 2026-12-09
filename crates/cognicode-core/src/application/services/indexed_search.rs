@@ -227,7 +227,14 @@ fn now_ns() -> i128 {
     i128::from(epoch_nanos(SystemTime::now()))
 }
 
-fn stamp_of(metadata: &Metadata) -> FileStamp {
+/// The stamp of a file as the file system reports it: its size and when it
+/// last changed.
+///
+/// The stamp is what tells two versions of a file apart without reading
+/// either of them, so the search that binds a cursor to a tree and the
+/// index that decides whether a file is worth reading agree on what a
+/// version of a file is.
+pub(crate) fn stamp_of(metadata: &Metadata) -> FileStamp {
     let modified_ns = metadata
         .modified()
         .map(|time| i128::from(epoch_nanos(time)))

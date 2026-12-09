@@ -104,6 +104,11 @@ async fn run_jsonrpc_session(
     let mut child = command
         .arg("--cwd")
         .arg(cwd)
+        // The `default` surface publishes the goals that answer before the
+        // analysis; `find_usages` is a tool, so the test asks for the
+        // surface that publishes it.
+        .arg("--profile")
+        .arg("full")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

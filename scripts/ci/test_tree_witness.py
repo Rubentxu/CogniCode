@@ -20,6 +20,7 @@ What it pins:
   existed, a modified tracked file and a deleted one are all seen;
 - what was already there before is not residue;
 - the output of the gate's own mutation step is not residue;
+- the frontend build of the gate's own bundle-budget step is not residue;
 - a witness that cannot tell fails closed: no snapshot, an unreadable snapshot
   or a directory that is not a repository is an error, never a clean bill;
 - both entry points run the witness, and neither one lets it be skipped by

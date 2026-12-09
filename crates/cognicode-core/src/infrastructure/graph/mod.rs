@@ -25,21 +25,22 @@
 //! ```
 
 pub mod analytics;
-mod call_graph_projection;
+pub mod call_graph_projection;
 /// Who owns a call, and the scope that answers it: the rule is written once
 /// and the scope is the only thing that differs between the routes.
 mod call_ownership;
 pub mod checkpoint;
-// E37 design D5 — fact-derived generic graph projection, dual-gated (the
-// port consumes evidence-kernel facts and emits multimodal graph types).
-#[cfg(all(feature = "evidence-kernel", feature = "multimodal"))]
+// E37 design D5 — fact-derived generic graph projection, gated on the
+// evidence kernel (the port consumes evidence-kernel facts and emits
+// graph types).
+#[cfg(feature = "evidence-kernel")]
 pub mod generic_graph_projection;
 pub mod graph_cache;
-mod lightweight_index;
-mod on_demand_graph;
+pub mod lightweight_index;
+pub mod on_demand_graph;
 /// What a package declares about the crates it pulls: the manifest is the
 /// only place that says which crate of a path belongs to the project.
-mod package;
+pub mod package;
 /// Why a manifest could not be judged.
 ///
 /// What a package DECLARES stays inside the crate: the judge is not
@@ -54,9 +55,10 @@ pub use package::ManifestHole;
 // `GlobalSymbolIndex` for scope-aware resolution. The public surface
 // is the `GlobalSymbolIndex` type only; the rest of the module stays
 // crate-internal.
-pub(crate) mod pending;
+pub mod pending;
 pub mod per_file_graph;
-mod pet_graph_store;
+pub mod pet_graph_store;
+pub mod project_graph;
 pub mod projection_cache;
 /// What the last build already proved, and what a change invalidates.
 pub mod reuse;
@@ -67,13 +69,14 @@ pub mod snapshot_provider;
 /// The files a graph is built from, decided once: the builder and the
 /// manifest that says whether the graph is still fresh both ask this.
 pub mod source_files;
-mod strategy;
-mod symbol_index;
+pub mod source_inventory;
+pub mod strategy;
+pub mod symbol_index;
 
 #[cfg(feature = "persistence")]
-mod file_manifest;
+pub mod file_manifest;
 #[cfg(feature = "persistence")]
-mod incremental_scanner;
+pub mod incremental_scanner;
 
 #[cfg(test)]
 mod checkpoint_tests;
@@ -86,7 +89,7 @@ pub use call_graph_projection::{
     CallGraphProjection, PetgraphProjectionFactory, project_call_graph,
 };
 pub use checkpoint::{CheckpointId, VersionedGraphCache};
-#[cfg(all(feature = "evidence-kernel", feature = "multimodal"))]
+#[cfg(feature = "evidence-kernel")]
 pub use generic_graph_projection::FactGenericGraphProjection;
 pub use graph_cache::{DEFAULT_RETENTION, GraphCache};
 pub use lightweight_index::{LightweightIndex, SymbolLocation};

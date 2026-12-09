@@ -26,17 +26,30 @@ use std::sync::Arc;
 use crate::application::services::text_index::TextIndexConfig;
 use crate::application::services::text_index_policy::TextIndexPolicy;
 use crate::application::workspace_session::WorkspaceCapabilities;
+use crate::domain::safety::SafetyGate;
 use crate::domain::traits::code_intelligence::CodeIntelligenceProvider;
 use crate::domain::traits::code_verifier::CodeVerifier;
+use crate::domain::value_objects::WorkspaceTrust;
 use crate::infrastructure::complexity::TreeSitterComplexity;
 use crate::infrastructure::graph::GraphCache;
+use crate::infrastructure::graph::analytics::community_detection::LabelPropagationDetection;
+use crate::infrastructure::graph::project_graph::ProjectGraphBuilder;
+use crate::infrastructure::graph::source_inventory::TreeSourceInventory;
 use crate::infrastructure::lsp::providers::composite::{CompositeProvider, TierPolicy};
+use crate::infrastructure::lsp::trust::trust_from_environment;
 use crate::infrastructure::parser::syntax_analysis::TreeSitterSyntaxAnalysis;
+use crate::infrastructure::refactor::{TreeSitterRefactorParser, TreeSitterRefactorStrategies};
 use crate::infrastructure::scip_loader::load_workspace_scip_index;
 use crate::infrastructure::semantic::{SemanticSearchService, SymbolCodeService};
 use crate::infrastructure::verification::RustVerifier;
+use crate::infrastructure::vfs::VirtualFileSystemEditor;
 
 /// The code-intelligence provider of a workspace.
+///
+/// The workspace's trust comes from the environment: a language server runs
+/// the workspace build, so an unconfirmed workspace gets the tree-sitter
+/// answer and says why. The SCIP tier is not a language server — it answers
+/// from an index somebody already produced — so it stays available.
 ///
 /// A workspace that declares a SCIP index bound to it gets the S3 tier, the
 /// one that answers from the index somebody produced. A workspace that
@@ -44,17 +57,27 @@ use crate::infrastructure::verification::RustVerifier;
 /// one the loader refuses keeps it too: a stale or foreign index is
 /// reported and ignored, never answered from.
 pub fn code_intelligence_provider(root: &Path) -> CompositeProvider {
+    code_intelligence_provider_with_trust(root, trust_from_environment())
+}
+
+/// The code-intelligence provider of a workspace, with the trust the caller
+/// states for it.
+pub fn code_intelligence_provider_with_trust(
+    root: &Path,
+    trust: WorkspaceTrust,
+) -> CompositeProvider {
     match load_workspace_scip_index(root) {
         Ok(Some(loaded)) => {
             CompositeProvider::with_scip_index(root, loaded.index, TierPolicy::all())
+                .with_trust(trust)
         }
-        Ok(None) => CompositeProvider::new(root),
+        Ok(None) => CompositeProvider::new(root).with_trust(trust),
         Err(error) => {
             tracing::warn!(
                 %error,
                 "the declared SCIP index is not usable; continuing without the S3 tier"
             );
-            CompositeProvider::new(root)
+            CompositeProvider::new(root).with_trust(trust)
         }
     }
 }
@@ -103,5 +126,43 @@ pub fn default_capabilities(
         symbol_search,
         symbol_source,
         text_index: default_text_index_config(root),
+    }
+}
+
+/// The analysis service a deployment gets when nobody names another one.
+///
+/// The adapters are chosen **here**, in the composition root: the
+/// application layer names no infrastructure, and this is the one place
+/// that says which implementation the product ships. The service's own
+/// `new` asks for this one, so a caller that never composes anything
+/// still gets a service that builds the graph the way the product builds
+/// it — with the one pipeline, and not with a second copy of it.
+impl Default for crate::application::services::analysis_service::AnalysisService {
+    fn default() -> Self {
+        crate::application::services::analysis_service::AnalysisService::with_ports(
+            Arc::new(ProjectGraphBuilder::new()),
+            Arc::new(GraphCache::new()),
+            Arc::new(LabelPropagationDetection),
+        )
+    }
+}
+
+/// The refactor service a deployment gets when nobody names another one.
+///
+/// The adapters are chosen **here**, in the composition root: the
+/// application layer names no infrastructure, and this is the one place
+/// that says which implementation the product ships. The service's own
+/// `new` asks for this one, so a caller that never composes anything
+/// still gets a service that refactors the way the product refactors.
+impl Default for crate::application::services::refactor_service::RefactorService {
+    fn default() -> Self {
+        let safety = Arc::new(SafetyGate::default());
+        crate::application::services::refactor_service::RefactorService::with_ports(
+            Arc::new(TreeSitterRefactorParser),
+            Arc::new(TreeSitterRefactorStrategies::new(safety.clone())),
+            safety,
+            Arc::new(VirtualFileSystemEditor),
+            Arc::new(TreeSourceInventory),
+        )
     }
 }

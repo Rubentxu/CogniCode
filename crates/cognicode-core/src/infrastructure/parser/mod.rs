@@ -1,6 +1,6 @@
 //! Parser module - Tree-sitter based parsing
 
-mod ast_scanner;
+pub mod ast_scanner;
 pub mod constructions;
 pub mod language_config;
 pub mod macro_calls;
@@ -9,14 +9,14 @@ pub mod supertype;
 pub mod syntax_analysis;
 pub mod test_markers;
 pub mod tree;
-mod tree_sitter_parser;
+pub mod tree_sitter_parser;
 pub mod type_ref_walkers;
 
 pub use ansible_handler::interpret_ansible;
 pub use ast_scanner::TreeSitterAstScanner;
 pub use language_config::LanguageConfig;
 pub use terraform_handler::interpret_terraform;
-pub use tree_sitter_parser::{IdentifierOccurrence, TreeSitterParser};
+pub use tree_sitter_parser::{IdentifierOccurrence, TreeSitterParser, TsLanguage};
 
 // `Language` is a domain value object; this is a re-export of the one
 // definition in `domain::value_objects`, not a second enum. The adapters

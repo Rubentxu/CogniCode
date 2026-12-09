@@ -94,7 +94,8 @@ pub struct ArchitectureReadModel {
 /// Canonical kind name for a constraint kind (projected, not derived at runtime).
 fn kind_name(kind: &ArchitectureConstraintKind) -> String {
     match kind {
-        ArchitectureConstraintKind::LayerDependency(_) => "layer_dependency".into(),
+        ArchitectureConstraintKind::LayerDependency(_)
+        | ArchitectureConstraintKind::ScopedLayerDependency(_) => "layer_dependency".into(),
         ArchitectureConstraintKind::ForbiddenDependency(_) => "forbidden_dependency".into(),
         ArchitectureConstraintKind::NamespaceBoundary(_) => "namespace_boundary".into(),
     }
@@ -261,9 +262,7 @@ pub fn wire_canonical_control_query() -> ControlQueryService {
             .result
             .expect("canonical constraint admission must succeed");
     }
-    let registry = ArchitectureRegistry::new()
-        .with_admission(admission)
-        .with_temporary_exceptions(crate::application::architecture::cr06_allowlist::exceptions());
+    let registry = ArchitectureRegistry::new().with_admission(admission);
     ControlQueryService::new(registry)
 }
 

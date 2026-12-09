@@ -7,7 +7,13 @@ use crate::application::services::graph_analytics::GraphAnalyticsService;
 use crate::domain::aggregates::CallGraph;
 use crate::domain::aggregates::call_graph::SymbolId;
 use crate::domain::ports::call_graph_projection::CallGraphProjectionPort;
-use crate::infrastructure::graph::analytics::community_detector::CommunityDetector;
+use crate::domain::ports::community_detection::CommunityDetectionPort;
+
+// The vocabulary of the insights report is the domain's: an edge that
+// crosses a community boundary is the same edge the detection port
+// publishes. It is re-exported here under the name this module always
+// published, so the consumers that already spelled it keep compiling.
+pub use crate::domain::value_objects::SurprisingConnection;
 
 /// A complete graph insights report.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -59,15 +65,6 @@ pub struct CommunitySummary {
     pub cohesion: f64,
 }
 
-/// An edge that crosses community boundaries.
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct SurprisingConnection {
-    pub source: SymbolId,
-    pub target: SymbolId,
-    pub source_community: u32,
-    pub target_community: u32,
-}
-
 /// Generate a complete insights report for a call graph.
 pub struct GraphInsightsService;
 
@@ -89,7 +86,11 @@ impl GraphInsightsService {
     /// The algorithm is total: an empty graph returns a `health_score`
     /// of `100.0` (a vacuum has perfect architecture) and an empty
     /// `suggested_questions` list.
-    pub fn analyze(graph: &CallGraph, projection: &dyn CallGraphProjectionPort) -> InsightsReport {
+    pub fn analyze(
+        graph: &CallGraph,
+        projection: &dyn CallGraphProjectionPort,
+        detection: &dyn CommunityDetectionPort,
+    ) -> InsightsReport {
         // Summary
         let summary = GraphSummary {
             total_symbols: projection.node_count(),
@@ -115,7 +116,7 @@ impl GraphInsightsService {
         let cycle_breakers_top: Vec<_> = cycle_breakers.into_iter().take(10).collect();
 
         // Communities
-        let community_result = CommunityDetector::detect(graph, 100);
+        let community_result = detection.detect(graph, 100);
         let communities = &community_result.communities;
 
         let community_overview = CommunityOverview {
@@ -140,17 +141,9 @@ impl GraphInsightsService {
         };
 
         // Surprising connections
-        let cross = CommunityDetector::surprising_connections(graph, &community_result, 20);
-        let surprising_connections: Vec<SurprisingConnection> = cross
-            .into_iter()
-            .take(20)
-            .map(|(src, dst, sc, dc)| SurprisingConnection {
-                source: src,
-                target: dst,
-                source_community: sc,
-                target_community: dc,
-            })
-            .collect();
+        let cross = detection.surprising_connections(graph, &community_result, 20);
+        let surprising_connections: Vec<SurprisingConnection> =
+            cross.into_iter().take(20).collect();
 
         // Health score: 100 minus four penalty components.
         //   - cycle_penalty: 5 points per cycle, capped at 30.
@@ -250,11 +243,21 @@ mod tests {
         crate::infrastructure::graph::project_call_graph(graph)
     }
 
+    /// The community detection the service asks.
+    ///
+    /// The service reads the communities through the port, and these
+    /// tests wire the real adapter: the questions the report answers
+    /// are about the communities a real graph holds.
+    fn detection()
+    -> crate::infrastructure::graph::analytics::community_detection::LabelPropagationDetection {
+        crate::infrastructure::graph::analytics::community_detection::LabelPropagationDetection
+    }
+
     #[test]
     fn test_empty_graph_insights() {
         let graph = CallGraph::new();
         let projection = projection_of(&graph);
-        let report = GraphInsightsService::analyze(&graph, projection.as_ref());
+        let report = GraphInsightsService::analyze(&graph, projection.as_ref(), &detection());
         assert_eq!(report.summary.total_symbols, 0);
         assert_eq!(report.summary.total_edges, 0);
         assert_eq!(report.summary.total_cycles, 0);
@@ -280,7 +283,7 @@ mod tests {
         let _ = graph.add_dependency(&a, &b, DependencyType::Calls);
 
         let projection = projection_of(&graph);
-        let report = GraphInsightsService::analyze(&graph, projection.as_ref());
+        let report = GraphInsightsService::analyze(&graph, projection.as_ref(), &detection());
         assert_eq!(report.summary.total_symbols, 2);
         assert_eq!(report.summary.total_edges, 1);
         assert_eq!(report.cycle_clusters.len(), 0); // No cycles in a->b
@@ -311,7 +314,7 @@ mod tests {
         let _ = graph.add_dependency(&b, &a, DependencyType::Calls);
 
         let projection = projection_of(&graph);
-        let report = GraphInsightsService::analyze(&graph, projection.as_ref());
+        let report = GraphInsightsService::analyze(&graph, projection.as_ref(), &detection());
         assert!(report.summary.total_cycles > 0);
         assert!(!report.cycle_breakers.is_empty());
         assert!(report.health_score < 100.0);
@@ -343,7 +346,7 @@ mod tests {
             let _ = graph.add_dependency(&ids[i], &ids[next], DependencyType::Calls);
         }
         let projection = projection_of(&graph);
-        let report = GraphInsightsService::analyze(&graph, projection.as_ref());
+        let report = GraphInsightsService::analyze(&graph, projection.as_ref(), &detection());
         assert!(report.health_score >= 0.0 && report.health_score <= 100.0);
     }
 
@@ -364,7 +367,7 @@ mod tests {
         let _ = graph.add_dependency(&b, &a, DependencyType::Calls);
 
         let projection = projection_of(&graph);
-        let report = GraphInsightsService::analyze(&graph, projection.as_ref());
+        let report = GraphInsightsService::analyze(&graph, projection.as_ref(), &detection());
         // At least one question should be non-empty and not a placeholder.
         assert!(!report.suggested_questions.is_empty());
         for q in &report.suggested_questions {

@@ -272,8 +272,8 @@ impl IndexResult {
 /// tipado (`Index`, `Graph`, `Navigate`) permiten dispatch
 /// `--format text|json`; `Other` cubre los sub-comandos no migrados
 /// aún (Doctor, FindUsages, Capabilities, ExportAssurance, Refactor,
-/// Evidence, DocsIngest, IssuesIngest, Analyze) que ya emitieron su
-/// output internamente vía `println!` y no necesitan presenter.
+/// Analyze) que ya emitieron su output internamente vía `println!`
+/// y no necesitan presenter.
 #[derive(Debug)]
 pub enum CommandOutput {
     /// `cogh index <subcommand>` — ver `IndexResult` para variantes.
@@ -666,6 +666,37 @@ pub enum GraphResult {
         coverage: cognicode_core::interface::coverage::CoverageInfo,
         elapsed_ms: u128,
     },
+    /// `cognicode graph query --question "..." <path>`
+    ///
+    /// The traversal the question walked, and what it was cut by.
+    ///
+    /// The nodes and the edges are the owner's: the CLI asked the same
+    /// application use case the MCP asks, so both publish the same
+    /// traversal for the same graph.
+    GraphQuery {
+        question: String,
+        max_depth: usize,
+        budget: usize,
+        nodes: Vec<cognicode_core::application::services::graph_query::GraphQueryNode>,
+        edges: Vec<cognicode_core::application::services::graph_query::GraphQueryEdge>,
+        /// Whether something the walk could reach was left out.
+        truncated: bool,
+        /// Why: `budget` when the answer reached the budget, `max_depth`
+        /// when the walk reached the depth it was given.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        truncation_reason: Option<String>,
+        /// Whether the budget cut the answer and a next page exists.
+        ///
+        /// The CLI publishes no cursor — the cursor is anchored to a
+        /// workspace and to a revision, and that is the MCP surface's
+        /// business — but the traversal is prefix-stable: a bigger budget
+        /// continues exactly where this answer stopped, so the reader can
+        /// resume it here.
+        has_more: bool,
+        /// How many elements (nodes plus edges) the answer holds.
+        budget_used: usize,
+        elapsed_ms: u128,
+    },
 }
 
 impl GraphResult {
@@ -842,6 +873,8 @@ pub enum NavigateResult {
         column: u32,
         workspace: String,
         location: Option<DefinitionLocation>,
+        /// Why the language server was not used, when it was not.
+        note: Option<String>,
     },
     /// `cognicode navigate hover <file>:<line>:<col>`.
     /// `info: Some` cuando el LSP devolvió `HoverInfo`; `None` cuando
@@ -854,6 +887,8 @@ pub enum NavigateResult {
         column: u32,
         workspace: String,
         info: Option<HoverResult>,
+        /// Why the language server was not used, when it was not.
+        note: Option<String>,
     },
     /// `cognicode navigate references <file>:<line>:<col>`.
     /// Vec vacía ⇒ "No references found for {file}:{line}"; no
@@ -866,6 +901,8 @@ pub enum NavigateResult {
         workspace: String,
         include_declaration: bool,
         references: Vec<ReferenceEntry>,
+        /// Why the language server was not used, when it was not.
+        note: Option<String>,
     },
 }
 

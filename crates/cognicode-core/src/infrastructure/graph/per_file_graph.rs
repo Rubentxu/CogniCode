@@ -6,12 +6,17 @@
 
 use crate::application::ingest::types::SemanticOutcome;
 use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
+use crate::domain::services::ExtractionContext;
+
+pub use crate::domain::graph_report::{
+    BuildReport, BuildStatus, ManifestHole, SkipReason, SkippedFile, classify_io_error,
+    classify_parse_error,
+};
 use crate::domain::value_objects::file_time::epoch_seconds;
 use crate::domain::value_objects::{
-    DependencyType, PendingClass, PendingReference, Receiver, RejectedRelation, TargetResolution,
-    WalkDecision,
+    DependencyType, EdgeWeight, PendingClass, PendingReference, Receiver, RejectedRelation,
+    TargetResolution, WalkDecision,
 };
-use crate::infrastructure::graph::ManifestHole;
 use crate::infrastructure::graph::call_ownership::{
     CallJudgment, ScopeVerdict, call_is_owned, judge_call_within_file, resolve_within_file,
 };
@@ -55,14 +60,20 @@ use std::sync::{Arc, Mutex, RwLock};
 // "preserve identity and ambiguity" requirement from F2.W5.
 // =============================================================================
 
-/// Result of building a single file's call graph. The cross-file edge
-/// buffer holds `(source_id, target_id, kind)` triples whose `SymbolId`
-/// endpoints are not yet in `graph`; they must be reconciled into the
-/// project-level merged graph after every file's symbols are in place.
+/// A relation whose far end lives in another file.
+///
+/// The cross-file buffer holds `(source_id, target_id, weight)` triples
+/// whose `SymbolId` endpoints are not yet in `graph`; they must be
+/// reconciled into the project-level merged graph after every file's
+/// symbols are in place.
+///
+/// The relation carries the class the reader gave it, like every other
+/// relation that travels: the merged graph publishes the class of the
+/// edges it holds.
 pub type CrossFileEdge = (
     crate::domain::aggregates::call_graph::SymbolId,
     crate::domain::aggregates::call_graph::SymbolId,
-    DependencyType,
+    EdgeWeight,
 );
 
 /// Result of building a single file's call graph.
@@ -798,8 +809,10 @@ impl PerFileGraphCache {
             // to the merged graph afterwards: the merged graph is the one
             // that decides whether it takes them, and a relation it
             // refuses is named instead of lost.
-            let mut file_relations: Vec<(SymbolId, SymbolId, DependencyType)> = Vec::new();
-            for (source_id, target_id, dep_type) in graph.all_dependencies() {
+            let mut file_relations: Vec<(SymbolId, SymbolId, EdgeWeight)> = Vec::new();
+            for (source_id, target_id, dep_type, provenance, confidence) in
+                graph.all_dependencies_with_metadata()
+            {
                 let source_symbol = graph.get_symbol(source_id);
                 let target_symbol = graph.get_symbol(target_id);
 
@@ -810,11 +823,29 @@ impl PerFileGraphCache {
                     let new_target_id = crate::domain::aggregates::call_graph::SymbolId::new(
                         tgt.fully_qualified_name(),
                     );
-                    file_relations.push((new_source_id, new_target_id, *dep_type));
+                    // The class the file's graph gave the edge travels with
+                    // it: the merged graph publishes the class, and a
+                    // relation the reader only recognised must not arrive
+                    // there as one read out of code.
+                    file_relations.push((
+                        new_source_id,
+                        new_target_id,
+                        EdgeWeight::new(
+                            *dep_type,
+                            ExtractionContext::from_provenance(provenance, confidence),
+                        ),
+                    ));
                 }
             }
             rejected.extend(crate::domain::services::attach_relations(
-                |source, target, kind| merged.add_dependency(source, target, kind),
+                |source, target, weight| {
+                    merged.add_dependency_with_provenance(
+                        source,
+                        target,
+                        weight.kind,
+                        weight.context,
+                    )
+                },
                 file_relations,
             ));
 
@@ -834,10 +865,12 @@ impl PerFileGraphCache {
         // A relation it refuses is a hole in the graph, and the hole is
         // named: a relation nobody names is a relation the graph does
         // not have.
-        let cross_file_relations: Vec<(SymbolId, SymbolId, DependencyType)> =
+        let cross_file_relations: Vec<(SymbolId, SymbolId, EdgeWeight)> =
             pending_cross_file_edges.into_iter().collect();
         rejected.extend(crate::domain::services::attach_relations(
-            |source, target, kind| merged.add_dependency(source, target, kind),
+            |source, target, weight| {
+                merged.add_dependency_with_provenance(source, target, weight.kind, weight.context)
+            },
             cross_file_relations,
         ));
 
@@ -851,11 +884,10 @@ impl PerFileGraphCache {
             &global_index,
         );
         rejected.extend(crate::domain::services::attach_relations(
-            |source, target, kind| merged.add_dependency(source, target, kind),
-            resolution
-                .proven
-                .iter()
-                .map(|(source_id, target_id, kind)| (source_id.clone(), target_id.clone(), *kind)),
+            |source, target, weight| {
+                merged.add_dependency_with_provenance(source, target, weight.kind, weight.context)
+            },
+            resolution.proven.iter().cloned(),
         ));
 
         // The manifests that could not be judged are holes of this
@@ -1179,8 +1211,14 @@ impl PerFileGraphCache {
                     if graph.get_symbol(&callee_id).is_some() {
                         // The caller and the callee are symbols of this
                         // file, and they are in the graph.
-                        let attached =
-                            graph.add_dependency(&site.source, &callee_id, DependencyType::Calls);
+                        // The class the reader gave the call travels with
+                        // the edge: the graph publishes it.
+                        let attached = graph.add_dependency_with_provenance(
+                            &site.source,
+                            &callee_id,
+                            DependencyType::Calls,
+                            site.extraction_context,
+                        );
                         debug_assert!(
                             attached.is_ok(),
                             "the file graph holds both ends of the edge: {attached:?}"
@@ -1191,7 +1229,7 @@ impl PerFileGraphCache {
                         cross_file_edges.push((
                             site.source.clone(),
                             callee_id,
-                            DependencyType::Calls,
+                            EdgeWeight::new(DependencyType::Calls, site.extraction_context),
                         ));
                     }
                 }
@@ -1253,17 +1291,24 @@ impl PerFileGraphCache {
                     Ok(parent_id) if parent_id == source_id => {}
                     Ok(parent_id) => {
                         if graph.get_symbol(&parent_id).is_some() {
-                            let attached = graph.add_dependency(
+                            // A parent the file names is a relation read
+                            // out of the code.
+                            let attached = graph.add_dependency_with_provenance(
                                 &source_id,
                                 &parent_id,
                                 DependencyType::Inherits,
+                                ExtractionContext::DirectExtraction,
                             );
                             debug_assert!(
                                 attached.is_ok(),
                                 "the file graph holds both ends of the edge: {attached:?}"
                             );
                         } else {
-                            cross_file_edges.push((source_id, parent_id, DependencyType::Inherits));
+                            cross_file_edges.push((
+                                source_id,
+                                parent_id,
+                                EdgeWeight::direct(DependencyType::Inherits),
+                            ));
                         }
                     }
                     Err(PendingClass::Ambiguous { candidates }) => pending.push(PendingReference {
@@ -1365,102 +1410,6 @@ pub(crate) fn content_hash_64(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x100_0000_01b3); // FNV prime
     }
     hash
-}
-
-/// Why a file was skipped when building a graph.
-///
-/// Distinguishing these reasons lets callers (CLI/MCP) surface an
-/// actionable message instead of "the file disappeared". Adding a new
-/// reason is non-breaking: existing consumers pattern-match the
-/// variants they care about and a default arm treats anything new as
-/// `Other`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SkipReason {
-    /// `std::fs::read_to_string` failed (permission denied, broken
-    /// symlink, file vanished between walk and read, …).
-    Read(String),
-    /// The file was read but the parser (tree-sitter) could not extract
-    /// any symbols or relationships from it.
-    Parse(String),
-    /// The file extension is not in the supported set (rs|py|js|ts).
-    UnsupportedExtension(String),
-    /// A symlink, which the walk declines to follow so that it cannot
-    /// leave the root the caller named.
-    ///
-    /// This is a skip and not a silent omission because the caller
-    /// needs to know the coverage is partial: a project that
-    /// symlinks its sources in from elsewhere is **not** fully
-    /// described by the graph it gets back, and reporting `Complete`
-    /// here would be the same class of lie as indexing the target and
-    /// recording the link's path as if it were the target's.
-    Symlink { target: String },
-    /// The traversal failed on this path: a directory the walk could
-    /// not read, an entry it could not measure.
-    ///
-    /// This is not a file that was left out on purpose. It is an error
-    /// of the walk, and it leaves a hole in the coverage: whatever was
-    /// behind that path is not in the graph, and the caller has to be
-    /// able to say so. A walk that fails silently reports `Complete`
-    /// over a tree it never saw.
-    Walk(String),
-    /// The search that was reading the tree ran out of budget.
-    ///
-    /// The file was not left out because it could not be read: it was
-    /// not reached, because the answer had to arrive. The text says how
-    /// far the search got and which bound stopped it, so that a
-    /// consumer knows the answer is about a part of the tree.
-    Budget(String),
-    /// The manifest of a package could not be judged: it could not be
-    /// read, or its text is not a manifest.
-    ///
-    /// A manifest that says nothing and a manifest that could not be read
-    /// answer the same thing —no crate from outside the project— and they
-    /// are not the same answer. The second one leaves a hole in the
-    /// coverage: the judgment of the crate-path rule did not run for that
-    /// package, so the call written through a crate the package pulls was
-    /// not judged and the edge it may hold stays in the graph. A build
-    /// that cannot say that reports `Complete` over an answer it does not
-    /// have.
-    Manifest {
-        /// The package whose manifest could not be judged.
-        package: String,
-        /// What happened to the manifest.
-        hole: ManifestHole,
-    },
-    /// Any other I/O error not covered above.
-    Other(String),
-}
-
-impl SkipReason {
-    /// The KIND of the skip, as the wire publishes it.
-    ///
-    /// The word is the vocabulary of the consumer: it says what KIND of
-    /// hole this is, without the consumer having to read the prose of the
-    /// message to find out. It lives here, next to the variants it names,
-    /// because a second copy of this list is a second answer waiting to
-    /// drift from the first —and the drift would land in the published
-    /// coverage, which is the one place a consumer looks to know what the
-    /// product did not read.
-    pub fn kind(&self) -> &'static str {
-        match self {
-            SkipReason::Read(_) => "read",
-            SkipReason::Parse(_) => "parse",
-            SkipReason::UnsupportedExtension(_) => "unsupported_extension",
-            SkipReason::Symlink { .. } => "symlink",
-            SkipReason::Walk(_) => "walk",
-            SkipReason::Budget(_) => "budget",
-            SkipReason::Manifest { .. } => "manifest",
-            SkipReason::Other(_) => "other",
-        }
-    }
-}
-
-/// A single file that the per-file strategy could not include in the
-/// merged graph, together with the reason it was skipped.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SkippedFile {
-    pub path: String,
-    pub reason: SkipReason,
 }
 
 /// Extensiones de lenguajes que el producto reconoce como relevantes
@@ -1787,75 +1736,6 @@ pub fn classify_walk_path(path: &Path) -> WalkClassification {
     classify_walk_extension(path.extension().and_then(|e| e.to_str()))
 }
 
-/// Overall status of a `merge_with_report` operation.
-///
-/// Three coverages live here and they are not the same thing: the files
-/// the walk could not process, the references it could not tie to a
-/// declaration, and the relations the graph could not attach. A
-/// "Complete" result means all of them are whole: every input file was
-/// processed, every relation the build stated is a relation the graph
-/// carries, and every reference the build read was tied to a declaration.
-///
-/// A reference that names something outside the project — a call to a
-/// function of another crate, a module of Ansible — is not a hole in what
-/// the project knows: the project has no way to see it, so it cannot be
-/// tied, and its absence is not measured here.
-///
-/// A reference that names a declaration the project DOES hold, and cannot
-/// tell apart from another declaration of the same name, is a hole: it is
-/// published with its origin and its motive —how many candidates the name
-/// has— and a build that has one is `Partial`. A "Partial" result carries
-/// the list of what is missing, so the caller can say it instead of
-/// concluding "no findings". There is intentionally no "Failed" state at
-/// this layer: if the strategy cannot start (e.g. the project directory
-/// does not exist), the surrounding method returns `Err` and never reaches
-/// `merge_with_report`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum BuildStatus {
-    /// Every file was processed, every relation the build stated is a
-    /// relation the graph carries, and every reference the build read was
-    /// tied to a declaration — except the calls that name what lives
-    /// outside the project, which the graph cannot see and does not
-    /// measure.
-    ///
-    /// A name the project DOES declare, and cannot tell apart from
-    /// another declaration of the same name, is tied to none of them:
-    /// that call is a hole in what the graph knows, it is published as a
-    /// pending reference with the number of candidates, and a build that
-    /// has one is `Partial`. The clause that says "every reference was
-    /// tied" was false before that was measured: a call to a name the
-    /// project declares three times was tied to none of them, and the
-    /// build said it was complete.
-    Complete,
-    /// Something is missing: a file the walk could not process, a
-    /// reference that names something inside the project and could not be
-    /// tied to a declaration, or a relation the repository refused.
-    Partial {
-        /// The files the walk could not process, with the reason.
-        skipped: Vec<SkippedFile>,
-        /// The references that could not be tied to a declaration, with
-        /// their origin and the class that says why.
-        pending: Vec<PendingReference>,
-        /// The relations the repository refused, with the reason it gave.
-        ///
-        /// A relation that was refused is not a relation of the graph.
-        /// Naming it is what keeps the graph and the report in agreement:
-        /// a graph that silently loses an edge reads as a graph that has
-        /// none.
-        rejected: Vec<RejectedRelation>,
-    },
-}
-
-/// The result of `PerFileGraphCache::merge_with_report`.
-///
-/// Carries both the resulting `CallGraph` and a [`BuildStatus`] so the
-/// caller can decide how to present partial coverage.
-#[derive(Clone, Debug)]
-pub struct BuildReport {
-    pub graph: CallGraph,
-    pub status: BuildStatus,
-}
-
 /// The package a manifest belongs to, as the coverage names it.
 ///
 /// The package is the directory that holds the manifest, said relative to
@@ -1876,41 +1756,6 @@ fn package_of(manifest: &Path, project_dir: Option<&str>) -> String {
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| directory.to_string_lossy().into_owned()),
         Err(_) => directory.to_string_lossy().into_owned(),
-    }
-}
-
-/// Maps a `std::io::Error` to a [`SkipReason`].
-///
-/// A file whose reader failed is a parse hole, and it says so.
-///
-/// The rule lives next to the io one so that every path that drops a file
-/// classifies it the same way: two rules for the same thing drift, and the
-/// drift shows up as a graph that says it read files it never read.
-pub fn classify_parse_error(e: &crate::domain::traits::ParseError) -> SkipReason {
-    SkipReason::Parse(e.to_string())
-}
-
-/// - `PermissionDenied` and `NotFound` (file vanished mid-walk) are
-///   classified as `Read`.
-/// - `InvalidData` and `InvalidInput` (with a "Syntax errors" or
-///   "Unsupported file type" message) are classified as `Parse`.
-/// - Any other error keeps the OS-provided message under `Other`.
-pub fn classify_io_error(e: &std::io::Error) -> SkipReason {
-    use std::io::ErrorKind;
-    match e.kind() {
-        ErrorKind::PermissionDenied | ErrorKind::NotFound => SkipReason::Read(e.to_string()),
-        ErrorKind::InvalidData => SkipReason::Parse(e.to_string()),
-        ErrorKind::InvalidInput => {
-            // TreeSitterParser::new failure is reported as
-            // `Error::other`, but unsupported file types come through
-            // `InvalidInput` from the `Language::from_extension` arm.
-            if e.to_string().contains("Unsupported file type") {
-                SkipReason::UnsupportedExtension(e.to_string())
-            } else {
-                SkipReason::Parse(e.to_string())
-            }
-        }
-        _ => SkipReason::Other(e.to_string()),
     }
 }
 

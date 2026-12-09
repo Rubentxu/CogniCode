@@ -2,11 +2,12 @@
 //! design D5).
 //!
 //! Runs `git -C <repo_root> diff --name-status --find-renames=50%
-//! <before> <after>` via [`std::process::Command`] with a FIXED argv
-//! (`.arg()` composition — no shell, no string interpolation; both
-//! revisions arrive as opaque caller strings passed as separate
-//! arguments). `R<nnn>\t<old>\t<new>` rows parse into [`FileRename`]s
-//! with `similarity = nnn / 100`.
+//! --end-of-options <before> <after>` through the ONE hardened
+//! constructor ([`super::git_command::GitCommand`]): no shell, no
+//! string interpolation, and both revisions behind `--end-of-options`
+//! so a revision that begins with `-` is DATA and never an option.
+//! `R<nnn>\t<old>\t<new>` rows parse into [`FileRename`]s with
+//! `similarity = nnn / 100`.
 //!
 //! Fail-closed (threat matrix rows "Shell/subprocess" and "Git repository
 //! selection" + spec "Version control unavailable degrades safely"): ANY
@@ -17,8 +18,8 @@
 //! parse, design D5 rationale).
 
 use std::path::Path;
-use std::process::Command;
 
+use super::git_command::GitCommand;
 use crate::domain::evidence_kernel::ports::{FileRename, RenameEvidencePort};
 
 /// Rename similarity git must reach before it reports a rename.
@@ -61,18 +62,15 @@ impl GitRenameEvidenceAdapter {
     /// directory / unborn or unknown revision (non-zero exit), non-UTF-8
     /// output, malformed rows (strict parse → whole-result discard).
     fn run(&self, repo_root: &Path, before_rev: &str, after_rev: &str) -> Vec<FileRename> {
-        // Fixed argv via `.arg()` composition (threat matrix
-        // "Shell/subprocess"): no shell, no string interpolation; the revs
-        // are opaque caller strings passed as separate arguments.
-        let output = Command::new(&self.git_program)
-            .arg("-C")
-            .arg(repo_root)
-            .arg("diff")
-            .arg("--name-status")
-            .arg(FIND_RENAMES)
-            .arg(before_rev)
-            .arg(after_rev)
-            .output();
+        // The ONE hardened constructor: no shell, no string
+        // interpolation, and the revisions behind `--end-of-options` so
+        // they are DATA even when they begin with a dash.
+        let output = GitCommand::with_program(self.git_program.clone())
+            .in_repo(repo_root)
+            .output_with_operands(
+                &["diff", "--name-status", FIND_RENAMES],
+                &[before_rev, after_rev],
+            );
 
         let output = match output {
             Ok(output) => output,
@@ -235,6 +233,7 @@ fn path_field<'a>(fields: &mut std::str::Split<'a, char>) -> Option<&'a str> {
 mod tests {
     use std::fs;
     use std::path::Path;
+    use std::process::Command;
 
     use tempfile::TempDir;
 

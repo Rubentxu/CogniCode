@@ -28,6 +28,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use super::adaptive::{Adaptive, AdaptiveReport, PoolItem, gather};
+use super::declaration_memo::MemoDeclarations;
 use super::detail::{Representation, represent};
 use super::expansion::ExpansionStatus;
 use super::measure::{MeasureKind, Measured, TokenMeasure};
@@ -42,6 +43,13 @@ use crate::domain::value_objects::published_line;
 
 /// The most omissions a pack lists by name; the rest are counted.
 pub const OMISSIONS_LISTED: usize = 20;
+
+/// The name of the snapshot the items of the pack itself are read from.
+///
+/// The pack is computed over the snapshot of the head, so its items say so.
+/// An item that comes from the base snapshot of a change names that
+/// revision instead, and the two are never the same item.
+pub const HEAD_SNAPSHOT: &str = "head";
 
 /// How many characters of a declaration header a pack keeps.
 const HEADER_LIMIT: usize = 240;
@@ -137,6 +145,12 @@ pub struct PackItem {
     /// Why the item is where it is: present when the selection is adaptive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection: Option<ItemSelection>,
+    /// The snapshot the item was read from: `head` for the items of the
+    /// snapshot the pack was built over, and `base:<revision>` for an item
+    /// that comes from the base snapshot of a change. The name is what
+    /// keeps a consumer of a deleted symbol from being read as a symbol of
+    /// the head.
+    pub snapshot: String,
 }
 
 /// Why an item of an adaptive pack is where it is.
@@ -230,6 +244,16 @@ pub struct ContextPack {
     pub rendered: String,
 }
 
+/// The files a pack reads while it is built.
+///
+/// A pack reads every file it shows once: the cache keeps the bytes it read
+/// and the reason a file could not be read, so the second item of the same
+/// file costs nothing.
+#[derive(Debug, Default)]
+pub struct SourceCache {
+    files: HashMap<String, Result<String, String>>,
+}
+
 /// The one operation that builds a pack.
 pub struct ContextPackService<'a> {
     /// The frozen snapshot every read is checked against.
@@ -258,11 +282,21 @@ impl ContextPackService<'_> {
     /// Builds the pack of `request`.
     pub fn build(&self, request: &PackRequest) -> Result<ContextPack, ContextPackError> {
         let offset = self.offset_of(request.continuation.as_deref())?;
-        let selection = match &request.adaptive {
-            Some(adaptive) => self.adaptive_selection(&request.selection, adaptive),
-            None => self.selection(&request.selection),
+        // Costing and rendering read the same declarations: parse each once.
+        let memo = MemoDeclarations::new(self.declarations);
+        let once = ContextPackService {
+            declarations: &memo,
+            snapshot: self.snapshot,
+            relevance: self.relevance,
+            sources: self.sources,
+            measure: self.measure,
+            token_scope: self.token_scope,
         };
-        Ok(self.pack_of(&selection, offset, request.max_tokens))
+        let selection = match &request.adaptive {
+            Some(adaptive) => once.adaptive_selection(&request.selection, adaptive),
+            None => once.selection(&request.selection),
+        };
+        Ok(once.pack_of(&selection, offset, request.max_tokens))
     }
 
     /// The selection of `request` under the policy of `adaptive`.
@@ -585,6 +619,32 @@ impl ContextPackService<'_> {
         Ok(position)
     }
 
+    /// The evidence of one candidate over the frozen snapshot, shown at
+    /// `detail`.
+    ///
+    /// The same evidence a pack delivers, for one candidate: its identity,
+    /// the lines of its declaration, the digest of the file it was read
+    /// from and the representation the detail asks for. The files are read
+    /// through `cache`, so a file is read once however many items it holds.
+    pub fn item_at(
+        &self,
+        candidate: &Candidate,
+        detail: Detail,
+        focus: &[String],
+        cache: &mut SourceCache,
+    ) -> Result<PackItem, Omission> {
+        self.evidence(
+            candidate,
+            &mut cache.files,
+            Some(Shown {
+                planned: detail,
+                level: detail,
+                focus,
+                trace: None,
+            }),
+        )
+    }
+
     /// The evidence of a candidate, or the reason it is refused.
     ///
     /// The bytes of the file are read once per pack and checked against the
@@ -668,6 +728,7 @@ impl ContextPackService<'_> {
             score: candidate.score,
             representation,
             selection: shown.and_then(|shown| shown.trace.cloned()),
+            snapshot: HEAD_SNAPSHOT.to_string(),
         })
     }
 
@@ -722,7 +783,7 @@ fn push_planned(
 }
 
 /// A header on one line, bounded.
-fn one_line(header: &str) -> String {
+pub(crate) fn one_line(header: &str) -> String {
     let joined = header.split_whitespace().collect::<Vec<_>>().join(" ");
     if joined.chars().count() <= HEADER_LIMIT {
         return joined;

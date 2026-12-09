@@ -43,6 +43,15 @@ pub enum LspProcessError {
     #[error("Server not found for language: {0}")]
     ServerNotFound(String),
 
+    /// The workspace was not confirmed, so no server was started.
+    ///
+    /// The message is the refusal the workspace trust value owns
+    /// ([`crate::domain::value_objects::WorkspaceTrust::REFUSAL`]): the
+    /// process manager reports it and the answer carries it, and both say
+    /// the same words.
+    #[error("{0}")]
+    WorkspaceNotTrusted(&'static str),
+
     #[error("Communication error: {0}")]
     CommunicationError(String),
 

@@ -1,0 +1,122 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "registry.example.test/team/app",
+  "documentNamespace": "https://sbom.example.test/spdxdocs/team-app-0.3.0-00000000-0000-4000-8000-000000000003",
+  "creationInfo": {
+    "created": "2024-01-01T00:00:00Z",
+    "creators": [
+      "Organization: Example",
+      "Tool: image-scanner-1.0.0"
+    ]
+  },
+  "documentDescribes": [
+    "SPDXRef-Image"
+  ],
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-Image",
+      "name": "registry.example.test/team/app",
+      "versionInfo": "0.3.0",
+      "primaryPackagePurpose": "CONTAINER",
+      "downloadLocation": "NOASSERTION",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-deb-libc6",
+      "name": "libc6",
+      "versionInfo": "2.36-9",
+      "downloadLocation": "NOASSERTION",
+      "licenseDeclared": "LGPL-2.1-or-later",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-smallvec",
+      "name": "smallvec",
+      "versionInfo": "1.16.5",
+      "downloadLocation": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "149309498a5f7334b12ddae0cad8aba81ce785fe91755068867e017cf98fee46"
+        }
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:cargo/smallvec@1.16.5"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-bitflags",
+      "name": "bitflags",
+      "versionInfo": "2.13.2",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:cargo/bitflags@2.13.2"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-itoa",
+      "name": "itoa",
+      "versionInfo": "1.0.19",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:example:itoa:1.0.19:*:*:*:*:*:*:*"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-bitflags",
+      "name": "bitflags",
+      "versionInfo": "1.3.2",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:cargo/bitflags@1.3.2"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Image"
+    },
+    {
+      "spdxElementId": "SPDXRef-Image",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Package-smallvec"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-smallvec",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-missing"
+    }
+  ]
+}

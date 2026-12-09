@@ -8,18 +8,32 @@ use crate::domain::aggregates::Symbol;
 use crate::domain::aggregates::call_graph::CallGraph;
 use crate::domain::aggregates::call_graph::SymbolId;
 use crate::domain::aggregates::refactor::{Refactor, RefactorKind, RefactorParameters, TextEdit};
+use crate::domain::ports::refactor::{RefactorParser, RefactorStrategies, SourceEditor};
+use crate::domain::ports::source_inventory::SourceInventoryPort;
+use crate::domain::safety::{OperationType, SafetyOperation, SafetyValidator};
 use crate::domain::traits::TextEdit as VfsTextEdit;
-use crate::domain::value_objects::{Language, Location, SourceRange};
-use crate::infrastructure::parser::{IdentifierOccurrence, TreeSitterParser};
-use crate::infrastructure::safety::{OperationType, SafetyGate, SafetyOperation};
-use crate::infrastructure::vfs::VirtualFileSystem;
-use lsp_types::Url;
+use crate::domain::value_objects::{IdentifierOccurrence, Language, Location, SourceRange};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Service for refactoring operations
+///
+/// The service composes use-cases: it decides what a refactor would do
+/// and publishes the answer. It does not read a file, does not know
+/// which grammar says what a statement is, and does not hold a
+/// filesystem — those are the collaborators it is handed, and the
+/// composition root is the one that names them.
 pub struct RefactorService {
-    safety_gate: SafetyGate,
+    /// The capability that reads a file and says what it declares.
+    parser: Arc<dyn RefactorParser>,
+    /// The capability that says what a refactor would do to a file.
+    strategies: Arc<dyn RefactorStrategies>,
+    /// The policy that says whether an operation may run.
+    safety: Arc<dyn SafetyValidator>,
+    /// The capability that applies an edit to a copy of a file.
+    editor: Arc<dyn SourceEditor>,
+    /// The capability that lists the source files of a tree.
+    inventory: Arc<dyn SourceInventoryPort>,
 }
 
 /// El grafo con el que el refactor mide su impacto, y la base que el
@@ -93,16 +107,37 @@ fn transitive_dependents(graph: &CallGraph, id: &SymbolId) -> Vec<SymbolId> {
 }
 
 impl RefactorService {
-    /// Creates a new RefactorService with default safety gate
+    /// Creates a new RefactorService with the product's own collaborators.
+    ///
+    /// The adapters are chosen by the composition root
+    /// ([`interface::composition`](crate::interface::composition)), which
+    /// is the one place that says which implementation the product
+    /// ships. This constructor asks for the product's own ones, so a
+    /// caller that composes nothing still gets a service that refactors
+    /// the way the product refactors.
     pub fn new() -> Self {
-        Self {
-            safety_gate: SafetyGate::new(),
-        }
+        Self::default()
     }
 
-    /// Creates a new RefactorService with a custom safety gate
-    pub fn with_safety_gate(safety_gate: SafetyGate) -> Self {
-        Self { safety_gate }
+    /// A service with the given collaborators.
+    ///
+    /// The composition root is the caller: it is the one place that says
+    /// which implementation the product ships, and this is the door that
+    /// lets it say it without the application layer naming an adapter.
+    pub fn with_ports(
+        parser: Arc<dyn RefactorParser>,
+        strategies: Arc<dyn RefactorStrategies>,
+        safety: Arc<dyn SafetyValidator>,
+        editor: Arc<dyn SourceEditor>,
+        inventory: Arc<dyn SourceInventoryPort>,
+    ) -> Self {
+        Self {
+            parser,
+            strategies,
+            safety,
+            editor,
+            inventory,
+        }
     }
 
     /// Renames a symbol across the codebase
@@ -149,7 +184,7 @@ impl RefactorService {
             .with_location(command.file_path.clone())
             .with_files_affected(1 + impacted_count / 5); // Estimate based on impact
 
-        let safety_result = self.safety_gate.validate(&safety_op);
+        let safety_result = self.safety.validate(&safety_op);
 
         // Check if validation passed
         if !safety_result.is_safe {
@@ -260,7 +295,7 @@ impl RefactorService {
         .with_location(command.file_path.clone())
         .with_files_affected(1 + impacted_count / 5); // Estimate based on impact
 
-        let safety_result = self.safety_gate.validate(&safety_op);
+        let safety_result = self.safety.validate(&safety_op);
 
         // Check if validation passed
         if !safety_result.is_safe {
@@ -352,7 +387,7 @@ impl RefactorService {
             .with_location(command.source_path.clone())
             .with_files_affected(1 + impacted_count / 5);
 
-        let safety_result = self.safety_gate.validate(&safety_op);
+        let safety_result = self.safety.validate(&safety_op);
 
         // Check if validation passed
         if !safety_result.is_safe {
@@ -409,8 +444,6 @@ impl RefactorService {
     /// 4. Returns a preview of the changes
     pub fn extract_symbol(&self, file_path: &str, new_name: &str) -> AppResult<RefactorPreviewDto> {
         use crate::domain::aggregates::RefactorKind;
-        use crate::infrastructure::refactor::ExtractStrategy;
-        use std::sync::Arc;
 
         // Find the symbol
         let symbol = self.find_symbol(new_name, file_path)?;
@@ -420,12 +453,6 @@ impl RefactorService {
             Language::from_extension(Path::new(file_path).extension()).ok_or_else(|| {
                 AppError::InvalidParameter(format!("Unsupported file type: {}", file_path))
             })?;
-
-        // Create parser and strategy
-        let parser = TreeSitterParser::new(language)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to create parser: {}", e)))?;
-
-        let strategy = ExtractStrategy::new(Arc::new(parser), self.safety_gate.clone());
 
         // Create the refactor
         let _refactor = Refactor::new(
@@ -442,7 +469,7 @@ impl RefactorService {
             .with_location(file_path.to_string())
             .with_files_affected(1);
 
-        let safety_result = self.safety_gate.validate(&safety_op);
+        let safety_result = self.safety.validate(&safety_op);
 
         // Check if validation passed
         if !safety_result.is_safe {
@@ -461,8 +488,9 @@ impl RefactorService {
             AppError::InvalidParameter(format!("Failed to read {}: {}", file_path, e))
         })?;
 
-        let blocks = strategy
-            .find_extractable_blocks(&source, file_path)
+        let blocks = self
+            .strategies
+            .extractable_blocks(language, &source, file_path)
             .map_err(|e| AppError::AnalysisError(format!("Failed to find blocks: {}", e)))?;
 
         let block_count = blocks.len();
@@ -496,8 +524,6 @@ impl RefactorService {
         new_name: &str,
     ) -> AppResult<RefactorPreviewDto> {
         use crate::domain::aggregates::RefactorKind;
-        use crate::infrastructure::refactor::ExtractStrategy;
-        use std::sync::Arc;
 
         // Find the EXISTING symbol (target), not the new name
         let symbol = self.find_symbol(target, file_path)?;
@@ -507,11 +533,6 @@ impl RefactorService {
             Language::from_extension(Path::new(file_path).extension()).ok_or_else(|| {
                 AppError::InvalidParameter(format!("Unsupported file type: {}", file_path))
             })?;
-
-        // Create parser and strategy
-        let parser = TreeSitterParser::new(language)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to create parser: {}", e)))?;
-        let strategy = ExtractStrategy::new(Arc::new(parser), self.safety_gate.clone());
 
         // Create the refactor
         let _refactor = Refactor::new(
@@ -527,7 +548,7 @@ impl RefactorService {
         let safety_op = SafetyOperation::new(OperationType::Extract, target.to_string())
             .with_location(file_path.to_string())
             .with_files_affected(1);
-        let safety_result = self.safety_gate.validate(&safety_op);
+        let safety_result = self.safety.validate(&safety_op);
 
         if !safety_result.is_safe {
             return Err(AppError::SafetyCheckFailed(
@@ -545,8 +566,9 @@ impl RefactorService {
             AppError::InvalidParameter(format!("Failed to read {}: {}", file_path, e))
         })?;
 
-        let blocks = strategy
-            .find_extractable_blocks(&source, file_path)
+        let blocks = self
+            .strategies
+            .extractable_blocks(language, &source, file_path)
             .map_err(|e| AppError::AnalysisError(format!("Failed to find blocks: {}", e)))?;
 
         let block_count = blocks.len();
@@ -581,8 +603,6 @@ impl RefactorService {
         symbol_name: &str,
     ) -> AppResult<RefactorPreviewDto> {
         use crate::domain::aggregates::RefactorKind;
-        use crate::infrastructure::refactor::InlineStrategy;
-        use std::sync::Arc;
 
         // Find the symbol
         let symbol = self.find_symbol(symbol_name, file_path)?;
@@ -592,12 +612,6 @@ impl RefactorService {
             Language::from_extension(Path::new(file_path).extension()).ok_or_else(|| {
                 AppError::InvalidParameter(format!("Unsupported file type: {}", file_path))
             })?;
-
-        // Create parser and strategy
-        let parser = TreeSitterParser::new(language)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to create parser: {}", e)))?;
-
-        let strategy = InlineStrategy::new(Arc::new(parser), self.safety_gate.clone());
 
         // Create the refactor
         let _refactor = Refactor::new(
@@ -613,7 +627,7 @@ impl RefactorService {
             .with_location(file_path.to_string())
             .with_files_affected(1);
 
-        let safety_result = self.safety_gate.validate(&safety_op);
+        let safety_result = self.safety.validate(&safety_op);
 
         // Check if validation passed
         if !safety_result.is_safe {
@@ -632,12 +646,14 @@ impl RefactorService {
             AppError::InvalidParameter(format!("Failed to read {}: {}", file_path, e))
         })?;
 
-        let _func_def = strategy
-            .find_function_definition(&source, symbol_name)
+        let _func_def = self
+            .strategies
+            .function_definition(language, &source, symbol_name)
             .map_err(|e| AppError::AnalysisError(format!("Failed to find function: {}", e)))?;
 
-        let call_sites = strategy
-            .find_call_sites(&source, symbol_name)
+        let call_sites = self
+            .strategies
+            .call_sites(language, &source, symbol_name)
             .map_err(|e| AppError::AnalysisError(format!("Failed to find call sites: {}", e)))?;
 
         let call_count = call_sites.len();
@@ -673,13 +689,10 @@ impl RefactorService {
                 AppError::InvalidParameter(format!("Unsupported file type: {}", file_path))
             })?;
 
-        // Parse with tree-sitter
-        let parser = TreeSitterParser::new(language)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to create parser: {}", e)))?;
-
-        // Find all symbols in the file
-        let symbols = parser
-            .find_all_symbols_with_path(&source, file_path)
+        // Parse with the parser of the file's language
+        let symbols = self
+            .parser
+            .symbols(language, &source, file_path)
             .map_err(|e| AppError::AnalysisError(format!("Failed to find symbols: {}", e)))?;
 
         // Find the matching symbol
@@ -706,11 +719,9 @@ impl RefactorService {
                 AppError::InvalidParameter(format!("Unsupported file type: {}", file_path))
             })?;
 
-        let parser = TreeSitterParser::new(language)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to create parser: {}", e)))?;
-
-        let occurrences = parser
-            .find_all_occurrences_of_identifier(&source, symbol_name)
+        let occurrences = self
+            .parser
+            .occurrences(language, &source, symbol_name)
             .map_err(|e| AppError::AnalysisError(format!("Failed to find occurrences: {}", e)))?;
 
         Ok(occurrences)
@@ -733,8 +744,7 @@ impl RefactorService {
         name: &str,
     ) -> Option<String> {
         let own_canonical = std::fs::canonicalize(file_path).ok();
-        let inventory = crate::infrastructure::graph::source_files::inventory(workspace_root);
-        for file in inventory.source_files() {
+        for file in self.inventory.source_files(workspace_root) {
             let candidate = std::fs::canonicalize(&file.path).ok();
             if candidate.as_deref() == own_canonical.as_deref() {
                 continue;
@@ -745,13 +755,10 @@ impl RefactorService {
             let Ok(source) = std::fs::read_to_string(&file.path) else {
                 continue;
             };
-            let Ok(parser) = TreeSitterParser::new(language) else {
+            let Ok(found) = self.parser.occurrences(language, &source, name) else {
                 continue;
             };
-            if parser
-                .find_all_occurrences_of_identifier(&source, name)
-                .is_ok_and(|found| !found.is_empty())
-            {
+            if !found.is_empty() {
                 return Some(file.path.to_string_lossy().to_string());
             }
         }
@@ -774,11 +781,9 @@ impl RefactorService {
                 AppError::InvalidParameter(format!("Unsupported file type: {}", file_path))
             })?;
 
-        let parser = TreeSitterParser::new(language)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to create parser: {}", e)))?;
-
-        let occurrences = parser
-            .find_all_occurrences_of_identifier(&source, old_name)
+        let occurrences = self
+            .parser
+            .occurrences(language, &source, old_name)
             .map_err(|e| AppError::AnalysisError(format!("Failed to find occurrences: {}", e)))?;
 
         let edits: Vec<TextEdit> = occurrences
@@ -797,8 +802,8 @@ impl RefactorService {
         Ok(edits)
     }
 
-    /// Validates that proposed edits won't break syntax by applying them to a VFS
-    /// and attempting to parse the result with tree-sitter.
+    /// Validates that proposed edits won't break syntax by applying them to a
+    /// copy of the file and attempting to parse the result.
     ///
     /// Returns Ok(()) if the modified code parses successfully.
     /// Returns Err with details if the modified code has syntax errors.
@@ -813,13 +818,7 @@ impl RefactorService {
                 AppError::InvalidParameter(format!("Unsupported file type: {}", file_path))
             })?;
 
-        // Create VFS and clone the file
-        let mut vfs = VirtualFileSystem::new();
-        let url = Url::from_file_path(file_path)
-            .map_err(|_| AppError::InvalidParameter(format!("Invalid file path: {}", file_path)))?;
-        vfs.set_content(url.clone(), source.to_string());
-
-        // Convert our TextEdit to VFS TextEdit
+        // Convert our TextEdit to the editor's TextEdit
         let vfs_edits: Vec<VfsTextEdit> = edits
             .iter()
             .map(|edit| {
@@ -833,26 +832,23 @@ impl RefactorService {
             })
             .collect();
 
-        // Apply edits to VFS
-        vfs.apply_edits_to_file(&url, vfs_edits.clone())
+        // Apply the edits to a copy of the file
+        let modified_content = self
+            .editor
+            .apply(file_path, source, &vfs_edits)
             .map_err(|e| AppError::AnalysisError(format!("Failed to apply edits: {}", e)))?;
 
-        // Get the modified content
-        let modified_content = vfs.get_content(&url).ok_or_else(|| {
-            AppError::AnalysisError("Failed to get modified content from VFS".to_string())
-        })?;
-
-        // Parse with tree-sitter to validate syntax
-        let parser = TreeSitterParser::new(language)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to create parser: {}", e)))?;
-
-        // Try to parse - if it fails, the syntax is invalid
-        let _tree = parser.parse_tree(&modified_content).map_err(|e| {
-            AppError::AnalysisError(format!(
-                "Syntax validation failed: the refactored code has syntax errors: {}",
-                e
-            ))
-        })?;
+        // Parse the result to validate syntax. A parse that fails is
+        // refused; a parse that recovers is the parser's answer, and the
+        // refactor accepted it before too.
+        self.parser
+            .parses_cleanly(language, &modified_content)
+            .map_err(|e| {
+                AppError::AnalysisError(format!(
+                    "Syntax validation failed: the refactored code has syntax errors: {}",
+                    e
+                ))
+            })?;
 
         Ok(())
     }
@@ -880,26 +876,10 @@ impl RefactorService {
                 AppError::InvalidParameter(format!("Unsupported file type: {}", file_path))
             })?;
 
-        let parser = TreeSitterParser::new(language)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to create parser: {}", e)))?;
-
-        match parser.parse_tree(&source) {
-            Ok(tree) => {
-                // Check if the parsed tree has any syntax errors
-                if tree.root_node().has_error() {
-                    Ok(false)
-                } else {
-                    Ok(true)
-                }
-            }
+        match self.parser.parses_cleanly(language, &source) {
+            Ok(clean) => Ok(clean),
             Err(_) => Ok(false),
         }
-    }
-}
-
-impl Default for RefactorService {
-    fn default() -> Self {
-        Self::new()
     }
 }
 

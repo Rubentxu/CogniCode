@@ -47,9 +47,10 @@ use cognicode_core::interface::mcp::schemas::{
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// The real code the witness reads: the domain of the core crate.
+/// The real code the witness reads: the domain, which is a crate of
+/// its own.
 fn real_code() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/domain")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../cognicode-domain/src")
 }
 
 /// The real project: its graph, and the context the tools answer from.

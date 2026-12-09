@@ -12,6 +12,7 @@ use cognicode_core::application::services::file_operations::FileOperationsServic
 use cognicode_core::infrastructure::verification::RustVerifier;
 use cognicode_core::interface::daemon::DaemonOracle;
 use cognicode_core::interface::mcp::handlers::HandlerContext;
+use cognicode_core::interface::mcp::handlers::retired;
 use cognicode_core::interface::surface::SurfaceProfile;
 use rmcp::handler::server::ServerHandler;
 use rmcp::model::{
@@ -469,6 +470,17 @@ pub fn resolve_tool_authority(tool_name: &str) -> String {
     if let Some(declared) = tool_authority_map().get(tool_name) {
         return declared.clone();
     }
+    // A retired name is served but not advertised, so the catalogue does
+    // not declare it. The alias module that serves it declares what it
+    // is; without that declaration the oracle below would fail it closed
+    // and a read-only posture would refuse a computation that writes
+    // nothing.
+    if let Some((_, authority)) = retired::RETIRED_ALIASES
+        .iter()
+        .find(|(name, _)| *name == tool_name)
+    {
+        return (*authority).to_string();
+    }
     "mutating".to_string()
 }
 
@@ -672,6 +684,13 @@ fn descriptor_to_tool(d: cognicode_core::interface::catalog::ToolDescriptor) -> 
         d.authority.as_str(),
     );
 
+    // The bound the work of this tool declares, when it declares one.
+    // The number is read from the layer that does the work, so the wire
+    // and the work cannot disagree about the same call: the consumer
+    // reads here what the tool may cost, and the answer names the same
+    // bound when the work stops at it.
+    let budget = cognicode_core::interface::mcp::work_budget::declared_budget(&d.name);
+
     let mut tool = Tool::new(d.name, d.description, Arc::new(input_schema))
         .with_meta(meta)
         // The catalogue says what a tool does; these hints are how that
@@ -697,6 +716,20 @@ fn descriptor_to_tool(d: cognicode_core::interface::catalog::ToolDescriptor) -> 
             "tool_version".to_string(),
             serde_json::json!(env!("CARGO_PKG_VERSION")),
         );
+        if let Some(budget) = budget {
+            if let Some(max_elapsed) = budget.max_elapsed {
+                c.insert(
+                    "work_budget_ms".to_string(),
+                    serde_json::json!(u64::try_from(max_elapsed.as_millis()).unwrap_or(u64::MAX)),
+                );
+            }
+            if let Some(max_entities) = budget.max_entities {
+                c.insert(
+                    "work_budget_files".to_string(),
+                    serde_json::json!(max_entities),
+                );
+            }
+        }
     }
     tool
 }
@@ -832,6 +865,18 @@ impl ServerHandler for CogniCodeHandler {
             // The name is needed after the request is consumed: it says
             // which answer is being published.
             let tool_name = request.name.to_string();
+
+            // The authority of the server: the tool has to be published by
+            // the active surface and permitted by the posture. The check
+            // runs before any handler, and the refusal is typed — the
+            // client reads why, not silence.
+            if let Some(refusal) = crate::authority::authority_refusal(
+                &tool_name,
+                self.profile,
+                self.ctx.is_read_only(),
+            ) {
+                return Ok(crate::tool_response::error_result(&refusal));
+            }
 
             // The context al que se anclan los handles: el workspace que
             // este servidor atiende y la cabeza del grafo.
@@ -1159,6 +1204,35 @@ mod tests {
             "the walk of the workspace ({:?}) is budgeted in the narrowest window the product \
              has: the walk would finish after the deadline that was supposed to replace it",
             crate::robustness::timeout_for_tool("search_content", search)
+        );
+    }
+
+    /// The content search declares a bound, and the window covers it
+    /// without widening the window of its category.
+    ///
+    /// The bound is the primitive and the window is derived from it. The
+    /// window of the `file` category already covers the bound the search
+    /// declares, so the window does not move: a bound that widened the
+    /// window would be a promise the product cannot keep for every
+    /// caller, and the deadline that cuts the work that exceeds its
+    /// window has to stay real.
+    #[test]
+    fn the_window_of_the_content_search_covers_its_bound_without_widening_it() {
+        let search = tool_category_map()
+            .get("search_content")
+            .expect("search_content declares a category");
+        let bound = cognicode_core::interface::mcp::work_budget::for_tool("search_content")
+            .expect("the content search declares the longest its work may take");
+        let window = crate::robustness::timeout_for_tool("search_content", search);
+
+        assert!(
+            window > bound,
+            "the window has to leave room to answer after the work ends: {window:?} vs {bound:?}"
+        );
+        assert_eq!(
+            window,
+            crate::robustness::timeout_for_category(search),
+            "the bound fits inside the window of its category: the dispatch window is not widened"
         );
     }
 

@@ -1,23 +1,6 @@
 [
   {
-    "_meta": {
-      "cognicode": {
-        "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 25,
-        "mutates_workspace": false,
-        "requires_graph": true,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
-      }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    "name": "analyze_impact",
     "description": "Analyze the impact of changing a symbol. Returns impacted files and risk level.",
     "inputSchema": {
       "properties": {
@@ -36,27 +19,27 @@
       ],
       "type": "object"
     },
-    "name": "analyze_impact"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "aix",
-        "estimated_latency_ms": 500,
+        "category": "graph",
+        "estimated_latency_ms": 25,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "ask_about_code",
     "description": "Answer questions about code flow by tracing execution paths between symbols.",
     "inputSchema": {
       "description": "Input for ask_about_code tool",
@@ -77,9 +60,39 @@
       ],
       "type": "object"
     },
-    "name": "ask_about_code"
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "cognicode": {
+        "authority": "read",
+        "category": "aix",
+        "estimated_latency_ms": 500,
+        "mutates_workspace": false,
+        "requires_graph": true,
+        "requires_persistence": false,
+        "stability": "experimental",
+        "tool_version": "0.107.0"
+      }
+    }
   },
   {
+    "name": "audit",
+    "description": "Mira el proyecto y dice qué encuentra: el código que no llega a usarse y los ciclos de llamadas. Ejemplos: `cognicode audit`, `cognicode audit --format json`.",
+    "inputSchema": {
+      "description": "Input for the `audit` goal",
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -89,42 +102,12 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
-    "description": "Mira el proyecto y dice qué encuentra: el código que no llega a usarse y los ciclos de llamadas. Ejemplos: `cognicode audit`, `cognicode audit --format json`.",
-    "inputSchema": {
-      "description": "Input for the `audit` goal",
-      "properties": {},
-      "type": "object"
-    },
-    "name": "audit"
+    }
   },
   {
-    "_meta": {
-      "cognicode": {
-        "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 50,
-        "mutates_workspace": false,
-        "requires_graph": true,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
-      }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    "name": "build_call_subgraph",
     "description": "Build an on-demand call subgraph centered on a symbol. The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -161,27 +144,27 @@
       ],
       "type": "object"
     },
-    "name": "build_call_subgraph"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 300,
+        "estimated_latency_ms": 50,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "build_graph",
     "description": "Build the call graph for a project directory. Must be called before get_call_hierarchy, analyze_impact, or check_architecture.",
     "inputSchema": {
       "additionalProperties": false,
@@ -197,7 +180,6 @@
       },
       "type": "object"
     },
-    "name": "build_graph",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -682,27 +664,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 30,
+        "estimated_latency_ms": 300,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "build_lightweight_index",
     "description": "Build a lightweight symbol index for fast lookups. Supports strategies: lightweight, on_demand, full.",
     "inputSchema": {
       "properties": {
@@ -726,27 +709,27 @@
       },
       "type": "object"
     },
-    "name": "build_lightweight_index"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 500,
+        "estimated_latency_ms": 30,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "cfg_per_function",
     "description": "Build the CFG (control flow graph) for one function given adjacency, root, and exits.",
     "inputSchema": {
       "description": "Wrapper shared by every M5 tool call. `algorithm_params` matches the\nconformance-corpus shape so callers can replay fixtures end-to-end.",
@@ -834,27 +817,27 @@
       ],
       "type": "object"
     },
-    "name": "cfg_per_function"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
-        "authority": "mutating",
-        "category": "goal",
-        "estimated_latency_ms": 30,
-        "mutates_workspace": true,
-        "requires_graph": true,
+        "authority": "read",
+        "category": "graph",
+        "estimated_latency_ms": 500,
+        "mutates_workspace": false,
+        "requires_graph": false,
         "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "stability": "experimental",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": true,
-      "idempotentHint": false,
-      "openWorldHint": false,
-      "readOnlyHint": false
-    },
+    }
+  },
+  {
+    "name": "change",
     "description": "Calcula el cambio de un símbolo a otro nombre: los ficheros que tocaría, los símbolos que afecta y con qué riesgo. Es el goal que escribe, y por eso no aparece en el modo de sólo lectura. Ejemplos: `cognicode change --symbol helper --new-name helper2`.",
     "inputSchema": {
       "description": "Input for the `change` goal",
@@ -881,27 +864,27 @@
       ],
       "type": "object"
     },
-    "name": "change"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
-        "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 20,
-        "mutates_workspace": false,
+        "authority": "mutating",
+        "category": "goal",
+        "estimated_latency_ms": 30,
+        "mutates_workspace": true,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "check_architecture",
     "description": "Detect cycles and architecture violations using Tarjan SCC algorithm. Requires build_graph first.",
     "inputSchema": {
       "properties": {
@@ -915,27 +898,27 @@
       },
       "type": "object"
     },
-    "name": "check_architecture"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "composite",
-        "estimated_latency_ms": 100,
+        "category": "graph",
+        "estimated_latency_ms": 20,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "codebase_map",
     "description": "Summarize the project graph the server holds: symbol, edge, entry-point and leaf counts, the most-called symbols, the coverage of that graph and, when the graph was measured, the basis it was read from (workspace, source and source manifest digest). Format: compact (one line) or detailed (one line per hot symbol, holes of the coverage counted).",
     "inputSchema": {
       "properties": {
@@ -951,7 +934,6 @@
       },
       "type": "object"
     },
-    "name": "codebase_map",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -1427,27 +1409,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "goal",
-        "estimated_latency_ms": 30,
+        "category": "composite",
+        "estimated_latency_ms": 100,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "context",
     "description": "Di qué hay en el workspace: los ficheros que lo componen, los lenguajes que se detectan y la cobertura de la lectura. Es el goal que se llama antes de tocar nada. Ejemplos: `cognicode context`, `cognicode context --format json`.",
     "inputSchema": {
       "description": "Input for the `context` goal",
@@ -1460,9 +1443,12 @@
       },
       "type": "object"
     },
-    "name": "context"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -1472,15 +1458,12 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.105.0"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "compare",
     "description": "Compara los ficheros versionados entre dos revisiones Git ascendentes y publica por separado los cambios staged HEAD→index y las rutas dirty/untracked del working tree (sin afirmar contenido no leído). Ensambla los hechos de cada revisión (y guarda su snapshot y el read-set del detector sobre la base si hay caché) y publica el impacto y la reutilización de trabajo previo que esos hechos y los read-sets guardados sostienen: `evaluated`, `partial` (cota inferior) o `not_evaluated` con su motivo. Publica además los hallazgos de cada detector que escribe read-set (definiciones de función, definiciones de tipo y buckets S3 sin bloqueo de acceso público) sobre la revisión candidata (`head_findings`, una entrada por detector) con su estado `reused` (solo si está probado que ningún cambio toca lo que el detector leyó; la evidencia sigue siendo de la base) o `rerun`, y el motivo; sin caché o sin read-set es siempre `rerun`. Ejemplo: `cognicode compare --base-ref main --head-ref HEAD`.",
     "inputSchema": {
       "description": "Arguments for the `compare` goal.",
@@ -1500,9 +1483,12 @@
       ],
       "type": "object"
     },
-    "name": "compare"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -1512,15 +1498,12 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.105.0"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "verify",
     "description": "Reconstruye desde cero los hechos de una revisión Git y los compara con el snapshot guardado para ella; no escribe nada. Responde `verified`, `mismatch`, `partial` (faltan hechos de algún fichero analizable) o `not_evaluated` (sin caché o sin snapshot guardado), y nunca presenta un estado incompleto como verificado. Ejemplo: `cognicode verify --revision HEAD`.",
     "inputSchema": {
       "description": "Arguments for the `verify` goal.",
@@ -1535,9 +1518,12 @@
       ],
       "type": "object"
     },
-    "name": "verify"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -1547,15 +1533,12 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.105.0"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "security",
     "description": "Corre el pack de seguridad sobre las raíces Terraform y los charts Helm del proyecto y publica un veredicto por unidad y familia: `found`, `not_observed`, `unknown` o `unsupported`, siempre distintos (un `unknown` o `unsupported` nunca se presenta como limpio). Para Helm dice si el chart se renderizó y con qué cobertura; sin el motor `helm` el chart queda `not_rendered` y sus comprobaciones `unknown`. Publica la matriz de capacidades con sus límites (`all_languages` la amplía a todos los lenguajes). Es un informe de candidatos, no una puerta. Ejemplos: `cognicode security`, `cognicode security --format json`.",
     "inputSchema": {
       "description": "Arguments of the `security` goal.",
@@ -1568,9 +1551,12 @@
       },
       "type": "object"
     },
-    "name": "security"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -1580,15 +1566,12 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.105.0"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "preflight",
     "description": "Lay in-memory edits over a Git revision and report the facts they would add and remove and what producing them costs, before anything is written. `edits` maps a repository-relative path to the complete new text of the file, or to null to delete it; `base_ref` defaults to HEAD. The workspace, the fact store and the revision snapshots are never written: the candidate revision exists only in the answer, under a handle scoped to `session`, and it is never a real revision handle. The delta reports the same `impact_status` as `compare`: a file no reader claims, or one that cannot be parsed, makes it `partial`. Edits are whole-file text. Example: `cognicode preflight --edits '{\"src/lib.rs\":\"fn a() {}\\n\"}'`.",
     "inputSchema": {
       "description": "Arguments of the `preflight` goal.",
@@ -1622,9 +1605,12 @@
       ],
       "type": "object"
     },
-    "name": "preflight"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -1634,15 +1620,12 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.106.0"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "dependencies",
     "description": "Read the tracked Cargo.toml and Cargo.lock files of a Git revision, offline, and report per workspace unit the packages the lockfile pins (version, source, SHA-256 checksum or pinned Git commit, Package URL identity), the member declarations that asked for them (kind, target, requirement, features) and whether the lockfile agrees with the manifests: `consistent`, `stale` (a declaration, member or edge disagrees), `partial` (some requirement or file could not be checked), `no_lockfile` or `no_manifest`. The answer is anchored to the revision and to the digest of the lockfile bytes, and states which of the declared, resolved, observed and distributed layers were collected: observed and distributed never are. `dependents_of` (`name` or `name@version`) lists the transitive dependents and the workspace members they affect; `base_ref` adds the packages added, removed and updated in the lockfile since that revision; `path` restricts the units. Cargo, build scripts and the network are never run, so resolved features and the kind of edges between non-member packages are not reported. Example: `cognicode dependencies --dependents-of serde`.",
     "inputSchema": {
       "description": "Arguments for the `dependencies` goal.",
@@ -1671,6 +1654,33 @@
             "null"
           ]
         },
+        "native": {
+          "default": null,
+          "description": "The opt-in native resolution of one unit: the package manager\nitself, under an explicit authorisation and an isolation-capable\nbackend. Without it nothing is launched and the inventory is read\noffline, as always.",
+          "properties": {
+            "issued_at": {
+              "description": "When the token was issued, in RFC 3339 (`2026-11-21T12:00:00Z`). The\ntoken is judged by the same window as every other authorisation of\nthis repository: a moment of issue that is not recent is not\nconsent.",
+              "type": "string"
+            },
+            "token": {
+              "description": "The value of the authorisation token.",
+              "type": "string"
+            },
+            "unit": {
+              "default": "",
+              "description": "The unit root, relative to the workspace. An empty value or `.` is\nthe workspace root.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "token",
+            "issued_at"
+          ],
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "path": {
           "default": null,
           "description": "Restricts the answer to the workspace units that contain or lie under\nthis repository-relative path.",
@@ -1686,7 +1696,7 @@
         },
         "sbom": {
           "default": null,
-          "description": "A CycloneDX JSON SBOM of a built artifact: a file inside the\nworkspace, read and never fetched. The resolved inventory of the one\nworkspace unit in scope is compared with it and the distributed layer\nis filled as a claim of the SBOM producer, never as verified build\ntruth. Several units in scope are not compared: narrow with `path`.",
+          "description": "A CycloneDX or SPDX JSON SBOM of a built artifact: a file inside the\nworkspace, read and never fetched. The resolved inventory of the one\nworkspace unit in scope is compared with it and the distributed layer\nis filled as a claim of the SBOM producer, never as verified build\ntruth. Several units in scope are not compared: narrow with `path`.",
           "type": [
             "string",
             "null"
@@ -1711,28 +1721,28 @@
       },
       "type": "object"
     },
-    "name": "dependencies"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "goal",
         "estimated_latency_ms": 30,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.106.0"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
-    "description": "Return a context pack of symbols: for each one its unambiguous identity, the source range, the digest of the file, the reason it was chosen and the snapshot it was computed over. A bare name that several symbols declare is reported as an ambiguity and never resolved; pass the symbol id. The budget (`max_tokens`) bounds the rendered text and is measured on that same text: with a configured tokenizer the count is exact for it, without one it is a declared upper bound, never exact. The pack says what it delivered and what it left out and does not claim semantic coverage: nobody assesses it. When not everything fits it returns a `continuation_token` for the next page of the same snapshot. With `change_scope` (`staged`, `working_tree`, `commit`, `range` or `merge_candidate`) the seed is the exact lines of a change instead of symbols: the pack carries the symbols those lines touch and, for each, the consumers (when its signature changes), the contracts it implements and the tests the graph reaches, every item with the relation that justifies it. What the graph does not know (unresolved relations, files that could not be read, a merge with conflicts, symbols no test reaches) is listed as a gap and the pack is `partial`, never complete. With `mode` (`diagnose`, `refactor` or `architecture`) the selection is adaptive: it combines the name (IDF), a walk of the graph with Personalized PageRank, proximity and impact under the declared weights of the mode, and orders by incremental value per token without repeating what is already chosen; each symbol is shown as a signature, a slice (with the elided lines named) or the full body according to the part it plays (`detail` fixes it). The walk is bounded by `max_visits` and `time_ms`, may abstain (`expansion`), and ends `expanded`, `abstained`, `partial`, `cancelled` or `unknown`; without relations it believes it degrades to the name and says so. A score orders, it is not a confidence. It is an advisory reading selection: it computes no impact and decides no gate. Examples: `cognicode pack --symbols src/lib.rs:helper:10`, `cognicode pack --intent \"parse config\" --max-tokens 800`, `cognicode pack --change-scope staged`, `cognicode pack --symbols save --mode diagnose`.",
+    }
+  },
+  {
+    "name": "pack",
+    "description": "Return a context pack of symbols: for each one its unambiguous identity, the source range, the digest of the file, the reason it was chosen and the snapshot it was computed over. A bare name that several symbols declare is reported as an ambiguity and never resolved; pass the symbol id. The budget (`max_tokens`) bounds the rendered text and is measured on that same text: with a configured tokenizer the count is exact for it, without one it is a declared upper bound, never exact. The pack says what it delivered and what it left out and does not claim semantic coverage: nobody assesses it. When not everything fits it returns a `continuation_token` for the next page of the same snapshot. With `change_scope` (`staged`, `working_tree`, `commit`, `range` or `merge_candidate`) the seed is the exact lines of a change instead of symbols: the pack carries the symbols those lines touch and, for each, the consumers (when its signature changes), the contracts it implements and the tests the graph reaches, every item with the relation that justifies it. What the graph does not know (unresolved relations, files that could not be read, a merge with conflicts, symbols no test reaches) is listed as a gap and the pack is `partial`, never complete. With `mode` (`diagnose`, `refactor` or `architecture`) the selection is adaptive: it combines the name (IDF), a walk of the graph with Personalized PageRank, proximity and impact under the declared weights of the mode, and orders by incremental value per token without repeating what is already chosen; each symbol is shown as a signature, a slice (with the elided lines named) or the full body according to the part it plays (`detail` fixes it). The walk is bounded by `max_visits` and `time_ms`, may abstain (`expansion`), and ends `expanded`, `abstained`, `partial`, `cancelled` or `unknown`; without relations it believes it degrades to the name and says so. A score orders, it is not a confidence. `navigation` says, per delivered symbol, what expanding it reaches (range lines, direct callers and callees of the graph) and advises whether to stop (`may_stop` or `keep_going`) with the open gaps and what nothing assessed: advice about the delivered page, not a certificate of coverage. The envelope links, from the first symbol, its range (L0), its file (L1), its consumers (L2) and, as inferences, the community (L3) and the project overview (L4); all are reads. It is an advisory reading selection: it computes no impact and decides no gate. Examples: `cognicode pack --symbols src/lib.rs:helper:10`, `cognicode pack --intent \"parse config\" --max-tokens 800`, `cognicode pack --change-scope staged`, `cognicode pack --symbols save --mode diagnose`.",
     "inputSchema": {
       "description": "Input for the `pack` goal",
       "properties": {
@@ -1755,6 +1765,185 @@
         "continuation_token": {
           "default": null,
           "description": "The `continuation_token` of a previous answer, to get the next page\nof the same snapshot.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "delta": {
+          "default": null,
+          "description": "The context delta of a previous turn: the state the session holds.\nPassed back with the change it is about, the goal answers with only\nwhat changed: the items that still hold are not sent again, the ones\nthat changed travel with the reason of the change, and the ones that\nare gone are named so the session forgets them. The state is the one\nthe previous answer published in `delta.state`, and it holds no\nprompt and no path outside the request's scope.",
+          "properties": {
+            "analyzer": {
+              "description": "The digest of the parser that produced the symbols.",
+              "type": "string"
+            },
+            "anchors": {
+              "description": "The anchors of the request this state was built for.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "focus": {
+              "description": "The digest of the focus that chose the statements of the slices.",
+              "type": "string"
+            },
+            "items": {
+              "description": "The items the session holds, in delivery order.",
+              "items": {
+                "description": "One item a session holds.\n\nThe state holds identities and digests, never content: it says what the\nsession was given and what it depends on, so the next turn can say what\nchanged without reading what did not change.",
+                "properties": {
+                  "body_digest": {
+                    "description": "The digest of the body that was delivered.",
+                    "type": "string"
+                  },
+                  "detail": {
+                    "description": "The level the body was delivered at.",
+                    "oneOf": [
+                      {
+                        "const": "signature",
+                        "description": "The declaration header, as written.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "slice",
+                        "description": "The header plus the statements of the body that matter to the request,\neach with its original lines and the elided lines named.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "full",
+                        "description": "Every line of the declaration.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "file": {
+                    "description": "The file that declares it.",
+                    "type": "string"
+                  },
+                  "focus": {
+                    "description": "The focus that chose the statements of the body, when it chose them.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "id": {
+                    "description": "The identity of the symbol in the snapshot it was delivered from.",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The declared name: the place the item was read from.",
+                    "type": "string"
+                  },
+                  "policy": {
+                    "description": "The expansion policy that shaped the body, when it shaped it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "range": {
+                    "description": "The lines of the declaration, as they were delivered.",
+                    "properties": {
+                      "end_line": {
+                        "description": "The last line.",
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "start_line": {
+                        "description": "The first line.",
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "start_line",
+                      "end_line"
+                    ],
+                    "type": "object"
+                  },
+                  "reason": {
+                    "description": "Why the item was in the pack.",
+                    "type": "string"
+                  },
+                  "reason_detail": {
+                    "description": "What the reason refers to, when it refers to something.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "score": {
+                    "description": "The score of the source that proposed it.",
+                    "type": "number"
+                  },
+                  "signature_digest": {
+                    "default": "",
+                    "description": "The digest of the signature the item was delivered with.\n\nThe body digest covers the signature and the body together, so it\ncannot say which of the two changed. This one can: it is what\nproves that a declaration the session holds is still the same\ndeclaration in the head.",
+                    "type": "string"
+                  },
+                  "source_digest": {
+                    "description": "The digest of the file in the snapshot it was delivered from.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "file",
+                  "source_digest",
+                  "body_digest",
+                  "range",
+                  "detail",
+                  "reason",
+                  "score"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "measure": {
+              "description": "The tokenizer the budget was measured with.",
+              "type": "string"
+            },
+            "policy": {
+              "description": "The expansion policy that shaped the bodies.",
+              "type": "string"
+            },
+            "schema": {
+              "description": "The schema this state was written under.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The session that owns this state.",
+              "type": "string"
+            },
+            "snapshot": {
+              "description": "The digest of the snapshot the items were delivered from.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "schema",
+            "session",
+            "anchors",
+            "snapshot",
+            "analyzer",
+            "measure",
+            "policy",
+            "focus",
+            "items"
+          ],
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "delta_session": {
+          "default": null,
+          "description": "The session that owns the delta. It must be the session the state\nwas written for: a delta is never used across sessions.",
           "type": [
             "string",
             "null"
@@ -1789,6 +1978,15 @@
           "description": "What you are trying to do, in words. Symbols whose names match it are\nadded to the pack.",
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "max_response_bytes": {
+          "default": null,
+          "description": "Maximum bytes of the complete serialized structured answer. Defaults\nto 131072. A pack that cannot fit is refused with the size it measured;\nthe answer is never shrunk to fit a cap the selection was not asked to\nmeet.",
+          "minimum": 0,
+          "type": [
+            "integer",
             "null"
           ]
         },
@@ -1846,28 +2044,28 @@
       },
       "type": "object"
     },
-    "name": "pack"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "goal",
-        "estimated_latency_ms": 50,
+        "estimated_latency_ms": 30,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.106.0"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
-    "description": "Correlate the resolved Cargo packages of a Git revision with an OSV advisory feed the operator supplies as a file in the workspace (`feed`), offline. The feed is never fetched; pin it with `expected_digest` (SHA-256) and bound its age with `max_age_days`. Each package is `affected` (an advisory covers its locked version, with the advisory id, aliases and fixed versions), `not_found_in_scope` (this feed, at this digest, read completely and recent enough, has no advisory covering the version: it is not a statement that the package is safe), `unknown` (a range or version could not be decided, or the feed is partial or stale) or `not_evaluated` (no usable feed, not a crates.io package, or no lockfile). A feed that is absent, unreadable, over the size limit, not matching its pinned digest or not parseable never yields a clean result. The answer carries the feed digest, the revision and the lockfile digest it was computed against, and which ecosystems and how many advisories were considered. A match is an observation, not exploitability, and does not verify the signature or provenance of any artifact; a yanked release is not known. Policy over matches belongs to the consumer. Example: `cognicode advisories --feed osv-snapshot.json --expected-digest sha256:<hex> --max-age-days 30`.",
+    }
+  },
+  {
+    "name": "advisories",
+    "description": "Correlate the resolved Cargo packages of a Git revision with an OSV advisory feed the operator supplies as a file in the workspace (`feed`), offline. The feed is never fetched; pin it with `expected_digest` (SHA-256) and bound its age with `max_age_days`. Each package is `affected` (an advisory covers its locked version, with the advisory id, aliases and fixed versions), `not_found_in_scope` (this feed, at this digest, read completely and recent enough, has no advisory covering the version: it is not a statement that the package is safe), `unknown` (a range or version could not be decided, or the feed is partial or stale) or `not_evaluated` (no usable feed, not a crates.io package, or no lockfile). A feed that is absent, unreadable, over the size limit, not matching its pinned digest or not parseable never yields a clean result. The answer carries the feed digest, the revision and the lockfile digest it was computed against, and which ecosystems and how many advisories were considered. A match is an observation, not exploitability, and does not verify the signature or provenance of any artifact; Policy over matches belongs to the consumer. Yanked status is a separate observation read from a registry index snapshot the operator supplies as a file (`index`, an array of index entries or `{\"generated\", \"versions\"}`), pinned with `index_expected_digest` and bounded with `index_max_age_days`: each crates.io package is `yanked`, `not_yanked` (a pinned, recent snapshot lists it as not yanked) or `unknown` (entry absent, snapshot stale, entry or snapshot unparseable, or no snapshot), never `not_yanked` by silence. Example: `cognicode advisories --feed osv-snapshot.json --expected-digest sha256:<hex> --max-age-days 30`.",
     "inputSchema": {
       "description": "Arguments for the `advisories` goal.",
       "properties": {
@@ -1884,6 +2082,31 @@
           "description": "The OSV feed: a JSON file inside the workspace holding an array of\nOSV records or an object with a `vulns` array. It is read, never\nfetched. Without it the answer is `not_evaluated`.",
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "index": {
+          "default": null,
+          "description": "The registry index snapshot: a JSON file inside the workspace holding\nan array of index entries (`name`, `vers`, `yanked`) or an object\n`{\"generated\": <RFC 3339>, \"versions\": [...]}`. It is read, never\nfetched. Without it yanked status is `unknown` for every crates.io\npackage.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "index_expected_digest": {
+          "default": null,
+          "description": "The SHA-256 digest the index snapshot is pinned to, as 64 lowercase\nhex digits or `sha256:<hex>`. A snapshot whose bytes differ is not\nused.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "index_max_age_days": {
+          "default": null,
+          "description": "The most days the `generated` of the index snapshot may be older than\nnow before it counts as stale and yanked status is `unknown`.",
+          "minimum": 0,
+          "type": [
+            "integer",
             "null"
           ]
         },
@@ -1912,27 +2135,149 @@
       },
       "type": "object"
     },
-    "name": "advisories"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "quality",
-        "estimated_latency_ms": 150,
+        "category": "goal",
+        "estimated_latency_ms": 50,
         "mutates_workspace": false,
         "requires_graph": false,
-        "requires_persistence": true,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
+    }
+  },
+  {
+    "name": "vex",
+    "description": "Propose, for every package a pinned OSV feed covers, how far the reach of its vulnerable code could be established over the call graph of the tree. The reach is `reachable` (a path from the runtime code to the vulnerable code was found, and the path is published hop by hop), `no_path_with_coverage` (no path was found and the search that looked for one was complete and bounded, with the coverage naming the scope) or `unknown` (the search could not be completed, with the gaps naming why). A package that is only a development dependency is not part of the runtime, and its coverage says so; a package whose code was never observed is `unknown`, never absent. The absence of a path is never a clean bill: `not_affected` needs a normative justification, sufficient evidence, an explicit authorisation and a fixed artefact digest, and without the four the proposal is `under_investigation`. The OpenVEX and CycloneDX documents are candidates and carry no signature and no mark of any agent: they are identified by the digest of their content. The answer names the revision, the lockfile digest, the feed digest and the snapshot it was computed over, so a proposal over other code, another lock or another feed is stale. Example: `cognicode vex --feed osv-snapshot.json --expected-digest sha256:<hex>`.",
+    "inputSchema": {
+      "description": "Arguments for the `vex` goal.",
+      "properties": {
+        "artifact_digest": {
+          "default": null,
+          "description": "The digest of the artefact a statement is about, as 64 lowercase hex\ndigits or `sha256:<hex>`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authorization_issued_at": {
+          "default": null,
+          "description": "When the authorisation was granted, in seconds since the Unix epoch.\nWithout it the authorisation is read as granted now.",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "authorization_token": {
+          "default": null,
+          "description": "The authorisation token of the operator. It travels by its own\nchannel: this goal records that it was given, and never issues one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authorized_by": {
+          "default": null,
+          "description": "Who granted the authorisation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expected_digest": {
+          "default": null,
+          "description": "The SHA-256 digest the feed is pinned to, as 64 lowercase hex digits\nor `sha256:<hex>`. A feed whose bytes differ is not used.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "feed": {
+          "default": null,
+          "description": "The OSV feed: a JSON file inside the workspace holding an array of\nOSV records or an object with a `vulns` array. It is read, never\nfetched. Without it the answer proposes nothing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "justification_citation": {
+          "default": null,
+          "description": "Where the rule is written down.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "justification_policy": {
+          "default": null,
+          "description": "The policy that supports a `not_affected` statement. It names a rule,\nnot an opinion: without the rule and its citation there is no\njustification.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "justification_rule": {
+          "default": null,
+          "description": "The rule of that policy, in its own words.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max_age_days": {
+          "default": null,
+          "description": "The most days the newest advisory of the feed may be older than now\nbefore the feed counts as stale. Without it freshness is not checked.",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "path": {
+          "default": null,
+          "description": "Restricts the answer to the workspace units that contain or lie under\nthis repository-relative path.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision": {
+          "default": "HEAD",
+          "description": "The Git revision whose packages are proposed about. Defaults to\n`HEAD`.",
+          "type": "string"
+        }
+      },
+      "type": "object"
     },
     "annotations": {
+      "readOnlyHint": true,
       "destructiveHint": false,
       "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
+      "openWorldHint": false
     },
+    "_meta": {
+      "cognicode": {
+        "authority": "read",
+        "category": "goal",
+        "estimated_latency_ms": 100,
+        "mutates_workspace": false,
+        "requires_graph": true,
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
+      }
+    }
+  },
+  {
+    "name": "detect_drift",
     "description": "Analyze a source file for intent drift (S7000: docstring-body mismatch), AVC violations (S7001: unsafe/panic/unwrap), obsolete patterns (S7002: try! macro), and forbidden terms (S7003). Persists high-drift findings to the drift_events store.",
     "inputSchema": {
       "description": "Input for detect_drift tool",
@@ -1959,27 +2304,27 @@
       ],
       "type": "object"
     },
-    "name": "detect_drift"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "quality",
-        "estimated_latency_ms": 100,
+        "estimated_latency_ms": 150,
         "mutates_workspace": false,
-        "requires_graph": true,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "requires_graph": false,
+        "requires_persistence": true,
+        "stability": "experimental",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "detect_god_functions",
     "description": "Find overly large or complex functions (god functions) that should be refactored.",
     "inputSchema": {
       "description": "Input for detect_god_functions tool",
@@ -2005,27 +2350,27 @@
       },
       "type": "object"
     },
-    "name": "detect_god_functions"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "quality",
-        "estimated_latency_ms": 60,
+        "estimated_latency_ms": 100,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "detect_long_parameter_lists",
     "description": "Find functions with too many parameters that should be consolidated into structs.",
     "inputSchema": {
       "description": "Input for detect_long_parameter_lists tool",
@@ -2039,27 +2384,27 @@
       },
       "type": "object"
     },
-    "name": "detect_long_parameter_lists"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 500,
+        "category": "quality",
+        "estimated_latency_ms": 60,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "dominators_cfg",
     "description": "Compute per-function dominators over a CFG adjacency slice.",
     "inputSchema": {
       "description": "Wrapper shared by every M5 tool call. `algorithm_params` matches the\nconformance-corpus shape so callers can replay fixtures end-to-end.",
@@ -2147,27 +2492,27 @@
       ],
       "type": "object"
     },
-    "name": "dominators_cfg"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
-        "authority": "mutating",
-        "category": "file",
-        "estimated_latency_ms": 20,
-        "mutates_workspace": true,
+        "authority": "read",
+        "category": "graph",
+        "estimated_latency_ms": 500,
+        "mutates_workspace": false,
         "requires_graph": false,
         "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "stability": "experimental",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": true,
-      "idempotentHint": false,
-      "openWorldHint": false,
-      "readOnlyHint": false
-    },
+    }
+  },
+  {
+    "name": "edit_file",
     "description": "Edit files with syntax validation.",
     "inputSchema": {
       "description": "Input for edit_file tool",
@@ -2210,27 +2555,27 @@
       ],
       "type": "object"
     },
-    "name": "edit_file"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
-        "authority": "read",
-        "category": "composite",
-        "estimated_latency_ms": 60,
-        "mutates_workspace": false,
-        "requires_graph": true,
+        "authority": "mutating",
+        "category": "file",
+        "estimated_latency_ms": 20,
+        "mutates_workspace": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "export_callflow",
     "description": "Export a community-level Mermaid architecture call-flow diagram. Shows module-level relationships.",
     "inputSchema": {
       "properties": {
@@ -2245,7 +2590,6 @@
       },
       "type": "object"
     },
-    "name": "export_callflow",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -2491,27 +2835,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "composite",
-        "estimated_latency_ms": 40,
+        "estimated_latency_ms": 60,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "export_mermaid",
     "description": "Export call graph or subgraph as Mermaid flowchart. Optionally render to SVG with a theme.",
     "inputSchema": {
       "properties": {
@@ -2564,27 +2909,27 @@
       },
       "type": "object"
     },
-    "name": "export_mermaid"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "goal",
-        "estimated_latency_ms": 30,
+        "category": "composite",
+        "estimated_latency_ms": 40,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "find",
     "description": "Resuelve un nombre de símbolo a los sitios donde está declarado, con su fichero y su línea. El nombre se compara como lo lee el lenguaje de cada declaración: en un lenguaje que distingue mayúsculas, `Ok` y `ok` son dos nombres, y en uno que las pliega —PHP, PowerShell y Fortran— son el mismo. La respuesta dice con qué comparación encontró las declaraciones: `exact` cuando todas están escritas como el nombre buscado, y `case-insensitive` cuando alguna contesta sólo porque el lenguaje que la escribió pliega la grafía. Es la pregunta que se hace un homónimo: el mismo nombre puede estar en dos ficheros. Ejemplos: `cognicode find --symbol helper`, `cognicode find --symbol helper --format json`.",
     "inputSchema": {
       "description": "Input for the `find` goal",
@@ -2599,27 +2944,27 @@
       ],
       "type": "object"
     },
-    "name": "find"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "aix",
-        "estimated_latency_ms": 500,
+        "category": "goal",
+        "estimated_latency_ms": 30,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "find_pattern_by_intent",
     "description": "Match natural language intent descriptions to known code patterns.",
     "inputSchema": {
       "description": "Input for find_pattern_by_intent tool",
@@ -2640,27 +2985,27 @@
       },
       "type": "object"
     },
-    "name": "find_pattern_by_intent"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "navigation",
-        "estimated_latency_ms": 30,
+        "category": "aix",
+        "estimated_latency_ms": 500,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "stability": "experimental",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "find_references",
     "description": "Find all references to a symbol using LSP.",
     "inputSchema": {
       "description": "Input for find_references tool",
@@ -2690,27 +3035,27 @@
       ],
       "type": "object"
     },
-    "name": "find_references"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "goal",
+        "category": "navigation",
         "estimated_latency_ms": 30,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "impact",
     "description": "Dice a qué símbolos y a qué ficheros afecta cambiar un símbolo, y con qué riesgo. Es la pregunta que se hace antes de tocar nada. Ejemplos: `cognicode impact --symbol helper`, `cognicode impact --symbol helper --format json`.",
     "inputSchema": {
       "description": "Input for the `impact` goal",
@@ -2725,27 +3070,27 @@
       ],
       "type": "object"
     },
-    "name": "impact"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "goal",
         "estimated_latency_ms": 30,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.105.0"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "inspect",
     "description": "Lee un fichero y dice qué símbolos declara, con su tipo y su línea, o —con `--revision`— los hechos que se ensamblan de una revisión Git y su cobertura. No necesita el grafo: parsea el fichero que se le nombra. Se da exactamente uno de `--file` y `--revision`. Ejemplos: `cognicode inspect --file src/lib.rs`, `cognicode inspect --revision HEAD --format json`.",
     "inputSchema": {
       "description": "Input for the `inspect` goal",
@@ -2769,9 +3114,39 @@
       },
       "type": "object"
     },
-    "name": "inspect"
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "cognicode": {
+        "authority": "read",
+        "category": "goal",
+        "estimated_latency_ms": 30,
+        "mutates_workspace": false,
+        "requires_graph": false,
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
+      }
+    }
   },
   {
+    "name": "overview",
+    "description": "Resume el proyecto que hay en el workspace: cuántos símbolos tiene, cuántas aristas, cuántos ficheros y en qué lenguajes. Ejemplos: `cognicode overview`, `cognicode overview --format json`.",
+    "inputSchema": {
+      "description": "Input for the `overview` goal",
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -2781,42 +3156,12 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
-    "description": "Resume el proyecto que hay en el workspace: cuántos símbolos tiene, cuántas aristas, cuántos ficheros y en qué lenguajes. Ejemplos: `cognicode overview`, `cognicode overview --format json`.",
-    "inputSchema": {
-      "description": "Input for the `overview` goal",
-      "properties": {},
-      "type": "object"
-    },
-    "name": "overview"
+    }
   },
   {
-    "_meta": {
-      "cognicode": {
-        "authority": "read",
-        "category": "navigation",
-        "estimated_latency_ms": 200,
-        "mutates_workspace": false,
-        "requires_graph": false,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
-      }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    "name": "rename_preview",
     "description": "Preview the edits an LSP rename would make, without applying them.",
     "inputSchema": {
       "description": "Input for rename_preview tool",
@@ -2847,27 +3192,27 @@
       ],
       "type": "object"
     },
-    "name": "rename_preview"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "navigation",
-        "estimated_latency_ms": 300,
+        "estimated_latency_ms": 200,
         "mutates_workspace": false,
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "find_usages",
     "description": "Find all usages of a symbol across the project. The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -2895,27 +3240,27 @@
       ],
       "type": "object"
     },
-    "name": "find_usages"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "composite",
-        "estimated_latency_ms": 50,
+        "category": "navigation",
+        "estimated_latency_ms": 300,
         "mutates_workspace": false,
         "requires_graph": false,
-        "requires_persistence": true,
-        "stability": "gated",
-        "tool_version": "0.103.1"
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "generate_contract",
     "description": "Generate an AVC truth contract from an existing function. Returns syntax, semantic, and safety constraints.",
     "inputSchema": {
       "description": "Input for generate_contract tool",
@@ -2935,27 +3280,27 @@
       ],
       "type": "object"
     },
-    "name": "generate_contract"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 25,
+        "category": "composite",
+        "estimated_latency_ms": 50,
         "mutates_workspace": false,
-        "requires_graph": true,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "requires_graph": false,
+        "requires_persistence": true,
+        "stability": "gated",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_call_hierarchy",
     "description": "Traverse call graph to find callers (incoming) or callees (outgoing). Requires build_graph first. The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -2995,27 +3340,27 @@
       ],
       "type": "object"
     },
-    "name": "get_call_hierarchy"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "quality",
-        "estimated_latency_ms": 20,
+        "category": "graph",
+        "estimated_latency_ms": 25,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_complexity",
     "description": "Calculate code complexity metrics (cyclomatic, cognitive, nesting).",
     "inputSchema": {
       "properties": {
@@ -3036,27 +3381,27 @@
       ],
       "type": "object"
     },
-    "name": "get_complexity"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 15,
+        "category": "quality",
+        "estimated_latency_ms": 20,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_entry_points",
     "description": "Find symbols with no incoming edges (entry points in the call graph). Requires build_graph first. The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -3068,27 +3413,27 @@
       },
       "type": "object"
     },
-    "name": "get_entry_points"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "file",
+        "category": "graph",
         "estimated_latency_ms": 15,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_file_symbols",
     "description": "Extract symbols (functions, classes, variables) from a source file. Set compressed=true for natural language summary. Set hierarchical=true for tree output. The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -3112,27 +3457,27 @@
       ],
       "type": "object"
     },
-    "name": "get_file_symbols"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 25,
+        "category": "file",
+        "estimated_latency_ms": 15,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_hot_paths",
     "description": "Find functions with highest fan-in (most called functions). The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -3151,27 +3496,27 @@
       },
       "type": "object"
     },
-    "name": "get_hot_paths"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 40,
+        "estimated_latency_ms": 25,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_implementors",
     "description": "Find all types that implement a given trait/interface. Uses Implements edges. Requires build_graph first.",
     "inputSchema": {
       "properties": {
@@ -3185,7 +3530,6 @@
       ],
       "type": "object"
     },
-    "name": "get_implementors",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -3443,27 +3787,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 20,
+        "estimated_latency_ms": 40,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_imports",
     "description": "List all imports for a file. Uses Imports edges from the ingest pipeline. Requires build_graph first.",
     "inputSchema": {
       "properties": {
@@ -3477,7 +3822,6 @@
       ],
       "type": "object"
     },
-    "name": "get_imports",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -3716,27 +4060,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 15,
+        "estimated_latency_ms": 20,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_leaf_functions",
     "description": "Find symbols with no outgoing edges (leaf functions in the call graph). Requires build_graph first. The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -3748,27 +4093,27 @@
       },
       "type": "object"
     },
-    "name": "get_leaf_functions"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 25,
+        "estimated_latency_ms": 15,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_members",
     "description": "List methods and fields of a class/struct. Uses Contains edges. Requires build_graph first.",
     "inputSchema": {
       "properties": {
@@ -3782,7 +4127,6 @@
       ],
       "type": "object"
     },
-    "name": "get_members",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -4028,27 +4372,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 20,
+        "estimated_latency_ms": 25,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_per_file_graph",
     "description": "Get the call graph for a specific file. The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -4062,27 +4407,27 @@
       ],
       "type": "object"
     },
-    "name": "get_per_file_graph"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "file",
-        "estimated_latency_ms": 10,
+        "category": "graph",
+        "estimated_latency_ms": 20,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_symbol_code",
     "description": "Get the full source code of a symbol at a given location, including docstrings.",
     "inputSchema": {
       "description": "Input for get_symbol_code tool",
@@ -4109,27 +4454,27 @@
       ],
       "type": "object"
     },
-    "name": "get_symbol_code"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 25,
+        "category": "file",
+        "estimated_latency_ms": 10,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "get_type_references",
     "description": "List type annotation references for a symbol (param types, return types, field types). Uses References edges from type-ref extraction. Requires build_graph first.",
     "inputSchema": {
       "properties": {
@@ -4143,7 +4488,6 @@
       ],
       "type": "object"
     },
-    "name": "get_type_references",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -4416,27 +4760,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "navigation",
-        "estimated_latency_ms": 15,
+        "category": "graph",
+        "estimated_latency_ms": 25,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "go_to_definition",
     "description": "Navigate to the definition of a symbol using LSP.",
     "inputSchema": {
       "description": "Input for go_to_definition tool",
@@ -4462,27 +4807,27 @@
       ],
       "type": "object"
     },
-    "name": "go_to_definition"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 150,
+        "category": "navigation",
+        "estimated_latency_ms": 15,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "graph_all_paths",
     "description": "Find all simple paths between two symbols in the call graph. Requires build_graph first.",
     "inputSchema": {
       "description": "Input for `graph_all_paths` — every simple path between two symbols\nwithin a hop budget.",
@@ -4508,27 +4853,27 @@
       ],
       "type": "object"
     },
-    "name": "graph_all_paths"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 50,
+        "estimated_latency_ms": 150,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "graph_checkpoint",
     "description": "Manage graph checkpoints: create (build+checkpoint), current (get latest), restore (get by id), list (list all). Requires build_graph first.",
     "inputSchema": {
       "properties": {
@@ -4550,7 +4895,6 @@
       },
       "type": "object"
     },
-    "name": "graph_checkpoint",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -4801,27 +5145,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 250,
+        "estimated_latency_ms": 50,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "graph_communities",
     "description": "Detect code communities using Label Propagation. Groups symbols that are tightly coupled into clusters. Returns communities with cohesion scores. Requires build_graph first.",
     "inputSchema": {
       "description": "Input for `graph_communities` — Label Propagation community detection\nover the call graph.",
@@ -4835,27 +5180,27 @@
       },
       "type": "object"
     },
-    "name": "graph_communities"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 50,
+        "estimated_latency_ms": 250,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "graph_community_detail",
     "description": "Get details for a specific community detected by graph_communities (members, internal/external edge counts, cohesion score, and top god nodes within the community). Requires build_graph first.",
     "inputSchema": {
       "description": "Input for `graph_community_detail` — fetch the details of a single\ncommunity detected by `graph_communities`.",
@@ -4877,9 +5222,12 @@
       ],
       "type": "object"
     },
-    "name": "graph_community_detail"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -4889,42 +5237,39 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "graph_condensed",
     "description": "Compute the SCC condensation of the call graph: every strongly connected component is collapsed into a single node, producing an acyclic condensation DAG. Use to spot circular dependency clusters. Requires build_graph first.",
     "inputSchema": {
       "description": "Input for `graph_condensed` — SCC condensation of the call graph.\nTakes no arguments; everything is inferred from the current call graph.",
       "properties": {},
       "type": "object"
     },
-    "name": "graph_condensed"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "composite",
-        "estimated_latency_ms": 100,
+        "category": "graph",
+        "estimated_latency_ms": 50,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "graph_explain",
     "description": "Composite deep-dive on a symbol: callers, callees, fan-in/out, complexity. Saves multiple tool calls. Requires build_graph first.",
     "inputSchema": {
       "properties": {
@@ -4944,7 +5289,6 @@
       ],
       "type": "object"
     },
-    "name": "graph_explain",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -5047,23 +5391,89 @@
           ],
           "type": "object"
         },
-        "ExplainNeighbor": {
+        "CoverageInfo": {
+          "description": "What an answer covers, in the shape every consumer reads it.\n\nThe word is the coverage's, not the consumer's: it is the word the\nowner of the coverage publishes, so the CLI, the MCP and the SDK say\nthe same thing about the same tree. The three lists are the three\nholes a build can leave open, and they travel together because a\nconsumer that reads one of them and not the others reads half the\ntruth.",
           "properties": {
+            "pending_references": {
+              "description": "The references the graph could not tie to a declaration.",
+              "items": {
+                "$ref": "#/$defs/PendingReferenceInfo"
+              },
+              "type": "array"
+            },
+            "rejected_relations": {
+              "description": "The relations the repository refused.",
+              "items": {
+                "$ref": "#/$defs/RejectedRelationInfo"
+              },
+              "type": "array"
+            },
+            "skipped_files": {
+              "description": "The files the walk could not read.",
+              "items": {
+                "$ref": "#/$defs/SkippedFileInfo"
+              },
+              "type": "array"
+            },
+            "status": {
+              "description": "The word the coverage is published with: \"complete\", \"partial\",\n\"unknown\" or \"unsupported\".",
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "skipped_files",
+            "pending_references",
+            "rejected_relations"
+          ],
+          "type": "object"
+        },
+        "ExplainNeighbor": {
+          "description": "One direct relation to the explained node, retaining the graph's orientation.",
+          "properties": {
+            "confidence": {
+              "description": "Confidence recorded for the relation.",
+              "format": "double",
+              "type": "number"
+            },
             "depth": {
               "format": "uint",
               "minimum": 0,
               "type": "integer"
             },
+            "provenance": {
+              "description": "How the graph established the relation.",
+              "type": "string"
+            },
             "relation": {
+              "description": "The actual relation kind stored by the graph.",
+              "type": "string"
+            },
+            "side": {
+              "description": "Whether this relation points into or out of the explained node.",
+              "type": "string"
+            },
+            "source": {
+              "description": "The source endpoint as stored by the graph.",
               "type": "string"
             },
             "symbol": {
+              "description": "The neighbouring symbol's identifier.",
+              "type": "string"
+            },
+            "target": {
+              "description": "The target endpoint as stored by the graph.",
               "type": "string"
             }
           },
           "required": [
             "symbol",
             "relation",
+            "side",
+            "source",
+            "target",
+            "provenance",
+            "confidence",
             "depth"
           ],
           "type": "object"
@@ -5172,6 +5582,113 @@
             "authority"
           ],
           "type": "object"
+        },
+        "PendingReason": {
+          "description": "Why the far end of a reference could not be identified.",
+          "oneOf": [
+            {
+              "const": "unresolved",
+              "description": "The far end could not be identified: either no declaration\ncarries the name, or the declaration that carries it could not be\ntied to the call.\n\nThe two are the same answer for the consumer — the reference does\nnot name a declaration — and they are the same answer for the\nwire: the class of a reference is what a consumer reads, and the\nshape of this enum does not change to tell them apart.",
+              "type": "string"
+            },
+            {
+              "const": "ambiguous",
+              "description": "More than one does, and the graph cannot prove which one.",
+              "type": "string"
+            }
+          ]
+        },
+        "PendingReferenceInfo": {
+          "description": "A reference the graph could not tie to a declaration.",
+          "properties": {
+            "candidates": {
+              "description": "How many declarations carry the name, when there are several.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "file": {
+              "description": "The file that writes the reference.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "What the reference is.",
+              "type": "string"
+            },
+            "line": {
+              "description": "The line the reference is written on (1-indexed): the line a person reads.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "reason": {
+              "$ref": "#/$defs/PendingReason",
+              "description": "Why the far end could not be identified: `unresolved` when the far\nend could not be identified — no declaration carries the name, or\nthe declaration that carries it could not be tied to the call —\nand `ambiguous` when several declarations carry the name."
+            },
+            "target": {
+              "description": "The name the reference names.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "file",
+            "target",
+            "kind",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "RejectedRelationInfo": {
+          "description": "A relation the repository refused to take.\n\nThe relation is not an edge of the graph: the number of relationships\nthe consumer reads counts the relations the graph *holds*. Naming the\nrefused ones is what keeps that number and the graph in agreement.",
+          "properties": {
+            "kind": {
+              "description": "What the relation is.",
+              "type": "string"
+            },
+            "reason": {
+              "description": "Why the repository refused it.",
+              "type": "string"
+            },
+            "source": {
+              "description": "The declaration that holds the relation.",
+              "type": "string"
+            },
+            "target": {
+              "description": "The declaration the relation points at.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source",
+            "target",
+            "kind",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "SkippedFileInfo": {
+          "description": "A file the walk could not read.",
+          "properties": {
+            "path": {
+              "description": "The path of the file.",
+              "type": "string"
+            },
+            "reason": {
+              "description": "Why the walk could not read it.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "reason"
+          ],
+          "type": "object"
         }
       },
       "description": "La respuesta, con lo que la sostiene y lo que viene después.",
@@ -5199,11 +5716,23 @@
               },
               "type": "array"
             },
+            "callees_truncated": {
+              "description": "Whether the callees list was cut at `neighbor_limit`.",
+              "type": "boolean"
+            },
             "callers": {
               "items": {
                 "$ref": "#/$defs/ExplainNeighbor"
               },
               "type": "array"
+            },
+            "callers_truncated": {
+              "description": "Whether the callers list was cut at `neighbor_limit`.",
+              "type": "boolean"
+            },
+            "coverage": {
+              "$ref": "#/$defs/CoverageInfo",
+              "description": "Coverage of the graph read, or `unknown` when it was not measured."
             },
             "fan_in": {
               "format": "uint",
@@ -5215,11 +5744,17 @@
               "minimum": 0,
               "type": "integer"
             },
+            "neighbor_limit": {
+              "description": "Maximum neighbours published in each direction.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
             "node": {
               "$ref": "#/$defs/ExplainNode"
             },
             "summary": {
-              "description": "One line saying what the answer says.",
+              "description": "One line saying what the answer says, including coverage and truncation.",
               "type": "string"
             }
           },
@@ -5229,6 +5764,10 @@
             "callees",
             "fan_in",
             "fan_out",
+            "coverage",
+            "neighbor_limit",
+            "callers_truncated",
+            "callees_truncated",
             "summary"
           ],
           "title": "GraphExplainOutput",
@@ -5255,36 +5794,40 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "graph",
+        "category": "composite",
         "estimated_latency_ms": 100,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "graph_feedback_arcs",
     "description": "Find a feedback arc set — edges whose removal would make the call graph acyclic. The greedy heuristic is not optimal but fast; use the result as a starting point when breaking circular dependencies. Requires build_graph first.",
     "inputSchema": {
       "description": "Input for `graph_feedback_arcs` — find edges whose removal makes the graph acyclic.\nTakes no arguments; everything is inferred from the current call graph.",
       "properties": {},
       "type": "object"
     },
-    "name": "graph_feedback_arcs"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -5294,15 +5837,12 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "graph_god_nodes",
     "description": "Find god nodes — symbols with unusually high PageRank (above the supplied percentile). These are symbols that too many things depend on and are prime refactoring candidates. Requires build_graph first.",
     "inputSchema": {
       "description": "Input for `graph_god_nodes` — symbols whose PageRank sits above\nthe requested percentile.",
@@ -5315,9 +5855,39 @@
       },
       "type": "object"
     },
-    "name": "graph_god_nodes"
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "cognicode": {
+        "authority": "read",
+        "category": "graph",
+        "estimated_latency_ms": 100,
+        "mutates_workspace": false,
+        "requires_graph": true,
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
+      }
+    }
   },
   {
+    "name": "graph_insights",
+    "description": "Get a complete architecture health report: god nodes, circular dependencies, community overview, surprising cross-module connections, and a health score (0-100). Requires build_graph first.",
+    "inputSchema": {
+      "description": "Input for `graph_insights` — unified architecture health report.\n\nCombines: god nodes, cycles, communities, surprising connections,\na 0-100 health score, and natural-language questions. The tool\nitself takes no arguments; everything is inferred from the\ncurrent call graph.",
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -5327,42 +5897,12 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
-    "description": "Get a complete architecture health report: god nodes, circular dependencies, community overview, surprising cross-module connections, and a health score (0-100). Requires build_graph first.",
-    "inputSchema": {
-      "description": "Input for `graph_insights` — unified architecture health report.\n\nCombines: god nodes, cycles, communities, surprising connections,\na 0-100 health score, and natural-language questions. The tool\nitself takes no arguments; everything is inferred from the\ncurrent call graph.",
-      "properties": {},
-      "type": "object"
-    },
-    "name": "graph_insights"
+    }
   },
   {
-    "_meta": {
-      "cognicode": {
-        "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 250,
-        "mutates_workspace": false,
-        "requires_graph": true,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
-      }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    "name": "graph_pagerank",
     "description": "Compute PageRank importance scores for all symbols in the call graph. Returns a ranked list of symbols by dependency importance. High-scoring symbols are 'god nodes' (heavily depended-upon). Requires build_graph first.",
     "inputSchema": {
       "description": "Input for `graph_pagerank` — PageRank importance scores for every\nsymbol in the call graph.",
@@ -5381,27 +5921,27 @@
       },
       "type": "object"
     },
-    "name": "graph_pagerank"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "graph",
-        "estimated_latency_ms": 80,
+        "estimated_latency_ms": 250,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.106.0"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "graph_query",
     "description": "Keyword-seeded breadth-first traversal of the call graph along edges of every kind. Each edge carries its kind, provenance and confidence; the answer states its depth and budget limits, whether it was cut, and the coverage of the graph it was read from. It is a traversal, not an induced subgraph. Requires build_graph first.",
     "inputSchema": {
       "description": "What `graph_query` is asked.",
@@ -5436,7 +5976,6 @@
       ],
       "type": "object"
     },
-    "name": "graph_query",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -5698,6 +6237,7 @@
           "type": "object"
         },
         "GraphQueryNode": {
+          "description": "A node the walk reached.",
           "properties": {
             "id": {
               "type": "string"
@@ -6024,9 +6564,13 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -6036,15 +6580,12 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.106.0"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "graph_query_filtered",
     "description": "Breadth-first traversal of the call graph, the one graph_query runs, restricted by filters on edge provenance, node kind and community. The answer states the filters it applied, how many nodes and edges they left out, its depth and budget limits, whether it was cut, and the coverage of the graph it was read from. An unknown filter value is refused, never answered empty. Requires build_graph first.",
     "inputSchema": {
       "description": "What `graph_query_filtered` is asked: a `graph_query` question, narrowed.",
@@ -6120,7 +6661,6 @@
       ],
       "type": "object"
     },
-    "name": "graph_query_filtered",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -6404,6 +6944,7 @@
           "type": "object"
         },
         "GraphQueryNode": {
+          "description": "A node the walk reached.",
           "properties": {
             "id": {
               "type": "string"
@@ -6652,6 +7193,10 @@
               "$ref": "#/$defs/FilteredOut",
               "description": "What the filters excluded from the walk."
             },
+            "has_more": {
+              "description": "Whether the budget cut the answer and a cursor continues it.\n\nA cut by `max_depth` is not a continuation: the traversal is over,\nwhat sits beyond the depth is not in it. Only a cut by `budget`\nmeans \"there is a next page\".",
+              "type": "boolean"
+            },
             "limits": {
               "$ref": "#/$defs/GraphQueryLimits",
               "description": "The limits the walk ran under and how much of them it used."
@@ -6659,6 +7204,13 @@
             "mode": {
               "description": "What the answer is: always `traversal`, the nodes reached from the\nseeds and the edges followed, as opposed to the subgraph induced by\nthe returned nodes.",
               "type": "string"
+            },
+            "next_continuation_token": {
+              "description": "The cursor to pass back as `continuation_token` for the next page.\n\nOpaque, and anchored to this workspace and to the revision of the\ngraph this page was read from: the same traversal resumes exactly\nwhere this page stopped, and a cursor from another revision is\nrefused with its typed error, never reinterpreted. Published only\nwhen `has_more` is true.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "nodes": {
               "description": "The nodes reached: the seeds first, then the nodes the walk\ndiscovered, in discovery order.",
@@ -6704,6 +7256,7 @@
             "unexpanded_nodes",
             "limits",
             "coverage",
+            "has_more",
             "applied_filters",
             "filtered_out"
           ],
@@ -6731,9 +7284,40 @@
       ],
       "title": "Envelope",
       "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "cognicode": {
+        "authority": "read",
+        "category": "graph",
+        "estimated_latency_ms": 80,
+        "mutates_workspace": false,
+        "requires_graph": true,
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
+      }
     }
   },
   {
+    "name": "graph_reduced",
+    "description": "Compute the transitive reduction of the call graph — the minimal set of dependency edges that preserves reachability. Redundant edges (implied by longer paths) are dropped. Requires build_graph first.",
+    "inputSchema": {
+      "description": "Input for `graph_reduced` — transitive reduction of the call graph.\nTakes no arguments; everything is inferred from the current call graph.",
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -6743,42 +7327,12 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
-    "description": "Compute the transitive reduction of the call graph — the minimal set of dependency edges that preserves reachability. Redundant edges (implied by longer paths) are dropped. Requires build_graph first.",
-    "inputSchema": {
-      "description": "Input for `graph_reduced` — transitive reduction of the call graph.\nTakes no arguments; everything is inferred from the current call graph.",
-      "properties": {},
-      "type": "object"
-    },
-    "name": "graph_reduced"
+    }
   },
   {
-    "_meta": {
-      "cognicode": {
-        "authority": "read",
-        "category": "search",
-        "estimated_latency_ms": 40,
-        "mutates_workspace": false,
-        "requires_graph": true,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
-      }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    "name": "graph_search_idf",
     "description": "Search symbols ranked by IDF (Inverse Document Frequency) importance. Rare terms score higher. Includes hub bypass for cleaner results. Requires build_graph first.",
     "inputSchema": {
       "description": "Input for `graph_search_idf` — IDF-weighted symbol search.\n\nEach symbol name is tokenised (snake/camel/path boundaries) and\nscored against the query using the same formula as classic\ninformation retrieval: rare terms count more than common ones.\nThe 95th-percentile-degree hub bypass demotes overly-connected\n\"switchboard\" nodes.",
@@ -6799,9 +7353,39 @@
       ],
       "type": "object"
     },
-    "name": "graph_search_idf"
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "cognicode": {
+        "authority": "read",
+        "category": "search",
+        "estimated_latency_ms": 40,
+        "mutates_workspace": false,
+        "requires_graph": true,
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
+      }
+    }
   },
   {
+    "name": "graph_suggest_questions",
+    "description": "Generate intelligent questions about the codebase architecture based on graph analysis. Helps identify areas that need attention. Requires build_graph first.",
+    "inputSchema": {
+      "description": "Input for `graph_suggest_questions` — natural-language prompts\nfor an AI agent to drive a refactoring conversation.\n\nLike `graph_insights` but only returns the `suggested_questions`\narray, so callers can ingest the questions without parsing the\nfull report.",
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -6811,42 +7395,12 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
-    "description": "Generate intelligent questions about the codebase architecture based on graph analysis. Helps identify areas that need attention. Requires build_graph first.",
-    "inputSchema": {
-      "description": "Input for `graph_suggest_questions` — natural-language prompts\nfor an AI agent to drive a refactoring conversation.\n\nLike `graph_insights` but only returns the `suggested_questions`\narray, so callers can ingest the questions without parsing the\nfull report.",
-      "properties": {},
-      "type": "object"
-    },
-    "name": "graph_suggest_questions"
+    }
   },
   {
-    "_meta": {
-      "cognicode": {
-        "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 120,
-        "mutates_workspace": false,
-        "requires_graph": true,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
-      }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    "name": "graph_surprising_connections",
     "description": "Find surprising cross-community connections. These are edges between symbols in different communities, indicating unexpected coupling. Requires build_graph first.",
     "inputSchema": {
       "description": "Input for `graph_surprising_connections` — find edges that cross\ncommunity boundaries (indicating unexpected coupling).",
@@ -6866,27 +7420,27 @@
       },
       "type": "object"
     },
-    "name": "graph_surprising_connections"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "navigation",
-        "estimated_latency_ms": 15,
+        "category": "graph",
+        "estimated_latency_ms": 120,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "hover",
     "description": "Get type information and documentation for a symbol at a position using LSP.",
     "inputSchema": {
       "description": "Input for hover tool",
@@ -6912,27 +7466,27 @@
       ],
       "type": "object"
     },
-    "name": "hover"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "infra",
-        "estimated_latency_ms": 50,
+        "category": "navigation",
+        "estimated_latency_ms": 15,
         "mutates_workspace": false,
-        "requires_graph": true,
-        "requires_persistence": true,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "requires_graph": false,
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "iac_query",
     "description": "Query infrastructure-as-code resources (Terraform, Ansible) and their dependencies from the graph. Requires build_graph first. Accepts bare resource names (aws_instance.web) or canonical IDs (tf:main.tf:aws_instance.web). Returns resource type, dependencies, and dependents. Uses the in-memory graph (ladybug persistence is wired at the runtime layer).",
     "inputSchema": {
       "properties": {
@@ -6952,7 +7506,6 @@
       ],
       "type": "object"
     },
-    "name": "iac_query",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -7240,28 +7793,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "file",
-        "estimated_latency_ms": 1000,
-        "latency_basis": "measured 2026-11-14 over this repository (3 057 files): the walk of the tree takes 645 ms; the ceiling is 1 000 ms to cover a slower machine",
+        "category": "infra",
+        "estimated_latency_ms": 50,
         "mutates_workspace": false,
-        "requires_graph": false,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "requires_graph": true,
+        "requires_persistence": true,
+        "stability": "experimental",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "list_files",
     "description": "List project files with .gitignore awareness.",
     "inputSchema": {
       "description": "Input for list_files tool",
@@ -7314,9 +7867,40 @@
       },
       "type": "object"
     },
-    "name": "list_files"
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "cognicode": {
+        "authority": "read",
+        "category": "file",
+        "estimated_latency_ms": 1000,
+        "latency_basis": "measured 2026-11-14 over this repository (3 057 files): the walk of the tree takes 645 ms; the ceiling is 1 000 ms to cover a slower machine",
+        "mutates_workspace": false,
+        "requires_graph": false,
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
+      }
+    }
   },
   {
+    "name": "list_view_specs",
+    "description": "List all ViewSpecs visible to the current workspace (built-in + persisted runtime). Returns descriptors (id, title, is_builtin, source). Use read_view_spec to fetch the full 13-field JSON for any spec.",
+    "inputSchema": {
+      "description": "Input for list_view_specs (empty for v1).",
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -7326,42 +7910,12 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
-    "description": "List all ViewSpecs visible to the current workspace (built-in + persisted runtime). Returns descriptors (id, title, is_builtin, source). Use read_view_spec to fetch the full 13-field JSON for any spec.",
-    "inputSchema": {
-      "description": "Input for list_view_specs (empty for v1).",
-      "properties": {},
-      "type": "object"
-    },
-    "name": "list_view_specs"
+    }
   },
   {
-    "_meta": {
-      "cognicode": {
-        "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 50,
-        "mutates_workspace": false,
-        "requires_graph": false,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
-      }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    "name": "merge_graphs",
     "description": "Merge per-file call graphs into a consolidated project graph. The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -7378,27 +7932,27 @@
       ],
       "type": "object"
     },
-    "name": "merge_graphs"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "search",
+        "category": "graph",
         "estimated_latency_ms": 50,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "nl_to_symbol",
     "description": "Convert natural language descriptions to symbol matches using keyword extraction and semantic search.",
     "inputSchema": {
       "description": "Input for nl_to_symbol tool",
@@ -7419,33 +7973,32 @@
       ],
       "type": "object"
     },
-    "name": "nl_to_symbol"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "composite",
-        "estimated_latency_ms": 300,
+        "category": "search",
+        "estimated_latency_ms": 50,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "project_insights",
     "description": "Dashboard in a single call: symbols, edges, entry points, dead code, health score, hot paths.",
     "inputSchema": {
       "properties": {},
       "type": "object"
     },
-    "name": "project_insights",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -7790,9 +8343,13 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -7802,15 +8359,12 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "project_overview",
     "description": "Get a comprehensive project overview at quick, medium, or detailed levels. Quick publishes the statistics of the project; medium adds the entry points and the hot paths; detailed adds the recommendations and the context for a prompt. The default is the complete answer, and the answer says which level it carries.",
     "inputSchema": {
       "description": "The arguments of `project_overview`.",
@@ -7839,7 +8393,6 @@
       },
       "type": "object"
     },
-    "name": "project_overview",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -8133,27 +8686,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "search",
-        "estimated_latency_ms": 30,
+        "category": "composite",
+        "estimated_latency_ms": 300,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "stability": "experimental",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "query_symbol_index",
     "description": "Query the symbol index to find locations of a symbol by name. The name is compared the way the language of each declaration reads it: a language that tells `Ok` from `ok` answers only with the declaration spelled the way the name is spelled, and a language that folds the case —PHP, PowerShell and Fortran— answers with every declaration of the folded name. The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -8174,27 +8728,27 @@
       ],
       "type": "object"
     },
-    "name": "query_symbol_index"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "file",
-        "estimated_latency_ms": 10,
+        "category": "search",
+        "estimated_latency_ms": 30,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "read_file",
     "description": "Smart file reader with semantic modes.",
     "inputSchema": {
       "description": "Input for read_file tool",
@@ -8254,27 +8808,27 @@
       ],
       "type": "object"
     },
-    "name": "read_file"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "view",
+        "category": "file",
         "estimated_latency_ms": 10,
         "mutates_workspace": false,
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "read_view_spec",
     "description": "Read a full ViewSpec by id (built-in kebab id like 'overview', 'call-graph'; or runtime UUID). Returns the complete 13-field ViewSpec JSON. Built-in specs synthesize with empty data_source/transform/props — use list_view_specs for discovery.",
     "inputSchema": {
       "description": "Input for read_view_spec.",
@@ -8289,27 +8843,27 @@
       ],
       "type": "object"
     },
-    "name": "read_view_spec"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "goal",
-        "estimated_latency_ms": 30,
+        "category": "view",
+        "estimated_latency_ms": 10,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "recipe",
     "description": "Corre una receta: varios goals en el orden de sus fases, memoizados por lo que el árbol ha cambiado, con los pasos independientes en paralelo. Con `plan: true` dice qué correría, qué está en caché y lo que costaría, sin ejecutar nada. Ejemplos: `cognicode recipe --name onboard`, `cognicode recipe --name pre-change --params '{\"symbol\":\"helper\"}'`, `cognicode recipe --name onboard --plan`.",
     "inputSchema": {
       "description": "Input for the `recipe` goal",
@@ -8337,27 +8891,27 @@
       ],
       "type": "object"
     },
-    "name": "recipe"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
-        "authority": "mutating",
-        "category": "graph",
-        "estimated_latency_ms": 20,
-        "mutates_workspace": true,
-        "requires_graph": false,
-        "requires_persistence": true,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "authority": "read",
+        "category": "goal",
+        "estimated_latency_ms": 30,
+        "mutates_workspace": false,
+        "requires_graph": true,
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": true,
-      "idempotentHint": false,
-      "openWorldHint": false,
-      "readOnlyHint": false
-    },
+    }
+  },
+  {
+    "name": "reparse_on_edit",
     "description": "Incrementally reindex changed files without rebuilding the full graph. Much faster than full rebuild for small edits. Requires persistence feature.",
     "inputSchema": {
       "description": "Input for reparse_on_edit tool (Phase 3A)",
@@ -8408,27 +8962,27 @@
       ],
       "type": "object"
     },
-    "name": "reparse_on_edit"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
-        "authority": "read",
-        "category": "search",
-        "estimated_latency_ms": 40000,
-        "mutates_workspace": false,
+        "authority": "mutating",
+        "category": "graph",
+        "estimated_latency_ms": 20,
+        "mutates_workspace": true,
         "requires_graph": false,
-        "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "requires_persistence": true,
+        "stability": "experimental",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "retrieve_and_verify",
     "description": "Search for code matching a query and verify Rust files via sandboxed rustc compilation. Combines lexical search with compile-check verification.",
     "inputSchema": {
       "description": "Input for retrieve_and_verify tool",
@@ -8459,27 +9013,28 @@
       ],
       "type": "object"
     },
-    "name": "retrieve_and_verify"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "composite",
-        "estimated_latency_ms": 200,
+        "category": "search",
+        "estimated_latency_ms": 40000,
         "mutates_workspace": false,
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0",
+        "work_budget_ms": 50000
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "review_pr",
     "description": "Analyze PR impact: provide changed files, get risk level, impacted files, and breaking changes.",
     "inputSchema": {
       "properties": {
@@ -8496,7 +9051,6 @@
       ],
       "type": "object"
     },
-    "name": "review_pr",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -8747,27 +9301,28 @@
       ],
       "title": "Envelope",
       "type": "object"
-    }
-  },
-  {
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "refactor",
-        "estimated_latency_ms": 100,
+        "category": "composite",
+        "estimated_latency_ms": 200,
         "mutates_workspace": false,
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "safe_refactor",
     "description": "Perform safe refactoring with validation and preview.",
     "inputSchema": {
       "additionalProperties": false,
@@ -8798,27 +9353,27 @@
       ],
       "type": "object"
     },
-    "name": "safe_refactor"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
         "category": "refactor",
-        "estimated_latency_ms": 50,
+        "estimated_latency_ms": 100,
         "mutates_workspace": false,
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "safe_refactor_preview",
     "description": "Read a RefactorPlan (B5.W1) from a plan file or a JSON string and produce a RefactorPreview (B5.W2): per-file unified diff, original vs new bytes, workspace state digest, and preconditions/risks summary. The function is pure: same plan + same bytes => byte-equal preview, and it NEVER mutates the workspace. B5.W3 (apply) reuses the workspace_state_digest to detect concurrent modifications between preview and apply.",
     "inputSchema": {
       "additionalProperties": false,
@@ -8843,28 +9398,27 @@
       },
       "type": "object"
     },
-    "name": "safe_refactor_preview"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "file",
-        "estimated_latency_ms": 1000,
-        "latency_basis": "measured 2026-11-14 over this repository (3 057 files read): the walk of the tree takes 645 ms; the ceiling is 1 000 ms to cover a slower machine",
+        "category": "refactor",
+        "estimated_latency_ms": 50,
         "mutates_workspace": false,
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
         "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "search_content",
     "description": "Search file contents with .gitignore awareness.",
     "inputSchema": {
       "description": "Input for search_content tool",
@@ -8938,27 +9492,30 @@
       ],
       "type": "object"
     },
-    "name": "search_content"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 500,
+        "category": "file",
+        "estimated_latency_ms": 1000,
+        "latency_basis": "measured 2026-11-14 over this repository (3 057 files read): the walk of the tree takes 645 ms; the ceiling is 1 000 ms to cover a slower machine",
         "mutates_workspace": false,
         "requires_graph": false,
         "requires_persistence": false,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "stability": "stable",
+        "tool_version": "0.107.0",
+        "work_budget_files": 50000,
+        "work_budget_ms": 10000
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "slice_backward",
     "description": "Backward slice from a (variable, use_sites[]) criterion.",
     "inputSchema": {
       "description": "Wrapper shared by every M5 tool call. `algorithm_params` matches the\nconformance-corpus shape so callers can replay fixtures end-to-end.",
@@ -9046,9 +9603,12 @@
       ],
       "type": "object"
     },
-    "name": "slice_backward"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -9058,15 +9618,12 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "slice_forward",
     "description": "Forward slice from a (variable, definition_site) criterion.",
     "inputSchema": {
       "description": "Wrapper shared by every M5 tool call. `algorithm_params` matches the\nconformance-corpus shape so callers can replay fixtures end-to-end.",
@@ -9154,27 +9711,27 @@
       ],
       "type": "object"
     },
-    "name": "slice_forward"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "composite",
-        "estimated_latency_ms": 200,
+        "category": "graph",
+        "estimated_latency_ms": 500,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "stability": "experimental",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "smart_search",
     "description": "Run semantic_search + ranked_symbols + graph_search_idf in parallel with deduplication. Returns merged results ranked by combined score.",
     "inputSchema": {
       "description": "Input for smart_search tool",
@@ -9198,27 +9755,27 @@
       ],
       "type": "object"
     },
-    "name": "smart_search"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "goal",
-        "estimated_latency_ms": 30,
+        "category": "composite",
+        "estimated_latency_ms": 200,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "status",
     "description": "Di qué ofrece este build y qué se ve del workspace: las fases del producto, los lenguajes detectados, la cobertura de la lectura y los goals con sus plantillas de argumentos. Un cliente lo llama antes de decidir; un humano lo llama para saber si el workspace está donde cree. Ejemplos: `cognicode status`, `cognicode status --format json`.",
     "inputSchema": {
       "description": "Input for the `status` goal",
@@ -9231,9 +9788,38 @@
       },
       "type": "object"
     },
-    "name": "status"
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "cognicode": {
+        "authority": "read",
+        "category": "goal",
+        "estimated_latency_ms": 30,
+        "mutates_workspace": false,
+        "requires_graph": false,
+        "requires_persistence": false,
+        "stability": "stable",
+        "tool_version": "0.107.0"
+      }
+    }
   },
   {
+    "name": "solid_audit",
+    "description": "Analyze code for SOLID principle violations (SRP, OCP, LSP, ISP, DIP). Returns violations with severity, location, and suggestions. Requires build_graph first.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -9243,41 +9829,12 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
-    "description": "Analyze code for SOLID principle violations (SRP, OCP, LSP, ISP, DIP). Returns violations with severity, location, and suggestions. Requires build_graph first.",
-    "inputSchema": {
-      "properties": {},
-      "type": "object"
-    },
-    "name": "solid_audit"
+    }
   },
   {
-    "_meta": {
-      "cognicode": {
-        "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 500,
-        "mutates_workspace": false,
-        "requires_graph": false,
-        "requires_persistence": false,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
-      }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    "name": "taint_flow",
     "description": "Forward taint analysis over a DFG (declarative Rust patterns).",
     "inputSchema": {
       "description": "Wrapper shared by every M5 tool call. `algorithm_params` matches the\nconformance-corpus shape so callers can replay fixtures end-to-end.",
@@ -9365,27 +9922,27 @@
       ],
       "type": "object"
     },
-    "name": "taint_flow"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "goal",
-        "estimated_latency_ms": 30,
+        "category": "graph",
+        "estimated_latency_ms": 500,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "stability": "experimental",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "trace",
     "description": "Sigue el grafo de llamadas alrededor de un símbolo: quién lo llama, a quién llama y a qué distancia. Ejemplos: `cognicode trace --symbol helper`, `cognicode trace --symbol helper --direction callers`.",
     "inputSchema": {
       "description": "Input for the `trace` goal",
@@ -9434,27 +9991,27 @@
       ],
       "type": "object"
     },
-    "name": "trace"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "graph",
+        "category": "goal",
         "estimated_latency_ms": 30,
         "mutates_workspace": false,
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "trace_path",
     "description": "Find execution path between two symbols using BFS. The positions it publishes are 1-indexed: the line and the column a person reads.",
     "inputSchema": {
       "properties": {
@@ -9465,7 +10022,7 @@
         },
         "max_depth": {
           "default": 1,
-          "description": "Maximum depth for path search (default: 10)",
+          "description": "Maximum depth for path search, counted in the symbols of the path (default: 10)",
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
@@ -9485,27 +10042,27 @@
       ],
       "type": "object"
     },
-    "name": "trace_path"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "composite",
+        "category": "graph",
         "estimated_latency_ms": 30,
         "mutates_workspace": false,
-        "requires_graph": false,
+        "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "validate_contract",
     "description": "Validate generated code against an AVC truth contract. Returns pass/fail with violations and fix suggestions.",
     "inputSchema": {
       "description": "Input for validate_contract tool",
@@ -9533,27 +10090,27 @@
       ],
       "type": "object"
     },
-    "name": "validate_contract"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
-        "authority": "mutating",
-        "category": "file",
-        "estimated_latency_ms": 10,
-        "mutates_workspace": true,
+        "authority": "read",
+        "category": "composite",
+        "estimated_latency_ms": 30,
+        "mutates_workspace": false,
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": true,
-      "idempotentHint": false,
-      "openWorldHint": false,
-      "readOnlyHint": false
-    },
+    }
+  },
+  {
+    "name": "write_file",
     "description": "Create or overwrite files within the workspace.",
     "inputSchema": {
       "description": "Input for write_file tool",
@@ -9587,27 +10144,27 @@
       ],
       "type": "object"
     },
-    "name": "write_file"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
-        "authority": "read",
-        "category": "graph",
-        "estimated_latency_ms": 500,
-        "mutates_workspace": false,
+        "authority": "mutating",
+        "category": "file",
+        "estimated_latency_ms": 10,
+        "mutates_workspace": true,
         "requires_graph": false,
         "requires_persistence": false,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "interproc_summary",
     "description": "Interprocedural summary: bottom-up reads/writes + fixed-point on recursive SCCs.",
     "inputSchema": {
       "description": "Wrapper shared by every M5 tool call. `algorithm_params` matches the\nconformance-corpus shape so callers can replay fixtures end-to-end.",
@@ -9695,27 +10252,27 @@
       ],
       "type": "object"
     },
-    "name": "interproc_summary"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "evidence",
-        "estimated_latency_ms": 30,
+        "category": "graph",
+        "estimated_latency_ms": 500,
         "mutates_workspace": false,
         "requires_graph": false,
-        "requires_persistence": true,
-        "stability": "stable",
-        "tool_version": "0.103.1"
+        "requires_persistence": false,
+        "stability": "experimental",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "list_evidence",
     "description": "List evidence rows for a workspace, optionally filtered by kind. Mirrors the `cognicode evidence list` CLI subcommand.",
     "inputSchema": {
       "properties": {
@@ -9730,9 +10287,12 @@
       },
       "type": "object"
     },
-    "name": "list_evidence"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
@@ -9742,15 +10302,12 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "stable",
-        "tool_version": "0.103.1"
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "search_evidence",
     "description": "Full-text search across evidence titles and excerpts. Mirrors the `cognicode evidence search` CLI subcommand.",
     "inputSchema": {
       "properties": {
@@ -9772,27 +10329,27 @@
       ],
       "type": "object"
     },
-    "name": "search_evidence"
-  },
-  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
     "_meta": {
       "cognicode": {
         "authority": "read",
-        "category": "quality",
-        "estimated_latency_ms": 120,
+        "category": "evidence",
+        "estimated_latency_ms": 30,
         "mutates_workspace": false,
         "requires_graph": false,
-        "requires_persistence": false,
-        "stability": "experimental",
-        "tool_version": "0.103.1"
+        "requires_persistence": true,
+        "stability": "stable",
+        "tool_version": "0.107.0"
       }
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
-    },
+    }
+  },
+  {
+    "name": "explain_finding",
     "description": "Explain why a finding is reported. Takes the path of a source file; the findings pipeline runs over that file and the answer names each finding's kind, severity, status, message, causal chain and detector, and states whether the grounding behind it could be verified. A file with no findings says so instead of returning an empty list.",
     "inputSchema": {
       "description": "Input for `explain_finding`.",
@@ -9815,7 +10372,6 @@
       ],
       "type": "object"
     },
-    "name": "explain_finding",
     "outputSchema": {
       "$defs": {
         "Basis": {
@@ -10310,6 +10866,24 @@
       ],
       "title": "Envelope",
       "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "cognicode": {
+        "authority": "read",
+        "category": "quality",
+        "estimated_latency_ms": 120,
+        "mutates_workspace": false,
+        "requires_graph": false,
+        "requires_persistence": false,
+        "stability": "experimental",
+        "tool_version": "0.107.0"
+      }
     }
   }
 ]

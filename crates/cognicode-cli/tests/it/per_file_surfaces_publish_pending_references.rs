@@ -126,6 +126,7 @@ async fn la_superficie_de_la_cli_publica_las_referencias_que_no_ato() {
 
     let output = CommandExecutor::execute(Cli {
         verbose: false,
+        trust_workspace: false,
         format: Format::Json,
         command: Some(CliCommand::Graph {
             command: GraphCommand::PerFile {
@@ -166,6 +167,7 @@ async fn las_dos_superficies_dicen_lo_mismo_sobre_el_mismo_fichero() {
 
     let output = CommandExecutor::execute(Cli {
         verbose: false,
+        trust_workspace: false,
         format: Format::Json,
         command: Some(CliCommand::Graph {
             command: GraphCommand::PerFile { file },
