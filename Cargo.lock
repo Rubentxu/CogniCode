@@ -421,7 +421,7 @@ dependencies = [
  "bincode",
  "chrono",
  "ciborium",
- "cognicode-domain",
+ "cognicode-core",
  "cognicode-graph-algos",
  "cognicode-macros",
  "criterion",
@@ -494,28 +494,6 @@ dependencies = [
  "uuid",
  "walkdir",
  "which 6.0.3",
-]
-
-[[package]]
-name = "cognicode-domain"
-version = "0.107.0"
-dependencies = [
- "async-trait",
- "bincode",
- "chrono",
- "cognicode-graph-algos",
- "hex",
- "petgraph",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "toml 0.8.23",
- "uuid",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One command per release of the four SDK library crates.
+# One command per release of the three SDK library crates.
 #
 #   release-sdk.sh <version>   prepare: bump the version everywhere, refresh
 #                              Cargo.lock, rehearse the publish (no upload),

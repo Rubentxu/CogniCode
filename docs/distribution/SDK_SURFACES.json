@@ -60,10 +60,6 @@
       "class": "internal",
       "summary": "Workspace facade; already marked `publish = false`."
     },
-    "cognicode-domain": {
-      "class": "internal",
-      "summary": "Domain vocabulary and ports extracted from the core (CGH-195); already marked `publish = false`: its build script reaches the core's by path, so the published surface stays `cognicode_core::domain` until the packaging unit lands."
-    },
     "cognicode-governed-improvement": {
       "class": "internal",
       "summary": "The governed-improvement loop, outside the core; already marked `publish = false`."

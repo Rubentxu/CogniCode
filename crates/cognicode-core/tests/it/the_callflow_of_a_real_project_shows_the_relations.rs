@@ -38,10 +38,10 @@ use cognicode_core::interface::mcp::handlers::graph_query_handlers::{
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// The real code the witness reads: the domain, which is a crate of
-/// its own.
+/// The real code the witness reads: the domain, which is a module of
+/// the core.
 fn real_code() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../cognicode-domain/src")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/domain")
 }
 
 /// The real project: its graph, and the context the tool answers from.

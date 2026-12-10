@@ -31,11 +31,12 @@ exclude = [
 # persistence backend (e29-7 full postgres removal); the domain ports are
 # unconditionally available and adapters implement them against lbug.
 #
-# Every feature here is also a feature of `cognicode-domain`, and the
-# core forwards it: the domain carries the gated vocabulary, and a gate
-# that the core turns on but the domain does not would hide half of it.
+# Every feature gates code inside this crate. The gated vocabulary moved
+# in with the domain module (CGH-219, the SDK packaging unit) and the
+# `cfg` gates kept their names: a feature the core turns on turns on the
+# whole of the gated code, domain vocabulary and adapters alike.
 default = ["persistence", "evidence-kernel"]
-persistence = ["cognicode-domain/persistence"]
+persistence = []
 # The `multimodal` feature was retired (CGH-212.04.02): the Generic Graph
 # Layer vocabulary (`NodeKind`, `EdgeKind`, `NodeId`, `GraphNode`,
 # `GraphEdge`) is always present, with no feature gate. The docs/issues-source
@@ -43,7 +44,7 @@ persistence = ["cognicode-domain/persistence"]
 # moved to cognicode-explorer (CGH-212.04.01).
 # `ownership` enables CODEOWNERS parsing and git-blame authorship enrichment.
 # Uses `git` CLI via std::process::Command — no external git library needed.
-ownership = ["cognicode-domain/ownership"]
+ownership = []
 # `evidence-kernel` is an opt-in feature enabling the LSI evidence kernel
 # (E36 M1): canonical `Fact`/`Evidence`/`ProvenanceRecord`/`SnapshotDescriptor`
 # types in `domain::evidence_kernel` plus the kernel ports and in-memory
@@ -51,22 +52,23 @@ ownership = ["cognicode-domain/ownership"]
 # `#[cfg(feature = "evidence-kernel")]`, so the default build's public surface
 # is unchanged with the feature off.
 # Off by default.
-evidence-kernel = ["cognicode-domain/evidence-kernel"]
+evidence-kernel = []
 # `program-analysis-server` enables M5 server-side algorithms (DFG, interprocedural
 # summaries, taint v1) that depend on snapshot-scoped cross-function context.
 # CFG / dominators / slicing remain on the default build (WASM-clean).
 # Off by default.
-program-analysis-server = ["cognicode-domain/program-analysis-server"]
+program-analysis-server = []
 # `contract-store` gates `generate_contract` and `validate_contract`. Both need
 # a store to persist and load truth contracts, and no adapter provides one, so
 # the tools are neither published nor dispatched until a store lands behind this
 # feature. Off by default.
-contract-store = ["cognicode-domain/contract-store"]
+contract-store = []
 # `test-support` enables test utilities that need to be compiled into the
 # library even when running integration tests (where cfg(test) is not active
-# for the library itself). Currently gates `MockClock`.
+# for the library itself). It gates `MockClock` and the domain's test
+# vocabulary (the conformance suites and the scm/forge fakes).
 # Off by default.
-test-support = ["cognicode-domain/test-support"]
+test-support = []
 # `evidence-cli-ladybug` activates the evidence read surface that the
 # MCP tools `list_evidence` / `search_evidence` serve over the
 # pluggable `evidence_backend` seam. It is opt-in so the default build
@@ -74,13 +76,12 @@ test-support = ["cognicode-domain/test-support"]
 # `evidence-cli-ladybug` feature in `cognicode-mcp`. (The CLI
 # `evidence` subcommand that shared this feature was retired in
 # CGH-212.04.01; the evidence store now lives in cognicode-explorer.)
-evidence-cli-ladybug = ["cognicode-domain/evidence-cli-ladybug"]
+evidence-cli-ladybug = []
 
 [dependencies]
-# The domain layer is a crate of its own. The core re-exports it, so the
-# published path `cognicode_core::domain` keeps answering for the
-# consumers that already spell it.
-cognicode-domain.workspace = true
+# The domain layer is this crate's own module tree (`src/domain`): the
+# vocabulary and the ports it computes with. It needs no dependency of
+# its own — every crate the domain code links is declared below.
 
 # Proc macros for tool definitions
 cognicode-macros.workspace = true
@@ -204,10 +205,15 @@ uuid = { workspace = true, features = ["v4", "serde"] }
 sha2 = { workspace = true }
 
 [dev-dependencies]
-# The domain crate compiles as a dependency of the tests, not with
-# `cfg(test)`: the fixtures the core's own tests use live behind the
-# domain's `test-support` gate, and this is what opens it for them.
-cognicode-domain = { workspace = true, features = ["test-support"] }
+# The domain module compiles inside this crate, not as a dependency of
+# the tests: the fixtures the core's own integration tests use live
+# behind the `test-support` gate, and a dev-dependency on this same
+# crate is what opens that gate for the test builds — the library a
+# test target links is built with the features its dev-dependencies
+# ask for, and a non-test build never sees this edge. (It was the
+# `cognicode-domain` dev-dependency with the same feature before the
+# packaging unit, CGH-219.)
+cognicode-core = { path = ".", features = ["test-support"] }
 tokio-test.workspace = true
 serial_test.workspace = true
 tempfile.workspace = true

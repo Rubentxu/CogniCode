@@ -44,14 +44,14 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// The real code the witness reads: the domain, which is a crate of
-/// its own.
+/// The real code the witness reads: the domain, which is a module of
+/// the core.
 ///
 /// Real product code, and big enough that the code which never finished
 /// did not finish over it either (measured: 5.932 symbols, 5.319 entry
 /// points; the old code did not answer in 20 s).
 fn real_code() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../cognicode-domain/src")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/domain")
 }
 
 /// How long the complexity of a real project may take.

@@ -6,7 +6,7 @@
 # The gate ran with the default features. The code behind a feature that is not
 # default was compiled by no lane: `ownership`, `program-analysis-server`,
 # `contract-store`, `test-support` and `evidence-cli-ladybug` (in
-# `cognicode-core` and `cognicode-domain`), `petgraph-adapter` (in
+# `cognicode-core`), `petgraph-adapter` (in
 # `cognicode-graph-algos`) and the four of `cognicode-mcp`. Measured over the
 # base `670a774b`: around 8900 lines and 217 tests lived behind the features
 # that were off the default build then, and none of them was compiled or run.
@@ -57,8 +57,11 @@
 # The packages of the feature lane: the ones that declare a feature that is
 # not default. `cognicode-cli` left this list with CGH-212.04.02: its only
 # non-default feature was the `multimodal` passthrough, now retired, so the
-# CLI declares no feature the lane needs to turn on.
-FEATURE_LANE_PACKAGES="cognicode-core cognicode-domain cognicode-graph-algos cognicode-mcp"
+# CLI declares no feature the lane needs to turn on. `cognicode-domain` left
+# this list with the packaging unit (CGH-219): the crate is gone, its
+# features are `cognicode-core`'s features now, and the core lanes below
+# turn them on over the merged code.
+FEATURE_LANE_PACKAGES="cognicode-core cognicode-graph-algos cognicode-mcp"
 
 # The inventory: every feature that is not default and that the lane turns on.
 FEATURE_LANE_FEATURES="
@@ -67,11 +70,6 @@ cognicode-core:evidence-cli-ladybug
 cognicode-core:ownership
 cognicode-core:program-analysis-server
 cognicode-core:test-support
-cognicode-domain:contract-store
-cognicode-domain:evidence-cli-ladybug
-cognicode-domain:ownership
-cognicode-domain:program-analysis-server
-cognicode-domain:test-support
 cognicode-graph-algos:petgraph-adapter
 cognicode-mcp:contract-store
 cognicode-mcp:evidence-cli-ladybug

@@ -31,7 +31,7 @@ use cognicode_core::infrastructure::graph::project_call_graph;
 use crate::source_scan::{declares_word, source_of};
 
 /// The walk that owns the question of the shortest path.
-const OWNER: &str = "crates/cognicode-domain/src/aggregates/call_graph.rs";
+const OWNER: &str = "crates/cognicode-core/src/domain/aggregates/call_graph.rs";
 
 /// The live consumers of the question, and the name each of them reaches
 /// the owner by.
