@@ -329,6 +329,11 @@ homónimo: el mismo nombre puede estar en dos ficheros. Ejemplos: `cognicode fin
 };
 
 /// El goal `inspect`: qué declara un fichero.
+///
+/// Gated with the evidence kernel: its `--revision` path assembles facts
+/// through `revision_support` (change tracking), which the kernel gates
+/// (CGH-218 AC6a).
+#[cfg(feature = "evidence-kernel")]
 pub const INSPECT: GoalSpec = GoalSpec {
     name: "inspect",
     title: "Qué declara un fichero",
@@ -426,6 +431,11 @@ usarse y los ciclos de llamadas. Ejemplos: `cognicode audit`, `cognicode audit \
 };
 
 /// El goal `compare`: qué cambió entre dos revisiones.
+///
+/// Gated with the evidence kernel: the goal reads change tracking
+/// (revision facts, detector runs, the planner) and the detector-reuse
+/// store, all gated (CGH-218 AC6a).
+#[cfg(feature = "evidence-kernel")]
 pub const COMPARE: GoalSpec = GoalSpec {
     name: "compare",
     title: "Qué cambió entre dos revisiones",
@@ -495,6 +505,10 @@ costaría, sin ejecutar nada. Ejemplos: `cognicode recipe --name onboard`, \
 };
 
 /// El goal `verify`: el snapshot guardado de una revisión frente a su reconstrucción.
+///
+/// Gated with the evidence kernel: it reads `change_tracking::revision_facts`
+/// (CGH-218 AC6a).
+#[cfg(feature = "evidence-kernel")]
 pub const VERIFY: GoalSpec = GoalSpec {
     name: "verify",
     title: "El snapshot guardado de una revisión frente a una reconstrucción completa",
@@ -528,6 +542,10 @@ pub const SECURITY: GoalSpec = GoalSpec {
 };
 
 /// The `preflight` goal: the facts delta and cost of in-memory edits.
+///
+/// Gated with the evidence kernel: it reads change tracking (revision
+/// facts, SCM delta) and the `compare` goal, all gated (CGH-218 AC6a).
+#[cfg(feature = "evidence-kernel")]
 pub const PREFLIGHT: GoalSpec = GoalSpec {
     name: "preflight",
     title: "The facts delta and cost of edits over a revision, without writing",
@@ -658,6 +676,12 @@ pub const VEX: GoalSpec = GoalSpec {
 };
 
 /// El registro: los goals que este build declara.
+///
+/// The kernel-gated goals (`inspect`, `compare`, `verify`, `preflight`)
+/// are declared only when the evidence kernel is on: their implementation
+/// reads change tracking, which the kernel gates (CGH-218 AC6a). Every
+/// other goal is declared in both builds.
+#[cfg(feature = "evidence-kernel")]
 static REGISTRY: [GoalSpec; 18] = [
     STATUS,
     CONTEXT,
@@ -673,6 +697,24 @@ static REGISTRY: [GoalSpec; 18] = [
     RECIPE,
     SECURITY,
     PREFLIGHT,
+    DEPENDENCIES,
+    PACK,
+    ADVISORIES,
+    VEX,
+];
+
+#[cfg(not(feature = "evidence-kernel"))]
+static REGISTRY: [GoalSpec; 14] = [
+    STATUS,
+    CONTEXT,
+    FIND,
+    TRACE,
+    IMPACT,
+    OVERVIEW,
+    AUDIT,
+    CHANGE,
+    RECIPE,
+    SECURITY,
     DEPENDENCIES,
     PACK,
     ADVISORIES,
@@ -698,16 +740,20 @@ pub fn input_schema(goal: &GoalSpec) -> Map<String, Value> {
         "status" => crate::interface::schema::schema_of::<status::StatusInput>(),
         "context" => crate::interface::schema::schema_of::<context::ContextInput>(),
         "find" => crate::interface::schema::schema_of::<find::FindInput>(),
+        #[cfg(feature = "evidence-kernel")]
         "inspect" => crate::interface::schema::schema_of::<inspect::InspectInput>(),
         "trace" => crate::interface::schema::schema_of::<trace::TraceInput>(),
         "impact" => crate::interface::schema::schema_of::<impact::ImpactInput>(),
         "overview" => crate::interface::schema::schema_of::<overview::OverviewInput>(),
         "audit" => crate::interface::schema::schema_of::<audit::AuditInput>(),
+        #[cfg(feature = "evidence-kernel")]
         "compare" => crate::interface::schema::schema_of::<compare::CompareInput>(),
+        #[cfg(feature = "evidence-kernel")]
         "verify" => crate::interface::schema::schema_of::<verify::VerifyInput>(),
         "change" => crate::interface::schema::schema_of::<change::ChangeInput>(),
         "recipe" => crate::interface::schema::schema_of::<recipe::RecipeInput>(),
         "security" => crate::interface::schema::schema_of::<security::SecurityInput>(),
+        #[cfg(feature = "evidence-kernel")]
         "preflight" => crate::interface::schema::schema_of::<preflight::PreflightInput>(),
         "dependencies" => crate::interface::schema::schema_of::<dependencies::DependenciesInput>(),
         "pack" => crate::interface::schema::schema_of::<pack::PackInput>(),
@@ -981,20 +1027,29 @@ pub mod advisories;
 pub mod audit;
 pub mod change;
 pub mod common;
+// The kernel-gated goals: each reads change tracking (or the
+// detector-reuse store), which the evidence kernel gates. Gating the
+// module with the kernel keeps a `--no-default-features` build from
+// compiling a module that cites hidden items (CGH-218 AC6a).
+#[cfg(feature = "evidence-kernel")]
 pub mod compare;
 pub mod context;
 pub mod dependencies;
 pub mod find;
 pub mod impact;
+#[cfg(feature = "evidence-kernel")]
 pub mod inspect;
 pub mod overview;
 pub mod pack;
+#[cfg(feature = "evidence-kernel")]
 pub mod preflight;
 pub mod recipe;
+#[cfg(feature = "evidence-kernel")]
 pub mod revision_support;
 pub mod security;
 pub mod status;
 pub mod trace;
+#[cfg(feature = "evidence-kernel")]
 pub mod verify;
 pub mod vex;
 

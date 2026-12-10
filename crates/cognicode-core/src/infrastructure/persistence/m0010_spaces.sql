@@ -1,3 +1,11 @@
+-- Retention note (CGH-218): this migration is retained as schema history.
+-- Its consumer (the federation module: SpaceRegistry, Space, SpaceId and
+-- friends) left the core in CGH-212.04.01 — the capability now lives in
+-- cognicode-explorer — and no code in this tree loads this file. The
+-- repository has no migration-removal policy; the governing principle for
+-- these files is that migrations are history, so it is kept with this
+-- justification rather than deleted.
+--
 -- Migration `m0010_spaces` — Federation (brain-federation) tables.
 --
 -- Additive DDL for the Space concept introduced by the

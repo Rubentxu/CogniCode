@@ -17,7 +17,10 @@ pub mod yanked_status;
 // backend. Nothing here runs unless the operator asked for it.
 pub mod dependency_inventory_native;
 // e68 WU2 — affected-work planner over WU1 FactDelta + e66 ReadSet.
-#[cfg(feature = "evidence-kernel")]
+// The module declaration is ungated so the pure cost vocabulary
+// (`change_tracking::cost`: WorkId, CostEstimator) compiles without the
+// kernel; every kernel-dependent submodule carries its own
+// `evidence-kernel` gate (CGH-218 AC6a).
 pub mod change_tracking;
 // B2.W1 — common execution model: AnalysisBasis + AnalysisOutcome<T> +
 // AnalysisOp + Analyze trait. Un solo trait, un solo metodo; el impl

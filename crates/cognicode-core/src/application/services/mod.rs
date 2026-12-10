@@ -13,6 +13,11 @@ pub mod context_compressor;
 // Casar un patron contra el texto de un fichero, sin abrir ninguno.
 pub mod content_search;
 // Indice derivado de trigramas que decide que ficheros hay que leer.
+// The store persists the domain `findings::detector_reuse` index, which
+// is gated with the evidence kernel; the store is gated with it (CGH-218
+// AC6a). Its consumers (`change_tracking::detector_runs`, the `compare`
+// goal) are gated too.
+#[cfg(feature = "evidence-kernel")]
 pub mod detector_reuse_store;
 pub mod indexed_search;
 pub mod text_index;

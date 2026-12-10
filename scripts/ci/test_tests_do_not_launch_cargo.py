@@ -23,8 +23,11 @@ runs cargo, and it ignores comments.
 
 Out of scope, and declared where the repository declares it: the packages the
 root `Cargo.toml` lists under `[workspace] exclude`. Those are not members of
-the workspace, so no gate runs them; they are run on purpose by a `just` recipe
-that names them, and the contract checks that the recipe exists.
+the workspace, so no gate runs them; a `just` recipe that names them runs them
+on purpose. The workspace currently excludes no package directory under
+`crates/` (its single `exclude` entry is a test fixture, not a package of this
+tree), so there is no exception left to check: the recipe-existence check this
+contract used to carry was retired by its own instruction (CGH-218).
 
 Run: python3 scripts/run_contract_tests.py scripts/ci/test_tests_do_not_launch_cargo.py
 """
@@ -115,17 +118,6 @@ def test_the_scan_reaches_nested_test_directories() -> None:
         "crates/cognicode-core/tests/it/b3_w2_progressive_context.rs",
     ):
         assert needed in names, f"{needed} no se recorre"
-
-
-def test_an_excluded_package_is_run_by_a_recipe_that_names_it() -> None:
-    skipped = excluded_packages()
-    assert skipped, "el workspace ya no excluye ningun paquete: retira esta excepcion"
-    justfile = (ROOT / "justfile").read_text(encoding="utf-8")
-    unowned = sorted(name for name in skipped if f"crates/{name}/Cargo.toml" not in justfile)
-    assert not unowned, (
-        f"paquetes excluidos del workspace que ninguna receta del justfile ejecuta: {unowned}; "
-        "fuera del workspace nadie los corre, y fuera de esta lista cargo es suyo"
-    )
 
 
 def test_no_test_launches_cargo() -> None:

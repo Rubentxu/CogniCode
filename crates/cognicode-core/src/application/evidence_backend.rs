@@ -38,9 +38,10 @@ use std::sync::{Arc, OnceLock};
 
 /// E1.W3 — Backend trait for the `cognicode evidence` family.
 ///
-/// Implementations live in downstream crates (e.g. `cognicode-cli`'s
-/// `LadybugEvidenceBackend`) and are registered once at startup via
-/// [`register_evidence_backend`].
+/// Implementations live downstream, in the runtime that owns the evidence
+/// store (cognicode-explorer since CGH-212.04.01; the CLI's
+/// `LadybugEvidenceBackend` went with the retired `evidence` surface) and
+/// are registered once at startup via [`register_evidence_backend`].
 ///
 /// The trait is intentionally narrow: only the two read operations
 /// surfaced in E1.W3. Writing evidence rows stays out of scope (the
@@ -63,12 +64,13 @@ pub trait EvidenceBackend: Send + Sync {
     ) -> Result<Vec<EvidenceSummary>, String>;
 }
 
-/// Factory that opens a backend for a specific DB path. The CLI
-/// registers one factory at startup; `execute_evidence` calls it on
-/// every invocation with the per-command `--db-path` (or `None` if
-/// the user did not override the default).
+/// Factory that opens a backend for a specific DB path. The runtime
+/// that owns the evidence store registers one factory at startup; the
+/// MCP tools `list_evidence` / `search_evidence` fetch it through
+/// `evidence_backend_factory` and call it on every invocation (they
+/// pass `None`, the store's default path).
 ///
-/// The returned backend is wrapped in an `Arc` so the executor can
+/// The returned backend is wrapped in an `Arc` so the caller can
 /// keep it alive for the duration of the query without re-opening.
 pub type EvidenceBackendFactory =
     Arc<dyn Fn(Option<&PathBuf>) -> Result<Arc<dyn EvidenceBackend>, String> + Send + Sync>;

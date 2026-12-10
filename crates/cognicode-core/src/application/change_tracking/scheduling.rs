@@ -118,50 +118,12 @@ impl ObjectId {
     }
 }
 
-/// Measure-based cost estimator: integer mean of the most recent
-/// `ESTIMATOR_WINDOW` observed unit costs per `WorkId`. Cold work
-/// has no estimate; callers supply a conservative default.
-#[derive(Debug, Default)]
-pub struct CostEstimator {
-    samples: Mutex<BTreeMap<String, Vec<u64>>>,
-}
-
-/// Sliding window cap so long-lived daemons do not grow samples
-/// without bound.
-const ESTIMATOR_WINDOW: usize = 16;
-
-impl CostEstimator {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Record one measured cost for a work item.
-    pub fn observe(&self, work: &WorkId, units: u64) {
-        let mut samples = self.samples.lock().expect("estimator lock");
-        let values = samples
-            .entry(work.as_namespaced_name().as_str().to_string())
-            .or_default();
-        values.push(units);
-        let excess = values.len().saturating_sub(ESTIMATOR_WINDOW);
-        values.drain(..excess);
-    }
-
-    /// Mean of the observed samples, or `None` when cold.
-    #[must_use]
-    pub fn estimate(&self, work: &WorkId) -> Option<u64> {
-        let samples = self.samples.lock().expect("estimator lock");
-        let values = samples.get(work.as_namespaced_name().as_str())?;
-        let sum: u64 = values.iter().sum();
-        Some(sum / values.len() as u64)
-    }
-
-    /// Estimate when measured, `default` when cold.
-    #[must_use]
-    pub fn estimate_or(&self, work: &WorkId, default: u64) -> u64 {
-        self.estimate(work).unwrap_or(default)
-    }
-}
+// `CostEstimator` is a pure value type (a sliding window of integer
+// unit costs over a `WorkId`), so it lives in the ungated `cost`
+// module and is re-exported here: the path
+// `change_tracking::scheduling::CostEstimator` keeps resolving
+// (CGH-218 AC6a).
+pub use super::cost::CostEstimator;
 
 /// Bounded concurrency with CI fairness. `ci_reserved` slots of
 /// `capacity` are exclusively available to CI, so agent floods can

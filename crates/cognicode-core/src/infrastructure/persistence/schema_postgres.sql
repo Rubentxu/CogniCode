@@ -1,3 +1,11 @@
+-- Retention note (CGH-218): this schema file is retained as schema
+-- history. No code in this tree loads it (the `postgres_repository.rs`
+-- `include_str!` consumer named below no longer exists here, and no other
+-- reference was found; verified by grep for CGH-218). The repository has
+-- no migration-removal policy; the governing principle for these files is
+-- that migrations are history, so it is kept with this justification
+-- rather than deleted.
+--
 -- PostgreSQL schema for cognicode-core's `symbols` and `call_edges`
 -- query tables.
 --
@@ -114,10 +122,11 @@ CREATE INDEX IF NOT EXISTS idx_exploration_sessions_workspace
 
 -- ----------------------------------------------------------------------------
 -- Multimodal (Generic Graph Layer) tables — `graph_nodes` + `graph_edges`.
--- The DDL is in `m0009_graph_nodes_edges.sql` and is applied only when
--- the `multimodal` Cargo feature is enabled. See the file header for
--- the full design notes. Listed here for documentation purposes
--- only — this `include_str!` does NOT execute the multimodal DDL on
--- its own; the repository's `run_migrations()` runs both blocks in
--- sequence.
+-- The DDL lives in `m0009_graph_nodes_edges.sql`; see that file's header
+-- for the full design notes. It used to be applied only when the
+-- `multimodal` Cargo feature was enabled: that feature was retired in
+-- CGH-212.04.02 and the graph vocabulary it gated is now always present,
+-- so no feature gate remains to describe here. This block is listed for
+-- documentation purposes only — nothing in this tree loads this file
+-- (see the retention note at the top of it).
 -- ----------------------------------------------------------------------------

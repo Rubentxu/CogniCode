@@ -11,7 +11,11 @@ pub mod change_source;
 // The ONE place a `git` process is built. Every production invocation
 // goes through it.
 pub mod git_command;
-// The real `git` behind the hooks port of the application layer.
+// The real `git` behind the hooks port of the application layer. The
+// port it implements (`change_tracking::hooks`) is gated by the evidence
+// kernel, so the adapter is gated with it — the same boundary as
+// `rename_evidence` below (CGH-218 AC6a).
+#[cfg(feature = "evidence-kernel")]
 pub mod hooks_runner;
 #[cfg(feature = "evidence-kernel")]
 pub mod rename_evidence;
@@ -24,6 +28,7 @@ pub use base_snapshot::{GitBaseRevision, GitBaseSnapshot};
 pub use change_source::GitChangeSource;
 pub use git_command::GitCommand;
 pub use git_history::{file_mtime, get_file_mtime, git_log_mtime};
+#[cfg(feature = "evidence-kernel")]
 pub use hooks_runner::SystemGit;
 #[cfg(feature = "evidence-kernel")]
 pub use rename_evidence::GitRenameEvidenceAdapter;

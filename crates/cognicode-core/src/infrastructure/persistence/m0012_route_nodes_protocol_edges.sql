@@ -1,3 +1,10 @@
+-- Retention note (CGH-218): this migration is retained as schema history.
+-- No code in this tree loads this file (no `include_str!` or other
+-- reference; verified by grep for CGH-218). The repository has no
+-- migration-removal policy; the governing principle for these files is that
+-- migrations are history, so it is kept with this justification rather than
+-- deleted.
+--
 -- Migration `m0012_route_nodes_protocol_edges` — API route ingestion tables.
 --
 -- Cycle e15.5 introduces cross-service protocol edge ingestion

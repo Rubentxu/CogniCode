@@ -883,11 +883,15 @@ equivalente vive en Explorer).
 
 Dos precisiones de la misma ronda. La primera: `GitCommand`
 (`infrastructure/git/git_command.rs`) se queda, contra lo que el borrador
-de la tarea sugería — lo consumen seis ficheros que siguen en el core
-(`scm_adapter`, `blame`, `git_history`, `change_source`, `hooks_runner`,
-`rename_evidence`) y el contrato CI `test_git_command_contract.py` exige su
-existencia con su hardening; lo que mudó a Explorer fue la copia de
-ingestion, que ya vive en `cognicode-explorer-ingest`. La segunda: la
+de la tarea sugería — lo consumen diez ficheros que siguen en el árbol:
+siete en el core (`scm_adapter`, `blame`, `git_history`, `change_source`,
+`hooks_runner`, `rename_evidence`, `assurance_export/workspace_extractor`)
+y tres en el CLI (`cmd/layout`, `cli/capabilities`, `identity`); estos tres,
+junto con `workspace_extractor`, son los consumidores que
+`test_git_command_contract.py` fija en su `MIGRATED_CONSUMERS`, y ese
+contrato CI exige la existencia de `GitCommand` con su hardening; lo que
+mudó a Explorer fue la copia de ingestion, que ya vive en
+`cognicode-explorer-ingest`. La segunda: la
 feature `multimodal` del CLI queda desde ahora como passthrough puro a
 `cognicode-core/multimodal` sin ningún consumidor en su fuente — los seis
 sitios `#[cfg]` que tenía eran los dos subcomandos retirados—; no se borra
