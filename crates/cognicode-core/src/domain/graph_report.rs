@@ -17,9 +17,9 @@
 //! `infrastructure::graph::per_file_graph` re-exports every name here, so
 //! the consumers that already spelled them keep compiling unchanged.
 
-use crate::aggregates::CallGraph;
-use crate::traits::ParseError;
-use crate::value_objects::{PendingReference, RejectedRelation};
+use crate::domain::aggregates::CallGraph;
+use crate::domain::traits::ParseError;
+use crate::domain::value_objects::{PendingReference, RejectedRelation};
 
 /// Why a file was skipped when building a graph.
 ///

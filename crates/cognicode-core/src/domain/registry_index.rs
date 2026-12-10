@@ -16,7 +16,7 @@
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-use crate::advisory_matching::{FeedError, canonical_crate_name};
+use crate::domain::advisory_matching::{FeedError, canonical_crate_name};
 
 /// The longest crate name or version string read, in bytes.
 const MAX_TEXT: usize = 4_096;

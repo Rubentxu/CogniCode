@@ -46,7 +46,7 @@ use std::cmp::Reverse;
 
 use serde::{Deserialize, Serialize};
 
-use crate::aggregates::call_graph::SymbolId;
+use crate::domain::aggregates::call_graph::SymbolId;
 
 /// The schema string of a serialized [`CandidateLedger`].
 pub const CANDIDATE_LEDGER_SCHEMA: &str = "cognicode.investigation-candidates/v1";
