@@ -59,7 +59,11 @@
 
 use std::collections::VecDeque;
 
-use crate::application::change_tracking::scheduling::CostEstimator;
+// `CostEstimator` is a pure value type, so it lives in the ungated
+// `change_tracking::cost` module; this always-compiled module cites it
+// there rather than through the gated `scheduling` path (CGH-218
+// AC6a). The gated path re-exports it, so nothing else moves.
+use crate::application::change_tracking::cost::CostEstimator;
 use crate::application::services::analysis_service::AnalysisService;
 use crate::application::services::graph_operators::{
     Explain, QueryError, Relation, Target, TypedQuery, run,

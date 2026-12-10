@@ -58,5 +58,14 @@
 //! are removed only together with the major version that replaces them.
 
 pub mod ingest_extractor;
+// The kernel-grounded compatibility seams: `production_grounding` cites
+// `evidence_kernel::ids`/`ports` and `revision_facts` cites
+// `change_tracking::revision_facts`/`helm_templates`, all gated by the
+// evidence kernel. They are gated with it (their only consumers,
+// `fact_bridge` and `change_tracking::revision_facts`, are gated too),
+// so a `--no-default-features` build does not compile them (CGH-218
+// AC6a). `ingest_extractor` cites no gated item and stays ungated.
+#[cfg(feature = "evidence-kernel")]
 pub mod production_grounding;
+#[cfg(feature = "evidence-kernel")]
 pub mod revision_facts;

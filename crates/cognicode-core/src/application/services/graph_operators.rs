@@ -46,8 +46,12 @@ use std::collections::{HashSet, VecDeque};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::application::change_tracking::planner::WorkId;
-use crate::application::change_tracking::scheduling::CostEstimator;
+// `WorkId`/`CostEstimator` are pure value types, so they live in the
+// ungated `change_tracking::cost` module; this always-compiled module
+// cites them there rather than through the gated `planner`/`scheduling`
+// paths (CGH-218 AC6a). The gated paths re-export them, so nothing else
+// moves.
+use crate::application::change_tracking::cost::{CostEstimator, WorkId};
 use crate::application::services::graph_queries::{GraphQueryError, resolve};
 use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
 use crate::domain::budgets::{BudgetAuthorizer, BudgetDeclaration, BudgetKind, BudgetState};

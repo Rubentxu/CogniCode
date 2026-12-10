@@ -6,6 +6,12 @@
 //! The plan is a
 //! derived operational decision, never a canonical Fact; nothing here
 //! writes to the Evidence Kernel.
+//!
+//! The cost vocabulary (`WorkId`, `CostEstimator`) is pure value types
+//! with no evidence-kernel dependency, so it stays ungated: the
+//! graph-query surface cites it without the kernel (CGH-218 AC6a).
+
+pub mod cost;
 
 #[cfg(feature = "evidence-kernel")]
 pub mod planner;

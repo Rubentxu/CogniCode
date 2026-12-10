@@ -47,33 +47,12 @@ use crate::domain::findings::detector_reuse::{
     DETECTOR_READ_BOUNDARY_SCHEMA, DetectorReadBoundary,
 };
 use crate::domain::kernel_ids::ExecutionId;
-use crate::domain::naming::NamespacedName;
 use crate::domain::readset::ReadSet;
 
-/// Logical identity of a piece of work.
-///
-/// Opaque; we do NOT yet build a job taxonomy (`enum WorkKind`).
-/// e69/e70 may evolve this; e68 stays minimal.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct WorkId(NamespacedName);
-
-impl WorkId {
-    /// Construct a WorkId from a validated `namespace.name`.
-    pub fn new(name: NamespacedName) -> Self {
-        Self(name)
-    }
-
-    /// Borrow the underlying namespaced name.
-    pub fn as_namespaced_name(&self) -> &NamespacedName {
-        &self.0
-    }
-}
-
-impl std::fmt::Display for WorkId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.0.as_str())
-    }
-}
+// `WorkId` is a pure value type (a validated `namespace.name`), so it
+// lives in the ungated `cost` module and is re-exported here: the path
+// `change_tracking::planner::WorkId` keeps resolving (CGH-218 AC6a).
+pub use super::cost::WorkId;
 
 /// Ties a previous execution (and its read-set) to its logical work.
 ///

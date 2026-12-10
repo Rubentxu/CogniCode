@@ -27,6 +27,12 @@ pub mod ast_backend;
 pub mod binding;
 pub mod dataflow_input;
 pub mod detector_ir;
+// The detector-reuse cache is grounded on the evidence kernel
+// (`evidence_kernel::ids` / `semantic_diff`), both gated by
+// `evidence-kernel`; the module is gated with them so a
+// `--no-default-features` build does not compile a module that cites
+// hidden items (CGH-218 AC6a).
+#[cfg(feature = "evidence-kernel")]
 pub mod detector_reuse;
 pub mod digest;
 pub mod execution;
