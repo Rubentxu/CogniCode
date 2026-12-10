@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use super::distributed::{ArtifactPresence, CorroborationState};
 use super::elf::{ArtifactError, crate_of_symbol};
 use super::{ArtifactLimits, corroborate_components, distributed_layer, read_elf};
-use crate::dependency_inventory::sbom::{SbomLimits, parse_cyclonedx};
-use crate::dependency_inventory::{SourceFile, UnitInput, inventory_unit};
+use crate::domain::dependency_inventory::sbom::{SbomLimits, parse_cyclonedx};
+use crate::domain::dependency_inventory::{SourceFile, UnitInput, inventory_unit};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox/fixtures/dependency-inventory")
@@ -29,7 +29,7 @@ fn file(relative: &str) -> SourceFile {
     }
 }
 
-fn inventory() -> crate::dependency_inventory::WorkspaceInventory {
+fn inventory() -> crate::domain::dependency_inventory::WorkspaceInventory {
     inventory_unit(&UnitInput {
         root: String::new(),
         lock: Some(file("Cargo.lock")),
@@ -108,11 +108,11 @@ fn a_stripped_artifact_leaves_the_distributed_layer_not_collected() {
 
     assert_eq!(
         layer.status.layer,
-        crate::dependency_inventory::DependencyLayer::Distributed
+        crate::domain::dependency_inventory::DependencyLayer::Distributed
     );
     assert_eq!(
         layer.status.status,
-        crate::dependency_inventory::CoverageStatus::NotCollected
+        crate::domain::dependency_inventory::CoverageStatus::NotCollected
     );
     assert!(
         layer.status.note.contains("no symbol table"),
@@ -195,7 +195,7 @@ fn the_distributed_layer_corroborates_the_crates_the_artifact_names() {
 
     assert_eq!(
         layer.status.status,
-        crate::dependency_inventory::CoverageStatus::Partial
+        crate::domain::dependency_inventory::CoverageStatus::Partial
     );
     assert!(
         layer.status.note.contains("symbol table"),

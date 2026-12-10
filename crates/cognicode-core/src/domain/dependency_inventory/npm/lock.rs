@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::dependency_inventory::source::PackageSource;
+use crate::domain::dependency_inventory::source::PackageSource;
 
 /// Why a lockfile could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

@@ -15,11 +15,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 use super::elf::{ArtifactCrate, ElfArtifact};
-use crate::dependency_inventory::model::{
+use crate::domain::dependency_inventory::model::{
     CoverageStatus, DependencyLayer, LayerStatus, WorkspaceInventory,
 };
-use crate::dependency_inventory::sbom::ParsedSbom;
-use crate::dependency_inventory::sbom::compare::cargo_crate_of;
+use crate::domain::dependency_inventory::sbom::ParsedSbom;
+use crate::domain::dependency_inventory::sbom::compare::cargo_crate_of;
 
 /// The crate name a package or a component name spells in a symbol.
 ///

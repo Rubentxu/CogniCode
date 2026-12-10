@@ -315,7 +315,7 @@ pub fn parse(bytes: &[u8], packages: &[ResolvedPackage]) -> Result<NativeLayer, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dependency_inventory::source::GitReference;
+    use crate::domain::dependency_inventory::source::GitReference;
 
     const PUBLICATION: &str = r#"{
       "packages": [
@@ -345,7 +345,7 @@ mod tests {
             source,
             purl: None,
             checksum: None,
-            integrity: crate::dependency_inventory::model::Integrity::Unpinned,
+            integrity: crate::domain::dependency_inventory::model::Integrity::Unpinned,
             workspace_member: false,
             declared_by: Vec::new(),
             direct_kinds: BTreeSet::new(),

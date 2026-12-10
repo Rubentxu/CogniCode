@@ -6,14 +6,14 @@
 
 use std::sync::LazyLock;
 
-use crate::aggregates::CallGraph;
-use crate::analytics::{
+use crate::domain::aggregates::CallGraph;
+use crate::domain::analytics::{
     AlgorithmDescriptor, AlgorithmExecute, AlgorithmId, AlgorithmIdentity, AlgorithmParams,
     AlgorithmVersion, AnalyticsError, AnalyticsMode, ComplexityClass, DeterminismKind, Fixture,
     FixtureGraph, Maturity, OutputField, OutputSchema, OutputType, ProjectionAssumption, RunOutput,
 };
-use crate::plan::limits::PlanLimits;
-use crate::ports::call_graph_projection::CallGraphProjectionPort;
+use crate::domain::plan::limits::PlanLimits;
+use crate::domain::ports::call_graph_projection::CallGraphProjectionPort;
 use cognicode_graph_algos::GraphBuilder;
 
 // =============================================================================
@@ -187,7 +187,7 @@ impl AlgorithmExecute for DominatorsDescriptor {
         let out_neighbors = projection.build_out_neighbors();
         let n = projection.node_count();
 
-        let root_id = crate::aggregates::SymbolId::new(root_symbol);
+        let root_id = crate::domain::aggregates::SymbolId::new(root_symbol);
         let root_idx = projection
             .symbol_index()
             .get(&root_id)

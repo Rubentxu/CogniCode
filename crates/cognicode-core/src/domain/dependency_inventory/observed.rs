@@ -370,10 +370,10 @@ fn paths(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dependency_inventory::declared::{DeclaredDependency, DeclaredOrigin};
-    use crate::dependency_inventory::model::MemberSummary;
-    use crate::dependency_inventory::model::ResolvedPackage;
-    use crate::dependency_inventory::source::PackageSource;
+    use crate::domain::dependency_inventory::declared::{DeclaredDependency, DeclaredOrigin};
+    use crate::domain::dependency_inventory::model::MemberSummary;
+    use crate::domain::dependency_inventory::model::ResolvedPackage;
+    use crate::domain::dependency_inventory::source::PackageSource;
 
     fn declaration(package: &str, kind: DependencyKind) -> DeclaredDependency {
         DeclaredDependency {
@@ -431,7 +431,7 @@ mod tests {
                 version: Some("0.1.0".to_string()),
                 manifest: "app/Cargo.toml".to_string(),
             }],
-            freshness: crate::dependency_inventory::model::LockFreshness::Consistent,
+            freshness: crate::domain::dependency_inventory::model::LockFreshness::Consistent,
             discrepancies: Vec::new(),
             multiple_versions: Vec::new(),
             packages,

@@ -14,7 +14,7 @@ use super::model::{
     SbomLimits, SbomStage, SbomSubject,
 };
 use super::read::{Diagnostics, bounded, ignored_sections, is_sha256, load, non_empty};
-use crate::dependency_inventory::purl::parse_purl;
+use crate::domain::dependency_inventory::purl::parse_purl;
 
 /// The CycloneDX versions this reader covers, as the document writes them.
 const SPEC_VERSIONS: [&str; 6] = ["1.2", "1.3", "1.4", "1.5", "1.6", "1.7"];

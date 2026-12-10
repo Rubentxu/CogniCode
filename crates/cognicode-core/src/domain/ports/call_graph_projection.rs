@@ -28,8 +28,8 @@ use std::sync::Arc;
 use petgraph::graph::NodeIndex;
 
 use super::compact_adjacency::CompactAdjacency;
-use crate::aggregates::{CallGraph, Symbol, SymbolId};
-use crate::value_objects::DependencyType;
+use crate::domain::aggregates::{CallGraph, Symbol, SymbolId};
+use crate::domain::value_objects::DependencyType;
 
 /// Errors that a projection algorithm can return.
 ///

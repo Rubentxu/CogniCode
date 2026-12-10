@@ -1,5 +1,5 @@
 use super::*;
-use crate::dependency_inventory::units::{SourceFile, UnitInput};
+use crate::domain::dependency_inventory::units::{SourceFile, UnitInput};
 
 const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
 const SUM: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

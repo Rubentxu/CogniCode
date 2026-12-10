@@ -6,14 +6,14 @@
 
 use std::sync::LazyLock;
 
-use crate::aggregates::{CallGraph, SymbolId};
-use crate::analytics::{
+use crate::domain::aggregates::{CallGraph, SymbolId};
+use crate::domain::analytics::{
     AlgorithmDescriptor, AlgorithmExecute, AlgorithmId, AlgorithmIdentity, AlgorithmParams,
     AlgorithmVersion, AnalyticsError, AnalyticsMode, ComplexityClass, DeterminismKind, Fixture,
     FixtureGraph, Maturity, OutputField, OutputSchema, OutputType, ProjectionAssumption, RunOutput,
 };
-use crate::plan::limits::PlanLimits;
-use crate::ports::call_graph_projection::CallGraphProjectionPort;
+use crate::domain::plan::limits::PlanLimits;
+use crate::domain::ports::call_graph_projection::CallGraphProjectionPort;
 use cognicode_graph_algos::GraphBuilder;
 
 // =============================================================================

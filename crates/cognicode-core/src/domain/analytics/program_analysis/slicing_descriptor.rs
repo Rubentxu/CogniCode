@@ -4,13 +4,13 @@
 
 use std::sync::LazyLock;
 
-use crate::analytics::descriptor::{
+use crate::domain::analytics::descriptor::{
     AlgorithmDescriptor, AlgorithmId, AlgorithmIdentity, AlgorithmParams, AlgorithmVersion,
     AnalyticsMode, ComplexityClass, DeterminismKind, Fixture, FixtureGraph, Maturity, OutputField,
     OutputSchema, OutputType, ProjectionAssumption,
 };
-use crate::analytics::program_analysis::{FunctionId, SLICE_BACKWARD, SLICE_FORWARD};
-use crate::plan::limits::PlanLimits;
+use crate::domain::analytics::program_analysis::{FunctionId, SLICE_BACKWARD, SLICE_FORWARD};
+use crate::domain::plan::limits::PlanLimits;
 
 static SLICE_PARAM_NAMES: LazyLock<Vec<&'static str>> =
     LazyLock::new(|| vec!["function_id", "variable", "definition_site"]);

@@ -17,11 +17,11 @@
 //! the editor applies an edit to a copy of a file and says what came
 //! out.
 
-use crate::aggregates::Symbol;
-use crate::traits::file_system::TextEdit;
-use crate::traits::parser::ParseError;
-use crate::traits::refactor_strategy::RefactorError;
-use crate::value_objects::{
+use crate::domain::aggregates::Symbol;
+use crate::domain::traits::file_system::TextEdit;
+use crate::domain::traits::parser::ParseError;
+use crate::domain::traits::refactor_strategy::RefactorError;
+use crate::domain::value_objects::{
     ExtractableBlock, FunctionDefinition, IdentifierOccurrence, Language, RefactorCallSite,
 };
 

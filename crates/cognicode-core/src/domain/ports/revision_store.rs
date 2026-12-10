@@ -25,7 +25,7 @@
 
 use async_trait::async_trait;
 
-use crate::value_objects::{RevisionId, WorkspaceId};
+use crate::domain::value_objects::{RevisionId, WorkspaceId};
 
 /// Port for revision lifecycle management.
 #[async_trait]

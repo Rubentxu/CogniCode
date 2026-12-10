@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::value_objects::Language;
+use crate::domain::value_objects::Language;
 
 /// One source file of a tree.
 #[derive(Debug, Clone)]

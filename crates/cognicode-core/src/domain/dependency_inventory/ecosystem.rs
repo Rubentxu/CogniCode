@@ -15,7 +15,7 @@
 //!
 //! An adapter is not a second use case. The inventory of every ecosystem
 //! reaches the consumer through the one sanctioned path,
-//! [`crate::application::dependency_inventory::answer`], so the terminal and
+//! [`crate::domain::application::dependency_inventory::answer`], so the terminal and
 //! the wire answer the same thing.
 
 use std::collections::BTreeMap;

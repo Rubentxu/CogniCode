@@ -12,14 +12,14 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
-use crate::analytics::descriptor::{
+use crate::domain::analytics::descriptor::{
     AlgorithmDescriptor, AlgorithmId, AlgorithmIdentity, AlgorithmParams, AlgorithmVersion,
     AnalyticsMode, ComplexityClass, DeterminismKind, Fixture, FixtureGraph, Maturity, OutputField,
     OutputSchema, OutputType, ProjectionAssumption,
 };
-use crate::analytics::program_analysis::{FunctionId, TAINT_FLOW};
-use crate::plan::limits::PlanLimits;
-use crate::traits::code_intelligence::PrecisionTier;
+use crate::domain::analytics::program_analysis::{FunctionId, TAINT_FLOW};
+use crate::domain::plan::limits::PlanLimits;
+use crate::domain::traits::code_intelligence::PrecisionTier;
 
 // ============================================================================
 // TaintPatterns
