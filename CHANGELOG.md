@@ -10,7 +10,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 > tienen entradas aquí; el historial completo puede reconstruirse
 > desde `docs/roadmap/ROADMAP.md` (la autoridad de agenda).
 
-## [Unreleased]
+## [v0.108.0] — 2026-12-10
+
+**Minor: la feature `multimodal` sale del core y la rotura de API que
+supone se publica como minor (decisión de la persona, 2026-11-23). Corte
+preparado, aún sin publicar: la publicación en crates.io y el tag `v0.108.0`
+esperan la credencial del registro y la autorización de push (gate humano de
+CGH-212.04.03).**
 
 ### Breaking changes
 
