@@ -11,6 +11,17 @@
 //! with no evidence-kernel dependency, so it stays ungated: the
 //! graph-query surface cites it without the kernel (CGH-218 AC6a).
 
+// The `FactDelta` link above points into `evidence_kernel::semantic_diff`,
+// which is behind the `evidence-kernel` feature. With the feature off the
+// link cannot resolve, and rustdoc would warn at doc-build time only. The
+// allow is scoped to this module and this one lint, conditional on the
+// feature being off; with the feature on the link resolves and the lint
+// stays armed. Same pattern as `domain::evidence_kernel` (CGH-218).
+#![cfg_attr(
+    not(feature = "evidence-kernel"),
+    allow(rustdoc::broken_intra_doc_links)
+)]
+
 pub mod cost;
 
 #[cfg(feature = "evidence-kernel")]
