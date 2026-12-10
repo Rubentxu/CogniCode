@@ -31,9 +31,10 @@ fn main() {
 
 /// Bakes the analyzer's identity into the crate that is being built.
 ///
-/// The package directory is a parameter and not the environment, because the
-/// domain crate asks for the same identity: the analyzer is the core and the
-/// domain together, and the identity of one is the identity of the other.
+/// The package directory is a parameter and not the environment, so the
+/// identity follows exactly the package cargo is packaging: the fused domain
+/// module lives in that same tree, and its sources are hashed together with
+/// the rest of the crate.
 pub fn run(package_dir: &Path) {
     let tree = analyzer_source::collect(package_dir)
         .unwrap_or_else(|error| panic!("the analyzer's source cannot be read: {error}"));
