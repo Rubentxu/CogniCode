@@ -798,8 +798,10 @@ def setup_cr06() -> None:
 
 # --- Part III: one content digest ------------------------------------------------
 
-# CGH-195 moved the domain out of the core: the owners live in their own crate now.
-DOMAIN_SRC = "crates/cognicode-domain/src"
+# CGH-195 moved the domain out of the core; the packaging unit (CGH-219)
+# moved it back in as a module of the core: the owners live in the core's
+# tree now, and the crate is gone.
+DOMAIN_SRC = "crates/cognicode-core/src/domain"
 DIGEST_OWNER = f"{DOMAIN_SRC}/findings/digest.rs"
 COMPETING_HASHER = re.compile(r"\bDefaultHasher\b|\bRandomState\b|\bblake3\b")
 
