@@ -14,14 +14,14 @@ CogniCode is a code intelligence platform that provides graph-based exploration,
 - **GraphQueryPort**: Read-only port for structural graph navigation — neighbors with metadata (`provenance`, `confidence`), multi-hop traversals (`traverse`, `subgraph`). MoldQL compiles its queries to operations of this port. Replaces the deprecated `MetadataAwareRepository` + `as_metadata_aware()` escape hatch.
 - **MoldPlan**: Versioned, backend-neutral normalized plan for every MoldQL operation. Graph-selecting operations contain a `GraphPlan`; object selection, quality, lens, and view execution retain their own typed operations. See [ADR-014 §3](docs/adr/ADR-014-moldql-pattern-graph-analytics-platform.md) and the executable spec at `openspec/specs/moldplan-graphplan/spec.md`.
 - **GraphPlan**: Read-only graph execution contract shared by the graph executors. Each execution is pinned to one workspace and graph revision and declares resource limits. See [ADR-014 §4](docs/adr/ADR-014-moldql-pattern-graph-analytics-platform.md) and the executable spec at `openspec/specs/graph-executor-port/spec.md`.
-- **GraphExecutor**: Object-safe, `Send + Sync + 'static` trait that every concrete executor implements. Reference implementations ship in `cognicode-core` (`SnapshotGraphExecutor<'a>`, in-memory over `StableGraph<String, DependencyType>` from a `SnapshotProvider` — see `openspec/specs/snapshot-graph-executor/spec.md`) and `cognicode-ladybug` (`LadybugGraphExecutor`). Executor equivalence is enforced by the conformance spec at `openspec/specs/executor-equivalence-conformance/spec.md`.
+- **GraphExecutor**: `Send + Sync` trait (`domain/plan/executor.rs`) that every concrete executor implements. The reference implementation ships in `cognicode-core` (`SnapshotGraphExecutor<'a>`, in-memory over an `Arc<CallGraph>` snapshot from a `SnapshotProvider`, BFS over petgraph — `infrastructure/graph/snapshot_graph_executor.rs`). The Ladybug executor (`LadybugGraphExecutor`, crate `cognicode-ladybug`) moved to cognicode-explorer with the rest of the ladybug material (CGH-212.03.03 / CGH-212.04.01); executor equivalence is no longer enforced inside this repo.
 - **ExecutorError**: Typed error envelope returned by `GraphExecutor::execute` — variants `RevisionUnknown(String)`, `LimitExceeded { dimension, observed }`, `UnsupportedConstruct(String)`, `InternalError(String)`. Translated from `RepositoryError` (`UnknownRevision` → `RevisionUnknown`) and from in-process checks (PlanLimits → `LimitExceeded`). See graph-executor-port spec §Error types.
-- **ProvenanceEnvelope**: Per-result provenance metadata — `{ backend: &'static str ("ladybug" | "snapshot"), revision_id, workspace_id, computed_at_ms, lineage }`. Used by `assert_equivalent` to normalize backend identity before multiset comparison.
+- **ProvenanceEnvelope**: Per-execution provenance metadata (`domain/plan/executor.rs`) — `{ backend: String, execution_time_ms: Option<u64>, revision: Option<(WorkspaceId, RevisionId)>, metadata: Vec<(String, TypedValue)> }`. The backend identifier is a free-form string (the code's own tests use `"Snapshot"` and `"Postgres"`); the `"ladybug"` identifier is gone with the ladybug material (CGH-212.04.01). `assert_equivalent` compares `ResultSet`s under multiset semantics and does not consume this envelope.
 - **Pattern Profile**: Proposed GQL/openCypher-inspired MoldQL profile for typed, directed, bounded graph patterns. It does not imply Cypher, openCypher, or ISO GQL compatibility. See [ADR-014 §2](docs/adr/ADR-014-moldql-pattern-graph-analytics-platform.md) and graph query execution specification.
 - **Graph Analytics Registry**: Proposed descriptor-driven catalog for reproducible, resource-governed algorithms with `stream`, `stats`, `annotate`, and authorized `persist` modes. Analytics never mutate canonical graph facts. See [ADR-014 §6](docs/adr/ADR-014-moldql-pattern-graph-analytics-platform.md) and graph analytics execution specification.
 - **CallGraphProjectionPort**: Domain port trait for the petgraph-backed call-graph projection. Analytics descriptors and services depend on `&dyn CallGraphProjectionPort` rather than the concrete `infrastructure::graph::CallGraphProjection` struct. Factory: `project_call_graph(&CallGraph) → Arc<dyn CallGraphProjectionPort>`. See [ADR-029](docs/adr/ADR-029-callgraph-projection-port-seam.md).
-- **RuntimePorts**: Plain DTO struct (replacing `PgBackend` + `LadybugPgBackend` two-tier indirection) carrying three `Option<Arc<dyn Port>>` slots: `quality_store`, `view_spec_store`, `call_graph_store`. The `Runtime` struct exposes ports directly. See [ADR-028 §Runtime](docs/adr/ADR-028-ladybugdb-port-abstraction-architecture.md).
-- **QualityStore backed by LadybugStore**: `LadybugStore` implements all 10 `QualityStore` port methods using lbug tables `:QualityIssue`, `:QualityBaseline`, `:QualityRule` (namespace `Quality*` post-debt-e29-3-1 — el nombre original `:Issue`/`:Baseline`/`:Rule` colisionaba con la convención de ADR-027 y se renombró en v0.80.1). Read methods degrade gracefully on empty DB (0 rows → empty `Vec` / zero count). Write methods surface I/O failures as `QualityError::Store(...)`. Conflict on natural key returns `UpsertSummary { inserted: 0, updated: 1 }`. See [ADR-030](docs/adr/ADR-030-quality-store-ladybug-schema.md).
+- **Ports and handler context**: Domain ports live in `cognicode-core`'s `domain/ports/` tree (e.g. `QualityStore`, `ViewSpecStore`, `GraphRepository`, `NarrativeStore`, `RevisionStore`, `CallGraphStore`). The MCP surface assembles its dependencies in `HandlerContext` (built through `HandlerContextBuilder`, `interface/mcp/handlers/`): services, an optional `GraphStore` (fallback: `InMemoryGraphStore`), and optional providers. The former `RuntimePorts` DTO, the `Runtime` struct and the `PgBackend`/`LadybugPgBackend` two-tier indirection are gone: `cognicode-runtime` was removed together with the orphaned in-tree Explorer (TASK-177) and the ladybug adapters left with CGH-212.04.01. [ADR-028](docs/adr/ADR-028-ladybugdb-port-abstraction-architecture.md) remains as the historical record of the port abstraction.
+- **QualityStore**: Domain port (`domain/ports/quality_store.rs`) that surfaces the issues, baselines and rules tables behind a `Send + Sync` trait: 8 read methods that degrade gracefully when the underlying DB is missing (empty rows / zero counts, never an error) and 2 write methods that error on I/O failure. The schema is owned by `cognicode-core`'s persistence layer (migration `m0011_quality.sql`); the lbug `LadybugStore` adapter that implemented the port moved to cognicode-explorer with the ladybug material (CGH-212.03.03 / CGH-212.04.01) — no in-tree adapter remains. See [ADR-030](docs/adr/ADR-030-quality-store-ladybug-schema.md) (historical record of the ladybug quality schema).
 - **ToolHandler**: ISP-segregated trait for MCP tool dispatch. Each tool family (graph, views, search, sessions) registers its handlers via registry. The MCP handler dispatches by tool name — no central match arms. Same pattern as `ViewExecutor`.
 
 ### Visualization
@@ -88,7 +88,7 @@ rendered differently, saved as a ViewSpec, or opened as inspector panes.
 - **Two intelligence sources**: MCP tools (structured) + LLM (unstructured reasoning)
 - **Explorer-first moldability**: The Explorer UI is the primary consumer of custom runtime views; MCP may expose degraded non-visual access to ViewSpecs
 - **Hybrid navigation**: Frontend owns rich visual navigation state; backend persists semantic exploration state for restore, sharing, and MCP
-- **Composition root**: `cognicode-runtime` crate is the single place where concrete implementations are selected and dependencies assembled. Binaries are thin: parse args → bootstrap → serve. LadybugDB is the sole persistence backend (PostgreSQL removed in e29-7).
+- **Composition root**: The `cognicode-runtime` crate no longer exists — it was removed together with the orphaned in-tree Explorer (TASK-177), and the LadybugDB adapters it assembled moved to cognicode-explorer (CGH-212.04.01). The binaries stay thin: the `cognicode`, `cogh` and `cognicode-release` binaries in `cognicode-cli` parse args and dispatch through `CommandExecutor`; the MCP surface assembles its dependencies in `HandlerContext` (`interface/mcp/handlers/`). In-process persistence is served by `CachedGraphStore` / `InMemoryGraphStore` (`infrastructure/persistence`), which keeps the SQL schema migrations (m0009–m0020) that the store ports reference. LadybugDB is no longer a persistence backend of this repo: no manifest or lockfile entry declares an lbug dependency anymore.
 
 ### LLM Integration (gt4llm patterns)
 - **Chat Registry**: Named chat sessions with world-view scope
@@ -322,15 +322,16 @@ _Avoid_: task, operation, request
 - **ScanManifest**: A table that tracks `{file_path, content_hash, language, scanned_at}` per file. Serves as both the change-detection manifest and the extraction cache invalidation key. Replaces file-based JSON manifests.
 _Avoid_: cache file, manifest.json
 
-The ingest pipeline is a streaming, PG-native sequence:
-
-```text
-Scan ──▶ Extract ──▶ Resolve ──▶ Cluster ──▶ Analyze ──▶ Report ──▶ Refresh ──▶ Notify
-```
-
-Each stage communicates through typed channels. Extraction (CPU-bound, `rayon`)
-feeds the persistence seam via the `IngestCommit` domain port (implemented
-by LadybugDB). No intermediate files.
+The ingest pipeline is no longer the streaming, PG-native sequence it once
+was: the PG-bound stages were removed with the full postgres removal
+(e29-7), and the extract, refresh and analyze stages went the same way
+because no production path called them. What remains in `cognicode-core`
+(`application/ingest`) is the scan of the tree and the observation of what
+it found (`scan`, `observation`, `watcher`, `edge_diff`, `extractor`,
+`independent_syntax`). The ingest commit seam (`IngestCommitPort`,
+CGH-212.03.03) and the docs/issues-source extractors (CGH-212.03.02) now
+live in cognicode-explorer; the core-side material was retired in
+CGH-212.04.01.
 
 ## Terminology (vs gtoolkit)
 | CogniCode | gtoolkit | Notes |
@@ -381,7 +382,7 @@ by LadybugDB). No intermediate files.
 - [ ] RAG + LLM port from gt4llm patterns
 - [x] ~~Epoch-based source cache for incremental updates~~ → Resolved: PG-native `scan_manifest` table with SHA256 content hash (ADR-017)
 - [ ] C4 level extraction (component/container/system from code)
-- [ ] Multimodal extraction (docs, PDFs, images via LLM) — Phase 2
+- [x] ~~Multimodal extraction (docs, PDFs, images via LLM) — Phase 2~~ → Resolved by the explorer migration (CGH-212): the multimodal material (docs/issues-source adapters, ingest commit seam) moved to cognicode-explorer and the `multimodal` feature was retired from the core (CGH-212.04.01 / CGH-212.04.02). The Generic Graph Layer vocabulary (`NodeKind`, `EdgeKind`, `GraphNode`, `GraphEdge`) is now always present in `cognicode-core`, with no feature gate.
 - [ ] File watcher integration (notify crate) — Phase 1.5
 
 ---
