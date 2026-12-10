@@ -3,7 +3,9 @@
 //! Surfaces the `issues`, `baselines`, and `rules` tables behind a
 //! `Send + Sync` trait shape. The PG schema is owned by
 //! `cognicode-core`'s persistence layer (see migration `m0011_quality.sql`);
-//! adapters (e.g. the lbug `LadybugStore` impl) read from it.
+//! the adapter that reads from it (the lbug `LadybugStore` impl) moved to
+//! cognicode-explorer with the ladybug material (CGH-212.03.03 /
+//! CGH-212.04.01) — no in-tree adapter remains.
 //!
 //! # Read-only contract (preserve QualityRepository legacy)
 //!
