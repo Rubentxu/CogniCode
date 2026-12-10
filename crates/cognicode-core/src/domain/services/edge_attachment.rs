@@ -12,9 +12,9 @@
 //! A relation travels with its class: the offer says what the relation
 //! is and how it was obtained, and the graph publishes both.
 
-use crate::aggregates::call_graph::SymbolId;
-use crate::traits::DependencyRepository;
-use crate::value_objects::{EdgeWeight, RejectedRelation};
+use crate::domain::aggregates::call_graph::SymbolId;
+use crate::domain::traits::DependencyRepository;
+use crate::domain::value_objects::{EdgeWeight, RejectedRelation};
 
 /// Offers every relation and returns the ones the graph refused to take.
 ///

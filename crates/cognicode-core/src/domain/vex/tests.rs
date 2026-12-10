@@ -8,9 +8,9 @@
 
 use super::reachability::{ReachabilityFinding, assess, coverage_of, method_boundaries};
 use super::*;
-use crate::advisory_matching::{AdvisoryHit, Certainty};
-use crate::dependency_inventory::declared::DependencyKind;
-use crate::value_objects::snapshot_key::SnapshotKey;
+use crate::domain::advisory_matching::{AdvisoryHit, Certainty};
+use crate::domain::dependency_inventory::declared::DependencyKind;
+use crate::domain::value_objects::snapshot_key::SnapshotKey;
 
 /// The advisory the proposals are about.
 fn advisory() -> AdvisoryHit {

@@ -66,7 +66,7 @@ macro_rules! assert_backend_neutral {
     ($ty:ty) => {
         const _: fn($ty) = |t| {
             // This closure is never called — it only type-checks that `T: BackendNeutral`.
-            fn assert_neutral<T: $crate::plan::BackendNeutral>(_: &T) {}
+            fn assert_neutral<T: $crate::domain::plan::BackendNeutral>(_: &T) {}
             assert_neutral(&t);
         };
     };

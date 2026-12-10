@@ -12,7 +12,7 @@ use super::manifest::{
     ContainerFacts, ExposureFacts, ManifestModel, ManifestObject, ManifestObjectId, ObjectFacts,
     ObjectOrigin, RbacFacts, WorkloadFacts,
 };
-use crate::findings::FindingSeverity;
+use crate::domain::findings::FindingSeverity;
 
 /// A check of the Helm manifest pack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -319,7 +319,7 @@ fn check_exposure(report: &Reporter<'_>, exposure: &ExposureFacts) -> Vec<HelmFi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iac::helm::manifest::RenderedDocument;
+    use crate::domain::iac::helm::manifest::RenderedDocument;
     use serde_json::{Value, json};
 
     fn findings(value: Value) -> Vec<HelmFinding> {

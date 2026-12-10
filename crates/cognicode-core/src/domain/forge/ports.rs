@@ -1,6 +1,6 @@
 //! The ports of the review pipeline. Forge ports are NOT SCM ports: a
 //! forge knows pull requests, merge candidates and checks; the SCM
-//! ports ([`crate::scm`]) know revisions and their content.
+//! ports ([`crate::domain::scm`]) know revisions and their content.
 //! A GitHub review reads PR facts through [`ReviewReader`], revisions
 //! through the SCM ports, and publishes through [`CheckPublisher`].
 //!
@@ -18,7 +18,7 @@
 //! adapter exists for such a forge until one is needed; the conforming
 //! fake in [`super::fake`] is the executable form of this contract.
 
-use crate::scm::RevisionHandle;
+use crate::domain::scm::RevisionHandle;
 
 use super::error::ForgeError;
 use super::grant::ExecutionGrant;

@@ -50,7 +50,7 @@ use serde::{Deserialize, Serialize};
 use super::actor::ActorRef;
 use super::correlation::CorrelationId;
 use super::scope::AnalysisScope;
-use crate::kernel_ids::{EventId, ExecutionId};
+use crate::domain::kernel_ids::{EventId, ExecutionId};
 
 /// Why an execution context was rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,8 +126,8 @@ impl ExecutionContext {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernel_ids::SnapshotId;
-    use crate::value_objects::WorkspaceId;
+    use crate::domain::kernel_ids::SnapshotId;
+    use crate::domain::value_objects::WorkspaceId;
 
     fn scope(snapshot: u64) -> AnalysisScope {
         AnalysisScope::new(

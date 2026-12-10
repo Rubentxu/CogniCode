@@ -5,7 +5,7 @@
 use std::fmt;
 
 use super::symbol::Symbol;
-use crate::value_objects::{Location, SourceRange};
+use crate::domain::value_objects::{Location, SourceRange};
 
 /// Represents a refactoring operation
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -546,5 +546,5 @@ mod tests {
         assert_eq!(error_result.severity(), ValidationSeverity::Error);
     }
 
-    use crate::value_objects::{Location, SymbolKind};
+    use crate::domain::value_objects::{Location, SymbolKind};
 }

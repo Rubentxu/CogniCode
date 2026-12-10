@@ -13,8 +13,8 @@
 
 use serde_json::{Value, json};
 
-use crate::findings::digest::sha256_hex;
-use crate::vex::model::{VexProposal, VexStatus};
+use crate::domain::findings::digest::sha256_hex;
+use crate::domain::vex::model::{VexProposal, VexStatus};
 
 /// The context of the documents this module writes.
 const CONTEXT: &str = "https://openvex.dev/ns/v0.2.0";
@@ -80,15 +80,15 @@ pub fn statement_of(proposal: &VexProposal, now_unix: i64) -> Value {
 /// What the statement says the observation means.
 fn impact_of(proposal: &VexProposal) -> String {
     match proposal.reachability {
-        crate::vex::model::Reachability::Reachable => format!(
+        crate::domain::vex::model::Reachability::Reachable => format!(
             "The vulnerable code of {} {} is reachable from the runtime code of the analysed tree.",
             proposal.package.name, proposal.package.version
         ),
-        crate::vex::model::Reachability::NoPathWithCoverage => format!(
+        crate::domain::vex::model::Reachability::NoPathWithCoverage => format!(
             "No path from the runtime code of the analysed tree reaches the code of {} {}, and the search that looked for one was complete and bounded.",
             proposal.package.name, proposal.package.version
         ),
-        crate::vex::model::Reachability::Unknown => format!(
+        crate::domain::vex::model::Reachability::Unknown => format!(
             "The reach of the vulnerable code of {} {} could not be established: {}.",
             proposal.package.name,
             proposal.package.version,

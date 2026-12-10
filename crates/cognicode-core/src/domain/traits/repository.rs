@@ -3,7 +3,7 @@
 //! This trait is the structural seam for the
 //! canonical implementation that lands in a follow-up slice. It is intentionally
 //! **standalone** — it does NOT inherit from
-//! [`GraphStore`](crate::traits::graph_store::GraphStore) — so the
+//! [`GraphStore`](crate::domain::traits::graph_store::GraphStore) — so the
 //! write-path (synchronous save/load of bincode blobs) and the
 //! read-path (async, query-shaped) remain independent seams. A future
 //! struct can implement both traits side by side.
@@ -24,12 +24,12 @@
 use async_trait::async_trait;
 use thiserror::Error;
 
-use crate::aggregates::{CallGraph, Symbol};
-use crate::value_objects::{EdgeMetadata, RevisionId, WorkspaceId};
+use crate::domain::aggregates::{CallGraph, Symbol};
+use crate::domain::value_objects::{EdgeMetadata, RevisionId, WorkspaceId};
 
 /// Error type for [`CallGraphStore`] operations.
 ///
-/// Distinct from [`crate::traits::graph_store::StoreError`]
+/// Distinct from [`crate::domain::traits::graph_store::StoreError`]
 /// (which models the synchronous blob persistence path) so that async
 /// query failures can carry query-specific context without polluting
 /// the persistence surface.
@@ -55,8 +55,8 @@ pub enum CallGraphStoreError {
     /// rolled back.
     #[error("unknown revision: {workspace} r revision {revision}")]
     UnknownRevision {
-        workspace: crate::value_objects::WorkspaceId,
-        revision: crate::value_objects::RevisionId,
+        workspace: crate::domain::value_objects::WorkspaceId,
+        revision: crate::domain::value_objects::RevisionId,
     },
 }
 

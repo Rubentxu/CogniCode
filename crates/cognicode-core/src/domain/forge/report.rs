@@ -1,6 +1,6 @@
 //! What a review publishes: a conclusion attached to ONE revision.
 
-use crate::scm::RevisionHandle;
+use crate::domain::scm::RevisionHandle;
 
 use super::identity::{PullRequestId, PullRequestState};
 use super::target::{EvaluationMode, EvaluationTarget, ForgeDiagnostic};
@@ -148,8 +148,8 @@ pub struct PublishedCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::forge::{HeadOrigin, MergeBase};
-    use crate::scm::SourceRef;
+    use crate::domain::forge::{HeadOrigin, MergeBase};
+    use crate::domain::scm::SourceRef;
 
     fn state() -> PullRequestState {
         PullRequestState {
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn an_over_long_summary_is_cut_on_a_character_boundary_and_says_so() {
-        let target = crate::forge::target_for_pr_diff(
+        let target = crate::domain::forge::target_for_pr_diff(
             &state(),
             MergeBase::Found(RevisionHandle::new("base").unwrap()),
         )

@@ -41,13 +41,15 @@
 use super::admission::BehaviorPermit;
 use super::class::{BehaviorAuthorityPolicy, BehaviorClass, BehaviorEffectKind};
 use super::ports::Clock;
-use crate::budgets::{self, BudgetAuthorizer, BudgetExhausted, BudgetState};
-use crate::execution::ExecutionContext;
-use crate::intelligence_log::event::{EventTime, IntelligenceEvent, NewIntelligenceEvent};
-use crate::intelligence_log::kind::{ActorRef, EventKind, EventKinds};
-use crate::intelligence_log::payload::{BoundedEventPayload, EventPayloadRef, PayloadError};
-use crate::intelligence_log::store::{EventStoreError, IntelligenceEventStore};
-use crate::kernel_ids::{EntityId, EventId, SnapshotId};
+use crate::domain::budgets::{self, BudgetAuthorizer, BudgetExhausted, BudgetState};
+use crate::domain::execution::ExecutionContext;
+use crate::domain::intelligence_log::event::{EventTime, IntelligenceEvent, NewIntelligenceEvent};
+use crate::domain::intelligence_log::kind::{ActorRef, EventKind, EventKinds};
+use crate::domain::intelligence_log::payload::{
+    BoundedEventPayload, EventPayloadRef, PayloadError,
+};
+use crate::domain::intelligence_log::store::{EventStoreError, IntelligenceEventStore};
+use crate::domain::kernel_ids::{EntityId, EventId, SnapshotId};
 
 /// Why a behavior run failed.
 #[derive(Debug, Clone, PartialEq, Eq)]

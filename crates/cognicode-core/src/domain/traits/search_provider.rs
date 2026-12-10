@@ -4,7 +4,7 @@
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
 #![allow(clippy::bool_assert_comparison, dead_code)]
 
-use crate::value_objects::{Location, SourceRange};
+use crate::domain::value_objects::{Location, SourceRange};
 use async_trait::async_trait;
 
 /// Provider for search operations
@@ -293,7 +293,7 @@ mod tests {
             let end = Location::new("test.rs", 0, 20);
             SearchMatch {
                 file: std::path::PathBuf::from("test.rs"),
-                range: crate::value_objects::SourceRange::new(start, end),
+                range: crate::domain::value_objects::SourceRange::new(start, end),
                 matched_text: "test_pattern".to_string(),
                 line_number: 1,
                 column_range: (0, 11),
@@ -318,7 +318,7 @@ mod tests {
             let end = Location::new("test.rs", 0, 20);
             Replacement::new(
                 "test.rs",
-                crate::value_objects::SourceRange::new(start, end),
+                crate::domain::value_objects::SourceRange::new(start, end),
                 "replacement_text",
             )
         }
@@ -330,7 +330,7 @@ mod tests {
             let end = Location::new("similar.rs", 5, 25);
             SimilarMatch {
                 file: std::path::PathBuf::from("similar.rs"),
-                range: crate::value_objects::SourceRange::new(start, end),
+                range: crate::domain::value_objects::SourceRange::new(start, end),
                 similarity: 0.85,
                 code: "similar code".to_string(),
             }
@@ -493,7 +493,7 @@ mod tests {
         let end = Location::new("test.rs", 0, 10);
         let replacement = Replacement::new(
             "test.rs",
-            crate::value_objects::SourceRange::new(start, end),
+            crate::domain::value_objects::SourceRange::new(start, end),
             "new_content",
         );
         assert_eq!(replacement.file, std::path::PathBuf::from("test.rs"));

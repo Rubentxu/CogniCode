@@ -9,8 +9,8 @@
 //! `CallGraphRepository` (defined in `cognicode_explorer::adapters`)
 //! implements this trait on the same `Arc<CallGraph>` backing store.
 
-use crate::aggregates::{CallEntry, SymbolId};
-use crate::value_objects::{DependencyType, Provenance, SymbolKind};
+use crate::domain::aggregates::{CallEntry, SymbolId};
+use crate::domain::value_objects::{DependencyType, Provenance, SymbolKind};
 
 /// Compact view of a single incoming or outgoing relation.
 #[derive(Debug, Clone, PartialEq, Eq)]

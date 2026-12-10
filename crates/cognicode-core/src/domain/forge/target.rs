@@ -3,7 +3,7 @@
 //! describes the pull request. No I/O: the use case reads the forge and
 //! hands the facts to these functions.
 
-use crate::scm::RevisionHandle;
+use crate::domain::scm::RevisionHandle;
 
 use super::identity::{MergeBase, MergePreview, PullRequestId, PullRequestState};
 

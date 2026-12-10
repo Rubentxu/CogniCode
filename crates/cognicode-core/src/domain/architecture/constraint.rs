@@ -8,15 +8,15 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::architecture::use_parser::DependencyScope;
-use crate::findings::namespaced::NamespacedName;
+use crate::domain::architecture::use_parser::DependencyScope;
+use crate::domain::findings::namespaced::NamespacedName;
 
 // ============================================================================
 // Identifiers
 // ============================================================================
 
 /// Stable id of an architecture constraint. Same `namespace.name`
-/// semantics as [`FindingKind`](crate::findings::FindingKind) so
+/// semantics as [`FindingKind`](crate::domain::findings::FindingKind) so
 /// the id can be referenced from outside (ADR text, tests, manifests).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -497,7 +497,7 @@ impl std::error::Error for ConstraintError {}
 pub struct TemporaryException {
     /// Constraint id this exception applies to (e.g.
     /// `"architecture.application_no_infrastructure"`). Must match the
-    /// `constraint_id` of a [`crate::architecture::ArchitectureViolation`].
+    /// `constraint_id` of a [`crate::domain::architecture::ArchitectureViolation`].
     pub constraint_id: String,
     /// Exact `file_path` of the drift. Must match
     /// `ArchitectureViolation.file_path` byte-for-byte (relative to
@@ -511,7 +511,7 @@ pub struct TemporaryException {
     /// `"team:st-01-composition-roots"`).
     pub owner: String,
     /// Free-form rationale (e.g. `"ST-01 remediation: FileOperations
-    /// will be ported to use crate::ports::PathPolicy"`).
+    /// will be ported to use crate::domain::ports::PathPolicy"`).
     pub rationale: String,
     /// ISO-8601 date after which the exception stops suppressing
     /// (e.g. `"2026-12-31"`). The runtime compares against the system
@@ -541,7 +541,7 @@ impl TemporaryException {
     /// "whatever is under `infrastructure::graph`" also covers every
     /// module that will ever be added there, and the coupling then grows
     /// without the inventory noticing.
-    pub fn matches(&self, violation: &crate::architecture::ArchitectureViolation) -> bool {
+    pub fn matches(&self, violation: &crate::domain::architecture::ArchitectureViolation) -> bool {
         if self.constraint_id != violation.constraint_id.as_str() {
             return false;
         }
@@ -570,8 +570,8 @@ impl TemporaryException {
 #[cfg(test)]
 mod temporary_exception_tests {
     use super::*;
-    use crate::architecture::ArchitectureViolation;
-    use crate::findings::FindingKind;
+    use crate::domain::architecture::ArchitectureViolation;
+    use crate::domain::findings::FindingKind;
 
     fn sample_violation(
         constraint_id: &str,
@@ -579,7 +579,7 @@ mod temporary_exception_tests {
         dependency_path: &str,
     ) -> ArchitectureViolation {
         ArchitectureViolation {
-            id: crate::architecture::ViolationId::compute(
+            id: crate::domain::architecture::ViolationId::compute(
                 &ArchitectureConstraintId::new(constraint_id).unwrap(),
                 file_path,
                 1,

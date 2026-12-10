@@ -33,7 +33,7 @@
 //! module path IS derivable — it is the path of the file under the
 //! target — so the filter there is exact.
 
-use crate::value_objects::Language;
+use crate::domain::value_objects::Language;
 
 /// How a language declares the tests it holds.
 #[derive(Debug, Clone, Copy)]

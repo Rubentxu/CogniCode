@@ -29,7 +29,7 @@
 use std::any::Any;
 use std::collections::BTreeMap;
 
-use crate::conformance::ConformanceReport;
+use crate::domain::conformance::ConformanceReport;
 
 use super::changeset::{Change, ChangeKind, ChangeSet};
 use super::error::ScmError;

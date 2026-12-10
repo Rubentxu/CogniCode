@@ -24,7 +24,7 @@ use std::hash::Hash;
 use super::limits::PlanLimits;
 use super::value::TypedValue;
 use super::version::{PlanHash, PlanMetadata, PlanVersion};
-use crate::value_objects::EdgeKind;
+use crate::domain::value_objects::EdgeKind;
 
 // ============================================================================
 // TruncationMarker
@@ -455,7 +455,7 @@ mod tests {
     /// `assert_equivalent` returns `Err(PathOrderMismatch)` for paths in different order.
     #[test]
     fn assert_equivalent_paths_ordered() {
-        use crate::value_objects::DependencyType;
+        use crate::domain::value_objects::DependencyType;
         let a = ResultSet {
             paths: vec![Path::new(vec![
                 PathHop {
@@ -540,7 +540,7 @@ mod tests {
     /// `Path` preserves edge kinds per hop.
     #[test]
     fn path_preserves_edge_kinds() {
-        use crate::value_objects::DependencyType;
+        use crate::domain::value_objects::DependencyType;
         let path = Path::new(vec![
             PathHop {
                 node_id: "A".into(),
@@ -642,7 +642,7 @@ mod tests {
     /// `Path` serde round-trip.
     #[test]
     fn path_serde_roundtrip() {
-        use crate::value_objects::DependencyType;
+        use crate::domain::value_objects::DependencyType;
         let path = Path::new(vec![
             PathHop {
                 node_id: "A".into(),

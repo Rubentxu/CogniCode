@@ -11,15 +11,15 @@
 //! shared grammar), with the kinds actually emitted published as constructors.
 //! Adding a kind is adding a string, not changing a type.
 //!
-//! Actors ([`ActorRef`]) now live in [`crate::execution::actor`], since
+//! Actors ([`ActorRef`]) now live in [`crate::domain::execution::actor`], since
 //! they identify an *execution*, not an event; they are re-exported here so
 //! event-log call sites keep working.
 
 use serde::{Deserialize, Serialize};
 
-use crate::naming::{NamespacedError, NamespacedName};
+use crate::domain::naming::{NamespacedError, NamespacedName};
 
-pub use crate::execution::actor::{ActorError as KindError, ActorKind, ActorRef};
+pub use crate::domain::execution::actor::{ActorError as KindError, ActorKind, ActorRef};
 
 /// What kind of thing an event kind is, as a validated namespaced name.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

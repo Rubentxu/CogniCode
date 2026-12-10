@@ -1,5 +1,5 @@
 use super::*;
-use crate::advisory_matching::feed::{FeedLimits, parse_feed};
+use crate::domain::advisory_matching::feed::{FeedLimits, parse_feed};
 
 fn records(json: &str) -> Vec<AdvisoryRecord> {
     parse_feed(json.as_bytes(), &FeedLimits::default())

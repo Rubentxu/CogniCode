@@ -4,7 +4,7 @@
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
 #![allow(clippy::unnecessary_sort_by)]
 
-use crate::aggregates::{CallEntry, CallGraph, SymbolId};
+use crate::domain::aggregates::{CallEntry, CallGraph, SymbolId};
 use std::collections::HashMap;
 
 /// Service for analyzing call graphs
@@ -276,8 +276,8 @@ pub struct LeafFunctionAnalysis {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aggregates::{CallGraph, Symbol};
-    use crate::value_objects::{DependencyType, Location, SymbolKind};
+    use crate::domain::aggregates::{CallGraph, Symbol};
+    use crate::domain::value_objects::{DependencyType, Location, SymbolKind};
 
     #[test]
     fn test_find_hot_paths() {

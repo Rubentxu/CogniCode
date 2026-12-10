@@ -20,8 +20,8 @@
 
 use std::sync::Arc;
 
-use crate::conformance::ConformanceReport;
-use crate::scm::{RevisionHandle, SourceRef};
+use crate::domain::conformance::ConformanceReport;
+use crate::domain::scm::{RevisionHandle, SourceRef};
 
 use super::error::ForgeError;
 use super::identity::{HeadOrigin, MergeBase, MergePreview, PullRequestId, PullRequestState};

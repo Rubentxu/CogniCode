@@ -24,9 +24,9 @@
 use async_trait::async_trait;
 
 use super::event::{IntelligenceEvent, NewIntelligenceEvent};
-use crate::findings::scope::AnalysisScope;
-use crate::kernel_ids::EventId;
-use crate::value_objects::WorkspaceId;
+use crate::domain::findings::scope::AnalysisScope;
+use crate::domain::kernel_ids::EventId;
+use crate::domain::value_objects::WorkspaceId;
 
 /// Why an append or a read failed.
 #[derive(Debug, Clone, PartialEq, Eq)]

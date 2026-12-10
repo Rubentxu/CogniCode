@@ -22,10 +22,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::advisory_matching::AdvisoryHit;
-use crate::dependency_inventory::declared::DependencyKind;
-use crate::value_objects::dependency_type::DependencyType;
-use crate::value_objects::snapshot_key::SnapshotKey;
+use crate::domain::advisory_matching::AdvisoryHit;
+use crate::domain::dependency_inventory::declared::DependencyKind;
+use crate::domain::value_objects::dependency_type::DependencyType;
+use crate::domain::value_objects::snapshot_key::SnapshotKey;
 
 /// How far the reach of a vulnerable package could be established.
 ///
@@ -329,7 +329,7 @@ impl CitationKind {
 
 /// The observation a claim rests on.
 ///
-/// The kernel's [`crate::evidence_kernel::evidence::Evidence`]
+/// The kernel's [`crate::domain::evidence_kernel::evidence::Evidence`]
 /// grades a fact of the kernel's pipeline. A proposal does not mint facts:
 /// it cites the observations it was computed from — a hop of the call
 /// graph, the record of the advisory, the entry of the inventory — and says

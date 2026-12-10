@@ -2,8 +2,8 @@
 
 use std::borrow::Cow;
 
-use crate::aggregates::Symbol;
-use crate::value_objects::SourceRange;
+use crate::domain::aggregates::Symbol;
+use crate::domain::value_objects::SourceRange;
 use thiserror::Error;
 
 /// Errors that can occur during parsing operations.
@@ -131,8 +131,8 @@ pub struct ParsedTree<Tree = ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::aggregates::Symbol;
-    use crate::value_objects::{Location, SymbolKind};
+    use crate::domain::aggregates::Symbol;
+    use crate::domain::value_objects::{Location, SymbolKind};
 
     /// A parser that hands out no tree: the port is exercised through the
     /// symbols it finds, and the tree stays the parser's own business.

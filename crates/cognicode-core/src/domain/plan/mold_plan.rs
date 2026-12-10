@@ -424,7 +424,7 @@ mod tests {
     #[test]
     fn with_pin_sets_pin() {
         use super::super::{GraphPlan, NeighborKind};
-        use crate::value_objects::{RevisionId, WorkspaceId};
+        use crate::domain::value_objects::{RevisionId, WorkspaceId};
 
         let inner = GraphPlan::Neighbors {
             src: "A".into(),
@@ -452,7 +452,7 @@ mod tests {
     #[test]
     fn with_pin_twice_returns_error() {
         use super::super::{GraphPlan, NeighborKind};
-        use crate::value_objects::{RevisionId, WorkspaceId};
+        use crate::domain::value_objects::{RevisionId, WorkspaceId};
 
         let inner = GraphPlan::Neighbors {
             src: "A".into(),
@@ -484,7 +484,7 @@ mod tests {
     /// `with_pin` on a non-graph plan returns `NotAGraphPlan`.
     #[test]
     fn with_pin_on_non_graph_plan_error() {
-        use crate::value_objects::{RevisionId, WorkspaceId};
+        use crate::domain::value_objects::{RevisionId, WorkspaceId};
 
         let plan = MoldPlan::Select {
             from: "symbols".into(),

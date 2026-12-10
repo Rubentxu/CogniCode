@@ -46,8 +46,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::architecture::{ArchitectureConstraintId, LayerId};
-use crate::findings::{FindingKind, GroundingRef};
+use crate::domain::architecture::{ArchitectureConstraintId, LayerId};
+use crate::domain::findings::{FindingKind, GroundingRef};
 
 /// Stable identifier for a single violation: a deterministic
 /// fingerprint over the tuple `(constraint_id, file_path, line,

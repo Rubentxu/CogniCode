@@ -3,7 +3,7 @@
 //! reuse the SCM vocabulary ([`RevisionHandle`]) — the forge ports
 //! describe the REVIEW around revisions, they do not re-model them.
 
-use crate::scm::{RevisionHandle, SourceRef};
+use crate::domain::scm::{RevisionHandle, SourceRef};
 
 use super::error::ForgeError;
 

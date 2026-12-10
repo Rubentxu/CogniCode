@@ -17,8 +17,8 @@ use super::graph::Def;
 use super::ir::TfExpr;
 use super::rules::{CheckResult, Outcome, RiskFamily};
 use super::value::TfValue;
-use crate::findings::GroundingRef;
-use crate::findings::semantic_model::{
+use crate::domain::findings::GroundingRef;
+use crate::domain::findings::semantic_model::{
     ObservedUnit, SourceLanguage, StructuralFact, StructuralFamily, StructuralObservation,
 };
 
@@ -129,7 +129,7 @@ mod tests {
         ResourceMode, TfAttribute, TfBody, TfModule, TfProject, TfProvider, TfResource, TfVariable,
     };
     use super::*;
-    use crate::findings::semantic_model::{
+    use crate::domain::findings::semantic_model::{
         StructuralClassification, classify_structural, is_hardcoded_secret,
     };
 
@@ -200,7 +200,7 @@ mod tests {
     fn units() -> Vec<ObservedUnit> {
         let analysis = TfAnalysis::run(&project(), "", Bindings::none());
         observed_units(&analysis, &|_, line| {
-            Some(GroundingRef::fact(crate::kernel_ids::FactId::new(
+            Some(GroundingRef::fact(crate::domain::kernel_ids::FactId::new(
                 u64::from(line),
             )))
         })

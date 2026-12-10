@@ -1,6 +1,6 @@
 use super::*;
-use crate::advisory_matching::record::AdvisoryRange;
-use crate::advisory_matching::record::AffectedPackage;
+use crate::domain::advisory_matching::record::AdvisoryRange;
+use crate::domain::advisory_matching::record::AffectedPackage;
 
 fn events(list: &[(&str, &str)]) -> Vec<RangeEvent> {
     list.iter()
