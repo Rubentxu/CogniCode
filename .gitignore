@@ -216,10 +216,6 @@ docs/roadmap/*
 # `gitignore_negation_contract.rs` holds both directions of this rule.
 
 
-# LadybugDB runtime artifacts
-cognicode.lbug
-cognicode.lbug.wal
-
 # An UAT report from the retired UAT class. The class is gone; the file is
 # still ignored so a leftover from a past run does not become an untracked
 # file that somebody commits.
