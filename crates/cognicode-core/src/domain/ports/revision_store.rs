@@ -18,8 +18,10 @@
 //! - [`create_revision`](RevisionStore::create_revision) — **write**.
 //!   Connection-agnostic: no backend-specific transaction handle is
 //!   threaded through the trait (the previous connection handle
-//!   parameter was a PostgreSQL-typed leak; the lbug adapter ignores it
-//!   and opens its own connection from the shared `Database`).
+//!   parameter was a PostgreSQL-typed leak; the lbug adapter that
+//!   implemented this port opened its own connection from the shared
+//!   `Database` — it moved to cognicode-explorer with the rest of the
+//!   ladybug material, CGH-212.03.03 / CGH-212.04.01).
 //! - [`set_head`](RevisionStore::set_head) — **write**, same
 //!   connection-agnostic shape.
 

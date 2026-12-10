@@ -27,9 +27,12 @@ exclude = [
 # Default is `["persistence"]`. The Graph Intelligence v2 cleanup removed
 # the `sqlite` feature and its gated code paths (`open_db`, `open_fts_db`,
 # `record_tool_usage`, agent_outputs persistence, dashboard telemetry) —
-# the workspace default build is rusqlite-free. LadybugDB is the canonical
-# persistence backend (e29-7 full postgres removal); the domain ports are
-# unconditionally available and adapters implement them against lbug.
+# the workspace default build is rusqlite-free. PostgreSQL was removed in
+# e29-7 and LadybugDB became the canonical backend; its adapters moved to
+# cognicode-explorer with the rest of the ladybug material
+# (CGH-212.03.03 / CGH-212.04.01), so the domain ports are
+# unconditionally available here with no in-tree adapter — no manifest or
+# lockfile entry declares an lbug dependency.
 #
 # Every feature gates code inside this crate. The gated vocabulary moved
 # in with the domain module (CGH-219, the SDK packaging unit) and the
