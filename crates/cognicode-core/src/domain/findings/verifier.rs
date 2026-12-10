@@ -22,7 +22,7 @@ use super::ports::{
     EvidenceDescriptor, EvidenceLookup, EvidenceResolution, FactDescriptor, FactSlot,
 };
 use super::scope::AnalysisScope;
-use crate::kernel_ids::{EvidenceGrade, EvidenceId, FactId, SnapshotId};
+use crate::domain::kernel_ids::{EvidenceGrade, EvidenceId, FactId, SnapshotId};
 
 /// The id of a descriptor (kept in one place so error payloads never disagree).
 fn id_of(descriptor: &EvidenceDescriptor) -> EvidenceId {
@@ -252,9 +252,9 @@ pub enum VerificationError {
         /// Causal step index.
         step: usize,
         /// The subject the step claims.
-        step_subject: crate::kernel_ids::EntityId,
+        step_subject: crate::domain::kernel_ids::EntityId,
         /// The subject the fact actually carries.
-        fact_subject: Option<crate::kernel_ids::EntityId>,
+        fact_subject: Option<crate::domain::kernel_ids::EntityId>,
     },
 }
 
@@ -348,18 +348,18 @@ impl std::error::Error for VerificationError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::findings::admission::{AdmissionSource, DetectorAdmission};
-    use crate::findings::assembler::FindingAssembler;
-    use crate::findings::binding::EvidenceBindings;
-    use crate::findings::detector_ir::{
+    use crate::domain::findings::admission::{AdmissionSource, DetectorAdmission};
+    use crate::domain::findings::assembler::FindingAssembler;
+    use crate::domain::findings::binding::EvidenceBindings;
+    use crate::domain::findings::detector_ir::{
         DetectorId, DetectorIr, DetectorStep, FindingKind, SubjectPattern,
     };
-    use crate::findings::finding::{CausalStepKind, EvidenceClass, RiskLevel};
-    use crate::findings::outcome::{
+    use crate::domain::findings::finding::{CausalStepKind, EvidenceClass, RiskLevel};
+    use crate::domain::findings::outcome::{
         CausalObservation, DetectorMatch, DetectorOutcome, EvidenceKind, ProducedEvidence,
     };
-    use crate::findings::ports::{EvidenceDescriptor, FactDescriptor, FactSlot};
-    use crate::kernel_ids::{ExecutionId, FactId};
+    use crate::domain::findings::ports::{EvidenceDescriptor, FactDescriptor, FactSlot};
+    use crate::domain::kernel_ids::{ExecutionId, FactId};
 
     /// A hand-built lookup: every id resolves to a supporting descriptor whose
     /// fact lives in the given scope's snapshot.
@@ -413,12 +413,12 @@ mod tests {
     }
 
     /// A detector execution context for tests, in `scope(snapshot)`.
-    fn test_context(id: u64) -> crate::execution::ExecutionContext {
-        crate::execution::ExecutionContext::try_new(
+    fn test_context(id: u64) -> crate::domain::execution::ExecutionContext {
+        crate::domain::execution::ExecutionContext::try_new(
             ExecutionId(id),
             scope(1),
-            crate::execution::ActorRef::detector("security.weak_hash"),
-            crate::execution::CorrelationId::new("c").unwrap(),
+            crate::domain::execution::ActorRef::detector("security.weak_hash"),
+            crate::domain::execution::CorrelationId::new("c").unwrap(),
             None,
         )
         .unwrap()
@@ -426,8 +426,8 @@ mod tests {
 
     fn scope(snapshot: u64) -> AnalysisScope {
         AnalysisScope::new(
-            crate::value_objects::WorkspaceId::try_new("ws").unwrap(),
-            crate::kernel_ids::SnapshotId::new(snapshot),
+            crate::domain::value_objects::WorkspaceId::try_new("ws").unwrap(),
+            crate::domain::kernel_ids::SnapshotId::new(snapshot),
         )
     }
 
@@ -598,7 +598,7 @@ mod tests {
     #[test]
     fn a_step_subject_that_disagrees_with_the_fact_is_rejected() {
         let mut f = build(true);
-        f.causal_chain[0].subject = Some(crate::kernel_ids::EntityId::new(3));
+        f.causal_chain[0].subject = Some(crate::domain::kernel_ids::EntityId::new(3));
         let store = lookup_with(&[1]);
         let verifier = FindingVerifier::new(&store);
         assert!(matches!(
@@ -687,7 +687,7 @@ mod tests {
         let f = build(true);
         assert_eq!(
             f.detector.scope().as_ref().map(|s| s.snapshot),
-            Some(crate::kernel_ids::SnapshotId::new(1))
+            Some(crate::domain::kernel_ids::SnapshotId::new(1))
         );
 
         let wrong_snapshot = SetLookup::scoped(&[1], scope(2));

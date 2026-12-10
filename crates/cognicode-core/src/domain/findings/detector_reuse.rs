@@ -16,7 +16,7 @@
 //!   the run;
 //! - **sanitizer** — the digest of any sanitizer/normalization layer;
 //! - **semantic dependency** — the facts the run read, as a
-//!   [`ReadSet`](crate::readset::ReadSet).
+//!   [`ReadSet`](crate::domain::readset::ReadSet).
 //!
 //! Reuse requires ALL layers to survive: [`reuse_decision`] reports
 //! exactly the layers that died and nothing else, so one rule edit
@@ -47,10 +47,10 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::evidence_kernel::ids::{FactId, SnapshotId};
-use crate::evidence_kernel::semantic_diff::FactDelta;
-use crate::findings::guard_transfer::GuardObservation;
-use crate::findings::{
+use crate::domain::evidence_kernel::ids::{FactId, SnapshotId};
+use crate::domain::evidence_kernel::semantic_diff::FactDelta;
+use crate::domain::findings::guard_transfer::GuardObservation;
+use crate::domain::findings::{
     AnalysisCapability, DetectorAuthority, DetectorDigest, DetectorDigests, DetectorId,
 };
 
@@ -127,7 +127,7 @@ pub fn cache_observation(observation: &GuardObservation) -> CachedObservation {
             causes: causes
                 .iter()
                 .map(|c| match c {
-                    crate::findings::projection::CauseProjection::Grounded {
+                    crate::domain::findings::projection::CauseProjection::Grounded {
                         subject,
                         fact,
                         evidence,
@@ -140,7 +140,7 @@ pub fn cache_observation(observation: &GuardObservation) -> CachedObservation {
                         evidence: evidence.map(|e| e.0),
                         detail: detail.clone(),
                     },
-                    crate::findings::projection::CauseProjection::Ungrounded {
+                    crate::domain::findings::projection::CauseProjection::Ungrounded {
                         subject,
                         detail,
                         ..
@@ -358,7 +358,7 @@ pub fn reuse_decision(
 /// modifications out of the conservative-addition bucket.
 fn purely_new_facts(
     delta: &FactDelta,
-) -> impl Iterator<Item = &crate::evidence_kernel::semantic_diff::FactChange> {
+) -> impl Iterator<Item = &crate::domain::evidence_kernel::semantic_diff::FactChange> {
     let changed: BTreeSet<(u64, String)> = delta
         .removed
         .iter()

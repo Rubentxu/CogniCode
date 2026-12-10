@@ -28,7 +28,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::kernel_ids::{EntityId, FactId};
+use crate::domain::kernel_ids::{EntityId, FactId};
 
 /// The canonical fact an analysis element was projected from, plus an optional
 /// entity hint.

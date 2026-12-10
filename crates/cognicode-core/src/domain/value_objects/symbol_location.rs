@@ -14,7 +14,7 @@
 //! the name it already had, so the consumers that already spelled it keep
 //! compiling unchanged.
 
-use crate::value_objects::{Language, Location, SymbolKind};
+use crate::domain::value_objects::{Language, Location, SymbolKind};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 

@@ -21,7 +21,7 @@
 //! appeared in `WorkspaceSession::map_kind_string` and again, verbatim, in the
 //! MCP handler. It lives here now, once.
 
-use crate::value_objects::SymbolKind;
+use crate::domain::value_objects::SymbolKind;
 
 /// A request for symbols whose names match a query.
 #[derive(Debug, Clone)]

@@ -14,7 +14,7 @@ use super::catalog::{
 };
 use super::jvm::JvmContext;
 use super::rule::{SANITIZER_SUBJECT, USER_INPUT_SUBJECT};
-use crate::findings::{
+use crate::domain::findings::{
     DataflowFunction, DataflowInput, DataflowLocation, DataflowStatement, GroundingRef,
     SubjectPattern,
 };
@@ -386,8 +386,8 @@ mod tests {
     #[test]
     fn statement_ids_follow_program_order_and_keep_location_and_grounding() {
         let grounding = GroundingRef::entity(
-            crate::kernel_ids::EntityId::new(9),
-            crate::kernel_ids::FactId::new(90),
+            crate::domain::kernel_ids::EntityId::new(9),
+            crate::domain::kernel_ids::FactId::new(90),
         );
         let observed = Observation::new(
             42,

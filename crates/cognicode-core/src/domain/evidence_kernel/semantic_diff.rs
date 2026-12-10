@@ -279,8 +279,8 @@ fn sort_changes(changes: &mut [FactChange]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::evidence_kernel::fact::{FactValue, ProducerKind, ProvenanceRecord};
-    use crate::value_objects::Provenance;
+    use crate::domain::evidence_kernel::fact::{FactValue, ProducerKind, ProvenanceRecord};
+    use crate::domain::value_objects::Provenance;
 
     fn provenance() -> ProvenanceRecord {
         ProvenanceRecord::new(

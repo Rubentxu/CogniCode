@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 use super::detector_ir::{DetectorExecutionRef, FindingKind};
-use crate::kernel_ids::{EntityId, EvidenceId, FactId};
+use crate::domain::kernel_ids::{EntityId, EvidenceId, FactId};
 
 // ============================================================================
 // Evidence class
@@ -505,7 +505,7 @@ impl std::error::Error for FindingError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::findings::detector_ir::{DetectorAuthority, DetectorId};
+    use crate::domain::findings::detector_ir::{DetectorAuthority, DetectorId};
 
     fn detector_at(authority: DetectorAuthority) -> DetectorExecutionRef {
         let d = super::super::digest::DetectorDigest::from_content("detector-content");

@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::catalog::Weakness;
-use crate::findings::{
+use crate::domain::findings::{
     AnalysisCapability, DetectorAuthority, DetectorFindingPolicy, DetectorId, DetectorIr,
     DetectorStep, FindingKind, FindingSeverity, RiskLevel, SubjectPattern,
 };

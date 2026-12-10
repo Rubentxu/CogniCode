@@ -14,7 +14,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::value_objects::Provenance;
+use crate::domain::value_objects::Provenance;
 
 use super::ids::{EntityId, FactId, SnapshotId};
 use super::relation::RelationKind;
@@ -147,7 +147,7 @@ impl Fact {
 
 #[cfg(test)]
 mod tests {
-    use crate::value_objects::Provenance;
+    use crate::domain::value_objects::Provenance;
 
     use super::super::ids::{EntityId, FactId, SnapshotId};
     use super::super::relation::RelationKind;

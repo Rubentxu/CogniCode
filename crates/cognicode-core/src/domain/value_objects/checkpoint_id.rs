@@ -3,7 +3,7 @@
 //! Assigned sequentially at creation. Never reused. IDs start at 1
 //! (id 0 is reserved as "no checkpoint").
 //!
-//! Lives in the domain layer because the [`GraphStore`](crate::traits::GraphStore)
+//! Lives in the domain layer because the [`GraphStore`](crate::domain::traits::GraphStore)
 //! trait references it. The canonical implementation is in
 //! the infrastructure adapter's `graph::checkpoint`.
 

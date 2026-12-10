@@ -12,9 +12,9 @@ use super::fact::ProvenanceRecord;
 use super::ids::{EvidenceId, FactId};
 
 /// Re-export shim (cycle e62.4): the canonical definition moved to the
-/// ungated [`crate::kernel_ids::EvidenceGrade`] so the findings domain
+/// ungated [`crate::domain::kernel_ids::EvidenceGrade`] so the findings domain
 /// can reason about it without the kernel feature.
-pub use crate::kernel_ids::EvidenceGrade;
+pub use crate::domain::kernel_ids::EvidenceGrade;
 
 /// A graded statement about one fact.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -31,7 +31,7 @@ pub struct Evidence {
 
 #[cfg(test)]
 mod tests {
-    use crate::value_objects::Provenance;
+    use crate::domain::value_objects::Provenance;
 
     use super::super::fact::ProvenanceRecord;
     use super::super::ids::{EvidenceId, FactId};
@@ -69,7 +69,7 @@ mod tests {
             grade: EvidenceGrade::Corroborates,
             provenance: ProvenanceRecord::new(
                 Provenance::Tested,
-                crate::evidence_kernel::fact::ProducerKind::DeterministicAnalyzer,
+                crate::domain::evidence_kernel::fact::ProducerKind::DeterministicAnalyzer,
                 Some("cargo test output".to_string()),
             ),
         };

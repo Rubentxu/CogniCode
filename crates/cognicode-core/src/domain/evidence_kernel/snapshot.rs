@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::value_objects::{RevisionId, WorkspaceId};
+use crate::domain::value_objects::{RevisionId, WorkspaceId};
 
 use super::ids::SnapshotId;
 
@@ -53,7 +53,7 @@ impl SnapshotDescriptor {
 
 #[cfg(test)]
 mod tests {
-    use crate::value_objects::{RevisionId, WorkspaceId};
+    use crate::domain::value_objects::{RevisionId, WorkspaceId};
 
     use super::super::ids::SnapshotId;
     use super::*;

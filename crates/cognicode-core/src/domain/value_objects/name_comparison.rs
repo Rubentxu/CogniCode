@@ -4,7 +4,7 @@
 //! `Describe` from `describe` answers only with the declaration spelled
 //! the way the name was spelled, and a language that folds the case
 //! answers with every declaration of the folded name. The rule lives in
-//! [`Language`](crate::value_objects::Language), and this type is
+//! [`Language`](crate::domain::value_objects::Language), and this type is
 //! the word for the comparison that rule produced.
 //!
 //! The word is about the answer, not about the process: `exact` says that

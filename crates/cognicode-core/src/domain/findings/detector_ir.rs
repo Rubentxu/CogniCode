@@ -29,8 +29,8 @@ use super::digest::DetectorDigest;
 use super::finding::{FindingSeverity, RiskLevel};
 use super::namespaced::NamespacedName;
 use super::scope::AnalysisScope;
-use crate::execution::{ActorRef, CorrelationId, ExecutionContext};
-use crate::kernel_ids::ExecutionId;
+use crate::domain::execution::{ActorRef, CorrelationId, ExecutionContext};
+use crate::domain::kernel_ids::ExecutionId;
 
 // ============================================================================
 // Analysis capability (what the detector needs)
@@ -1159,21 +1159,21 @@ mod tests {
     }
 
     /// A detector execution context for tests.
-    fn test_context(id: u64) -> crate::execution::ExecutionContext {
-        crate::execution::ExecutionContext::try_new(
+    fn test_context(id: u64) -> crate::domain::execution::ExecutionContext {
+        crate::domain::execution::ExecutionContext::try_new(
             ExecutionId(id),
-            crate::findings::AnalysisScope::new(
-                crate::value_objects::WorkspaceId::try_new("ws").unwrap(),
+            crate::domain::findings::AnalysisScope::new(
+                crate::domain::value_objects::WorkspaceId::try_new("ws").unwrap(),
                 SnapshotId::new(1),
             ),
-            crate::execution::ActorRef::detector("security.sql_injection"),
-            crate::execution::CorrelationId::new("c").unwrap(),
+            crate::domain::execution::ActorRef::detector("security.sql_injection"),
+            crate::domain::execution::CorrelationId::new("c").unwrap(),
             None,
         )
         .unwrap()
     }
 
-    use crate::kernel_ids::SnapshotId;
+    use crate::domain::kernel_ids::SnapshotId;
 
     #[test]
     fn execution_ref_captures_authority_and_digest() {

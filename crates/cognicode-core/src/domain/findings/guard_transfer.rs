@@ -29,11 +29,11 @@
 //!   sigue siendo el contrato con el consumer Kotlin; este modulo es el
 //!   *seam* interno entre el kernel y Guard dentro de CogniCode.
 
-use crate::findings::DetectorExecutionRef;
-use crate::findings::projection::{
+use crate::domain::findings::DetectorExecutionRef;
+use crate::domain::findings::projection::{
     FindingProjection, Gap, ProjectionError, TypedEvidenceHandle, UnknownReason,
 };
-use crate::kernel_ids::SnapshotId;
+use crate::domain::kernel_ids::SnapshotId;
 
 /// Lo que Guard ve al consumir una proyeccion de CogniCode.
 ///
@@ -51,7 +51,7 @@ pub enum GuardObservation {
         snapshot_id: SnapshotId,
         detector: DetectorExecutionRef,
         evidence: Vec<TypedEvidenceHandle>,
-        causes: Vec<crate::findings::projection::CauseProjection>,
+        causes: Vec<crate::domain::findings::projection::CauseProjection>,
     },
     /// Observacion informativa. Consultivo, NUNCA gateable. Guard
     /// puede surfacearlo pero no promoverlo a `Block`.

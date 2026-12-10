@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::catalog::SourceLanguage;
 use super::classify::Classification;
 use super::rule::AnalysisReach;
-use crate::findings::DetectorDiagnostic;
+use crate::domain::findings::DetectorDiagnostic;
 
 /// What a semantic run may claim.
 ///
@@ -196,7 +196,7 @@ fn ratio(numerator: usize, denominator: usize) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::findings::semantic_model::{
+    use crate::domain::findings::semantic_model::{
         CallArg, Observation, ObservationKind, ObservedCall, ObservedFunction,
         SemanticModelCatalog, Weakness,
     };

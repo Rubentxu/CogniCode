@@ -16,7 +16,7 @@ use super::binding::EvidenceBindings;
 use super::detector_ir::DetectorExecutionRef;
 use super::finding::{CausalStep, EvidenceClass, Finding, FindingError, FindingId, FindingOrigin};
 use super::outcome::{DetectorMatch, DetectorOutcome};
-use crate::kernel_ids::EvidenceId;
+use crate::domain::kernel_ids::EvidenceId;
 
 /// Assigns evidence bindings, class, execution ref and causal chain.
 #[derive(Debug, Clone, Copy, Default)]
@@ -255,15 +255,15 @@ impl std::error::Error for AssemblyError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::findings::GroundingRef;
-    use crate::findings::admission::{AdmissionSource, DetectorAdmission};
-    use crate::findings::binding::EvidenceBinding;
-    use crate::findings::detector_ir::{
+    use crate::domain::findings::GroundingRef;
+    use crate::domain::findings::admission::{AdmissionSource, DetectorAdmission};
+    use crate::domain::findings::binding::EvidenceBinding;
+    use crate::domain::findings::detector_ir::{
         DetectorId, DetectorIr, DetectorStep, FindingKind, SubjectPattern,
     };
-    use crate::findings::finding::{CausalStepKind, FindingSeverity, RiskLevel};
-    use crate::findings::outcome::{CausalObservation, EvidenceKind, ProducedEvidence};
-    use crate::kernel_ids::{ExecutionId, FactId};
+    use crate::domain::findings::finding::{CausalStepKind, FindingSeverity, RiskLevel};
+    use crate::domain::findings::outcome::{CausalObservation, EvidenceKind, ProducedEvidence};
+    use crate::domain::kernel_ids::{ExecutionId, FactId};
 
     /// Bindings for `n` grounded items, ids `1..=n`, all grading `FactId(7)`.
     fn grounded(n: usize) -> EvidenceBindings {
@@ -284,15 +284,15 @@ mod tests {
     }
 
     /// A detector execution context for tests.
-    fn test_context(id: u64) -> crate::execution::ExecutionContext {
-        crate::execution::ExecutionContext::try_new(
+    fn test_context(id: u64) -> crate::domain::execution::ExecutionContext {
+        crate::domain::execution::ExecutionContext::try_new(
             ExecutionId(id),
-            crate::findings::AnalysisScope::new(
-                crate::value_objects::WorkspaceId::try_new("ws").unwrap(),
-                crate::kernel_ids::SnapshotId::new(1),
+            crate::domain::findings::AnalysisScope::new(
+                crate::domain::value_objects::WorkspaceId::try_new("ws").unwrap(),
+                crate::domain::kernel_ids::SnapshotId::new(1),
             ),
-            crate::execution::ActorRef::detector("security.weak_hash"),
-            crate::execution::CorrelationId::new("c").unwrap(),
+            crate::domain::execution::ActorRef::detector("security.weak_hash"),
+            crate::domain::execution::CorrelationId::new("c").unwrap(),
             None,
         )
         .unwrap()

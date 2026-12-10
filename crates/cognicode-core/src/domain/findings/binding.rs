@@ -26,7 +26,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::kernel_ids::{EntityId, EvidenceId, FactId};
+use crate::domain::kernel_ids::{EntityId, EvidenceId, FactId};
 
 /// Why a produced evidence item could not be bound to a canonical fact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

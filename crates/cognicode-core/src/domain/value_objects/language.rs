@@ -810,7 +810,7 @@ impl Language {
     /// Whether a type must be named in the file that uses it.
     ///
     /// A language where a type is named before it is used lets the file say
-    /// whether the type it names is its own: `use crate::event::Event;` binds
+    /// whether the type it names is its own: `use crate::domain::event::Event;` binds
     /// the name `Event`, and a name the file does not bind belongs to
     /// somebody else — the standard library's, or a dependency's.
     ///

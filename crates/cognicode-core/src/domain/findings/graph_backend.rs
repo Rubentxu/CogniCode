@@ -384,9 +384,9 @@ impl DetectorBackend for GraphBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::findings::DetectorAuthority;
-    use crate::findings::admission::{AdmissionSource, DetectorAdmission, ExecutionPermit};
-    use crate::findings::detector_ir::{
+    use crate::domain::findings::DetectorAuthority;
+    use crate::domain::findings::admission::{AdmissionSource, DetectorAdmission, ExecutionPermit};
+    use crate::domain::findings::detector_ir::{
         DetectorFindingPolicy, DetectorId, DetectorIr, FindingKind,
     };
 
@@ -604,12 +604,16 @@ mod tests {
                 GraphEdge {
                     from: 1,
                     to: 2,
-                    grounding: Some(GroundingRef::fact(crate::kernel_ids::FactId::new(1))),
+                    grounding: Some(GroundingRef::fact(crate::domain::kernel_ids::FactId::new(
+                        1,
+                    ))),
                 },
                 GraphEdge {
                     from: 1,
                     to: 2,
-                    grounding: Some(GroundingRef::fact(crate::kernel_ids::FactId::new(2))),
+                    grounding: Some(GroundingRef::fact(crate::domain::kernel_ids::FactId::new(
+                        2,
+                    ))),
                 },
             ],
         };
@@ -634,7 +638,9 @@ mod tests {
     /// Two parallel relations that name the *same* fact are not ambiguous.
     #[test]
     fn parallel_edges_with_the_same_fact_stay_grounded() {
-        let fact = Some(GroundingRef::fact(crate::kernel_ids::FactId::new(1)));
+        let fact = Some(GroundingRef::fact(crate::domain::kernel_ids::FactId::new(
+            1,
+        )));
         let graph = GraphInput {
             nodes: vec![
                 node(1, "endpoint.http", 10),

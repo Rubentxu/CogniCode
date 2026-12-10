@@ -11,8 +11,8 @@
 //! a consumer that is told "a call could not be tied" without knowing
 //! which one cannot do anything with the fact.
 
-use crate::aggregates::call_graph::SymbolId;
-use crate::services::ExtractionContext;
+use crate::domain::aggregates::call_graph::SymbolId;
+use crate::domain::services::ExtractionContext;
 
 /// A call, as the reader saw it.
 ///

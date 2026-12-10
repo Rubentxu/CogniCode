@@ -1,6 +1,6 @@
 //! SourceRange - Value object representing a range in source code
 
-use crate::value_objects::location::Location;
+use crate::domain::value_objects::location::Location;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
