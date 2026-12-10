@@ -67,7 +67,7 @@ use std::sync::Arc;
 
 /// The real code the witness reads: the services of the core domain.
 fn real_code() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../cognicode-domain/src/services")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/domain/services")
 }
 
 /// The real project: its graph, and the context the tools answer from.
