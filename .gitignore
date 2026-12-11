@@ -107,11 +107,14 @@ sandbox/reports/*
 # `.env.example` is the committed template; `.env` is per-developer.
 .env
 
- # SDD / OpenSpec artifacts (agent planning data)
- .tmp-cognicode-verify-extra/
- openspec/*
- plans/
- sdd/
+# SDD / OpenSpec artifacts (agent planning data). Until 2026-12-11 these four
+# lines carried a leading space, so they matched nothing and the trees below
+# stayed tracked. `plans/` and `sdd/` are anchored at the root so a nested
+# directory with the same name stays visible.
+.tmp-cognicode-verify-extra/
+openspec/*
+/plans/
+/sdd/
 
 # SDDK cycle artifacts (workflow state, agent-generated planning data).
 # Per user decision (2026-06-24): these are LOCAL ONLY and must never
@@ -124,6 +127,13 @@ sddk/
 .sddk/                 # Hidden directory used by some SDDK tooling (with leading dot)
 .sddk-last-cycle-complete
 .sddk-*                # Cycle markers / spike JSONs / etc. (e.g. .sddk-spike-wasm-compat.json)
+
+# Local-only trees untracked on 2026-12-11: evidence receipts, the podman
+# quadlets and the Backstage integration. Nothing in the build, the tests or
+# the contract suite reads them from the repository.
+/quadlets/
+/integrations/
+/evidence/
 
 # Proposal documents (agent-generated, not user-requested documentation)
 docs/propuestas/
