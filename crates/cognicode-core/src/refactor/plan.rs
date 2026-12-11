@@ -432,7 +432,18 @@ pub fn verify_digest(plan: &RefactorPlan) -> bool {
 pub enum PlanIoError {
     Io(std::io::Error),
     Parse(serde_json::Error),
-    DigestMismatch { expected: String, actual: String },
+    DigestMismatch {
+        expected: String,
+        actual: String,
+    },
+    /// The persisted document carries a schema version this build
+    /// does not accept (CGH-225: proposals). It is incompatible by
+    /// contract, not corrupt: regenerating it with a new preview is
+    /// the way forward, never a silent upgrade.
+    SchemaVersionMismatch {
+        found: String,
+        expected: String,
+    },
     Empty,
 }
 
@@ -445,6 +456,11 @@ impl std::fmt::Display for PlanIoError {
                 f,
                 "digest mismatch: stored={expected}, computed={actual} \
                  (plan has been modified since it was written)"
+            ),
+            Self::SchemaVersionMismatch { found, expected } => write!(
+                f,
+                "unsupported schema version: found={found}, expected={expected} \
+                 (incompatible persisted document; regenerate it with a new preview)"
             ),
             Self::Empty => f.write_str("plan file is empty"),
         }

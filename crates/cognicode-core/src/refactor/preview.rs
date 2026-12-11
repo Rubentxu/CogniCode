@@ -41,10 +41,12 @@
 //!     rechaza `paths::PathRules` antes de leer (AAT-B5-02).
 //!   - El orden de los `file_diffs` es SIEMPRE por `path` ascendente
 //!     (estabilidad byte-equal entre runs).
-//!   - El `workspace_state_digest` se DELEGA a
-//!     `apply::compute_workspace_state_digest` (B5.W3) para que el
-//!     apply pueda recomputarlo y compararlo byte-a-byte. Si B5.W2
-//!     usara un algoritmo distinto, el apply nunca matchearia.
+//!   - El `workspace_state_digest` se calcula con
+//!     `apply::compute_workspace_state_digest_from_originals` sobre
+//!     los `original_bytes` ya preparados (CGH-225), para que el
+//!     apply pueda recomputarlo sobre el disco y compararlo
+//!     byte-a-byte. Si B5.W2 usara un algoritmo distinto, el apply
+//!     nunca matchearia.
 //!   - `cancelled` queda cableado a `false`. La cancelacion es
 //!     materia de B5.W3 (apply con autoridad) y B5.W4
 //!     (revalidacion); B5.W2 no la implementa pero deja el slot.
@@ -60,7 +62,7 @@ use uuid::Uuid;
 use crate::application::ports::PathPolicyError;
 use crate::paths::PathRules;
 
-use super::apply::compute_workspace_state_digest;
+use super::apply::compute_workspace_state_digest_from_originals;
 use super::plan::{PlannedEdit, Precondition, RefactorPlan, Risk};
 
 // ============================================================================
@@ -99,10 +101,11 @@ pub struct RefactorPreview {
     /// SI el plan no cambia.
     pub plan_digest: String,
     /// Digest del estado del workspace SOBRE EL QUE SE CALCULO el
-    /// preview. Se DELEGA a `apply::compute_workspace_state_digest`
-    /// (B5.W3): el apply lo recomputa y compara byte-a-byte. Si el
-    /// workspace muta entre preview y apply, el digest difiere y el
-    /// apply rehúsa.
+    /// preview. Se calcula sobre los `original_bytes` de los
+    /// `file_diffs` ya preparados (CGH-225): el apply lo recomputa
+    /// sobre el disco y compara byte-a-byte. Si el workspace muta
+    /// entre preview y apply —dentro o fuera del rango—, el digest
+    /// difiere y el apply rehúsa.
     pub workspace_state_digest: String,
     /// Identidad canonica del workspace (`plan.workspace_identity`).
     /// Se preserva para que el consumer no tenga que cargar el plan
@@ -261,6 +264,11 @@ pub fn render_preview(
     // 3) Para cada grupo de edits: ordenar por byte_range.start y
     //    detectar solapamientos, luego leer y aplicar.
     let mut file_diffs: Vec<FileDiff> = Vec::with_capacity(file_inputs.len());
+    // Canonical path of each prepared original, in `file_diffs` order:
+    // the digest keys. Kept beside the diffs so the approved state is
+    // hashed from the very bytes this preview read and showed, never
+    // from a second read of the disk (CGH-225).
+    let mut digest_keys: Vec<PathBuf> = Vec::with_capacity(file_inputs.len());
     let mut byte_size_total: usize = 0;
     let mut affected_file_count: usize = 0;
 
@@ -302,6 +310,7 @@ pub fn render_preview(
         }
         byte_size_total += new_bytes.len();
 
+        digest_keys.push(abs);
         file_diffs.push(FileDiff {
             path: rel,
             original_bytes: original,
@@ -311,9 +320,17 @@ pub fn render_preview(
         });
     }
 
-    // 4) Delegamos el workspace_state_digest a B5.W3. Asi, el
-    //    apply puede recomputarlo y comparar byte-a-byte.
-    let workspace_state_digest = compute_workspace_state_digest(plan);
+    // 4) El workspace_state_digest se calcula sobre los originales
+    //    YA preparados en `file_diffs` (CGH-225): las mismas bytes que
+    //    se mostraron. El apply lo recomputa sobre el disco y compara;
+    //    releer aquí una segunda vez daría a la emisión su propia
+    //    versión del workspace.
+    let originals: Vec<(PathBuf, &[u8])> = digest_keys
+        .iter()
+        .cloned()
+        .zip(file_diffs.iter().map(|d| d.original_bytes.as_slice()))
+        .collect();
+    let workspace_state_digest = compute_workspace_state_digest_from_originals(&originals);
 
     // 5) Resumenes textuales de riesgos / precondiciones.
     let risk_summary = summarize_risks(&plan.risks);

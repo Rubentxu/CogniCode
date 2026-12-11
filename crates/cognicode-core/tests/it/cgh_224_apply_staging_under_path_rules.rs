@@ -129,7 +129,7 @@ impl Scene {
     }
 
     fn run(&self) -> Result<(), ApplyError> {
-        let digest = compute_workspace_state_digest(&self.plan);
+        let digest = compute_workspace_state_digest(&self.plan).expect("digest of the original");
         apply(&self.plan, &digest, &self.token, &self.workspace).map(|_| ())
     }
 
