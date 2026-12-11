@@ -53,27 +53,44 @@ fi
 #    else. Pointing it at a private path keeps this lane independent of the
 #    report another run left in the state directory.
 # ---------------------------------------------------------------------------
+# A file with content, as it is, ending with a newline. A report that was cut
+# short of its last newline would, printed as it is, glue the verdict to that
+# unfinished line.
+show() { [ -s "$1" ] && printf '%s\n' "$(cat "$1")"; }
+
 contracts_rc=0
 CONTRACTS_FAILURE_REPORT="${work}/failure-report.txt" \
     bash scripts/ci/run-all-contracts.sh \
     >"${work}/contracts.out" 2>"${work}/contracts.err" || contracts_rc=$?
 
+# The stage is red when the suite exits non-zero, and the report has no say
+# in it. The report is evidence, and evidence goes missing: a contract
+# killed by a signal leaves a negative rc, a report cut before it is
+# complete names nothing, and a suite that fails without a failing contract
+# writes none. The count below tells the reader how many contracts failed;
+# it never tells the lane whether the stage failed.
 if [ "${contracts_rc}" -ne 0 ]; then
+    failed_contracts=0
     if [ -s "${work}/failure-report.txt" ]; then
-        # One entry per failed contract: the failing contracts, and only them.
-        failed_contracts="$(grep -cE '^--- .+ rc=[0-9]+ ---$' "${work}/failure-report.txt" || true)"
-        echo "--- contracts: ${failed_contracts} FAILED ---"
-        cat "${work}/failure-report.txt"
-        failures=$((failures + failed_contracts))
-    else
-        # The suite failed without a failing contract: the glob matched
-        # nothing, the runner could not start, or the tree witness found
-        # residue. There is no contract to name, so the lane names the
-        # stage.
-        echo "--- contracts: the suite FAILED ---"
-        cat "${work}/contracts.err"
-        failures=$((failures + 1))
+        # A negative rc is a contract a signal killed: a failure too.
+        failed_contracts="$(grep -cE '^--- .+ rc=-?[0-9]+ ---$' "${work}/failure-report.txt" || true)"
     fi
+    case "${failed_contracts}" in ''|*[!0-9]*) failed_contracts=0 ;; esac
+    if [ "${failed_contracts}" -eq 0 ]; then
+        # The suite failed without a contract to name: the glob matched
+        # nothing, the runner could not start, the tree witness found
+        # residue, or the report is cut before it names a contract. The
+        # lane names the stage and prints what evidence there is.
+        echo "--- contracts: the suite FAILED ---"
+        show "${work}/failure-report.txt"
+        show "${work}/contracts.err"
+        failed_contracts=1
+    else
+        # One entry per failed contract: the failing contracts, and only them.
+        echo "--- contracts: ${failed_contracts} FAILED ---"
+        show "${work}/failure-report.txt"
+    fi
+    failures=$((failures + failed_contracts))
 fi
 
 # ---------------------------------------------------------------------------
