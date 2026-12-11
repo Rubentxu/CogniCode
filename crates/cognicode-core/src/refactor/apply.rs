@@ -18,14 +18,21 @@
 //!      and compare it with the digest of the preview. Mismatch =>
 //!      `WorkspaceStateMismatch` (the workspace mutated between preview
 //!      and apply; refuse, no blind patching).
-//!   4. Before the first write, judge the metadata of every file: what the
-//!      publication would not carry is refused here, with the whole batch
-//!      untouched (CGH-224).
-//!   5. Per edit: read the file, splice `replacement` into `byte_range`,
-//!      write a temporary of the apply's own next to the file, `sync_all`,
-//!      atomic `rename`.
-//!   6. If ANY step fails, restore the previous state of the files already
-//!      applied and report the error (AAT-B5-01).
+//!   4. Prepare EVERY file before publishing any (CGH-226): read each
+//!      original once, judge its metadata (what the publication would
+//!      not carry is refused here, with the whole batch untouched,
+//!      CGH-224), and compute the final bytes with the same one-pass
+//!      transformation the preview used — invalid ranges and overlaps
+//!      refuse the batch here, before the first write.
+//!   5. Per file: write a temporary of the apply's own next to the file,
+//!      `sync_all`, atomic `rename`.
+//!   6. If a publication fails, restore the files already published to
+//!      their exact original bytes in REVERSE order and report the
+//!      error (AAT-B5-01). A restore that cannot complete — an I/O
+//!      failure, or a file a third party changed after publication,
+//!      which is never overwritten silently — is reported as
+//!      `IncompleteRecovery` with the paths and the recoverable
+//!      originals; a full rollback is never claimed when one failed.
 //!
 //! ## There is no shared staging tree
 //!
@@ -72,6 +79,14 @@
 //! the rename publishes unconditionally. No adversarial resistance
 //! is claimed; there is no boundary here that could support it.
 //!
+//! The batch is NOT atomic (CGH-226): files are published one by one,
+//! and a process crash between two publications leaves the earlier
+//! files published. Recovery is implemented only for a publication
+//! failure handled in-process — at that point earlier files are
+//! restored in reverse order, and anything that could not be restored
+//! is returned in `IncompleteRecovery` with its original bytes. No
+//! recovery after a crash is promised.
+//!
 //! ## Por qué `workspace_state_digest` viene del preview
 //!
 //! El plan de B5.W1 lleva un `digest` (sha256 sobre los campos del
@@ -100,6 +115,7 @@ use crate::domain::findings::digest::{DigestStream, sha256_short};
 use crate::paths::PathRules;
 
 use super::plan::{PlannedEdit, RefactorPlan};
+use super::preview::{PreviewError, transform_file_edits};
 
 /// How long a write token is good for. Past that window the consent is no
 /// longer "current" and it is refused.
@@ -192,23 +208,6 @@ fn sorted_edits(plan: &RefactorPlan) -> Vec<&PlannedEdit> {
             .then_with(|| a.byte_range.end.cmp(&b.byte_range.end))
     });
     edits
-}
-
-/// Splice `edit.replacement` en `bytes` según `edit.byte_range`.
-/// Devuelve los bytes nuevos. Si `byte_range` está fuera de bounds,
-/// devuelve los originales (el apply path detecta esto como
-/// `ConcurrentModification` en una capa superior).
-fn splice_replacement(bytes: &[u8], edit: &PlannedEdit) -> Vec<u8> {
-    let start = edit.byte_range.start;
-    let end = edit.byte_range.end.min(bytes.len());
-    if start > end || start > bytes.len() {
-        return bytes.to_vec();
-    }
-    let mut out = Vec::with_capacity(start + edit.replacement.len() + (bytes.len() - end));
-    out.extend_from_slice(&bytes[..start]);
-    out.extend_from_slice(edit.replacement.as_bytes());
-    out.extend_from_slice(&bytes[end..]);
-    out
 }
 
 // =============================================================================
@@ -314,6 +313,45 @@ pub enum ApplyError {
         path: PathBuf,
         not_carried: NotCarried,
     },
+    /// An edit range is inverted (`start > end`) or falls outside the
+    /// prepared original. Refused during preparation, before any write
+    /// (CGH-226).
+    InvalidRange {
+        path: PathBuf,
+        range: std::ops::Range<usize>,
+        file_size: usize,
+    },
+    /// Two edits of the same file overlap in the original's offsets.
+    /// Refused during preparation, before any write (CGH-226).
+    OverlappingEdits {
+        path: PathBuf,
+        range_a: std::ops::Range<usize>,
+        range_b: std::ops::Range<usize>,
+    },
+    /// Publishing `failed_path` failed AND restoring an earlier file
+    /// did not complete, so the batch is neither committed nor fully
+    /// rolled back. `unrecovered` names each file that still holds the
+    /// published bytes (or third-party bytes) together with the
+    /// original bytes that recover it; nothing here claims a complete
+    /// rollback. No recovery after a process crash is promised
+    /// (CGH-226).
+    IncompleteRecovery {
+        failed_path: PathBuf,
+        publish_error: String,
+        unrecovered: Vec<UnrecoveredFile>,
+    },
+}
+
+/// A file a failed batch could not restore: where it is, the exact
+/// original bytes that would recover it, and why the restore did not
+/// happen. Carried inside [`ApplyError::IncompleteRecovery`] so the
+/// caller can recover by hand instead of being told a rollback
+/// completed when it did not (CGH-226).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnrecoveredFile {
+    pub path: PathBuf,
+    pub original_bytes: Vec<u8>,
+    pub reason: String,
 }
 
 impl std::fmt::Display for ApplyError {
@@ -361,6 +399,44 @@ impl std::fmt::Display for ApplyError {
             ApplyError::MetadataNotCarried { path, not_carried } => {
                 write!(f, "refusing to edit {}: {not_carried}", path.display())
             }
+            ApplyError::InvalidRange {
+                path,
+                range,
+                file_size,
+            } => write!(
+                f,
+                "invalid edit range {:?} for {} (size={}); refused before writing",
+                range,
+                path.display(),
+                file_size
+            ),
+            ApplyError::OverlappingEdits {
+                path,
+                range_a,
+                range_b,
+            } => write!(
+                f,
+                "overlapping edits in {}: {:?} vs {:?}; refused before writing",
+                path.display(),
+                range_a,
+                range_b
+            ),
+            ApplyError::IncompleteRecovery {
+                failed_path,
+                publish_error,
+                unrecovered,
+            } => write!(
+                f,
+                "incomplete recovery: publishing {} failed ({publish_error}) and {} file(s) \
+                 could not be restored to their originals: {}; the batch is not rolled back",
+                failed_path.display(),
+                unrecovered.len(),
+                unrecovered
+                    .iter()
+                    .map(|u| format!("{} ({})", u.path.display(), u.reason))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ),
         }
     }
 }
@@ -406,6 +482,28 @@ fn apply_with_pre_publish_hook(
     workspace_root: &Path,
     pre_publish_hook: &dyn Fn(),
 ) -> Result<ApplyOutcome, ApplyError> {
+    apply_with_hooks(
+        plan,
+        workspace_state_digest,
+        token,
+        workspace_root,
+        pre_publish_hook,
+        &|_, _| {},
+    )
+}
+
+/// [`apply_with_pre_publish_hook`] plus a seam after each successful
+/// publication (`index`, `path`), which the CGH-226 unit tests use to
+/// inject a third-party change or a restore failure in the window
+/// between publication and rollback. Production passes no-ops.
+fn apply_with_hooks(
+    plan: &RefactorPlan,
+    workspace_state_digest: &str,
+    token: &AuthorizationToken,
+    workspace_root: &Path,
+    pre_publish_hook: &dyn Fn(),
+    post_publish_hook: &dyn Fn(usize, &Path),
+) -> Result<ApplyOutcome, ApplyError> {
     // (1) Token válido.
     validate_authorization_token(token)?;
 
@@ -431,82 +529,187 @@ fn apply_with_pre_publish_hook(
     //     an explicit IoError here, before anything is written.
     check_workspace_state_digest(plan, workspace_state_digest)?;
 
-    // (4) Metadata pre-flight, before the first write. The publication
-    //     is a new file: what it would not carry over — setuid/setgid/
-    //     sticky, another owner — refuses the whole batch here, while
-    //     every file is still as it was.
-    let carried: Vec<u32> = plan
-        .edits
-        .iter()
-        .map(|edit| carried_permissions(&edit.file))
-        .collect::<Result<_, _>>()?;
+    // (4) Prepare EVERY file before the first write (CGH-226): one
+    //     read of each original, the metadata judgement (CGH-224), and
+    //     the shared one-pass transformation whose result is exactly
+    //     the preview's `new_bytes`. Invalid ranges and overlaps refuse
+    //     the batch here, while every file is still as it was.
+    let prepared = prepare_files(plan, &|path| fs::read(path))?;
 
-    // (5) Recheck the precondition immediately before publishing:
-    //     between (3) and here the apply only read metadata, but the
-    //     approved state is judged again against the originals as
-    //     they are now, so a change in that interval still refuses
-    //     the batch with zero writes. What remains after this check
-    //     is the documented window: the rename is not a
-    //     compare-and-swap (see `apply_with_pre_publish_hook`).
+    // (5) Recheck the precondition immediately before publishing: the
+    //     approved state is judged again against the originals as they
+    //     are now, so a change since preparation still refuses the
+    //     batch with zero writes. What remains after this check is the
+    //     documented window: the rename is not a compare-and-swap
+    //     (see `apply_with_pre_publish_hook`).
     check_workspace_state_digest(plan, workspace_state_digest)?;
     pre_publish_hook();
 
-    let mut applied: Vec<AppliedFile> = Vec::new();
-
-    // Aplicar cada edición. El primer fallo aborta el batch.
-    for (edit, carried) in plan.edits.iter().zip(carried) {
-        let rec = match apply_one(edit, workspace_root, carried) {
-            Ok(rec) => rec,
-            Err(err) => {
-                // Rollback: RESTITUYE el estado previo de cada archivo ya
-                // aplicado en este batch. Borrar el archivo sería pérdida de
-                // datos: el rename atómico de `apply_one` ya reemplazó los
-                // bytes originales del usuario, así que deshacer exige
-                // reescribirlos (AAT-B5-01).
-                for rec in &applied {
-                    restore_prior_state(rec);
-                }
-                return Err(err);
+    // (6) Publish one prepared file at a time. The first failure aborts
+    //     the batch and restores what is already published, in reverse
+    //     order; a restore that cannot complete is reported explicitly,
+    //     never as a completed rollback.
+    let mut published: Vec<&PreparedFile> = Vec::new();
+    for (index, prep) in prepared.iter().enumerate() {
+        match publish_prepared_file(prep, workspace_root) {
+            Ok(()) => {
+                published.push(prep);
+                post_publish_hook(index, &prep.path);
             }
-        };
-        applied.push(rec);
+            Err(err) => {
+                let unrecovered = restore_published(&published);
+                if unrecovered.is_empty() {
+                    // Every published file is byte-identical to its
+                    // pre-apply original again; the publish error is
+                    // the whole story.
+                    return Err(err);
+                }
+                return Err(ApplyError::IncompleteRecovery {
+                    failed_path: prep.path.clone(),
+                    publish_error: err.to_string(),
+                    unrecovered,
+                });
+            }
+        }
     }
 
     Ok(ApplyOutcome {
         plan_id: plan.id,
         plan_digest: plan.digest.clone(),
-        applied_files: applied.into_iter().map(|rec| rec.path).collect(),
+        applied_files: published.iter().map(|prep| prep.path.clone()).collect(),
         rolled_back_files: Vec::new(),
         committed: true,
         error: None,
     })
 }
 
-/// Estado previo de un archivo que `apply_one` ya sobrescribió.
-struct AppliedFile {
-    /// Path absoluto destino (el que quedó renombrado).
+/// One file, prepared for publication (CGH-226): the single copy of
+/// its original, the final bytes computed from it by the shared
+/// transformation, and the permission bits the publication carries.
+/// This is the unit preview and apply share — one copy, one
+/// transformation, one publication per file, however many edits the
+/// file carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PreparedFile {
     path: PathBuf,
-    /// Bytes previos. `None` = el archivo NO existía antes del
-    /// apply, así que deshacer es borrarlo, no restaurarlo.
-    previous: Option<Vec<u8>>,
+    original: Vec<u8>,
+    new_bytes: Vec<u8>,
+    carried_mode: u32,
 }
 
-/// Deshace un `AppliedFile`, devolviendo el archivo a su estado
-/// previo.
-///
-/// Best-effort: `apply` ya devuelve `Err` por el fallo que provocan
-/// el rollback, y en esa rama no existe `ApplyOutcome` donde cabría
-/// reportar un restore fallido. Un `None` en `previous` significa que
-/// el archivo no existía antes, así que deshacer es borrarlo.
-fn restore_prior_state(rec: &AppliedFile) {
-    match &rec.previous {
-        Some(bytes) => {
-            let _ = fs::write(&rec.path, bytes);
-        }
-        None => {
-            let _ = fs::remove_file(&rec.path);
+/// Prepare every file of `plan` before anything is published: group
+/// the edits per file, read each original exactly once through `read`,
+/// judge the metadata the publication would not carry (CGH-224), and
+/// transform with the preview's core, so `new_bytes` here is the
+/// preview's `new_bytes`. Invalid or overlapping ranges refuse the
+/// whole batch here, with zero writes.
+fn prepare_files(
+    plan: &RefactorPlan,
+    read: &dyn Fn(&Path) -> std::io::Result<Vec<u8>>,
+) -> Result<Vec<PreparedFile>, ApplyError> {
+    let mut prepared: Vec<PreparedFile> = Vec::new();
+    for group in group_edits_by_file(plan) {
+        let (path, edits) = group;
+        let original = read(&path).map_err(|source| ApplyError::IoError {
+            path: path.clone(),
+            source,
+        })?;
+        let carried_mode = carried_permissions(&path)?;
+        let group_edits: Vec<PlannedEdit> = edits.iter().map(|e| (*e).clone()).collect();
+        let (new_bytes, _) =
+            transform_file_edits(&path, &original, &group_edits).map_err(|e| match e {
+                PreviewError::OverlappingEdits {
+                    path,
+                    range_a,
+                    range_b,
+                } => ApplyError::OverlappingEdits {
+                    path,
+                    range_a,
+                    range_b,
+                },
+                PreviewError::RangeOutOfBounds {
+                    path,
+                    range,
+                    file_size,
+                } => ApplyError::InvalidRange {
+                    path,
+                    range,
+                    file_size,
+                },
+                other => ApplyError::IoError {
+                    path: path.clone(),
+                    source: std::io::Error::other(other.to_string()),
+                },
+            })?;
+        prepared.push(PreparedFile {
+            path,
+            original,
+            new_bytes,
+            carried_mode,
+        });
+    }
+    Ok(prepared)
+}
+
+/// The plan's edits grouped by file, in sorted order (file, then
+/// range): one group per distinct file, whatever the edit count.
+fn group_edits_by_file(plan: &RefactorPlan) -> Vec<(PathBuf, Vec<&PlannedEdit>)> {
+    let mut groups: Vec<(PathBuf, Vec<&PlannedEdit>)> = Vec::new();
+    for edit in sorted_edits(plan) {
+        match groups.last_mut() {
+            Some((path, edits)) if *path == edit.file => edits.push(edit),
+            _ => groups.push((edit.file.clone(), vec![edit])),
         }
     }
+    groups
+}
+
+/// Restore already-published files to their exact originals in REVERSE
+/// publication order, publishing each original through
+/// [`AtomicFileWriter`] like the apply itself. Returns one
+/// [`UnrecoveredFile`] per file that could not be restored: unreadable,
+/// changed by a third party after publication (never overwritten
+/// silently), or unwritable. An empty return means every published
+/// file is byte-identical to its pre-apply original again.
+fn restore_published(published: &[&PreparedFile]) -> Vec<UnrecoveredFile> {
+    let mut unrecovered: Vec<UnrecoveredFile> = Vec::new();
+    for prep in published.iter().rev() {
+        let unrecovered_file = |reason: String| UnrecoveredFile {
+            path: prep.path.clone(),
+            original_bytes: prep.original.clone(),
+            reason,
+        };
+        let current = match fs::read(&prep.path) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                unrecovered.push(unrecovered_file(format!(
+                    "cannot read the published file to verify it before restoring: {e}"
+                )));
+                continue;
+            }
+        };
+        if current != prep.new_bytes {
+            unrecovered.push(unrecovered_file(
+                "the file changed after publication; third-party work is not overwritten"
+                    .to_string(),
+            ));
+            continue;
+        }
+        let io_error = |source: std::io::Error| ApplyError::IoError {
+            path: prep.path.clone(),
+            source,
+        };
+        let restored = AtomicFileWriter::create_private(&prep.path, prep.carried_mode)
+            .map_err(io_error)
+            .and_then(|mut writer| {
+                writer.write(&prep.original).map_err(io_error)?;
+                writer.commit().map_err(io_error)
+            });
+        if let Err(e) = restored {
+            unrecovered.push(unrecovered_file(format!("restore failed: {e}")));
+        }
+    }
+    unrecovered
 }
 
 /// El rechazo de las reglas del workspace, en las palabras del apply.
@@ -559,22 +762,16 @@ fn carried_permissions(path: &Path) -> Result<u32, ApplyError> {
     })
 }
 
-/// Apply una edición de un solo archivo con un temporal exclusivo + fsync +
-/// rename.
-///
-/// Devuelve el path publicado junto con los bytes que tenía ANTES de la
-/// publicación, para que `apply` pueda deshacer el cambio si una edición
-/// posterior del mismo batch falla.
-fn apply_one(
-    edit: &PlannedEdit,
-    workspace_root: &Path,
-    carried_mode: u32,
-) -> Result<AppliedFile, ApplyError> {
+/// Publish one prepared file with an exclusive temporary + fsync +
+/// rename. The prepared `new_bytes` are the preview's bytes for this
+/// file; `prep.original` stays the only copy from which a later
+/// failure restores it.
+fn publish_prepared_file(prep: &PreparedFile, workspace_root: &Path) -> Result<(), ApplyError> {
     // (a) El path debe ser absoluto (B5.W1 ya exige esto, pero
     //     verificamos aquí también como defensa).
-    if !edit.file.is_absolute() {
+    if !prep.path.is_absolute() {
         return Err(ApplyError::TraversalEscape {
-            path: edit.file.clone(),
+            path: prep.path.clone(),
         });
     }
 
@@ -585,53 +782,28 @@ fn apply_one(
     //     habia aqui dejaba colar un directorio intermedio que fuera
     //     symlink y escapara del workspace (TASK-219); canonicalizar es
     //     lo que lo ve. `apply` ya valido este plan; se vuelve a pedir
-    //     el mismo juicio a la misma autoridad porque apply_one es la
-    //     unidad que se prueba sola.
+    //     el mismo juicio a la misma autoridad porque esta funcion es
+    //     la unidad que se prueba sola.
     PathRules::new()
         .with_workspace(vec![workspace_root.to_path_buf()])
-        .validate_internal_path(&edit.file)
-        .map_err(|e| apply_policy_error(&edit.file, e))?;
+        .validate_internal_path(&prep.path)
+        .map_err(|e| apply_policy_error(&prep.path, e))?;
 
-    // (e) Leer bytes actuales.
-    let current_bytes = fs::read(&edit.file).map_err(|e| ApplyError::IoError {
-        path: edit.file.clone(),
-        source: e,
-    })?;
-
-    // (f) Verifica que el byte_range sigue siendo válido (no
-    //     concurrent modification).
-    if edit.byte_range.start > current_bytes.len() || edit.byte_range.end > current_bytes.len() {
-        return Err(ApplyError::ConcurrentModification {
-            path: edit.file.clone(),
-            expected_size: edit.byte_range.end,
-            actual_size: current_bytes.len(),
-        });
-    }
-
-    // (g) Compute los nuevos bytes.
-    let new_bytes = splice_replacement(&current_bytes, edit);
-
-    // (h) Publish. The temporary is the apply's own: created in exclusive
+    // Publish. The temporary is the apply's own: created in exclusive
     //     mode and private from the moment it exists, next to the file it
     //     replaces — the one directory the path rules judged in (b). The
     //     rename publishes the new bytes and the permission bits the file
     //     had in one step, and a failure anywhere leaves the original as
     //     it was, because the writer removes its temporary on the way out.
     let io_error = |source| ApplyError::IoError {
-        path: edit.file.clone(),
+        path: prep.path.clone(),
         source,
     };
     let mut writer =
-        AtomicFileWriter::create_private(&edit.file, carried_mode).map_err(io_error)?;
-    writer.write(&new_bytes).map_err(io_error)?;
+        AtomicFileWriter::create_private(&prep.path, prep.carried_mode).map_err(io_error)?;
+    writer.write(&prep.new_bytes).map_err(io_error)?;
     writer.commit().map_err(io_error)?;
-
-    Ok(AppliedFile {
-        path: edit.file.clone(),
-        // El rename de (h) ya consumió los bytes originales: es este
-        // snapshot el único que permite restaurarlos en el rollback.
-        previous: Some(current_bytes),
-    })
+    Ok(())
 }
 
 // =============================================================================
@@ -731,31 +903,30 @@ mod tests {
         ));
     }
 
+    fn prepared(path: PathBuf, original: &[u8], new_bytes: &[u8]) -> PreparedFile {
+        PreparedFile {
+            path,
+            original: original.to_vec(),
+            new_bytes: new_bytes.to_vec(),
+            carried_mode: 0o644,
+        }
+    }
+
     #[test]
-    fn unit_apply_rejects_traversal_at_apply_one_level() {
+    fn unit_publish_rejects_traversal_at_publish_level() {
         let tmp = TempDir::new().unwrap();
-        let edit = PlannedEdit {
-            file: tmp.path().join("../escape.rs"),
-            byte_range: 0..0,
-            replacement: "y".to_string(),
-            deterministic: true,
-        };
-        let res = apply_one(&edit, tmp.path(), 0o644);
+        let prep = prepared(tmp.path().join("../escape.rs"), b"", b"y");
+        let res = publish_prepared_file(&prep, tmp.path());
         assert!(matches!(res, Err(ApplyError::TraversalEscape { .. })));
     }
 
     #[test]
-    fn unit_apply_rejects_symlink_to_outside_workspace() {
+    fn unit_publish_rejects_symlink_to_outside_workspace() {
         let tmp = TempDir::new().unwrap();
         let link = tmp.path().join("link.txt");
         std::os::unix::fs::symlink("/etc/passwd", &link).unwrap();
-        let edit = PlannedEdit {
-            file: link.clone(),
-            byte_range: 0..0,
-            replacement: "new".to_string(),
-            deterministic: true,
-        };
-        let res = apply_one(&edit, tmp.path(), 0o644);
+        let prep = prepared(link, b"", b"new");
+        let res = publish_prepared_file(&prep, tmp.path());
         assert!(matches!(res, Err(ApplyError::SymlinkEscape { .. })));
     }
 
@@ -768,7 +939,7 @@ mod tests {
     /// writing in place.
     #[cfg(unix)]
     #[test]
-    fn unit_apply_one_publishes_by_rename_even_when_the_root_arrives_under_another_name() {
+    fn unit_publish_prepared_publishes_by_rename_even_when_the_root_arrives_under_another_name() {
         use std::os::unix::fs::MetadataExt;
 
         let tmp = TempDir::new().unwrap();
@@ -780,15 +951,23 @@ mod tests {
         std::fs::write(&file, "hello world\n").unwrap();
         let inode_before = std::fs::metadata(&file).unwrap().ino();
 
-        let edit = PlannedEdit {
-            file: file.clone(),
-            byte_range: 6..11,
-            replacement: "safe".to_string(),
-            deterministic: true,
-        };
-        let rec = apply_one(&edit, &link, 0o644).expect("apply_one");
-
-        assert_eq!(rec.path, file);
+        let plan = build_plan(
+            real.clone(),
+            AnalysisBasis::for_workspace(real.clone()),
+            vec![file.clone()],
+            vec![PlannedEdit {
+                file: file.clone(),
+                byte_range: 6..11,
+                replacement: "safe".to_string(),
+                deterministic: true,
+            }],
+            vec![],
+            vec![],
+        )
+        .unwrap();
+        let prepared_files = prepare_files(&plan, &|p| std::fs::read(p)).expect("prepare");
+        assert_eq!(prepared_files[0].path, file);
+        publish_prepared_file(&prepared_files[0], &link).expect("publish prepared");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "hello safe\n");
         assert_ne!(
             std::fs::metadata(&file).unwrap().ino(),
@@ -923,6 +1102,259 @@ mod tests {
             compute_workspace_state_digest(&a).expect("digest of the original"),
             compute_workspace_state_digest(&b).expect("digest of the original"),
             "the approved state is the same original both times"
+        );
+    }
+
+    /// CGH-226 AC#3 — preparation reads each file once, however many
+    /// edits it carries: the read count does not grow with the edit
+    /// count on a file.
+    #[test]
+    fn unit_prepare_reads_each_file_once_regardless_of_edit_count() {
+        use std::cell::RefCell;
+        use std::collections::HashMap;
+
+        let tmp = TempDir::new().unwrap();
+        let file_a = tmp.path().join("a.rs");
+        let file_b = tmp.path().join("b.rs");
+        fs::write(&file_a, "hello world foo bar").unwrap();
+        fs::write(&file_b, "untouched").unwrap();
+        let plan = build_plan(
+            tmp.path().to_path_buf(),
+            AnalysisBasis::for_workspace(tmp.path().to_path_buf()),
+            vec![file_a.clone(), file_b.clone()],
+            vec![
+                PlannedEdit {
+                    file: file_a.clone(),
+                    byte_range: 6..11,
+                    replacement: "Rust".to_string(),
+                    deterministic: true,
+                },
+                PlannedEdit {
+                    file: file_a.clone(),
+                    byte_range: 12..16,
+                    replacement: "extended!".to_string(),
+                    deterministic: true,
+                },
+                PlannedEdit {
+                    file: file_a.clone(),
+                    byte_range: 16..19,
+                    replacement: "baz".to_string(),
+                    deterministic: true,
+                },
+                PlannedEdit {
+                    file: file_b.clone(),
+                    byte_range: 0..9,
+                    replacement: "changed".to_string(),
+                    deterministic: true,
+                },
+            ],
+            vec![],
+            vec![],
+        )
+        .unwrap();
+
+        let reads: RefCell<HashMap<PathBuf, usize>> = RefCell::new(HashMap::new());
+        let prepared_files = prepare_files(&plan, &|path| {
+            *reads.borrow_mut().entry(path.to_path_buf()).or_insert(0) += 1;
+            fs::read(path)
+        })
+        .expect("prepare");
+
+        let reads = reads.into_inner();
+        assert_eq!(reads[&file_a], 1, "three edits, one read of the original");
+        assert_eq!(reads[&file_b], 1);
+        assert_eq!(
+            prepared_files.len(),
+            2,
+            "one prepared file per distinct file"
+        );
+        assert_eq!(
+            prepared_files[0].new_bytes,
+            b"hello Rust extended!baz".to_vec(),
+            "all of a file's edits land in one pass over the original"
+        );
+    }
+
+    /// CGH-226 AC#2 — a third party touches an already-published file
+    /// before the rollback: the restore must not overwrite that work,
+    /// must not claim a complete rollback, and must hand back the
+    /// original bytes so the caller can recover by hand.
+    #[cfg(unix)]
+    #[test]
+    fn unit_a_third_party_change_between_publication_and_restore_is_incomplete_recovery() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = TempDir::new().unwrap();
+        let dir_a = tmp.path().join("a");
+        let dir_b = tmp.path().join("b");
+        fs::create_dir_all(&dir_a).unwrap();
+        fs::create_dir_all(&dir_b).unwrap();
+        let file_a = dir_a.join("a.rs");
+        let file_b = dir_b.join("b.rs");
+        fs::write(&file_a, "hello world").unwrap();
+        fs::write(&file_b, "untouched").unwrap();
+        let plan = build_plan(
+            tmp.path().to_path_buf(),
+            AnalysisBasis::for_workspace(tmp.path().to_path_buf()),
+            vec![file_a.clone(), file_b.clone()],
+            vec![
+                PlannedEdit {
+                    file: file_a.clone(),
+                    byte_range: 6..11,
+                    replacement: "safe".to_string(),
+                    deterministic: true,
+                },
+                PlannedEdit {
+                    file: file_b.clone(),
+                    byte_range: 0..9,
+                    replacement: "changed".to_string(),
+                    deterministic: true,
+                },
+            ],
+            vec![],
+            vec![],
+        )
+        .unwrap();
+        let digest = compute_workspace_state_digest(&plan).unwrap();
+        let token = AuthorizationToken {
+            value: "tk-test".to_string(),
+            created_at: Utc::now(),
+        };
+
+        let tampered = file_a.clone();
+        let dir_b_hook = dir_b.clone();
+        let res = apply_with_hooks(
+            &plan,
+            &digest,
+            &token,
+            tmp.path(),
+            &|| {},
+            &move |index, _| {
+                if index == 0 {
+                    // After file_a is published: a third party rewrites
+                    // it, and file_b's directory stops being writable
+                    // so its publication fails and rollback runs.
+                    fs::write(&tampered, "third party work").unwrap();
+                    fs::set_permissions(&dir_b_hook, fs::Permissions::from_mode(0o500)).unwrap();
+                }
+            },
+        );
+        fs::set_permissions(&dir_b, fs::Permissions::from_mode(0o700)).unwrap();
+
+        match res {
+            Err(ApplyError::IncompleteRecovery {
+                failed_path,
+                unrecovered,
+                ..
+            }) => {
+                assert_eq!(failed_path, file_b);
+                assert_eq!(unrecovered.len(), 1);
+                assert_eq!(unrecovered[0].path, file_a);
+                assert_eq!(
+                    unrecovered[0].original_bytes,
+                    b"hello world".to_vec(),
+                    "the recoverable original travels with the error"
+                );
+            }
+            other => panic!("expected IncompleteRecovery, got {other:?}"),
+        }
+        assert_eq!(
+            fs::read_to_string(&file_a).unwrap(),
+            "third party work",
+            "third-party work is never overwritten silently by a restore"
+        );
+        assert_eq!(fs::read_to_string(&file_b).unwrap(), "untouched");
+    }
+
+    /// CGH-226 AC#2 — the restore itself fails (I/O): the result is an
+    /// explicit incomplete recovery naming the path and carrying the
+    /// original, and the published bytes stay in place, unsaid to be
+    /// rolled back.
+    #[cfg(unix)]
+    #[test]
+    fn unit_a_failed_restore_is_reported_as_incomplete_recovery_with_the_original() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = TempDir::new().unwrap();
+        let dir_a = tmp.path().join("a");
+        let dir_b = tmp.path().join("b");
+        fs::create_dir_all(&dir_a).unwrap();
+        fs::create_dir_all(&dir_b).unwrap();
+        let file_a = dir_a.join("a.rs");
+        let file_b = dir_b.join("b.rs");
+        fs::write(&file_a, "hello world").unwrap();
+        fs::write(&file_b, "untouched").unwrap();
+        let plan = build_plan(
+            tmp.path().to_path_buf(),
+            AnalysisBasis::for_workspace(tmp.path().to_path_buf()),
+            vec![file_a.clone(), file_b.clone()],
+            vec![
+                PlannedEdit {
+                    file: file_a.clone(),
+                    byte_range: 6..11,
+                    replacement: "safe".to_string(),
+                    deterministic: true,
+                },
+                PlannedEdit {
+                    file: file_b.clone(),
+                    byte_range: 0..9,
+                    replacement: "changed".to_string(),
+                    deterministic: true,
+                },
+            ],
+            vec![],
+            vec![],
+        )
+        .unwrap();
+        let digest = compute_workspace_state_digest(&plan).unwrap();
+        let token = AuthorizationToken {
+            value: "tk-test".to_string(),
+            created_at: Utc::now(),
+        };
+
+        let dir_a_hook = dir_a.clone();
+        let dir_b_hook = dir_b.clone();
+        let res = apply_with_hooks(
+            &plan,
+            &digest,
+            &token,
+            tmp.path(),
+            &|| {},
+            &move |index, _| {
+                if index == 0 {
+                    // file_a is published; make its directory unwritable
+                    // so restoring it fails, and file_b's too so its
+                    // publication fails and triggers the rollback.
+                    fs::set_permissions(&dir_a_hook, fs::Permissions::from_mode(0o500)).unwrap();
+                    fs::set_permissions(&dir_b_hook, fs::Permissions::from_mode(0o500)).unwrap();
+                }
+            },
+        );
+        fs::set_permissions(&dir_a, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(&dir_b, fs::Permissions::from_mode(0o700)).unwrap();
+
+        match res {
+            Err(ApplyError::IncompleteRecovery {
+                failed_path,
+                unrecovered,
+                ..
+            }) => {
+                assert_eq!(failed_path, file_b);
+                assert_eq!(unrecovered.len(), 1);
+                assert_eq!(unrecovered[0].path, file_a);
+                assert_eq!(unrecovered[0].original_bytes, b"hello world".to_vec());
+                assert!(
+                    unrecovered[0].reason.contains("restore failed"),
+                    "the reason must say the restore failed: {}",
+                    unrecovered[0].reason
+                );
+            }
+            other => panic!("expected IncompleteRecovery, got {other:?}"),
+        }
+        assert_eq!(
+            fs::read_to_string(&file_a).unwrap(),
+            "hello safe",
+            "the published bytes remain, reported as unrecovered, not as rolled back"
         );
     }
 }

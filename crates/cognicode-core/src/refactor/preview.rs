@@ -272,37 +272,14 @@ pub fn render_preview(
     let mut byte_size_total: usize = 0;
     let mut affected_file_count: usize = 0;
 
-    for (rel, abs, mut edits) in file_inputs {
-        edits.sort_by_key(|e| (e.byte_range.start, e.byte_range.end));
-        for w in edits.windows(2) {
-            let a = &w[0];
-            let b = &w[1];
-            if a.byte_range.end > b.byte_range.start {
-                return Err(PreviewError::OverlappingEdits {
-                    path: rel.clone(),
-                    range_a: a.byte_range.clone(),
-                    range_b: b.byte_range.clone(),
-                });
-            }
-        }
-
+    for (rel, abs, edits) in file_inputs {
         if !abs.exists() {
             return Err(PreviewError::AffectedFileMissing(rel.clone()));
         }
         let original =
             fs::read(&abs).map_err(|e| PreviewError::IoError(format!("read {:?}: {}", abs, e)))?;
-        let file_size = original.len();
-        for e in &edits {
-            if e.byte_range.start > file_size || e.byte_range.end > file_size {
-                return Err(PreviewError::RangeOutOfBounds {
-                    path: rel.clone(),
-                    range: e.byte_range.clone(),
-                    file_size,
-                });
-            }
-        }
 
-        let (new_bytes, byte_range_modified) = apply_edits(&original, &edits);
+        let (new_bytes, byte_range_modified) = transform_file_edits(&rel, &original, &edits)?;
         let unified_diff = compute_unified_diff(&rel, &original, &new_bytes);
 
         if new_bytes != original {
@@ -458,6 +435,42 @@ fn rel_from_abs(root: &Path, abs: &Path) -> PathBuf {
         Ok(r) => r.to_path_buf(),
         Err(_) => abs.to_path_buf(),
     }
+}
+
+/// The one transformation of a file (CGH-226): validate every edit of
+/// `path` against the single prepared copy of `original` — sorted by
+/// range, non-overlapping, `start <= end <= len` — and splice them all
+/// in one pass over original offsets. Preview and apply share this
+/// core, so the bytes the preview shows are the bytes the apply
+/// publishes. An inverted range is out of bounds by construction.
+pub(crate) fn transform_file_edits(
+    path: &Path,
+    original: &[u8],
+    edits: &[PlannedEdit],
+) -> Result<(Vec<u8>, Vec<Range<usize>>), PreviewError> {
+    let mut sorted: Vec<PlannedEdit> = edits.to_vec();
+    sorted.sort_by_key(|e| (e.byte_range.start, e.byte_range.end));
+    for w in sorted.windows(2) {
+        let (a, b) = (&w[0], &w[1]);
+        if a.byte_range.end > b.byte_range.start {
+            return Err(PreviewError::OverlappingEdits {
+                path: path.to_path_buf(),
+                range_a: a.byte_range.clone(),
+                range_b: b.byte_range.clone(),
+            });
+        }
+    }
+    let file_size = original.len();
+    for e in &sorted {
+        if e.byte_range.start > e.byte_range.end || e.byte_range.end > file_size {
+            return Err(PreviewError::RangeOutOfBounds {
+                path: path.to_path_buf(),
+                range: e.byte_range.clone(),
+                file_size,
+            });
+        }
+    }
+    Ok(apply_edits(original, &sorted))
 }
 
 /// Aplica una lista de ediciones YA ORDENADAS y NO SOLAPADAS sobre
