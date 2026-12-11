@@ -1,24 +1,73 @@
 //! `cognicode-core::refactor::apply` — B5.W3.
 //!
-//! Apply con autoridad y rollback. Lee un [`crate::refactor::plan::RefactorPlan`]
-//! (B5.W1) y un `workspace_state_digest` calculado en el momento de
-//! la previsualización, y aplica las [`PlannedEdit`]s del plan sobre
-//! el workspace con staging + fsync + rename atómico.
+//! Apply with authority and rollback. Reads a
+//! [`crate::refactor::plan::RefactorPlan`] (B5.W1) and a
+//! `workspace_state_digest` computed at preview time, and applies the
+//! [`PlannedEdit`]s of the plan on the workspace: one exclusive temporary
+//! + fsync + atomic rename per file.
 //!
-//! ## Flujo
+//! ## Flow
 //!
-//!   1. Validar `AuthorizationToken` (canal separado; no derivado del
-//!      plan; AAT-B5-03).
-//!   2. Recomputar `workspace_state_digest` desde los archivos del
-//!      plan y compararlo con el digest del preview. Mismatch =>
-//!      `WorkspaceStateMismatch` (el workspace mutó entre preview y
-//!      apply; rehúsa, no se intenta parchear a ciegas).
-//!   3. Para cada `PlannedEdit`: verificar que `file` está dentro
-//!      del workspace, rechazar `..`/symlinks, leer el archivo,
-//!      splicing `replacement` en `byte_range`, escribir al staging
-//!      dir, `sync_all`, `rename` atómico.
-//!   4. Si CUALQUIER paso falla, borrar el staging dir completo y
-//!      reportar el error (AAT-B5-01).
+//!   1. Validate the `AuthorizationToken` (separate channel; not derived
+//!      from the plan; AAT-B5-03).
+//!   2. For every path of the plan: judge it with the workspace path rules
+//!      ([`PathRules`]) BEFORE reading a byte — `..` and symlinks are
+//!      refused, and so is anything whose canonical form leaves the
+//!      workspace.
+//!   3. Recompute the `workspace_state_digest` from the files of the plan
+//!      and compare it with the digest of the preview. Mismatch =>
+//!      `WorkspaceStateMismatch` (the workspace mutated between preview
+//!      and apply; refuse, no blind patching).
+//!   4. Before the first write, judge the metadata of every file: what the
+//!      publication would not carry is refused here, with the whole batch
+//!      untouched (CGH-224).
+//!   5. Per edit: read the file, splice `replacement` into `byte_range`,
+//!      write a temporary of the apply's own next to the file, `sync_all`,
+//!      atomic `rename`.
+//!   6. If ANY step fails, restore the previous state of the files already
+//!      applied and report the error (AAT-B5-01).
+//!
+//! ## There is no shared staging tree
+//!
+//! Up to CGH-224 the apply wrote each file to
+//! `<workspace>/.cognicode-staging/<plan-id>/<relative path>` and renamed
+//! it over the original. That tree was created and removed without asking
+//! the path rules: a `.cognicode-staging` that was a symbolic link to a
+//! directory outside the workspace sent the removal, the creation and the
+//! stage write outside. Each edit is now published through
+//! [`AtomicFileWriter`], next to the file it replaces — the one directory
+//! the path rules have already judged. A `.cognicode-staging` entry left
+//! by an earlier version is not used, not removed and not followed.
+//!
+//! ## What a publication carries, and what it does not
+//!
+//! The rename publishes the new bytes together with the permission bits
+//! the file had: a private file stays private (0600), an executable one
+//! stays executable. The published file is a new inode, and that is the
+//! whole list of what the publication cannot carry. Before the first byte
+//! is written the apply refuses the batch, naming the file, when one of
+//! its files:
+//!
+//!   - has the setuid, setgid or sticky bit set — an edit never leaves a
+//!     privileged file behind;
+//!   - belongs to another user or group than the one the published file
+//!     will belong to. Judged on Linux, where the identity of the process
+//!     is read from `/proc/self`; elsewhere it is neither judged nor
+//!     carried.
+//!
+//! Not carried and not seen: access control lists and other extended
+//! attributes. The standard library cannot list them, so a file that has
+//! them is published without them, and the permission bits above are not
+//! a promise about them.
+//!
+//! ## Two limits this apply does not cross
+//!
+//! The path rules judge a path once, before it is used. A directory that
+//! is replaced by a symbolic link after that judgment is not caught here,
+//! and the exclusive creation of the temporary protects the name of the
+//! temporary, not the directory it lives in. And the rename is not a
+//! compare-and-swap: a file that changes between the digest and its
+//! publication is replaced.
 //!
 //! ## Por qué `workspace_state_digest` viene del preview
 //!
@@ -38,29 +87,19 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use crate::application::ports::PathPolicyError;
+use crate::application::services::atomic_file_writer::{AtomicFileWriter, NotCarried};
 use crate::domain::findings::digest::{DigestStream, sha256_short};
 use crate::paths::PathRules;
 
 use super::plan::{PlannedEdit, RefactorPlan};
 
-// =============================================================================
-// Constantes públicas
-// =============================================================================
-
-/// Nombre del subdirectorio de staging dentro del workspace.
-///
-/// Visible a los tests (`pub`) para que puedan verificar la limpieza
-/// (AAT-B5-01).
-pub const APPLY_STAGING_DIR: &str = ".cognicode-staging";
-
-/// Caducidad de un token de write. Pasada esa ventana, el consent
-/// ya no es "actual" y se rechaza.
+/// How long a write token is good for. Past that window the consent is no
+/// longer "current" and it is refused.
 const TOKEN_MAX_AGE_HOURS: i64 = 1;
 
 // =============================================================================
@@ -222,6 +261,13 @@ pub enum ApplyError {
         path: PathBuf,
         source: std::io::Error,
     },
+    /// The file carries metadata the publication would not carry over —
+    /// setuid/setgid/sticky, or another owner than the one the published
+    /// file would belong to. Refused before the first write (CGH-224).
+    MetadataNotCarried {
+        path: PathBuf,
+        not_carried: NotCarried,
+    },
 }
 
 impl std::fmt::Display for ApplyError {
@@ -266,6 +312,9 @@ impl std::fmt::Display for ApplyError {
             ApplyError::IoError { path, source } => {
                 write!(f, "I/O error on {}: {}", path.display(), source)
             }
+            ApplyError::MetadataNotCarried { path, not_carried } => {
+                write!(f, "refusing to edit {}: {not_carried}", path.display())
+            }
         }
     }
 }
@@ -276,15 +325,17 @@ impl std::error::Error for ApplyError {}
 // apply() — el corazón del WU
 // =============================================================================
 
-/// Aplica `plan` al `workspace_root` con autoridad separada.
+/// Applies `plan` on `workspace_root` with a separate authority.
 ///
-/// Pre-condiciones:
-///   - `token` válido y reciente.
-///   - `workspace_state_digest` igual al digest que el preview
-///     calculó sobre los mismos archivos.
+/// Pre-conditions:
+///   - `token` valid and recent.
+///   - `workspace_state_digest` equal to the digest the preview computed
+///     on the same files.
 ///
-/// Si todo pasa: `Ok(ApplyOutcome { committed: true, .. })`. Si algo
-/// falla: `Err(ApplyError)` Y el staging dir está limpio.
+/// If everything passes: `Ok(ApplyOutcome { committed: true, .. })`. If
+/// anything fails: `Err(ApplyError)`, and nothing of the apply's own is
+/// left behind — a refusal before the first write leaves the workspace
+/// untouched, a failure after it restores the files already applied.
 pub fn apply(
     plan: &RefactorPlan,
     workspace_state_digest: &str,
@@ -321,41 +372,36 @@ pub fn apply(
         });
     }
 
-    // (3) Pre-flight por edición.
-    let staging_base = workspace_root.join(APPLY_STAGING_DIR);
-    let staging_dir = staging_base.join(plan.id.to_string());
-
-    if staging_dir.exists() {
-        let _ = fs::remove_dir_all(&staging_dir);
-    }
-    fs::create_dir_all(&staging_dir).map_err(|e| ApplyError::IoError {
-        path: staging_dir.clone(),
-        source: e,
-    })?;
+    // (4) Metadata pre-flight, before the first write. The publication
+    //     is a new file: what it would not carry over — setuid/setgid/
+    //     sticky, another owner — refuses the whole batch here, while
+    //     every file is still as it was.
+    let carried: Vec<u32> = plan
+        .edits
+        .iter()
+        .map(|edit| carried_permissions(&edit.file))
+        .collect::<Result<_, _>>()?;
 
     let mut applied: Vec<AppliedFile> = Vec::new();
 
     // Aplicar cada edición. El primer fallo aborta el batch.
-    let result: Result<(), ApplyError> = plan.edits.iter().try_for_each(|edit| {
-        apply_one(edit, workspace_root, &staging_dir).map(|rec| {
-            applied.push(rec);
-        })
-    });
-
-    if let Err(err) = result {
-        // Rollback: RESTITUYE el estado previo de cada archivo ya
-        // aplicado en este batch. Borrar el archivo sería pérdida de
-        // datos: el rename atómico de `apply_one` ya reemplazó los
-        // bytes originales del usuario, así que deshacer exige
-        // reescribirlos (AAT-B5-01).
-        for rec in &applied {
-            restore_prior_state(rec);
-        }
-        let _ = fs::remove_dir_all(&staging_dir);
-        return Err(err);
+    for (edit, carried) in plan.edits.iter().zip(carried) {
+        let rec = match apply_one(edit, workspace_root, carried) {
+            Ok(rec) => rec,
+            Err(err) => {
+                // Rollback: RESTITUYE el estado previo de cada archivo ya
+                // aplicado en este batch. Borrar el archivo sería pérdida de
+                // datos: el rename atómico de `apply_one` ya reemplazó los
+                // bytes originales del usuario, así que deshacer exige
+                // reescribirlos (AAT-B5-01).
+                for rec in &applied {
+                    restore_prior_state(rec);
+                }
+                return Err(err);
+            }
+        };
+        applied.push(rec);
     }
-
-    let _ = fs::remove_dir_all(&staging_dir);
 
     Ok(ApplyOutcome {
         plan_id: plan.id,
@@ -419,15 +465,41 @@ fn apply_policy_error(path: &Path, error: PathPolicyError) -> ApplyError {
     }
 }
 
-/// Apply una edición de un solo archivo con staging+fsync+rename.
+/// The permission bits the publication of `path` carries over from the
+/// file that is there now — or the refusal, when the file has something
+/// the publication would not carry.
 ///
-/// Devuelve el path renombrado junto con los bytes que tenía ANTES
-/// del rename, para que `apply` pueda deshacer el cambio si una
-/// edición posterior del mismo batch falla.
+/// The owner is judged against what a file published in the file's own
+/// directory would be born with: that is the directory the temporary is
+/// created in.
+fn carried_permissions(path: &Path) -> Result<u32, ApplyError> {
+    let metadata = fs::symlink_metadata(path).map_err(|source| ApplyError::IoError {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let published_as = AtomicFileWriter::published_identity(path.parent().unwrap_or(path))
+        .map_err(|source| ApplyError::IoError {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    AtomicFileWriter::carried_permissions(&metadata, published_as).map_err(|not_carried| {
+        ApplyError::MetadataNotCarried {
+            path: path.to_path_buf(),
+            not_carried,
+        }
+    })
+}
+
+/// Apply una edición de un solo archivo con un temporal exclusivo + fsync +
+/// rename.
+///
+/// Devuelve el path publicado junto con los bytes que tenía ANTES de la
+/// publicación, para que `apply` pueda deshacer el cambio si una edición
+/// posterior del mismo batch falla.
 fn apply_one(
     edit: &PlannedEdit,
     workspace_root: &Path,
-    staging_dir: &Path,
+    carried_mode: u32,
 ) -> Result<AppliedFile, ApplyError> {
     // (a) El path debe ser absoluto (B5.W1 ya exige esto, pero
     //     verificamos aquí también como defensa).
@@ -470,65 +542,24 @@ fn apply_one(
     // (g) Compute los nuevos bytes.
     let new_bytes = splice_replacement(&current_bytes, edit);
 
-    // (h) Stage preservando la estructura de sub-directorios relativa
-    //     al workspace. La comparación es canónica por los dos lados:
-    //     si la raíz llega con otro nombre (un symlink de por medio),
-    //     un `strip_prefix` textual falla y el stage degenera en
-    //     escribir EN SITIO sobre el original, sin copia previa ni
-    //     rename atómico (goldfish TASK-219, AAT-B5-01).
-    let file_canonical = std::fs::canonicalize(&edit.file).map_err(|e| ApplyError::IoError {
+    // (h) Publish. The temporary is the apply's own: created in exclusive
+    //     mode and private from the moment it exists, next to the file it
+    //     replaces — the one directory the path rules judged in (b). The
+    //     rename publishes the new bytes and the permission bits the file
+    //     had in one step, and a failure anywhere leaves the original as
+    //     it was, because the writer removes its temporary on the way out.
+    let io_error = |source| ApplyError::IoError {
         path: edit.file.clone(),
-        source: e,
-    })?;
-    let root_canonical =
-        std::fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
-    let rel =
-        file_canonical
-            .strip_prefix(&root_canonical)
-            .map_err(|_| ApplyError::TraversalEscape {
-                path: edit.file.clone(),
-            })?;
-    let stage_abs = staging_dir.join(rel);
-    if let Some(parent) = stage_abs.parent() {
-        fs::create_dir_all(parent).map_err(|e| ApplyError::IoError {
-            path: parent.to_path_buf(),
-            source: e,
-        })?;
-    }
-
-    // (i) Write + fsync.
-    {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&stage_abs)
-            .map_err(|e| ApplyError::IoError {
-                path: stage_abs.clone(),
-                source: e,
-            })?;
-        f.write_all(&new_bytes).map_err(|e| ApplyError::IoError {
-            path: stage_abs.clone(),
-            source: e,
-        })?;
-        f.sync_all().map_err(|e| ApplyError::IoError {
-            path: stage_abs.clone(),
-            source: e,
-        })?;
-    }
-
-    // (j) Atomic rename.
-    fs::rename(&stage_abs, &edit.file).map_err(|e| {
-        let _ = fs::remove_file(&stage_abs);
-        ApplyError::IoError {
-            path: edit.file.clone(),
-            source: e,
-        }
-    })?;
+        source,
+    };
+    let mut writer =
+        AtomicFileWriter::create_private(&edit.file, carried_mode).map_err(io_error)?;
+    writer.write(&new_bytes).map_err(io_error)?;
+    writer.commit().map_err(io_error)?;
 
     Ok(AppliedFile {
         path: edit.file.clone(),
-        // El rename de (j) ya consumió los bytes originales: es este
+        // El rename de (h) ya consumió los bytes originales: es este
         // snapshot el único que permite restaurarlos en el rollback.
         previous: Some(current_bytes),
     })
@@ -640,7 +671,7 @@ mod tests {
             replacement: "y".to_string(),
             deterministic: true,
         };
-        let res = apply_one(&edit, tmp.path(), &tmp.path().join("stage"));
+        let res = apply_one(&edit, tmp.path(), 0o644);
         assert!(matches!(res, Err(ApplyError::TraversalEscape { .. })));
     }
 
@@ -655,22 +686,22 @@ mod tests {
             replacement: "new".to_string(),
             deterministic: true,
         };
-        let res = apply_one(&edit, tmp.path(), &tmp.path().join("stage"));
+        let res = apply_one(&edit, tmp.path(), 0o644);
         assert!(matches!(res, Err(ApplyError::SymlinkEscape { .. })));
     }
 
-    /// AAT-B5-01 — la escritura pasa por el staging aunque la raíz
-    /// llegue con otro nombre (un symlink de por medio): el fichero del
-    /// plan está escrito canónicamente y la raíz que el caller pasa no
-    /// lo contiene textualmente. Antes del fix, el `strip_prefix`
-    /// fallaba y el stage degeneraba en escribir EN SITIO sobre el
-    /// original, sin copia previa ni rename atómico. El observable: el
-    /// staging no puede existir (es un fichero), así que un stage real
-    /// falla y el original queda intacto; la escritura en sitio del
-    /// defecto prosperaría y lo reemplazaría.
+    /// AAT-B5-01 — the edit is published by a rename next to the file,
+    /// whatever name the root arrives under. The observable is the inode:
+    /// a publication by rename gives the file a new one, and an edit
+    /// written in place would keep the one it had. The root is the
+    /// symbolic link `link` for `real`, the case in which the staging path
+    /// the old apply derived from a textual `strip_prefix` fell back to
+    /// writing in place.
     #[cfg(unix)]
     #[test]
-    fn unit_apply_one_writes_through_the_staging_even_when_the_root_arrives_under_another_name() {
+    fn unit_apply_one_publishes_by_rename_even_when_the_root_arrives_under_another_name() {
+        use std::os::unix::fs::MetadataExt;
+
         let tmp = TempDir::new().unwrap();
         let real = tmp.path().join("real");
         std::fs::create_dir(&real).unwrap();
@@ -678,9 +709,7 @@ mod tests {
         std::os::unix::fs::symlink("real", &link).unwrap();
         let file = real.join("a.rs");
         std::fs::write(&file, "hello world\n").unwrap();
-
-        let staging = tmp.path().join("stage");
-        std::fs::write(&staging, b"not a directory").unwrap();
+        let inode_before = std::fs::metadata(&file).unwrap().ino();
 
         let edit = PlannedEdit {
             file: file.clone(),
@@ -688,17 +717,14 @@ mod tests {
             replacement: "safe".to_string(),
             deterministic: true,
         };
-        let res = apply_one(&edit, &link, &staging).map(|rec| rec.path);
-        assert!(
-            matches!(res, Err(ApplyError::IoError { .. })),
-            "a real staging write must fail when the staging dir cannot \
-             exist, got {res:?}"
-        );
-        // Sin staging no hay edición: el original queda intacto.
-        assert_eq!(
-            std::fs::read_to_string(&file).unwrap(),
-            "hello world\n",
-            "the original must not be written in place"
+        let rec = apply_one(&edit, &link, 0o644).expect("apply_one");
+
+        assert_eq!(rec.path, file);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "hello safe\n");
+        assert_ne!(
+            std::fs::metadata(&file).unwrap().ino(),
+            inode_before,
+            "the edit is published by a rename, never written in place"
         );
     }
 
@@ -743,11 +769,11 @@ mod tests {
         assert_eq!(outcome.applied_files.len(), 1);
         let content = fs::read_to_string(tmp.path().join("a.rs")).unwrap();
         assert_eq!(content, "hello Rust");
-        // staging limpio
-        let staging_base = tmp.path().join(APPLY_STAGING_DIR);
+        // Nothing of the apply's own is left behind, and the old shared
+        // staging tree is not created any more.
         assert!(
-            !staging_base.join(plan.id.to_string()).exists(),
-            "staging dir must be cleaned on success"
+            std::fs::symlink_metadata(tmp.path().join(".cognicode-staging")).is_err(),
+            "the apply no longer stages in a shared tree"
         );
     }
 }
