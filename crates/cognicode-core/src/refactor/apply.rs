@@ -167,7 +167,7 @@ pub fn compute_workspace_state_digest_from_originals(originals: &[(PathBuf, &[u8
 pub fn compute_workspace_state_digest(plan: &RefactorPlan) -> Result<String, ApplyError> {
     let mut entries: Vec<(PathBuf, Vec<u8>)> = Vec::new();
     for edit in sorted_edits(plan) {
-        let key = std::fs::canonicalize(&edit.file).unwrap_or_else(|_| edit.file.clone());
+        let key = canonical_file_key(&edit.file);
         if entries.iter().any(|(path, _)| path == &key) {
             continue;
         }
@@ -196,6 +196,15 @@ fn check_workspace_state_digest(plan: &RefactorPlan, expected: &str) -> Result<(
         });
     }
     Ok(())
+}
+
+/// The one key that names a real file for grouping and digesting:
+/// its canonical path when it can be canonicalized, else the path as
+/// written. Shared by the digest deduplication (CGH-225) and by
+/// `prepare_files`' grouping (CGH-226), so two spellings of one file
+/// are one file everywhere in apply — never a second authority.
+fn canonical_file_key(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 fn sorted_edits(plan: &RefactorPlan) -> Vec<&PlannedEdit> {
@@ -652,13 +661,21 @@ fn prepare_files(
 }
 
 /// The plan's edits grouped by file, in sorted order (file, then
-/// range): one group per distinct file, whatever the edit count.
+/// range): one group per distinct real file, whatever the edit count
+/// and whatever spelling each edit uses. Grouping is by the canonical
+/// key the digest deduplicates on ([`canonical_file_key`]) — the same
+/// key the preview groups by after `PathRules` validation — not by
+/// textual `PathBuf` equality, so two spellings of one file prepare
+/// and publish as a single transformation and overlaps between their
+/// edits are judged together. The group's path is that canonical
+/// key, the spelling-free name of the file.
 fn group_edits_by_file(plan: &RefactorPlan) -> Vec<(PathBuf, Vec<&PlannedEdit>)> {
     let mut groups: Vec<(PathBuf, Vec<&PlannedEdit>)> = Vec::new();
     for edit in sorted_edits(plan) {
-        match groups.last_mut() {
-            Some((path, edits)) if *path == edit.file => edits.push(edit),
-            _ => groups.push((edit.file.clone(), vec![edit])),
+        let key = canonical_file_key(&edit.file);
+        match groups.iter_mut().find(|(path, _)| *path == key) {
+            Some((_, edits)) => edits.push(edit),
+            None => groups.push((key, vec![edit])),
         }
     }
     groups

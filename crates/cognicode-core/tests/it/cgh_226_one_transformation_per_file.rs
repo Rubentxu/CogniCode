@@ -215,6 +215,82 @@ fn invalid_ranges_are_rejected_before_any_write() {
     }
 }
 
+/// Two spellings of the same file (`a.rs` and `sub/../a.rs`, same
+/// canonical path) are one file for preview and for the digest, so apply
+/// must also prepare and publish them as one transformation: both edits
+/// land, exactly the preview bytes.
+#[test]
+fn mixed_spellings_of_one_file_publish_one_transformation() {
+    let tmp = TempDir::new().unwrap();
+    let sub = tmp.path().join("sub");
+    fs::create_dir_all(&sub).unwrap();
+    let file = tmp.path().join("a.rs");
+    let alias = sub.join("..").join("a.rs");
+    assert_ne!(file, alias, "the two spellings must differ as paths");
+    fs::write(&file, "hello world foo bar").unwrap();
+    let plan = plan_for(
+        &tmp,
+        std::slice::from_ref(&file),
+        vec![
+            edit(&file, 6..11, "Rust"),
+            edit(&alias, 12..16, "extended!"),
+        ],
+    );
+    let preview = render_preview(&plan, tmp.path()).expect("preview");
+    assert_eq!(preview.file_diffs.len(), 1, "preview sees one file");
+    let expected = preview.file_diffs[0].new_bytes.clone();
+    assert_eq!(expected, b"hello Rust extended!bar");
+    let outcome = apply(
+        &plan,
+        &preview.workspace_state_digest,
+        &fresh_token(),
+        tmp.path(),
+    )
+    .expect("apply with mixed spellings");
+    assert!(outcome.committed);
+    assert_eq!(
+        fs::read(&file).unwrap(),
+        expected,
+        "both spellings' edits must land in one publication"
+    );
+}
+
+/// Control: overlapping ranges across the two spellings of one file are
+/// rejected like an overlap within one spelling, before any write.
+#[test]
+fn overlapping_edits_across_spellings_are_rejected_before_any_write() {
+    let tmp = TempDir::new().unwrap();
+    let sub = tmp.path().join("sub");
+    fs::create_dir_all(&sub).unwrap();
+    let file = tmp.path().join("a.rs");
+    let alias = sub.join("..").join("a.rs");
+    fs::write(&file, "hello world foo bar").unwrap();
+    let plan = plan_for(
+        &tmp,
+        std::slice::from_ref(&file),
+        vec![
+            edit(&file, 6..12, "Rust"),
+            edit(&alias, 10..16, "extended!"),
+        ],
+    );
+    let digest = compute_workspace_state_digest(&plan).expect("digest of the original");
+    let res = apply(&plan, &digest, &fresh_token(), tmp.path());
+    let err_dbg = format!("{res:?}");
+    assert!(
+        res.is_err(),
+        "cross-spelling overlap must be rejected, got Ok"
+    );
+    assert!(
+        err_dbg.contains("OverlappingEdits"),
+        "the rejection must name the overlap, got {err_dbg}"
+    );
+    assert_eq!(
+        fs::read(&file).unwrap(),
+        b"hello world foo bar",
+        "a rejection before publication writes nothing"
+    );
+}
+
 /// If publishing the second file fails, the first file — which carries
 /// two edits of different lengths — is restored byte-for-byte to its
 /// original, not to an intermediate state.

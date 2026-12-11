@@ -2111,9 +2111,9 @@ impl CommandExecutor {
     /// `AuthorizationToken` del canal separado (`--authorization-token`;
     /// AAT-B5-03), recomputa el `workspace_state_digest` y llama a
     /// `cognicode_core::refactor::apply::apply`. Un fallo sale con
-    /// código no-cero y su mensaje específico (AuthorizationMissing,
-    /// WorkspaceStateMismatch, SymlinkEscape, TraversalEscape,
-    /// ConcurrentModification, IoError).
+    /// código no-cero y el mensaje específico del `ApplyError` que
+    /// devuelva el apply (sin enumerar variantes: la lista se
+    /// desactualiza al añadir una).
     ///
     /// Tras un apply correcto publica tambien la revalidacion (B5.W4):
     /// la salida dice que se verifico y que no, en vez de callarse.
