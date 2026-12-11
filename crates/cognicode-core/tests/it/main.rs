@@ -74,6 +74,7 @@ mod callgraph_projection_orientation;
 mod cgh_185_overwriting_a_file_declares_its_version;
 mod cgh_224_apply_staging_under_path_rules;
 mod cgh_225_apply_rejects_modified_originals;
+mod cgh_226_one_transformation_per_file;
 mod checkpoint_integration;
 mod codebase_map_says_where_its_graph_came_from;
 mod compact_adjacency_equivalence;
