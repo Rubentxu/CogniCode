@@ -39,6 +39,35 @@ pub struct ValidationResult {
     pub errors: Vec<String>,
 }
 
+/// Outcome discriminator for `safe_refactor` (CGH-232).
+///
+/// A consumer written before this field existed keeps reading the older
+/// fields, which stay truthful: `success`/`is_valid` are true only for
+/// `Preview` and `NoOp`, and `error_message` carries the reason for
+/// `Unsupported` and `Failed`. Such a consumer simply cannot tell
+/// `Unsupported` from `Failed` except through that message; a current
+/// consumer reads `status` and must not treat anything but `Preview`
+/// (or an acknowledged `NoOp`) as a plan it may apply. A payload that
+/// predates the field deserialises as `Failed`: fail closed, never
+/// invent a preview nobody computed.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum SafeRefactorStatus {
+    /// Real, verified edits were computed. This is a preview: it grants
+    /// no write authority; applying goes through the plan/apply tools.
+    Preview,
+    /// The request changes nothing (e.g. rename to the same name).
+    NoOp,
+    /// The action has no edit generation today. Nothing was computed
+    /// that could be applied, so nothing is published as a change.
+    Unsupported,
+    /// The action was attempted and failed; `error_message` says why.
+    #[default]
+    Failed,
+}
+
 /// Result of refactor operations
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RefactorResult {

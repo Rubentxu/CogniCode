@@ -510,6 +510,8 @@ pub struct SafeRefactorPreviewInput {
     pub plan_json: Option<String>,
 }
 
+pub use crate::application::dto::SafeRefactorStatus;
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SafeRefactorOutput {
     pub action: RefactorAction,
@@ -517,6 +519,14 @@ pub struct SafeRefactorOutput {
     pub changes: Vec<ChangeEntry>,
     pub validation_result: ValidationResult,
     pub error_message: Option<String>,
+    /// Outcome discriminator (CGH-232). Additive and compatible: a
+    /// consumer from before this field ignores it and reads
+    /// `success`/`is_valid`/`error_message`, which carry the same
+    /// verdict (`success`/`is_valid` are true only for a real preview
+    /// or an acknowledged no-op; filler is never published as valid).
+    /// A payload without the field deserialises as `Failed`.
+    #[serde(default)]
+    pub status: SafeRefactorStatus,
 }
 
 // ============================================================================

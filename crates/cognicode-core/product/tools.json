@@ -10697,7 +10697,7 @@
     {
       "name": "safe_refactor",
       "title": "Perform safe refactoring with validation and preview",
-      "description": "Perform safe refactoring with validation and preview.",
+      "description": "Preview a safe refactoring with validation. Only rename publishes verified edits; extract, inline, move and change_signature answer Unsupported (no applicable edits are generated for them). A preview never writes files.",
       "category": "refactor",
       "authority": "read",
       "stability": "stable",
@@ -10760,7 +10760,8 @@
         "generate_contract"
       ],
       "limitations": [
-        "preview by default; --apply required to mutate"
+        "preview by default; --apply required to mutate",
+        "only rename generates applicable edits; extract/inline/move/change_signature return Unsupported with no changes"
       ]
     },
     {
