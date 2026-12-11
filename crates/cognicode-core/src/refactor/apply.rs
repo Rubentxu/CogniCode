@@ -65,9 +65,12 @@
 //! The path rules judge a path once, before it is used. A directory that
 //! is replaced by a symbolic link after that judgment is not caught here,
 //! and the exclusive creation of the temporary protects the name of the
-//! temporary, not the directory it lives in. And the rename is not a
-//! compare-and-swap: a file that changes between the digest and its
-//! publication is replaced.
+//! temporary, not the directory it lives in. And the digest check is
+//! optimistic, not a compare-and-swap (CGH-225): the precondition is
+//! rechecked immediately before publication, but a file that changes
+//! after that last check and before its rename is replaced, because
+//! the rename publishes unconditionally. No adversarial resistance
+//! is claimed; there is no boundary here that could support it.
 //!
 //! ## Por qué `workspace_state_digest` viene del preview
 //!
@@ -114,26 +117,69 @@ pub fn hash_bytes(bytes: &[u8]) -> String {
     sha256_short(bytes)
 }
 
-/// Compute el `workspace_state_digest` para un plan.
+/// Hash of the prepared *originals*: one entry per file, ordered by
+/// path, over `path || original bytes`.
 ///
-/// Estrategia: orden estable por `file.to_string_lossy()`, concat
-/// `path || post-edit bytes` y hashea. Si el preview y el apply ven
-/// los mismos bytes sobre los mismos paths, obtienen el mismo digest.
-///
-/// Si un archivo del plan no existe en el disco, se lo trata como
-/// bytes vacíos — esto significa que un archivo borrado entre
-/// preview y apply cambia el digest y dispara `WorkspaceStateMismatch`.
-pub fn compute_workspace_state_digest(plan: &RefactorPlan) -> String {
+/// This is the state the human consented to when the preview showed
+/// them. It is deliberately NOT a hash of the result: hashing the
+/// post-replacement bytes (the pre-CGH-225 contract) made a change
+/// inside the replaced range vanish before the hash, so the consent
+/// survived a modification nobody had approved. The result is bound
+/// separately, by the plan digest the proposal matches against.
+pub fn compute_workspace_state_digest_from_originals(originals: &[(PathBuf, &[u8])]) -> String {
+    let mut entries: Vec<&(PathBuf, &[u8])> = originals.iter().collect();
+    entries.sort_by(|a, b| a.0.to_string_lossy().cmp(&b.0.to_string_lossy()));
     let mut stream = DigestStream::new();
-    for edit in sorted_edits(plan) {
+    for (path, bytes) in entries {
         stream
-            .update(edit.file.to_string_lossy().as_bytes())
+            .update(path.to_string_lossy().as_bytes())
+            .update(b"\0")
+            .update(bytes)
             .update(b"\0");
-        let current_bytes = std::fs::read(&edit.file).unwrap_or_default();
-        let new_bytes = splice_replacement(&current_bytes, edit);
-        stream.update(&new_bytes).update(b"\0");
     }
     stream.finish_short()
+}
+
+/// Compute the `workspace_state_digest` for a plan from the files as
+/// they are on disk now: one hash entry per distinct file over its
+/// full original bytes (CGH-225). The path in each entry is the
+/// canonical one, so the preview's prepared originals — read under
+/// their canonical path — and this recomputation name the same file.
+///
+/// A file that cannot be read is an explicit `IoError`, never empty
+/// bytes behind a digest.
+pub fn compute_workspace_state_digest(plan: &RefactorPlan) -> Result<String, ApplyError> {
+    let mut entries: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    for edit in sorted_edits(plan) {
+        let key = std::fs::canonicalize(&edit.file).unwrap_or_else(|_| edit.file.clone());
+        if entries.iter().any(|(path, _)| path == &key) {
+            continue;
+        }
+        let bytes = std::fs::read(&edit.file).map_err(|source| ApplyError::IoError {
+            path: edit.file.clone(),
+            source,
+        })?;
+        entries.push((key, bytes));
+    }
+    let borrowed: Vec<(PathBuf, &[u8])> = entries
+        .iter()
+        .map(|(path, bytes)| (path.clone(), bytes.as_slice()))
+        .collect();
+    Ok(compute_workspace_state_digest_from_originals(&borrowed))
+}
+
+/// Recompute the digest over the current originals and compare it
+/// with the approved one. Reused for the precondition in `apply` and
+/// for its recheck immediately before publication (CGH-225).
+fn check_workspace_state_digest(plan: &RefactorPlan, expected: &str) -> Result<(), ApplyError> {
+    let actual_digest = compute_workspace_state_digest(plan)?;
+    if actual_digest != expected {
+        return Err(ApplyError::WorkspaceStateMismatch {
+            expected: expected.to_string(),
+            actual: actual_digest,
+        });
+    }
+    Ok(())
 }
 
 fn sorted_edits(plan: &RefactorPlan) -> Vec<&PlannedEdit> {
@@ -342,6 +388,24 @@ pub fn apply(
     token: &AuthorizationToken,
     workspace_root: &Path,
 ) -> Result<ApplyOutcome, ApplyError> {
+    apply_with_pre_publish_hook(plan, workspace_state_digest, token, workspace_root, &|| {})
+}
+
+/// The apply with a seam between the last precondition check and the
+/// first publication. Production passes a no-op (see [`apply`]); the
+/// CGH-225 unit test passes a hook that mutates an original in that
+/// exact window, to pin what this contract does and does not promise:
+/// the digest check is optimistic, not a compare-and-swap, and a file
+/// changed after the last check is replaced by the publication. No
+/// adversarial resistance is claimed — there is no boundary here that
+/// could support it.
+fn apply_with_pre_publish_hook(
+    plan: &RefactorPlan,
+    workspace_state_digest: &str,
+    token: &AuthorizationToken,
+    workspace_root: &Path,
+    pre_publish_hook: &dyn Fn(),
+) -> Result<ApplyOutcome, ApplyError> {
     // (1) Token válido.
     validate_authorization_token(token)?;
 
@@ -363,14 +427,9 @@ pub fn apply(
             .map_err(|e| apply_policy_error(&edit.file, e))?;
     }
 
-    // (3) Workspace state digest coincide.
-    let actual_digest = compute_workspace_state_digest(plan);
-    if actual_digest != workspace_state_digest {
-        return Err(ApplyError::WorkspaceStateMismatch {
-            expected: workspace_state_digest.to_string(),
-            actual: actual_digest,
-        });
-    }
+    // (3) Workspace state digest coincide. An unreadable original is
+    //     an explicit IoError here, before anything is written.
+    check_workspace_state_digest(plan, workspace_state_digest)?;
 
     // (4) Metadata pre-flight, before the first write. The publication
     //     is a new file: what it would not carry over — setuid/setgid/
@@ -381,6 +440,16 @@ pub fn apply(
         .iter()
         .map(|edit| carried_permissions(&edit.file))
         .collect::<Result<_, _>>()?;
+
+    // (5) Recheck the precondition immediately before publishing:
+    //     between (3) and here the apply only read metadata, but the
+    //     approved state is judged again against the originals as
+    //     they are now, so a change in that interval still refuses
+    //     the batch with zero writes. What remains after this check
+    //     is the documented window: the rename is not a
+    //     compare-and-swap (see `apply_with_pre_publish_hook`).
+    check_workspace_state_digest(plan, workspace_state_digest)?;
+    pre_publish_hook();
 
     let mut applied: Vec<AppliedFile> = Vec::new();
 
@@ -747,9 +816,9 @@ mod tests {
             vec![],
         )
         .unwrap();
-        let d1 = compute_workspace_state_digest(&plan);
+        let d1 = compute_workspace_state_digest(&plan).expect("digest of the original");
         fs::write(&file, "old_a_modified").unwrap();
-        let d2 = compute_workspace_state_digest(&plan);
+        let d2 = compute_workspace_state_digest(&plan).expect("digest of the original");
         assert_ne!(d1, d2, "digest MUST change when bytes change");
     }
 
@@ -759,7 +828,7 @@ mod tests {
     fn unit_apply_full_happy_path() {
         let tmp = TempDir::new().unwrap();
         let plan = simple_plan(&tmp);
-        let digest = compute_workspace_state_digest(&plan);
+        let digest = compute_workspace_state_digest(&plan).expect("digest of the original");
         let token = AuthorizationToken {
             value: "tk-test".to_string(),
             created_at: Utc::now(),
@@ -774,6 +843,86 @@ mod tests {
         assert!(
             std::fs::symlink_metadata(tmp.path().join(".cognicode-staging")).is_err(),
             "the apply no longer stages in a shared tree"
+        );
+    }
+
+    /// CGH-225 AC-4 — the deterministic barrier: a hook mutates the
+    /// original after the last precondition check (the recheck
+    /// immediately before publication) and before the rename. The
+    /// publication replaces the mutated file: the check is
+    /// optimistic, not a compare-and-swap, and no adversarial
+    /// resistance is promised. This pins the window that remains;
+    /// closing it would need a CAS boundary the platform does not
+    /// offer here.
+    #[test]
+    fn unit_a_mutation_after_the_last_check_is_the_documented_window() {
+        let tmp = TempDir::new().unwrap();
+        let plan = simple_plan(&tmp);
+        let digest = compute_workspace_state_digest(&plan).expect("digest of the original");
+        let token = AuthorizationToken {
+            value: "tk-test".to_string(),
+            created_at: Utc::now(),
+        };
+        let file = tmp.path().join("a.rs");
+        let hook_file = file.clone();
+        let outcome = apply_with_pre_publish_hook(&plan, &digest, &token, tmp.path(), &move || {
+            fs::write(&hook_file, "hello other").expect("the mutation in the window");
+        })
+        .expect("the documented window publishes");
+        assert!(outcome.committed);
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            "hello Rust",
+            "a mutation after the last check falls in the window the contract does not close"
+        );
+    }
+
+    /// CGH-225 AC-2 — an unreadable original is an explicit error,
+    /// never empty bytes behind a digest.
+    #[test]
+    fn unit_compute_digest_on_a_missing_original_is_an_explicit_io_error() {
+        let tmp = TempDir::new().unwrap();
+        let plan = simple_plan(&tmp);
+        fs::remove_file(tmp.path().join("a.rs")).unwrap();
+        let res = compute_workspace_state_digest(&plan);
+        assert!(
+            matches!(res, Err(ApplyError::IoError { .. })),
+            "a missing original must be an explicit IoError, got {res:?}"
+        );
+    }
+
+    /// CGH-225 — the state digest covers the original, not the
+    /// result: two plans that differ only in the replacement text
+    /// share a workspace digest (the result is bound by each plan's
+    /// own digest, which the proposal matches separately).
+    #[test]
+    fn unit_the_state_digest_does_not_cover_the_result() {
+        let tmp = TempDir::new().unwrap();
+        let file = tmp.path().join("a.rs");
+        fs::write(&file, "hello world").unwrap();
+        let plan_with = |replacement: &str| {
+            build_plan(
+                tmp.path().to_path_buf(),
+                AnalysisBasis::for_workspace(tmp.path().to_path_buf()),
+                vec![file.clone()],
+                vec![PlannedEdit {
+                    file: file.clone(),
+                    byte_range: 6..11,
+                    replacement: replacement.to_string(),
+                    deterministic: true,
+                }],
+                vec![],
+                vec![],
+            )
+            .expect("build plan")
+        };
+        let a = plan_with("safe");
+        let b = plan_with("other");
+        assert_ne!(a.digest, b.digest, "the plans differ in their result");
+        assert_eq!(
+            compute_workspace_state_digest(&a).expect("digest of the original"),
+            compute_workspace_state_digest(&b).expect("digest of the original"),
+            "the approved state is the same original both times"
         );
     }
 }

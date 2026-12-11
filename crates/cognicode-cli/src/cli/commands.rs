@@ -487,10 +487,8 @@ impl CommandExecutor {
                 authorization_token,
                 format,
             }) => {
-                // B5.W3: `--apply` requires BOTH `--plan-file` and
-                // `--authorization-token`. The proposal and the consent
-                // travel on separate channels; either missing is a
-                // clean error (R-B5-W3 / AAT-B5-03).
+                // B5.W3: `--apply` requires both `--plan-file` and the
+                // out-of-band token (R-B5-W3 / AAT-B5-03).
                 if *apply {
                     let plan_path = plan_file
                         .as_deref()
@@ -501,14 +499,9 @@ impl CommandExecutor {
                     )?;
                     return Self::execute_refactor_apply(plan_path, token_value, format).await;
                 }
-                // PRF-CLI-05 / B5.W1: without --apply this is
-                // preview-only and must never mutate files.
-                // execute_refactor is preview-only by contract.
-                // B5.W1 — plan-based preview path. When `--plan-file`
-                // is provided, parse the JSON `RefactorPlan` here and
-                // surface a clean error if the file is missing or
-                // malformed. The free-form preview path remains valid
-                // when `--plan-file` is omitted.
+                // PRF-CLI-05 / B5.W1: without --apply this preview
+                // path never mutates files; the free-form preview
+                // below handles a missing `--plan-file`.
                 if let Some(plan_path) = plan_file.as_deref() {
                     let plan = cognicode_core::refactor::plan::load_plan_from_file(plan_path)
                         .map_err(|e| -> Box<dyn std::error::Error> {
@@ -524,14 +517,18 @@ impl CommandExecutor {
                         plan.risks.len(),
                         plan.digest
                     );
-                    // TASK-220 — el preview emite y persiste su
-                    // proposal: el estado que vio y el token acuñado
-                    // AQUI. El apply los lee de este fichero; no
-                    // recalcula ninguno en el momento del apply, o la
-                    // guarda «el workspace cambió desde el preview»
-                    // sería tautológica.
-                    let proposal =
-                        cognicode_core::refactor::proposal::RefactorProposal::issue(&plan);
+                    // TASK-220/CGH-225: persist the proposal this
+                    // preview prepared; apply never recalculates it.
+                    let preview = cognicode_core::refactor::preview::render_preview(
+                        &plan,
+                        &std::path::PathBuf::from(&plan.workspace_identity),
+                    )
+                    .map_err(|e| -> Box<dyn std::error::Error> {
+                        format!("failed to render the preview: {e}").into()
+                    })?;
+                    let proposal = cognicode_core::refactor::proposal::RefactorProposal::issue(
+                        &plan, &preview,
+                    );
                     let proposal_path =
                         cognicode_core::refactor::proposal::proposal_path_for(plan_path);
                     cognicode_core::refactor::proposal::save_proposal_to_file(

@@ -175,7 +175,7 @@ fn apply_refuses_symlink_escape() {
     // Recomputamos el digest que el apply espera (lee el symlink y
     // splice el replacement). El apply rechaza el symlink antes de
     // cualquier I/O destructivo (AAT-B5-02).
-    let expected_digest = compute_workspace_state_digest(&plan);
+    let expected_digest = compute_workspace_state_digest(&plan).expect("digest of the original");
     let res = apply(&plan, &expected_digest, &token, tmp.path());
     assert!(
         matches!(res, Err(ApplyError::SymlinkEscape { .. })),
@@ -223,7 +223,7 @@ fn apply_commits_on_success() {
     let tmp = TempDir::new().unwrap();
     let plan = simple_plan(tmp.path(), "src/a.rs", "hello world", 6..11, "Rust");
     let token = fresh_token();
-    let workspace_digest = compute_workspace_state_digest(&plan);
+    let workspace_digest = compute_workspace_state_digest(&plan).expect("digest of the original");
 
     let out = apply(&plan, &workspace_digest, &token, tmp.path()).expect("apply must succeed");
     assert!(out.committed, "out.committed = true on success");
@@ -303,7 +303,7 @@ fn apply_rolls_back_on_partial_failure() {
     );
     assert_eq!(plan.edits[1].file, second, "second edit must be second.rs");
 
-    let workspace_digest = compute_workspace_state_digest(&plan);
+    let workspace_digest = compute_workspace_state_digest(&plan).expect("digest of the original");
     let token = fresh_token();
 
     // Bloquea el directorio padre del SEGUNDO archivo para que su
@@ -422,11 +422,11 @@ fn workspace_state_digest_detects_modifications() {
         vec![],
     )
     .unwrap();
-    let d1 = compute_workspace_state_digest(&plan);
+    let d1 = compute_workspace_state_digest(&plan).expect("digest of the original");
 
     // Cambio de bytes concurrentes.
     fs::write(&file, "old_a_modified").unwrap();
-    let d2 = compute_workspace_state_digest(&plan);
+    let d2 = compute_workspace_state_digest(&plan).expect("digest of the original");
     assert_ne!(
         d1, d2,
         "digest MUST change when an affected file is modified"
@@ -502,7 +502,7 @@ fn apply_refuses_an_intermediate_directory_that_is_a_symlink_out_of_the_workspac
         created_at: Utc::now(),
         digest: String::new(),
     };
-    let expected_digest = compute_workspace_state_digest(&plan);
+    let expected_digest = compute_workspace_state_digest(&plan).expect("digest of the original");
     let token = fresh_token();
 
     let res = apply(&plan, &expected_digest, &token, &ws);
@@ -545,7 +545,7 @@ fn apply_refuses_every_symlink_leaf_even_one_that_stays_inside() {
         created_at: Utc::now(),
         digest: String::new(),
     };
-    let expected_digest = compute_workspace_state_digest(&plan);
+    let expected_digest = compute_workspace_state_digest(&plan).expect("digest of the original");
     let token = fresh_token();
 
     let res = apply(&plan, &expected_digest, &token, tmp.path());
@@ -581,7 +581,8 @@ fn apply_accepts_legitimate_filenames_that_look_like_traversal_text() {
             created_at: Utc::now(),
             digest: String::new(),
         };
-        let expected_digest = compute_workspace_state_digest(&plan);
+        let expected_digest =
+            compute_workspace_state_digest(&plan).expect("digest of the original");
         let res = apply(&plan, &expected_digest, &fresh_token(), tmp.path());
         assert!(
             res.is_ok(),
@@ -591,12 +592,14 @@ fn apply_accepts_legitimate_filenames_that_look_like_traversal_text() {
     }
 }
 
-/// El `workspace_state_digest` es el SHA-256 de `ruta || NUL || bytes
-/// posteriores a la edicion || NUL` por cada edicion ordenada, recortado a
-/// 8 bytes. El orden de las piezas esta fijado por este test, calculado
-/// por concatenacion y no por el mismo flujo que la implementacion.
+/// El `workspace_state_digest` es el SHA-256 de `ruta || NUL ||
+/// bytes ORIGINALES || NUL` por cada fichero distinto ordenado,
+/// recortado a 8 bytes (CGH-225: antes hasheaba los bytes posteriores
+/// a la edicion, y un cambio dentro del rango desaparecia). El orden
+/// de las piezas esta fijado por este test, calculado por
+/// concatenacion y no por el mismo flujo que la implementacion.
 #[test]
-fn workspace_state_digest_is_the_sha256_of_path_and_post_edit_bytes() {
+fn workspace_state_digest_is_the_sha256_of_path_and_original_bytes() {
     let tmp = TempDir::new().unwrap();
     let file = tmp.path().join("a.rs");
     fs::write(&file, "old_a").unwrap();
@@ -617,7 +620,10 @@ fn workspace_state_digest_is_the_sha256_of_path_and_post_edit_bytes() {
 
     let mut layout = file.to_string_lossy().as_bytes().to_vec();
     layout.push(0);
-    layout.extend_from_slice(b"new_a");
+    layout.extend_from_slice(b"old_a");
     layout.push(0);
-    assert_eq!(compute_workspace_state_digest(&plan), hash_bytes(&layout));
+    assert_eq!(
+        compute_workspace_state_digest(&plan).expect("digest of the original"),
+        hash_bytes(&layout)
+    );
 }

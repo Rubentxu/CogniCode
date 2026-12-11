@@ -22,6 +22,7 @@ use cognicode_core::refactor::apply::compute_workspace_state_digest;
 use cognicode_core::refactor::plan::{
     PlannedEdit, build_plan, load_plan_from_file, save_plan_to_file,
 };
+use cognicode_core::refactor::proposal::PROPOSAL_SCHEMA_VERSION;
 
 use tempfile::TempDir;
 
@@ -128,10 +129,10 @@ async fn cli_apply_rejects_a_token_that_expired_since_the_preview() {
     let plan = load_plan_from_file(&plan_path).expect("load plan");
     let issued = Utc::now() - chrono::Duration::hours(2);
     let proposal = serde_json::json!({
-        "schema_version": "cognicode.refactor.proposal/v1",
+        "schema_version": PROPOSAL_SCHEMA_VERSION,
         "plan_id": plan.id.to_string(),
         "plan_digest": plan.digest,
-        "workspace_state_digest": compute_workspace_state_digest(&plan),
+        "workspace_state_digest": compute_workspace_state_digest(&plan).expect("digest of the original"),
         "token": {
             "value": "tok-123",
             "created_at": issued.to_rfc3339(),
