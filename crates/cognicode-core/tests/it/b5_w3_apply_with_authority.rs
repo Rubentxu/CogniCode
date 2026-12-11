@@ -8,10 +8,13 @@
 //!     el workspace mutó (concurrent modification).
 //!   - Rechaza symlink-to-outside-workspace (AAT-B5-02) y
 //!     traversal `..`.
-//!   - La escritura es transaccional: se escribe a
-//!     `<workspace>/.cognicode-staging/<plan_id>/<file>`, fsync,
-//!     rename atómico. Si una escritura falla a mitad de batch,
-//!     se borra el staging dir.
+//!   - La escritura es transaccional: cada fichero se escribe en un
+//!     temporal propio, creado en exclusiva junto al fichero que
+//!     reemplaza; fsync, rename atómico. Si una escritura falla a
+//!     mitad de batch, los ficheros ya aplicados se restauran y no
+//!     queda nada del apply. (Hasta CGH-224 se escribía en
+//!     `<workspace>/.cognicode-staging/<plan_id>/<file>`; ese árbol
+//!     compartido ya no existe.)
 //!   - El MCP read-only `safe_refactor` (read-only preview) NO
 //!     acepta `authorization_token`: `deny_unknown_fields` lo
 //!     rechaza (AAT-B5-03).
@@ -22,8 +25,8 @@ use cognicode_core::application::analysis_basis::AnalysisBasis;
 use cognicode_core::architecture::diagnostic::Severity;
 use cognicode_core::interface::mcp::schemas::SafeRefactorInput;
 use cognicode_core::refactor::apply::{
-    APPLY_STAGING_DIR, ApplyError, ApplyOutcome, AuthorizationToken, apply,
-    compute_workspace_state_digest, hash_bytes, validate_authorization_token,
+    ApplyError, ApplyOutcome, AuthorizationToken, apply, compute_workspace_state_digest,
+    hash_bytes, validate_authorization_token,
 };
 use cognicode_core::refactor::plan::{PlannedEdit, RefactorPlan, Risk, build_plan};
 
@@ -76,6 +79,27 @@ fn fresh_token() -> AuthorizationToken {
         value: format!("tk-{}", Uuid::new_v4()),
         created_at: Utc::now(),
     }
+}
+
+/// What an apply leaves in `workspace` that is its own and should not be
+/// there: the shared staging tree it used to create, and any temporary
+/// next to a source.
+fn residue_of_the_apply(workspace: &std::path::Path) -> Vec<String> {
+    let mut residue = Vec::new();
+    let mut pending = vec![workspace.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir).expect("the workspace is readable") {
+            let entry = entry.expect("a directory entry");
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name == ".cognicode-staging" || name.contains(".tmp.") {
+                residue.push(name);
+            } else if entry.file_type().expect("a file type").is_dir() {
+                pending.push(entry.path());
+            }
+        }
+    }
+    residue.sort();
+    residue
 }
 
 // ---------------------------------------------------------------------------
@@ -211,12 +235,12 @@ fn apply_commits_on_success() {
     let content = fs::read_to_string(tmp.path().join("src/a.rs")).unwrap();
     assert_eq!(content, "hello Rust");
 
-    // Staging debe estar limpio (success path borra el dir).
-    let staging = tmp
-        .path()
-        .join(APPLY_STAGING_DIR)
-        .join(out.plan_id.to_string());
-    assert!(!staging.exists(), "staging dir must be cleaned on success");
+    // Nothing of the apply's own is left behind.
+    assert_eq!(
+        residue_of_the_apply(tmp.path()),
+        Vec::<String>::new(),
+        "the apply must leave nothing of its own behind"
+    );
 }
 
 /// 6. apply_rolls_back_on_partial_failure: el SEGUNDO archivo en
@@ -323,22 +347,12 @@ fn apply_rolls_back_on_partial_failure() {
         "the failing file must remain in its original state"
     );
 
-    // El staging global debe estar vacío (ningún plan_id dir
-    // restante).
-    let staging_base = tmp.path().join(APPLY_STAGING_DIR);
-    if staging_base.exists() {
-        let mut leftover = 0usize;
-        for entry in fs::read_dir(&staging_base).unwrap() {
-            let entry = entry.unwrap();
-            if entry.file_type().unwrap().is_dir() {
-                leftover += 1;
-            }
-        }
-        assert_eq!(
-            leftover, 0,
-            "staging base must be empty after rollback (no plan_id dirs)"
-        );
-    }
+    // Nothing of the apply's own is left behind after the rollback.
+    assert_eq!(
+        residue_of_the_apply(tmp.path()),
+        Vec::<String>::new(),
+        "the apply must leave nothing of its own behind"
+    );
 }
 
 /// 7. read_only_mcp_tool_cannot_acquire_write_authority (AAT-B5-03):
