@@ -160,28 +160,50 @@ fmt-check:
     cargo fmt --all --check
 
 # Audit rustdoc warnings (M0.8 audit gate)
+# The log is a per-run mktemp file (never a shared /tmp path), cargo doc's
+# exit code is captured explicitly (a pipeline would report tee's), and it
+# is the recipe's exit code even when there are no warnings to count.
 docs-check:
-    @echo "🔎 Auditing rustdoc..."
-    @cargo doc --workspace --no-deps 2>&1 | tee /tmp/rustdoc.log > /dev/null
-    @echo "Total warnings:"
-    @grep -cE "^warning:" /tmp/rustdoc.log
-    @echo "Categories breakdown:"
-    @grep -oE "rustdoc::[a-z_]+" /tmp/rustdoc.log | sort | uniq -c | sort -rn
+    #!/usr/bin/env bash
+    set -uo pipefail
+    log="$(mktemp)"
+    trap 'rm -f "$log"' EXIT
+    echo "🔎 Auditing rustdoc..."
+    cargo doc --workspace --no-deps >"$log" 2>&1
+    rc=$?
+    cat "$log"
+    echo "Total warnings:"
+    grep -cE "^warning:" "$log" || true
+    echo "Categories breakdown:"
+    grep -oE "rustdoc::[a-z_]+" "$log" | sort | uniq -c | sort -rn || true
+    exit "$rc"
 
 # ─── Tests ────────────────────────────────────────────────────────────────────
+# One selection/runner entrypoint: scripts/test-run.sh. `test` runs the full
+# `--tests` selection once (unit + integration, disjoint halves under the
+# hood in the gate) plus doctests once; it never re-runs the unit tests the
+# way `--lib` followed by `--tests` did. Features are a different
+# configuration and stay with the feature lane of scripts/test-gate.sh.
 
-# Run all tests (unit + integration)
-test: test-unit test-integration
+# Run all tests (unit + integration + doctests, each once)
+test:
+    @echo "🧪 Running all tests..."
+    bash scripts/test-run.sh all
 
-# Run all unit tests
+# Run only the unit tests (lib/bin `#[cfg(test)]` modules)
 test-unit:
     @echo "🧪 Running unit tests..."
-    bld rust cargo test --workspace --lib
+    bash scripts/test-run.sh unit
 
-# Run all integration tests (with mocks)
+# Run only the integration tests (targets under `tests/`, with mocks)
 test-integration:
     @echo "🧪 Running integration tests..."
-    bld rust cargo test --workspace --tests
+    bash scripts/test-run.sh integration
+
+# Run only the doc tests
+test-doc:
+    @echo "🧪 Running doc tests..."
+    bash scripts/test-run.sh doc
 
 # The gate: unit tests + integration tests + mutants. All three, or it is red.
 gate:
