@@ -1,5 +1,9 @@
 use super::*;
 
+// Not re-exported through `mod.rs`: that file is over the ratchet's
+// shrink-only limit, and this handler is its only consumer (CGH-232).
+use crate::interface::mcp::schemas::SafeRefactorStatus;
+
 /// La base del refactor: el grafo del dueño del análisis, servido del
 /// snapshot cuando puede responder por el árbol y calculado cuando no.
 ///
@@ -56,9 +60,139 @@ fn required_param<'a>(
     })
 }
 
+/// A `safe_refactor` answer that failed: no changes, never valid, and the
+/// reason travels in `error_message` (and `validation_result.errors`).
+fn failed_output(action: RefactorAction, message: String) -> SafeRefactorOutput {
+    SafeRefactorOutput {
+        action,
+        success: false,
+        changes: Vec::new(),
+        validation_result: ValidationResult {
+            is_valid: false,
+            warnings: Vec::new(),
+            errors: vec![message.clone()],
+        },
+        error_message: Some(message),
+        status: SafeRefactorStatus::Failed,
+    }
+}
+
+/// An action the service can preview but cannot turn into applicable
+/// edits (CGH-232). Publishing placeholder text as a valid change was
+/// the defect: the honest answer is an explicit `Unsupported` with no
+/// changes, until a real edit generation exists for that action.
+fn unsupported_output(
+    action: RefactorAction,
+    label: &str,
+    preview_description: String,
+) -> SafeRefactorOutput {
+    let message = format!(
+        "Unsupported: '{label}' does not generate applicable edits; only rename publishes a verified preview (applying any refactor goes through the plan/apply tools)"
+    );
+    SafeRefactorOutput {
+        action,
+        success: false,
+        changes: Vec::new(),
+        validation_result: ValidationResult {
+            is_valid: false,
+            warnings: vec![preview_description],
+            errors: vec![message.clone()],
+        },
+        error_message: Some(message),
+        status: SafeRefactorStatus::Unsupported,
+    }
+}
+
+/// Builds the `safe_refactor` answer for a rename from the edits the
+/// service generated. Errors propagate as `Failed` — never as an empty
+/// successful preview — and an empty edit list is a failure unless the
+/// rename is a genuine no-op (new name equals the target). Each change
+/// publishes the bytes actually found at the edit's range, so a range
+/// that does not contain the target name fails instead of publishing.
+fn rename_output(
+    action: RefactorAction,
+    old_name: &str,
+    new_name: &str,
+    source: &str,
+    edits: crate::application::error::AppResult<Vec<crate::domain::aggregates::refactor::TextEdit>>,
+    symbols_affected: usize,
+) -> SafeRefactorOutput {
+    let edits = match edits {
+        Ok(edits) => edits,
+        Err(e) => return failed_output(action, e.to_string()),
+    };
+    if edits.is_empty() {
+        if old_name == new_name {
+            return SafeRefactorOutput {
+                action,
+                success: true,
+                changes: Vec::new(),
+                validation_result: ValidationResult {
+                    is_valid: true,
+                    warnings: vec![format!("No-op: '{old_name}' renamed to itself; no changes")],
+                    errors: Vec::new(),
+                },
+                error_message: None,
+                status: SafeRefactorStatus::NoOp,
+            };
+        }
+        return failed_output(
+            action,
+            format!("rename of '{old_name}' produced no edits although the symbol exists"),
+        );
+    }
+    let mut changes = Vec::with_capacity(edits.len());
+    for edit in &edits {
+        let start = edit.range.start();
+        let end = edit.range.end();
+        let old_text = source
+            .lines()
+            .nth(start.line() as usize)
+            .and_then(|line| line.get(start.column() as usize..end.column() as usize));
+        let Some(old_text) = old_text else {
+            return failed_output(
+                action,
+                format!(
+                    "generated edit range {}:{} is outside the source",
+                    start.line(),
+                    start.column()
+                ),
+            );
+        };
+        if old_text != old_name {
+            return failed_output(
+                action,
+                format!(
+                    "generated edit at {}:{} covers '{old_text}', not '{old_name}'",
+                    start.line(),
+                    start.column()
+                ),
+            );
+        }
+        changes.push(ChangeEntry {
+            file: start.file().to_string(),
+            old_text: old_text.to_string(),
+            new_text: new_name.to_string(),
+            location: SourceLocation::from(start),
+        });
+    }
+    SafeRefactorOutput {
+        action,
+        success: true,
+        changes,
+        validation_result: ValidationResult {
+            is_valid: true,
+            warnings: vec![format!("Impact: {symbols_affected} symbols affected")],
+            errors: Vec::new(),
+        },
+        error_message: None,
+        status: SafeRefactorStatus::Preview,
+    }
+}
+
 #[cognicode_macros::aix_tool(
     name = "safe_refactor",
-    description = "Perform safe refactoring with validation and preview.",
+    description = "Preview a safe refactoring with validation. Only rename publishes verified edits; extract, inline, move and change_signature answer Unsupported (no applicable edits are generated for them). A preview never writes files.",
     input_schema = SafeRefactorInput
 )]
 pub async fn handle_safe_refactor(
@@ -98,56 +232,32 @@ pub async fn handle_safe_refactor(
             let basis = refactor_basis(ctx).await?;
             match ctx.refactor_service.rename_symbol(command, &basis) {
                 Ok(preview) => {
-                    // Generate the actual edits for the preview
-                    let edits = ctx
-                        .refactor_service
-                        .generate_rename_edits(&file_path_str, &input.target, &new_name)
-                        .unwrap_or_default();
-
-                    // Convert edits to ChangeEntry
-                    let changes: Vec<ChangeEntry> = edits
-                        .iter()
-                        .map(|edit| {
-                            let start_loc = edit.range.start();
-                            ChangeEntry {
-                                file: start_loc.file().to_string(),
-                                old_text: input.target.clone(),
-                                new_text: new_name.clone(),
-                                location: SourceLocation {
-                                    file: start_loc.file().to_string(),
-                                    line: start_loc.line(),
-                                    column: start_loc.column(),
-                                },
-                            }
-                        })
-                        .collect();
-
-                    Ok(SafeRefactorOutput {
-                        action: input.action,
-                        success: true,
-                        changes,
-                        validation_result: ValidationResult {
-                            is_valid: true,
-                            warnings: vec![format!(
-                                "Impact: {} symbols affected",
-                                preview.symbols_affected.len()
-                            )],
-                            errors: Vec::new(),
-                        },
-                        error_message: None,
-                    })
+                    // The edits are the preview: a generation error is a
+                    // failure, never an empty successful answer (CGH-232).
+                    let edits = ctx.refactor_service.generate_rename_edits(
+                        &file_path_str,
+                        &input.target,
+                        &new_name,
+                    );
+                    let source = match std::fs::read_to_string(&file_path) {
+                        Ok(source) => source,
+                        Err(e) => {
+                            return Ok(failed_output(
+                                input.action,
+                                format!("Failed to read {file_path_str}: {e}"),
+                            ));
+                        }
+                    };
+                    Ok(rename_output(
+                        input.action,
+                        &input.target,
+                        &new_name,
+                        &source,
+                        edits,
+                        preview.symbols_affected.len(),
+                    ))
                 }
-                Err(e) => Ok(SafeRefactorOutput {
-                    action: input.action,
-                    success: false,
-                    changes: Vec::new(),
-                    validation_result: ValidationResult {
-                        is_valid: false,
-                        warnings: Vec::new(),
-                        errors: vec![e.to_string()],
-                    },
-                    error_message: Some(e.to_string()),
-                }),
+                Err(e) => Ok(failed_output(input.action, e.to_string())),
             }
         }
         RefactorAction::Extract => {
@@ -176,37 +286,12 @@ pub async fn handle_safe_refactor(
                 &input.target,
                 &new_name,
             ) {
-                Ok(preview) => Ok(SafeRefactorOutput {
-                    action: input.action,
-                    success: true,
-                    changes: vec![ChangeEntry {
-                        file: file_path_str.clone(),
-                        old_text: format!("// {} block", new_name),
-                        new_text: format!("fn {}() {{ ... }}", new_name),
-                        location: SourceLocation {
-                            file: file_path_str.clone(),
-                            line: 0,
-                            column: 0,
-                        },
-                    }],
-                    validation_result: ValidationResult {
-                        is_valid: true,
-                        warnings: vec![preview.description],
-                        errors: Vec::new(),
-                    },
-                    error_message: None,
-                }),
-                Err(e) => Ok(SafeRefactorOutput {
-                    action: input.action,
-                    success: false,
-                    changes: Vec::new(),
-                    validation_result: ValidationResult {
-                        is_valid: false,
-                        warnings: Vec::new(),
-                        errors: vec![e.to_string()],
-                    },
-                    error_message: Some(e.to_string()),
-                }),
+                Ok(preview) => Ok(unsupported_output(
+                    input.action,
+                    "extract",
+                    preview.description,
+                )),
+                Err(e) => Ok(failed_output(input.action, e.to_string())),
             }
         }
         RefactorAction::Inline => {
@@ -219,37 +304,12 @@ pub async fn handle_safe_refactor(
                 .refactor_service
                 .inline_symbol(&file_path_str, &input.target)
             {
-                Ok(preview) => Ok(SafeRefactorOutput {
-                    action: input.action,
-                    success: true,
-                    changes: vec![ChangeEntry {
-                        file: file_path_str.clone(),
-                        old_text: input.target.clone(),
-                        new_text: "// inlined".to_string(),
-                        location: SourceLocation {
-                            file: file_path_str,
-                            line: 0,
-                            column: 0,
-                        },
-                    }],
-                    validation_result: ValidationResult {
-                        is_valid: true,
-                        warnings: vec![preview.description],
-                        errors: Vec::new(),
-                    },
-                    error_message: None,
-                }),
-                Err(e) => Ok(SafeRefactorOutput {
-                    action: input.action,
-                    success: false,
-                    changes: Vec::new(),
-                    validation_result: ValidationResult {
-                        is_valid: false,
-                        warnings: Vec::new(),
-                        errors: vec![e.to_string()],
-                    },
-                    error_message: Some(e.to_string()),
-                }),
+                Ok(preview) => Ok(unsupported_output(
+                    input.action,
+                    "inline",
+                    preview.description,
+                )),
+                Err(e) => Ok(failed_output(input.action, e.to_string())),
             }
         }
         RefactorAction::Move => {
@@ -268,37 +328,12 @@ pub async fn handle_safe_refactor(
             // Execute move via RefactorService
             let basis = refactor_basis(ctx).await?;
             match ctx.refactor_service.move_symbol(command, &basis) {
-                Ok(preview) => Ok(SafeRefactorOutput {
-                    action: input.action,
-                    success: true,
-                    changes: vec![ChangeEntry {
-                        file: source_path.clone(),
-                        old_text: input.target.clone(),
-                        new_text: format!("// moved to {}", target_path),
-                        location: SourceLocation {
-                            file: source_path.clone(),
-                            line: 0,
-                            column: 0,
-                        },
-                    }],
-                    validation_result: ValidationResult {
-                        is_valid: true,
-                        warnings: vec![preview.description],
-                        errors: Vec::new(),
-                    },
-                    error_message: None,
-                }),
-                Err(e) => Ok(SafeRefactorOutput {
-                    action: input.action,
-                    success: false,
-                    changes: Vec::new(),
-                    validation_result: ValidationResult {
-                        is_valid: false,
-                        warnings: Vec::new(),
-                        errors: vec![e.to_string()],
-                    },
-                    error_message: Some(e.to_string()),
-                }),
+                Ok(preview) => Ok(unsupported_output(
+                    input.action,
+                    "move",
+                    preview.description,
+                )),
+                Err(e) => Ok(failed_output(input.action, e.to_string())),
             }
         }
         RefactorAction::ChangeSignature => {
@@ -332,37 +367,12 @@ pub async fn handle_safe_refactor(
             // Execute change_signature via RefactorService
             let basis = refactor_basis(ctx).await?;
             match ctx.refactor_service.change_signature(command, &basis) {
-                Ok(preview) => Ok(SafeRefactorOutput {
-                    action: input.action,
-                    success: true,
-                    changes: vec![ChangeEntry {
-                        file: file_path_str.clone(),
-                        old_text: input.target.clone(),
-                        new_text: "// signature changed".to_string(),
-                        location: SourceLocation {
-                            file: file_path_str,
-                            line: 0,
-                            column: 0,
-                        },
-                    }],
-                    validation_result: ValidationResult {
-                        is_valid: true,
-                        warnings: vec![preview.description],
-                        errors: Vec::new(),
-                    },
-                    error_message: None,
-                }),
-                Err(e) => Ok(SafeRefactorOutput {
-                    action: input.action,
-                    success: false,
-                    changes: Vec::new(),
-                    validation_result: ValidationResult {
-                        is_valid: false,
-                        warnings: Vec::new(),
-                        errors: vec![e.to_string()],
-                    },
-                    error_message: Some(e.to_string()),
-                }),
+                Ok(preview) => Ok(unsupported_output(
+                    input.action,
+                    "change_signature",
+                    preview.description,
+                )),
+                Err(e) => Ok(failed_output(input.action, e.to_string())),
             }
         }
     }
@@ -425,6 +435,107 @@ pub async fn handle_validate_syntax(
 mod tests {
     use super::*;
 
+    /// CGH-232: an error from edit generation propagates as `Failed`,
+    /// never as an empty list wrapped in success (the old
+    /// `unwrap_or_default` shape).
+    #[test]
+    fn rename_generation_error_is_failed_not_empty_success() {
+        let injected = crate::application::error::AppError::AnalysisError(
+            "injected generation failure".to_string(),
+        );
+        let output = rename_output(
+            RefactorAction::Rename,
+            "foo",
+            "bar",
+            "fn foo() {}",
+            Err(injected),
+            1,
+        );
+        assert_eq!(output.status, SafeRefactorStatus::Failed);
+        assert!(!output.success);
+        assert!(!output.validation_result.is_valid);
+        assert!(output.changes.is_empty());
+        assert!(
+            output
+                .error_message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("injected generation failure")
+        );
+    }
+
+    /// CGH-232: no edits because the name does not change is an
+    /// acknowledged no-op, distinct from unsupported and failed; no
+    /// edits for a real rename is a failure.
+    #[test]
+    fn rename_without_edits_distinguishes_no_op_from_failure() {
+        let noop = rename_output(
+            RefactorAction::Rename,
+            "foo",
+            "foo",
+            "fn foo() {}",
+            Ok(vec![]),
+            1,
+        );
+        assert_eq!(noop.status, SafeRefactorStatus::NoOp);
+        assert!(noop.success && noop.validation_result.is_valid);
+        assert!(noop.changes.is_empty());
+
+        let failed = rename_output(
+            RefactorAction::Rename,
+            "foo",
+            "bar",
+            "fn foo() {}",
+            Ok(vec![]),
+            1,
+        );
+        assert_eq!(failed.status, SafeRefactorStatus::Failed);
+        assert!(!failed.success && !failed.validation_result.is_valid);
+    }
+
+    /// CGH-232: a payload written before `status` existed still
+    /// deserialises (as `Failed`, fail-closed), and new payloads keep
+    /// the old fields so a previous consumer reads the same verdict.
+    #[test]
+    fn safe_refactor_output_without_status_deserialises_as_failed() {
+        let old = r#"{"action":"rename","success":true,"changes":[],"validation_result":{"is_valid":true,"warnings":[],"errors":[]},"error_message":null}"#;
+        let decoded: SafeRefactorOutput = serde_json::from_str(old).unwrap();
+        assert_eq!(decoded.status, SafeRefactorStatus::Failed);
+        let encoded =
+            serde_json::to_string(&failed_output(RefactorAction::Rename, "x".to_string())).unwrap();
+        for field in [
+            "\"action\"",
+            "\"success\"",
+            "\"changes\"",
+            "\"validation_result\"",
+            "\"error_message\"",
+            "\"status\":\"failed\"",
+        ] {
+            assert!(encoded.contains(field), "missing {field} in {encoded}");
+        }
+    }
+
+    /// An action with no applicable edits must never masquerade as a valid
+    /// preview: no filler changes, no success, and an explicit reason.
+    fn assert_unsupported(output: &SafeRefactorOutput) {
+        assert_eq!(output.status, SafeRefactorStatus::Unsupported);
+        assert!(!output.success, "unsupported must not report success");
+        assert!(
+            !output.validation_result.is_valid,
+            "unsupported must not be valid"
+        );
+        assert!(
+            output.changes.is_empty(),
+            "unsupported must publish no changes: {:?}",
+            output.changes
+        );
+        let reason = output.error_message.clone().unwrap_or_default();
+        assert!(
+            reason.contains("Unsupported"),
+            "reason must say Unsupported, got: {reason}"
+        );
+    }
+
     // =========================================================================
     // handle_safe_refactor Tests - Rename Action
     // =========================================================================
@@ -452,10 +563,48 @@ mod tests {
         };
 
         let result = handle_safe_refactor(&ctx, input).await;
-        // Result should be Ok - either success with changes or failure due to symbol not found
-        assert!(result.is_ok());
-        let output = result.unwrap();
+        let output = result.expect("rename of an existing symbol must answer");
         assert_eq!(output.action, RefactorAction::Rename);
+        assert!(
+            output.success,
+            "rename preview must succeed: {:?}",
+            output.error_message
+        );
+        assert_eq!(output.status, SafeRefactorStatus::Preview);
+        assert!(output.validation_result.is_valid);
+        assert_eq!(
+            output.changes.len(),
+            2,
+            "declaration and call site: {:?}",
+            output.changes
+        );
+        // Every published change must name the bytes actually at its range.
+        let source = "fn foo() {}\nfn bar() { foo(); }";
+        let mut applied = source.to_string();
+        for change in output.changes.iter().rev() {
+            assert_eq!(change.old_text, "foo");
+            assert_eq!(change.new_text, "foo_renamed");
+            let line = applied
+                .lines()
+                .nth(change.location.line as usize - 1)
+                .expect("published line must exist");
+            let bytes_at_range = &line[change.location.column as usize - 1
+                ..change.location.column as usize - 1 + change.old_text.len()];
+            assert_eq!(
+                bytes_at_range, "foo",
+                "old_text must match the bytes at the published range"
+            );
+        }
+        for change in output.changes.iter().rev() {
+            let start = change.location.column as usize - 1;
+            let mut lines: Vec<String> = applied.lines().map(str::to_string).collect();
+            lines[change.location.line as usize - 1]
+                .replace_range(start..start + change.old_text.len(), &change.new_text);
+            applied = lines.join("\n");
+        }
+        assert_eq!(applied, "fn foo_renamed() {}\nfn bar() { foo_renamed(); }");
+        // A preview grants no write authority: the file on disk is untouched.
+        assert_eq!(std::fs::read_to_string(&rust_file).unwrap(), source);
     }
 
     #[tokio::test]
@@ -552,10 +701,9 @@ fn process() {
         };
 
         let result = handle_safe_refactor(&ctx, input).await;
-        // Result should be Ok - extraction may succeed or fail based on implementation
-        assert!(result.is_ok());
-        let output = result.unwrap();
+        let output = result.expect("extract must answer");
         assert_eq!(output.action, RefactorAction::Extract);
+        assert_unsupported(&output);
     }
 
     #[tokio::test]
@@ -645,9 +793,9 @@ fn main() {
         };
 
         let result = handle_safe_refactor(&ctx, input).await;
-        assert!(result.is_ok());
-        let output = result.unwrap();
+        let output = result.expect("inline must answer");
         assert_eq!(output.action, RefactorAction::Inline);
+        assert_unsupported(&output);
     }
 
     #[tokio::test]
@@ -714,9 +862,9 @@ fn process(x: i32, y: i32) -> i32 {
         };
 
         let result = handle_safe_refactor(&ctx, input).await;
-        assert!(result.is_ok());
-        let output = result.unwrap();
+        let output = result.expect("change_signature must answer");
         assert_eq!(output.action, RefactorAction::ChangeSignature);
+        assert_unsupported(&output);
     }
 
     #[tokio::test]
@@ -797,9 +945,9 @@ fn process(x: i32, y: i32) -> i32 {
         };
 
         let result = handle_safe_refactor(&ctx, input).await;
-        assert!(result.is_ok());
-        let output = result.unwrap();
+        let output = result.expect("move must answer");
         assert_eq!(output.action, RefactorAction::Move);
+        assert_unsupported(&output);
     }
 
     #[tokio::test]
