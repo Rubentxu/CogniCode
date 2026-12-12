@@ -290,8 +290,9 @@ fn state_item(item: &PackItem, policy: &str, focus: &str) -> DeltaItem {
 /// (homonyms, as two types' `run` methods do) and stay distinct
 /// declarations. The identity of a declaration is the stable id its item
 /// carries (`item.id`), never its name, so matching a held item against
-/// the head is by that id; the name only says which declarations could
-/// be the same one when no id matches.
+/// the head is by that id alone; the name only groups candidates, and
+/// no candidate is ever attributed to a held item by name, by
+/// elimination or by order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeadDeclaration {
     /// The declared name.
@@ -300,19 +301,52 @@ pub struct HeadDeclaration {
     pub item: PackItem,
 }
 
+/// What the head evidence says about the bytes of one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileDigestEvidence {
+    /// The head holds the file, with this digest.
+    Present(String),
+    /// The head snapshot does not hold the file: a known absence. Only
+    /// this variant proves the file is gone.
+    Absent,
+    /// The evidence could not read or deliver the file. An omission is
+    /// not an absence: it proves nothing either way and must never be
+    /// read as a deletion.
+    Unavailable,
+}
+
+/// What the head evidence says about the declarations of one file.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DeclarationsEvidence {
+    /// The declarations the head holds in the file, shown at the detail
+    /// asked for, in name order: a complete census of that file. Only a
+    /// known census can prove that a declaration is absent from it.
+    Known(Vec<HeadDeclaration>),
+    /// The evidence could not deliver the declarations of the file. A
+    /// partial or failed reading proves no absence, however few
+    /// declarations it managed to produce.
+    Unavailable,
+}
+
 /// What the head holds, asked only about the files that changed.
 ///
 /// The port is the border: the application decides, the adapter reads. It is
 /// asked for a file only when the bytes of that file changed, so the work
 /// is proportional to the change and not to the size of the project.
+///
+/// The port distinguishes a known absence from an omission: declaring a
+/// removal requires the former. An adapter that cannot read or deliver a
+/// file or its declarations answers [`FileDigestEvidence::Unavailable`] or
+/// [`DeclarationsEvidence::Unavailable`], and the delta keeps the
+/// uncertainty instead of reporting a deletion nobody proved.
 pub trait HeadEvidence {
-    /// The digest the head snapshot recorded for `path`, or `None` when the
-    /// head does not hold that file.
-    fn file_digest(&self, path: &str) -> Option<String>;
+    /// The digest the head snapshot recorded for `path`, or the known
+    /// absence or unavailability of that evidence.
+    fn file_digest(&self, path: &str) -> FileDigestEvidence;
 
-    /// The declarations the head holds in `path`, shown at `detail`, in name
-    /// order.
-    fn declarations(&self, path: &str, detail: Detail) -> Vec<HeadDeclaration>;
+    /// The census of the declarations the head holds in `path`, shown at
+    /// `detail`, in name order —or their unavailability.
+    fn declarations(&self, path: &str, detail: Detail) -> DeclarationsEvidence;
 }
 
 /// What happens to one item of the session.
@@ -538,20 +572,20 @@ fn decide(
     // stays an explicit pending recompute (no item), never an empty
     // result the state can advance on.
     if base.analyzer != head.analyzer {
-        return recomputed_from_head(item, base, DeltaReason::AnalyzerChanged, evidence);
+        return recomputed_from_head(item, DeltaReason::AnalyzerChanged, evidence);
     }
     if base.measure != head.measure {
-        return recomputed_from_head(item, base, DeltaReason::MeasureChanged, evidence);
+        return recomputed_from_head(item, DeltaReason::MeasureChanged, evidence);
     }
     if let Some(policy) = &item.policy
         && *policy != head.policy
     {
-        return recomputed_from_head(item, base, DeltaReason::PolicyChanged, evidence);
+        return recomputed_from_head(item, DeltaReason::PolicyChanged, evidence);
     }
     if let Some(focus) = &item.focus
         && *focus != head.focus
     {
-        return recomputed_from_head(item, base, DeltaReason::FocusChanged, evidence);
+        return recomputed_from_head(item, DeltaReason::FocusChanged, evidence);
     }
     // The place the item was read from: what the change says about it.
     let read = ScopedRead {
@@ -562,7 +596,7 @@ fn decide(
     let resolution = resolve_reads(Some(&scope), changed);
     match resolution.verdict {
         ReadVerdict::Invalidated => {
-            return recomputed_from_head(item, base, DeltaReason::SymbolChanged { read }, evidence);
+            return recomputed_from_head(item, DeltaReason::SymbolChanged { read }, evidence);
         }
         ReadVerdict::Revalidate => {
             let detail = resolution
@@ -571,24 +605,27 @@ fn decide(
                 .map(read_reason_code)
                 .collect::<Vec<_>>()
                 .join(", ");
-            return recomputed_from_head(
-                item,
-                base,
-                DeltaReason::UnknownEvidence { detail },
-                evidence,
-            );
+            return recomputed_from_head(item, DeltaReason::UnknownEvidence { detail }, evidence);
         }
         ReadVerdict::Valid => {}
     }
     // The bytes: the file must still be the one the snapshot recorded.
+    // Only a known absence proves the file is gone; an omission keeps
+    // the uncertainty and is never read as a deletion.
     match evidence.file_digest(&item.file) {
-        None => return dropped(item, DeltaReason::FileRemoved),
-        Some(digest) if digest == item.source_digest => return kept(item),
-        Some(_) => {}
+        FileDigestEvidence::Absent => return dropped(item, DeltaReason::FileRemoved),
+        FileDigestEvidence::Unavailable => return unavailable(item),
+        FileDigestEvidence::Present(digest) if digest == item.source_digest => return kept(item),
+        FileDigestEvidence::Present(_) => {}
     }
     // The file changed: what does the head hold of the declaration?
-    let declarations = evidence.declarations(&item.file, item.detail);
-    let declaration = match match_head(item, base, &declarations) {
+    // Only a known census can prove the declaration is absent from it;
+    // undeliverable declarations keep the uncertainty.
+    let declarations = match evidence.declarations(&item.file, item.detail) {
+        DeclarationsEvidence::Known(declarations) => declarations,
+        DeclarationsEvidence::Unavailable => return unavailable(item),
+    };
+    let declaration = match match_head(item, &declarations) {
         HeadMatch::Found(index) => &declarations[index],
         HeadMatch::Absent => return dropped(item, DeltaReason::Removed),
         HeadMatch::Ambiguous => return ambiguous(item),
@@ -618,29 +655,55 @@ fn decide(
 /// first declaration that shares its name. When the head holds no such
 /// declaration at all, the absence is definitive only if the file is gone
 /// or changed (`Drop`); with the recorded file intact it stays pending.
+/// Declarations the evidence cannot deliver keep the item pending under
+/// the reason that asked for the recompute: an omission is never read
+/// as a deletion.
 fn recomputed_from_head(
     item: &DeltaItem,
-    base: &ContextDelta,
     reason: DeltaReason,
     evidence: &dyn HeadEvidence,
 ) -> DeltaOutcome {
-    let declarations = evidence.declarations(&item.file, item.detail);
-    match match_head(item, base, &declarations) {
+    let declarations = match evidence.declarations(&item.file, item.detail) {
+        DeclarationsEvidence::Known(declarations) => declarations,
+        DeclarationsEvidence::Unavailable => return recomputed(item, reason, None),
+    };
+    match match_head(item, &declarations) {
         HeadMatch::Found(index) => recomputed(item, reason, Some(declarations[index].item.clone())),
         HeadMatch::Absent => match evidence.file_digest(&item.file) {
             // The file is gone: the absence is definitive, so the item is
             // dropped and the identity can advance instead of pending.
-            None => dropped(item, DeltaReason::FileRemoved),
+            FileDigestEvidence::Absent => dropped(item, DeltaReason::FileRemoved),
             // The file changed and no longer holds the symbol: also
             // definitive — dropped, never an endless empty recompute.
-            Some(digest) if digest != item.source_digest => dropped(item, DeltaReason::Removed),
+            FileDigestEvidence::Present(digest) if digest != item.source_digest => {
+                dropped(item, DeltaReason::Removed)
+            }
             // The file is still the recorded one but the evidence under
             // the new identity delivers no declaration: legitimate
             // pending, kept as an explicit recompute without an item.
-            Some(_) => recomputed(item, reason, None),
+            // An unavailable file digest is the same uncertainty: it
+            // proves neither presence nor absence, so it stays pending.
+            FileDigestEvidence::Present(_) | FileDigestEvidence::Unavailable => {
+                recomputed(item, reason, None)
+            }
         },
         HeadMatch::Ambiguous => ambiguous(item),
     }
+}
+
+/// An item whose head evidence could not be read or delivered.
+///
+/// The outcome is inconclusive and pending: recomputed with the
+/// unknown-evidence reason and no item, so the state does not advance
+/// and nothing is reported as removed on the strength of an omission.
+fn unavailable(item: &DeltaItem) -> DeltaOutcome {
+    recomputed(
+        item,
+        DeltaReason::UnknownEvidence {
+            detail: "head_evidence_unavailable".to_string(),
+        },
+        None,
+    )
 }
 
 /// An item whose identity in the head cannot be determined.
@@ -662,10 +725,9 @@ enum HeadMatch {
     /// The head holds no declaration of this name at all.
     Absent,
     /// The head holds declarations of this name, but none is determined
-    /// to be this item: more than one carries its identity, several share
-    /// its name and none carries its identity, or the name was held by
-    /// more than one item and no id matches, so a lone candidate by
-    /// elimination has no exclusive owner.
+    /// to be this item: more than one carries its identity, or none
+    /// carries it and the name alone cannot say which declaration —
+    /// if any — is this item.
     Ambiguous,
 }
 
@@ -673,21 +735,17 @@ enum HeadMatch {
 ///
 /// The stable identity is the id the item carries: a declaration whose
 /// item has the held id is this item, however many homonyms the file
-/// holds. Only when no declaration carries that id does the name
-/// speak, and then only by elimination and with exclusive ownership:
-/// a single declaration of that name is determined unequivocally only
-/// when this item is the sole held item of that name in that file.
-/// If another held item shares the name, the lone candidate may be
-/// that other item's survivor (and this item may be gone), so neither
-/// claimant may take it by elimination; several homonyms with none
-/// carrying the held id likewise admit no determination — picking the
-/// first would attribute one symbol's body, range and digest to
-/// another.
-fn match_head(
-    item: &DeltaItem,
-    base: &ContextDelta,
-    declarations: &[HeadDeclaration],
-) -> HeadMatch {
+/// holds. The name never determines identity on its own. The pack is a
+/// **partial selection**, not a census of the file: that the session
+/// holds a single item of a name does not prove the file held a single
+/// declaration of that name, because a homonym may exist in the file
+/// without ever having been retained. A lone namesake survivor is
+/// therefore indistinguishable, by name, from this item shifted to a
+/// new identity — treating it as this item would deliver another
+/// declaration's body, range and digest as this item's recomputation.
+/// With no id match and at least one namesake, the outcome is
+/// inconclusive; only a census with no namesake at all proves absence.
+fn match_head(item: &DeltaItem, declarations: &[HeadDeclaration]) -> HeadMatch {
     let mut by_id = declarations
         .iter()
         .enumerate()
@@ -698,24 +756,13 @@ fn match_head(
         (Some(_), Some(_)) | (None, Some(_)) => return HeadMatch::Ambiguous,
         (None, None) => {}
     }
-    // Elimination is legitimate only with exclusive ownership: this item
-    // must be the only held item of this name in this file. With a held
-    // namesake, a lone candidate could be the namesake's survivor.
-    let exclusive_owner = base
-        .items
+    if declarations
         .iter()
-        .filter(|held| held.file == item.file && held.name == item.name)
-        .count()
-        == 1;
-    let mut by_name = declarations
-        .iter()
-        .enumerate()
-        .filter(|(_, declaration)| declaration.name == item.name)
-        .map(|(index, _)| index);
-    match (by_name.next(), by_name.next()) {
-        (None, None) => HeadMatch::Absent,
-        (Some(index), None) if exclusive_owner => HeadMatch::Found(index),
-        (Some(_), None) | (Some(_), Some(_)) | (None, Some(_)) => HeadMatch::Ambiguous,
+        .any(|declaration| declaration.name == item.name)
+    {
+        HeadMatch::Ambiguous
+    } else {
+        HeadMatch::Absent
     }
 }
 
@@ -743,7 +790,11 @@ fn additions(
         if names.is_empty() {
             continue;
         }
-        for declaration in evidence.declarations(path, head.detail) {
+        let declarations = match evidence.declarations(path, head.detail) {
+            DeclarationsEvidence::Known(declarations) => declarations,
+            DeclarationsEvidence::Unavailable => Vec::new(),
+        };
+        for declaration in declarations {
             if !names.contains(&declaration.name.as_str()) {
                 continue;
             }

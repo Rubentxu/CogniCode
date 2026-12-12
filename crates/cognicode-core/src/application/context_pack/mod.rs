@@ -41,8 +41,9 @@ mod projection_tests;
 pub use adaptive::{Adaptive, AdaptiveReport};
 #[cfg(feature = "evidence-kernel")]
 pub use delta::{
-    ContextDelta, DeltaDecision, DeltaInputs, DeltaItem, DeltaOutcome, DeltaPlan, DeltaReason,
-    DeltaRefusal, HeadDeclaration, HeadEvidence, plan_delta, render_delta, signature_digest,
+    ContextDelta, DeclarationsEvidence, DeltaDecision, DeltaInputs, DeltaItem, DeltaOutcome,
+    DeltaPlan, DeltaReason, DeltaRefusal, FileDigestEvidence, HeadDeclaration, HeadEvidence,
+    plan_delta, render_delta, signature_digest,
 };
 pub use detail::{Representation, Segment};
 pub use expansion::{
