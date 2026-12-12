@@ -761,3 +761,95 @@ fn an_ambiguous_identity_is_inconclusive_never_the_first_declaration() {
     // No declaration of another identity is attributed to the held item.
     assert!(outcome.item.is_none());
 }
+
+#[test]
+fn deleting_one_homonym_never_attributes_the_shifted_survivor_to_both() {
+    // Held: `A::run` (run:1) and `B::run` (run:10). Head: `A::run` is
+    // deleted and `B::run` shifts to run:3, so its stable id changes and
+    // it is the only `run` declaration left. By name alone B looks like
+    // the match for both held items; with no exclusive owner among the
+    // held homonyms, neither may claim it by elimination.
+    let base = ContextDelta::from_items(&inputs("s1", &["run"]), &homonym_base());
+    let head_inputs = DeltaInputs {
+        snapshot: digest("snapshot-2"),
+        ..inputs("s1", &["run"])
+    };
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![Head::declaration(homonym(
+            "src/a.rs:run:3",
+            3,
+            5,
+            "b run body",
+            "a-2",
+        ))],
+    );
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("delta over one deleted and one shifted homonym");
+
+    for id in ["src/a.rs:run:1", "src/a.rs:run:10"] {
+        let outcome = outcome_by_id(&plan, id);
+        assert_eq!(outcome.decision, DeltaDecision::Recompute, "{id}");
+        assert_eq!(
+            outcome.reason,
+            DeltaReason::UnknownEvidence {
+                detail: "ambiguous_identity".to_string()
+            },
+            "{id}"
+        );
+        assert!(outcome.item.is_none(), "{id} claims no declaration");
+    }
+    // The survivor is attributed to nobody in silence: no outcome carries
+    // its item, so A's disappearance is inconclusive, never a silent reuse
+    // of B's body under A's identity (or the reverse).
+    assert!(!plan.outcomes.iter().any(|outcome| {
+        outcome
+            .item
+            .as_ref()
+            .is_some_and(|item| item.id == "src/a.rs:run:3")
+    }));
+    // No duplicated ids in the next state. The held old ids stay because a
+    // recompute without an item delivers no content (pending state,
+    // CGH-243); that ghost retention is the declared residual.
+    let next = base.next(&head_inputs, &plan);
+    let ids: Vec<&str> = next.items.iter().map(|held| held.id.as_str()).collect();
+    let unique: std::collections::BTreeSet<&&str> = ids.iter().collect();
+    assert_eq!(unique.len(), ids.len(), "next() ids: {ids:?}");
+    assert_eq!(ids, vec!["src/a.rs:run:1", "src/a.rs:run:10"]);
+}
+
+#[test]
+fn a_duplicated_id_in_the_head_is_ambiguous_never_the_first_match() {
+    let base_items = vec![homonym("src/a.rs:run:1", 1, 3, "a run body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["run"]), &base_items);
+    // The head carries the held id twice: even an exact id match does not
+    // determine which declaration the session held.
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![
+            Head::declaration(homonym("src/a.rs:run:1", 1, 3, "a run body", "a-2")),
+            Head::declaration(homonym("src/a.rs:run:1", 5, 7, "other run body", "a-2")),
+        ],
+    );
+
+    let plan = plan_delta(
+        &base,
+        &inputs("s1", &["run"]),
+        &ChangedFacts::default(),
+        &head,
+    )
+    .expect("delta over a duplicated id in the head");
+
+    let outcome = outcome_by_id(&plan, "src/a.rs:run:1");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert_eq!(
+        outcome.reason,
+        DeltaReason::UnknownEvidence {
+            detail: "ambiguous_identity".to_string()
+        }
+    );
+    assert!(outcome.item.is_none());
+}

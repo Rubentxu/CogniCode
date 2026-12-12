@@ -540,7 +540,7 @@ fn decide(
     let resolution = resolve_reads(Some(&scope), changed);
     match resolution.verdict {
         ReadVerdict::Invalidated => {
-            return recomputed_from_head(item, DeltaReason::SymbolChanged { read }, evidence);
+            return recomputed_from_head(item, base, DeltaReason::SymbolChanged { read }, evidence);
         }
         ReadVerdict::Revalidate => {
             let detail = resolution
@@ -549,7 +549,12 @@ fn decide(
                 .map(read_reason_code)
                 .collect::<Vec<_>>()
                 .join(", ");
-            return recomputed_from_head(item, DeltaReason::UnknownEvidence { detail }, evidence);
+            return recomputed_from_head(
+                item,
+                base,
+                DeltaReason::UnknownEvidence { detail },
+                evidence,
+            );
         }
         ReadVerdict::Valid => {}
     }
@@ -561,7 +566,7 @@ fn decide(
     }
     // The file changed: what does the head hold of the declaration?
     let declarations = evidence.declarations(&item.file, item.detail);
-    let declaration = match match_head(item, &declarations) {
+    let declaration = match match_head(item, base, &declarations) {
         HeadMatch::Found(index) => &declarations[index],
         HeadMatch::Absent => return dropped(item, DeltaReason::Removed),
         HeadMatch::Ambiguous => return ambiguous(item),
@@ -591,11 +596,12 @@ fn decide(
 /// first declaration that shares its name.
 fn recomputed_from_head(
     item: &DeltaItem,
+    base: &ContextDelta,
     reason: DeltaReason,
     evidence: &dyn HeadEvidence,
 ) -> DeltaOutcome {
     let declarations = evidence.declarations(&item.file, item.detail);
-    match match_head(item, &declarations) {
+    match match_head(item, base, &declarations) {
         HeadMatch::Found(index) => recomputed(item, reason, Some(declarations[index].item.clone())),
         HeadMatch::Absent => recomputed(item, reason, None),
         HeadMatch::Ambiguous => ambiguous(item),
@@ -621,8 +627,10 @@ enum HeadMatch {
     /// The head holds no declaration of this name at all.
     Absent,
     /// The head holds declarations of this name, but none is determined
-    /// to be this item: more than one carries its identity, or several
-    /// share its name and none carries its identity.
+    /// to be this item: more than one carries its identity, several share
+    /// its name and none carries its identity, or the name was held by
+    /// more than one item and no id matches, so a lone candidate by
+    /// elimination has no exclusive owner.
     Ambiguous,
 }
 
@@ -631,11 +639,20 @@ enum HeadMatch {
 /// The stable identity is the id the item carries: a declaration whose
 /// item has the held id is this item, however many homonyms the file
 /// holds. Only when no declaration carries that id does the name
-/// speak, and then only by elimination: a single declaration of that
-/// name is determined unequivocally, while several homonyms with none
-/// carrying the held id admit no determination — picking the first
-/// would attribute one symbol's body, range and digest to another.
-fn match_head(item: &DeltaItem, declarations: &[HeadDeclaration]) -> HeadMatch {
+/// speak, and then only by elimination and with exclusive ownership:
+/// a single declaration of that name is determined unequivocally only
+/// when this item is the sole held item of that name in that file.
+/// If another held item shares the name, the lone candidate may be
+/// that other item's survivor (and this item may be gone), so neither
+/// claimant may take it by elimination; several homonyms with none
+/// carrying the held id likewise admit no determination — picking the
+/// first would attribute one symbol's body, range and digest to
+/// another.
+fn match_head(
+    item: &DeltaItem,
+    base: &ContextDelta,
+    declarations: &[HeadDeclaration],
+) -> HeadMatch {
     let mut by_id = declarations
         .iter()
         .enumerate()
@@ -646,6 +663,15 @@ fn match_head(item: &DeltaItem, declarations: &[HeadDeclaration]) -> HeadMatch {
         (Some(_), Some(_)) | (None, Some(_)) => return HeadMatch::Ambiguous,
         (None, None) => {}
     }
+    // Elimination is legitimate only with exclusive ownership: this item
+    // must be the only held item of this name in this file. With a held
+    // namesake, a lone candidate could be the namesake's survivor.
+    let exclusive_owner = base
+        .items
+        .iter()
+        .filter(|held| held.file == item.file && held.name == item.name)
+        .count()
+        == 1;
     let mut by_name = declarations
         .iter()
         .enumerate()
@@ -653,8 +679,8 @@ fn match_head(item: &DeltaItem, declarations: &[HeadDeclaration]) -> HeadMatch {
         .map(|(index, _)| index);
     match (by_name.next(), by_name.next()) {
         (None, None) => HeadMatch::Absent,
-        (Some(index), None) => HeadMatch::Found(index),
-        (Some(_), Some(_)) | (None, Some(_)) => HeadMatch::Ambiguous,
+        (Some(index), None) if exclusive_owner => HeadMatch::Found(index),
+        (Some(_), None) | (Some(_), Some(_)) | (None, Some(_)) => HeadMatch::Ambiguous,
     }
 }
 
