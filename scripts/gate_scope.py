@@ -188,6 +188,7 @@ GLOBAL_PATHS = frozenset(
         "rust-toolchain",
         "rust-toolchain.toml",
         "clippy.toml",
+        ".clippy.toml",
         # The cargo build configuration. `.cargo/mutants.toml` is NOT here:
         # it configures the mutation step, not a build, and the calendar
         # skip already compares it byte for byte with its anchor.
@@ -195,6 +196,53 @@ GLOBAL_PATHS = frozenset(
         ".cargo/config",
     }
 )
+
+# Build/gate machinery no package owns (CGH-236 round 2): the directories
+# that hold the gate, the test runner and the CI configuration, the
+# workspace test fixtures, and the configuration FILES at the repository
+# root. None of them is reachable through the package graph, so a change
+# there mixed with a concrete crate used to be discarded and only the
+# `not touched` branch saved it. By class, not by enumeration: any
+# non-document path under those prefixes, and any root configuration
+# file (a task runner such as `justfile`, the `.tool-versions` pin, or a
+# `*.toml`/`*.json`/`*.yaml`/`*.yml`/`*.lock`/`*.sh` at the root such as
+# `deny.toml`), is of wide or unknown impact.
+#
+# Two deliberate exclusions:
+#   * Documentation (`.md`) keeps the established semantics: markdown
+#     decides no build or gate verdict, so a document mixed with a crate
+#     keeps the minimal closure. Inside the package container it is the
+#     container rule below that answers, unchanged.
+#   * `.cargo/mutants.toml`: it configures the mutation step, not a
+#     build, and the calendar skip already compares it byte for byte
+#     with its anchor, so widening the radius for it would cancel a skip
+#     the anchor has already proven. Every other `.cargo/` file is
+#     build configuration and is wide.
+MACHINERY_PREFIXES = (
+    "scripts/",
+    ".cargo/",
+    ".config/",
+    ".github/",
+    "tests/",
+)
+MACHINERY_ROOT_NAMES = frozenset(
+    {"justfile", ".justfile", "makefile", "dockerfile", ".tool-versions"}
+)
+MACHINERY_ROOT_SUFFIXES = (".toml", ".json", ".yaml", ".yml", ".lock", ".sh")
+MACHINERY_EXCLUDED = frozenset({".cargo/mutants.toml"})
+
+
+def _is_gate_machinery(path: str) -> bool:
+    """Whether an unowned path belongs to a build/gate machinery class."""
+    if path in MACHINERY_EXCLUDED or path.lower().endswith(".md"):
+        return False
+    if path.startswith(MACHINERY_PREFIXES):
+        return True
+    if "/" not in path:
+        return path.lower() in MACHINERY_ROOT_NAMES or path.endswith(
+            MACHINERY_ROOT_SUFFIXES
+        )
+    return False
 
 
 def _bounded(args: list[str], cwd: Path) -> "subprocess.CompletedProcess[str]":
@@ -309,14 +357,18 @@ def _wide_impact(path: str, package_roots: list[str]) -> bool:
     """Whether a path no package owns can still reach the whole workspace.
 
     True for the workspace-level configuration (`GLOBAL_PATHS`, mainly
-    `.cargo/config.toml`), and for a path inside the directory that holds the
-    packages (for example `crates/`) but owned by none of them: its
-    impact cannot be proven narrow, so the answer is the conservative
-    fallback. A path outside that container keeps the established
-    semantics: it narrows nothing by itself, and a batch that touches no
-    package at all is answered with the whole workspace upstream.
+    `.cargo/config.toml`), for a path inside the directory that holds the
+    packages (for example `crates/`) but owned by none of them, and for
+    build/gate machinery no package owns (`_is_gate_machinery`:
+    `scripts/`, `.cargo/`, `.config/`, `.github/`, `tests/` and the root
+    configuration files): its impact cannot be proven narrow, so the
+    answer is the conservative fallback (CGH-236 round 2). A path
+    outside all of those -- documentation (`.md`) above all -- keeps the
+    established semantics: it narrows nothing by itself, and a batch
+    that touches no package at all is answered with the whole workspace
+    upstream.
     """
-    if path in GLOBAL_PATHS:
+    if path in GLOBAL_PATHS or _is_gate_machinery(path):
         return True
     parts = path.split("/")
     if len(parts) < 2:

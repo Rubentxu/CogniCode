@@ -451,6 +451,75 @@ def test_an_unknown_path_in_the_package_container_falls_back_to_everything() -> 
         )
 
 
+def test_gate_machinery_combined_with_a_crate_keeps_every_package() -> None:
+    """CGH-236 ronda 2: build/gate machinery paths live outside every
+    package and outside `GLOBAL_PATHS` (`scripts/ci/target-dir.sh`,
+    `scripts/gate_scope.py`, `justfile`, `.config/nextest.toml`, a root
+    `*.toml` such as `deny.toml`, `.tool-versions`, `.clippy.toml`).
+    Mixed with a change in `alpha` they must activate the conservative
+    fallback too: whole workspace, affordable mutants whole and `full`
+    mode, never the narrowed `alpha beta` closure."""
+    cases = (
+        "scripts/ci/target-dir.sh",
+        "scripts/gate_scope.py",
+        "scripts/test-gate.sh",
+        "justfile",
+        ".clippy.toml",
+        "deny.toml",
+        ".config/nextest.toml",
+        ".tool-versions",
+    )
+    for rel in cases:
+        with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+            root = Path(tmp)
+            base, _ = _fixture(root)
+            _git(root, "reset", "-q", "--hard", base)
+            _write(root / "alpha" / "src" / "lib.rs", "pub fn value() -> u32 {\n    2\n}\n")
+            _write(root / rel, "cambio de maquinaria\n")
+            _commit(root, "chore: leaf plus machinery")
+            answer, rc = _radius(root, "--base", base, "--affordable", "alpha,gamma")
+            check(rc == 0, f"[{rel}] el selector no pudo decidir: {answer.get('reason')}")
+            check(
+                answer.get("test-scope") == "alpha beta gamma",
+                f"[{rel}] la maquinaria mezclada con `alpha` descarto a "
+                f"`gamma`: {answer.get('test-scope')!r}",
+            )
+            check(
+                answer.get("test-scope-full") == "true",
+                f"[{rel}] la maquinaria no se declaro de radio completo",
+            )
+            check(
+                answer.get("mutant-scope") == "alpha gamma",
+                f"[{rel}] la maquinaria no amplio los mutantes asequibles: "
+                f"{answer.get('mutant-scope')!r}",
+            )
+            check(
+                answer.get("mutant-mode") == "full",
+                f"[{rel}] la maquinaria no forzo el modo completo: "
+                f"{answer.get('mutant-mode')!r}",
+            )
+
+
+def test_a_document_combined_with_a_crate_keeps_the_minimal_closure() -> None:
+    """CGH-236 ronda 2: documentation outside the package container keeps
+    the established semantics. A `.md` path mixed with `alpha` does not
+    widen the radius: markdown decides no build or gate verdict."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        base, _ = _fixture(root)
+        _git(root, "reset", "-q", "--hard", base)
+        _write(root / "alpha" / "src" / "lib.rs", "pub fn value() -> u32 {\n    2\n}\n")
+        _write(root / "docs" / "guide.md", "# guia\n")
+        _commit(root, "chore: leaf plus a document")
+        answer, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {answer.get('reason')}")
+        check(
+            answer.get("test-scope") == "alpha beta",
+            "un documento mezclado con `alpha` infló el radio: "
+            f"{answer.get('test-scope')!r}",
+        )
+
+
 def test_an_undetermined_radius_is_the_whole_gate() -> None:
     """A base that cannot be resolved is not an empty radius: it is every
     package. An empty radius would mean "nothing to check", and a gate that
