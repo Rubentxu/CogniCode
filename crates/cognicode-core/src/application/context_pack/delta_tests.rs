@@ -574,3 +574,282 @@ fn delta_text_separates_the_cacheable_prefix_from_the_volatile_delta() {
     // The order is deterministic: the same plan renders the same text.
     assert_eq!(text, render_delta(&plan));
 }
+
+/// One homonym: a `run` of its own, at its own lines, with its own body.
+fn homonym(id: &str, start: u32, end: u32, body: &str, source: &str) -> PackItem {
+    let mut item = item(id, "run", "src/a.rs", body, source);
+    item.range = ItemRange {
+        start_line: start,
+        end_line: end,
+    };
+    item
+}
+
+/// The two homonyms of the reproduction: `A::run` and `B::run` in one file.
+fn homonym_base() -> Vec<PackItem> {
+    vec![
+        homonym("src/a.rs:run:1", 1, 3, "a run body", "a-1"),
+        homonym("src/a.rs:run:10", 10, 12, "b run body", "a-1"),
+    ]
+}
+
+/// The outcome of the held item whose stable identity is `id`.
+fn outcome_by_id<'a>(plan: &'a DeltaPlan, id: &str) -> &'a DeltaOutcome {
+    plan.outcomes
+        .iter()
+        .find(|outcome| outcome.id == id)
+        .unwrap_or_else(|| panic!("the plan decides the held item {id}"))
+}
+
+#[test]
+fn homonyms_change_only_one_keeps_both_identities() {
+    let base_items = homonym_base();
+    let base = ContextDelta::from_items(&inputs("s1", &["run"]), &base_items);
+    let head_inputs = DeltaInputs {
+        snapshot: digest("snapshot-2"),
+        ..inputs("s1", &["run"])
+    };
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![
+            Head::declaration(homonym("src/a.rs:run:1", 1, 3, "a run body", "a-2")),
+            Head::declaration(homonym(
+                "src/a.rs:run:10",
+                10,
+                14,
+                "b run body changed",
+                "a-2",
+            )),
+        ],
+    );
+
+    let plan =
+        plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head).expect("homonym delta");
+
+    // The homonym that did not change is kept whole, under its own id.
+    let kept = outcome_by_id(&plan, "src/a.rs:run:1");
+    assert_eq!(kept.decision, DeltaDecision::Reuse);
+    assert!(kept.item.is_none());
+    // The homonym that changed is recomputed with its own body, its own
+    // range and its own digests: never with the first `run` of the file.
+    let changed = outcome_by_id(&plan, "src/a.rs:run:10");
+    assert_eq!(changed.decision, DeltaDecision::Recompute);
+    assert_eq!(changed.reason, DeltaReason::BodyChanged);
+    let sent = changed.item.as_ref().expect("the changed homonym is sent");
+    assert_eq!(sent.id, "src/a.rs:run:10");
+    assert_eq!(sent.range.start_line, 10);
+    assert_eq!(sent.range.end_line, 14);
+    assert_ne!(
+        body_digest(sent),
+        body_digest(&base_items[0]),
+        "not the other homonym"
+    );
+    // The next state holds both identities, distinct.
+    let next = base.next(&head_inputs, &plan);
+    let ids: Vec<&str> = next.items.iter().map(|held| held.id.as_str()).collect();
+    assert_eq!(ids, vec!["src/a.rs:run:1", "src/a.rs:run:10"]);
+    let held_b = &next.items[1];
+    assert_eq!(held_b.range.end_line, 14);
+    assert_eq!(held_b.body_digest, body_digest(sent));
+    assert_eq!(held_b.source_digest, sent.source_digest);
+}
+
+#[test]
+fn homonyms_invalidated_by_name_do_not_collapse_to_the_first() {
+    let base_items = homonym_base();
+    let base = ContextDelta::from_items(&inputs("s1", &["run"]), &base_items);
+    let head_inputs = DeltaInputs {
+        snapshot: digest("snapshot-2"),
+        ..inputs("s1", &["run"])
+    };
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![
+            Head::declaration(homonym("src/a.rs:run:1", 1, 3, "a run body", "a-2")),
+            Head::declaration(homonym(
+                "src/a.rs:run:10",
+                10,
+                12,
+                "b run body changed",
+                "a-2",
+            )),
+        ],
+    );
+
+    // The change facts name only `run`: both reads are invalidated, and
+    // each must be recomputed from its own declaration, not the first.
+    let plan = plan_delta(&base, &head_inputs, &changed("src/a.rs", "run"), &head)
+        .expect("homonym delta over an invalidating change");
+
+    let a = outcome_by_id(&plan, "src/a.rs:run:1");
+    let b = outcome_by_id(&plan, "src/a.rs:run:10");
+    assert_eq!(a.decision, DeltaDecision::Recompute);
+    assert_eq!(b.decision, DeltaDecision::Recompute);
+    assert_eq!(a.item.as_ref().unwrap().id, "src/a.rs:run:1");
+    assert_eq!(b.item.as_ref().unwrap().id, "src/a.rs:run:10");
+    let next = base.next(&head_inputs, &plan);
+    let ids: Vec<&str> = next.items.iter().map(|held| held.id.as_str()).collect();
+    assert_eq!(ids, vec!["src/a.rs:run:1", "src/a.rs:run:10"]);
+}
+
+#[test]
+fn a_third_homonym_is_a_distinct_addition() {
+    let base_items = homonym_base();
+    let base = ContextDelta::from_items(&inputs("s1", &["run"]), &base_items);
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![
+            Head::declaration(homonym("src/a.rs:run:1", 1, 3, "a run body", "a-2")),
+            Head::declaration(homonym("src/a.rs:run:10", 10, 12, "b run body", "a-2")),
+            Head::declaration(homonym("src/a.rs:run:20", 20, 22, "c run body", "a-2")),
+        ],
+    );
+
+    let plan = plan_delta(
+        &base,
+        &inputs("s1", &["run"]),
+        &changed("src/a.rs", "run"),
+        &head,
+    )
+    .expect("delta with a third homonym");
+
+    // Dedup is by stable id, not file+name: `run` being held does not hide
+    // a new homonym, and no held homonym is added twice.
+    let added: Vec<&DeltaOutcome> = plan
+        .outcomes
+        .iter()
+        .filter(|outcome| outcome.decision == DeltaDecision::Add)
+        .collect();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].id, "src/a.rs:run:20");
+    assert_eq!(added[0].item.as_ref().unwrap().id, "src/a.rs:run:20");
+    assert_eq!(added[0].item.as_ref().unwrap().range.start_line, 20);
+}
+
+#[test]
+fn an_ambiguous_identity_is_inconclusive_never_the_first_declaration() {
+    let base_items = vec![homonym("src/a.rs:run:10", 10, 12, "b run body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["run"]), &base_items);
+    // The head holds two `run` declarations and neither carries the held
+    // identity: the provider cannot say which one the session held.
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![
+            Head::declaration(homonym("src/a.rs:run:1", 1, 3, "a run body", "a-2")),
+            Head::declaration(homonym("src/a.rs:run:3", 3, 5, "other run body", "a-2")),
+        ],
+    );
+
+    let plan = plan_delta(
+        &base,
+        &inputs("s1", &["run"]),
+        &ChangedFacts::default(),
+        &head,
+    )
+    .expect("delta over ambiguous identity");
+
+    let outcome = outcome_by_id(&plan, "src/a.rs:run:10");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert!(matches!(
+        outcome.reason,
+        DeltaReason::UnknownEvidence { .. }
+    ));
+    // No declaration of another identity is attributed to the held item.
+    assert!(outcome.item.is_none());
+}
+
+#[test]
+fn deleting_one_homonym_never_attributes_the_shifted_survivor_to_both() {
+    // Held: `A::run` (run:1) and `B::run` (run:10). Head: `A::run` is
+    // deleted and `B::run` shifts to run:3, so its stable id changes and
+    // it is the only `run` declaration left. By name alone B looks like
+    // the match for both held items; with no exclusive owner among the
+    // held homonyms, neither may claim it by elimination.
+    let base = ContextDelta::from_items(&inputs("s1", &["run"]), &homonym_base());
+    let head_inputs = DeltaInputs {
+        snapshot: digest("snapshot-2"),
+        ..inputs("s1", &["run"])
+    };
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![Head::declaration(homonym(
+            "src/a.rs:run:3",
+            3,
+            5,
+            "b run body",
+            "a-2",
+        ))],
+    );
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("delta over one deleted and one shifted homonym");
+
+    for id in ["src/a.rs:run:1", "src/a.rs:run:10"] {
+        let outcome = outcome_by_id(&plan, id);
+        assert_eq!(outcome.decision, DeltaDecision::Recompute, "{id}");
+        assert_eq!(
+            outcome.reason,
+            DeltaReason::UnknownEvidence {
+                detail: "ambiguous_identity".to_string()
+            },
+            "{id}"
+        );
+        assert!(outcome.item.is_none(), "{id} claims no declaration");
+    }
+    // The survivor is attributed to nobody in silence: no outcome carries
+    // its item, so A's disappearance is inconclusive, never a silent reuse
+    // of B's body under A's identity (or the reverse).
+    assert!(!plan.outcomes.iter().any(|outcome| {
+        outcome
+            .item
+            .as_ref()
+            .is_some_and(|item| item.id == "src/a.rs:run:3")
+    }));
+    // No duplicated ids in the next state. The held old ids stay because a
+    // recompute without an item delivers no content (pending state,
+    // CGH-243); that ghost retention is the declared residual.
+    let next = base.next(&head_inputs, &plan);
+    let ids: Vec<&str> = next.items.iter().map(|held| held.id.as_str()).collect();
+    let unique: std::collections::BTreeSet<&&str> = ids.iter().collect();
+    assert_eq!(unique.len(), ids.len(), "next() ids: {ids:?}");
+    assert_eq!(ids, vec!["src/a.rs:run:1", "src/a.rs:run:10"]);
+}
+
+#[test]
+fn a_duplicated_id_in_the_head_is_ambiguous_never_the_first_match() {
+    let base_items = vec![homonym("src/a.rs:run:1", 1, 3, "a run body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["run"]), &base_items);
+    // The head carries the held id twice: even an exact id match does not
+    // determine which declaration the session held.
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![
+            Head::declaration(homonym("src/a.rs:run:1", 1, 3, "a run body", "a-2")),
+            Head::declaration(homonym("src/a.rs:run:1", 5, 7, "other run body", "a-2")),
+        ],
+    );
+
+    let plan = plan_delta(
+        &base,
+        &inputs("s1", &["run"]),
+        &ChangedFacts::default(),
+        &head,
+    )
+    .expect("delta over a duplicated id in the head");
+
+    let outcome = outcome_by_id(&plan, "src/a.rs:run:1");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert_eq!(
+        outcome.reason,
+        DeltaReason::UnknownEvidence {
+            detail: "ambiguous_identity".to_string()
+        }
+    );
+    assert!(outcome.item.is_none());
+}

@@ -268,6 +268,13 @@ fn state_item(item: &PackItem, policy: &str, focus: &str) -> DeltaItem {
 }
 
 /// A declaration the head holds, with the item it would deliver.
+///
+/// The name may repeat within a file: two declarations can share a name
+/// (homonyms, as two types' `run` methods do) and stay distinct
+/// declarations. The identity of a declaration is the stable id its item
+/// carries (`item.id`), never its name, so matching a held item against
+/// the head is by that id; the name only says which declarations could
+/// be the same one when no id matches.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeadDeclaration {
     /// The declared name.
@@ -486,7 +493,11 @@ pub fn plan_delta(
         .iter()
         .map(|item| decide(item, base, head, changed, evidence))
         .collect();
-    outcomes.extend(additions(base, head, changed, evidence));
+    let consumed: std::collections::BTreeSet<String> = outcomes
+        .iter()
+        .filter_map(|outcome| outcome.item.as_ref().map(|item| item.id.clone()))
+        .collect();
+    outcomes.extend(additions(base, head, changed, evidence, &consumed));
     Ok(DeltaPlan {
         session: base.session.clone(),
         base_snapshot: base.snapshot.clone(),
@@ -529,11 +540,7 @@ fn decide(
     let resolution = resolve_reads(Some(&scope), changed);
     match resolution.verdict {
         ReadVerdict::Invalidated => {
-            return recomputed(
-                item,
-                DeltaReason::SymbolChanged { read },
-                head_item(item, evidence),
-            );
+            return recomputed_from_head(item, base, DeltaReason::SymbolChanged { read }, evidence);
         }
         ReadVerdict::Revalidate => {
             let detail = resolution
@@ -542,10 +549,11 @@ fn decide(
                 .map(read_reason_code)
                 .collect::<Vec<_>>()
                 .join(", ");
-            return recomputed(
+            return recomputed_from_head(
                 item,
+                base,
                 DeltaReason::UnknownEvidence { detail },
-                head_item(item, evidence),
+                evidence,
             );
         }
         ReadVerdict::Valid => {}
@@ -557,56 +565,159 @@ fn decide(
         Some(_) => {}
     }
     // The file changed: what does the head hold of the declaration?
-    let Some(declaration) = evidence
-        .declarations(&item.file, item.detail)
-        .into_iter()
-        .find(|declaration| declaration.name == item.name)
-    else {
-        return dropped(item, DeltaReason::Removed);
+    let declarations = evidence.declarations(&item.file, item.detail);
+    let declaration = match match_head(item, base, &declarations) {
+        HeadMatch::Found(index) => &declarations[index],
+        HeadMatch::Absent => return dropped(item, DeltaReason::Removed),
+        HeadMatch::Ambiguous => return ambiguous(item),
     };
     if body_digest(&declaration.item) != item.body_digest {
-        return recomputed(item, DeltaReason::BodyChanged, Some(declaration.item));
+        return recomputed(
+            item,
+            DeltaReason::BodyChanged,
+            Some(declaration.item.clone()),
+        );
     }
     if declaration.item.range != item.range {
-        return recomputed(item, DeltaReason::RangeChanged, Some(declaration.item));
+        return recomputed(
+            item,
+            DeltaReason::RangeChanged,
+            Some(declaration.item.clone()),
+        );
     }
     kept(item)
 }
 
-/// The item the head holds for the declaration the session holds, when the
-/// head still holds it.
-fn head_item(item: &DeltaItem, evidence: &dyn HeadEvidence) -> Option<PackItem> {
-    evidence
-        .declarations(&item.file, item.detail)
-        .into_iter()
-        .find(|declaration| declaration.name == item.name)
-        .map(|declaration| merge(item, declaration.item))
+/// Recompute an item from the head declaration that shares its identity.
+///
+/// When the evidence cannot determine that identity unequivocally the
+/// outcome is explicitly inconclusive: the item is recomputed with the
+/// unknown-evidence reason and with no item, never with the body of the
+/// first declaration that shares its name.
+fn recomputed_from_head(
+    item: &DeltaItem,
+    base: &ContextDelta,
+    reason: DeltaReason,
+    evidence: &dyn HeadEvidence,
+) -> DeltaOutcome {
+    let declarations = evidence.declarations(&item.file, item.detail);
+    match match_head(item, base, &declarations) {
+        HeadMatch::Found(index) => recomputed(item, reason, Some(declarations[index].item.clone())),
+        HeadMatch::Absent => recomputed(item, reason, None),
+        HeadMatch::Ambiguous => ambiguous(item),
+    }
+}
+
+/// An item whose identity in the head cannot be determined.
+fn ambiguous(item: &DeltaItem) -> DeltaOutcome {
+    recomputed(
+        item,
+        DeltaReason::UnknownEvidence {
+            detail: "ambiguous_identity".to_string(),
+        },
+        None,
+    )
+}
+
+/// How a held item matches one declaration of the head, by stable id.
+enum HeadMatch {
+    /// Index, in the declarations slice, of the one declaration the
+    /// evidence determines is this item.
+    Found(usize),
+    /// The head holds no declaration of this name at all.
+    Absent,
+    /// The head holds declarations of this name, but none is determined
+    /// to be this item: more than one carries its identity, several share
+    /// its name and none carries its identity, or the name was held by
+    /// more than one item and no id matches, so a lone candidate by
+    /// elimination has no exclusive owner.
+    Ambiguous,
+}
+
+/// Match a held item against the declarations of its file.
+///
+/// The stable identity is the id the item carries: a declaration whose
+/// item has the held id is this item, however many homonyms the file
+/// holds. Only when no declaration carries that id does the name
+/// speak, and then only by elimination and with exclusive ownership:
+/// a single declaration of that name is determined unequivocally only
+/// when this item is the sole held item of that name in that file.
+/// If another held item shares the name, the lone candidate may be
+/// that other item's survivor (and this item may be gone), so neither
+/// claimant may take it by elimination; several homonyms with none
+/// carrying the held id likewise admit no determination — picking the
+/// first would attribute one symbol's body, range and digest to
+/// another.
+fn match_head(
+    item: &DeltaItem,
+    base: &ContextDelta,
+    declarations: &[HeadDeclaration],
+) -> HeadMatch {
+    let mut by_id = declarations
+        .iter()
+        .enumerate()
+        .filter(|(_, declaration)| declaration.item.id == item.id)
+        .map(|(index, _)| index);
+    match (by_id.next(), by_id.next()) {
+        (Some(index), None) => return HeadMatch::Found(index),
+        (Some(_), Some(_)) | (None, Some(_)) => return HeadMatch::Ambiguous,
+        (None, None) => {}
+    }
+    // Elimination is legitimate only with exclusive ownership: this item
+    // must be the only held item of this name in this file. With a held
+    // namesake, a lone candidate could be the namesake's survivor.
+    let exclusive_owner = base
+        .items
+        .iter()
+        .filter(|held| held.file == item.file && held.name == item.name)
+        .count()
+        == 1;
+    let mut by_name = declarations
+        .iter()
+        .enumerate()
+        .filter(|(_, declaration)| declaration.name == item.name)
+        .map(|(index, _)| index);
+    match (by_name.next(), by_name.next()) {
+        (None, None) => HeadMatch::Absent,
+        (Some(index), None) if exclusive_owner => HeadMatch::Found(index),
+        (Some(_), None) | (Some(_), Some(_)) | (None, Some(_)) => HeadMatch::Ambiguous,
+    }
 }
 
 /// The declarations the change added: the ones the session did not hold.
+///
+/// The change facts name the symbols it touched, and a name may name
+/// several homonyms at once. Every declaration of a touched name whose
+/// stable id the session does not hold —and that no outcome already
+/// consumed, for instance a held homonym recomputed under a new id—is
+/// a distinct addition of its own: deduplication is by id, never by
+/// file and name alone.
 fn additions(
     base: &ContextDelta,
     head: &DeltaInputs,
     changed: &ChangedFacts,
     evidence: &dyn HeadEvidence,
+    consumed: &std::collections::BTreeSet<String>,
 ) -> Vec<DeltaOutcome> {
+    let held_ids: std::collections::BTreeSet<&str> =
+        base.items.iter().map(|item| item.id.as_str()).collect();
     let mut added = Vec::new();
+    let mut added_ids = std::collections::BTreeSet::new();
     for path in changed.paths() {
-        for name in changed.symbols_at(path) {
-            let held = base
-                .items
-                .iter()
-                .any(|item| item.file == path && item.name == name);
-            if held {
+        let names = changed.symbols_at(path);
+        if names.is_empty() {
+            continue;
+        }
+        for declaration in evidence.declarations(path, head.detail) {
+            if !names.contains(&declaration.name.as_str()) {
                 continue;
             }
-            let Some(declaration) = evidence
-                .declarations(path, head.detail)
-                .into_iter()
-                .find(|declaration| declaration.name == name)
-            else {
+            if held_ids.contains(declaration.item.id.as_str())
+                || consumed.contains(&declaration.item.id)
+                || !added_ids.insert(declaration.item.id.clone())
+            {
                 continue;
-            };
+            }
             let mut item = declaration.item;
             item.reason = "change".to_string();
             item.reason_detail = Some(DeltaReason::NewDeclaration.code().to_string());
