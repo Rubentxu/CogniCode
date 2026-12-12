@@ -1416,13 +1416,13 @@ impl WorkspaceSession {
         let command = RenameSymbolCommand::new(symbol, new_name, &path_str);
         let basis = self.refactor_basis().await?;
 
-        match self.refactor.rename_symbol(command, &basis) {
-            Ok(preview) => {
-                let edits = self
-                    .refactor
-                    .generate_rename_edits(&path_str, symbol, new_name)
-                    .unwrap_or_default();
-
+        // CGH-241: generation refusals land in the Err arm, never empty success.
+        let preview = self.refactor.rename_symbol(command, &basis);
+        let edits = self
+            .refactor
+            .generate_rename_edits(&path_str, symbol, new_name);
+        match (preview, edits) {
+            (Ok(preview), Ok(edits)) => {
                 let changes: Vec<crate::application::dto::ChangeEntry> = edits
                     .iter()
                     .map(|edit| {
@@ -1455,7 +1455,7 @@ impl WorkspaceSession {
                     error_message: None,
                 })
             }
-            Err(e) => Ok(crate::application::dto::RefactorResult {
+            (Err(e), _) | (_, Err(e)) => Ok(crate::application::dto::RefactorResult {
                 action: crate::application::dto::RefactorAction::Rename,
                 success: false,
                 changes: Vec::new(),

@@ -106,6 +106,28 @@ fn transitive_dependents(graph: &CallGraph, id: &SymbolId) -> Vec<SymbolId> {
     result
 }
 
+/// Whether `name` is admissible as a new identifier: non-empty, first
+/// char alphabetic or `_`, rest alphanumeric or `_` (CGH-241). This is
+/// the lexical gate only; a keyword passes it and is refused later by
+/// the syntax check, with a distinct error.
+pub(crate) fn is_admissible_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_alphabetic() && first != '_' {
+        return false;
+    }
+    chars.all(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// The distinct error for a new name that is not admissible (CGH-241).
+pub(crate) fn invalid_new_name_error(new_name: &str) -> AppError {
+    AppError::InvalidParameter(format!(
+        "invalid new name '{new_name}': not an admissible identifier"
+    ))
+}
+
 impl RefactorService {
     /// Creates a new RefactorService with the product's own collaborators.
     ///
@@ -152,6 +174,9 @@ impl RefactorService {
         command: RenameSymbolCommand,
         basis: &RefactorBasis,
     ) -> AppResult<RefactorPreviewDto> {
+        if !is_admissible_identifier(&command.new_name) {
+            return Err(invalid_new_name_error(&command.new_name));
+        }
         // First, find the symbol in the project graph
         let symbol = self.find_symbol(&command.old_name, &command.file_path)?;
 
@@ -772,6 +797,12 @@ impl RefactorService {
         old_name: &str,
         new_name: &str,
     ) -> AppResult<Vec<TextEdit>> {
+        if !is_admissible_identifier(new_name) {
+            return Err(invalid_new_name_error(new_name));
+        }
+        if old_name == new_name {
+            return Ok(Vec::new());
+        }
         let source = std::fs::read_to_string(file_path).map_err(|e| {
             AppError::InvalidParameter(format!("Failed to read {}: {}", file_path, e))
         })?;
@@ -799,6 +830,9 @@ impl RefactorService {
             })
             .collect();
 
+        if !edits.is_empty() {
+            self.validate_edits_syntax(file_path, &source, &edits)?;
+        }
         Ok(edits)
     }
 
@@ -838,17 +872,20 @@ impl RefactorService {
             .apply(file_path, source, &vfs_edits)
             .map_err(|e| AppError::AnalysisError(format!("Failed to apply edits: {}", e)))?;
 
-        // Parse the result to validate syntax. A parse that fails is
-        // refused; a parse that recovers is the parser's answer, and the
-        // refactor accepted it before too.
-        self.parser
+        // Parse the result to validate syntax. The boolean is consumed
+        // (CGH-241): `Ok(false)` refuses the change, and a parser `Err`
+        // propagates as its own failure — neither becomes success.
+        let cleanly = self
+            .parser
             .parses_cleanly(language, &modified_content)
             .map_err(|e| {
-                AppError::AnalysisError(format!(
-                    "Syntax validation failed: the refactored code has syntax errors: {}",
-                    e
-                ))
+                AppError::AnalysisError(format!("Syntax validation failed: parser error: {}", e))
             })?;
+        if !cleanly {
+            return Err(AppError::AnalysisError(
+                "Syntax validation failed: the refactored code does not parse cleanly".to_string(),
+            ));
+        }
 
         Ok(())
     }
@@ -1043,5 +1080,101 @@ mod tests {
             .unwrap();
 
         assert_eq!(edits.len(), 3, "Should generate 3 edits");
+    }
+
+    #[test]
+    fn generate_rename_edits_invalid_new_name_is_distinct_error() {
+        let dir = TempDir::with_suffix("generate_invalid_name").unwrap();
+        let file_path = dir.path().join("sample.py");
+        std::fs::write(&file_path, "def foo():\n    foo()\n").unwrap();
+        let err = RefactorService::new()
+            .generate_rename_edits(file_path.to_str().unwrap(), "foo", "not valid")
+            .unwrap_err();
+        assert!(
+            matches!(err, AppError::InvalidParameter(_)),
+            "invalid name must be InvalidParameter, got: {err:?}"
+        );
+        let msg = err.to_string();
+        assert!(msg.contains("invalid new name"), "{msg}");
+        assert!(msg.contains("not valid"), "{msg}");
+        assert!(msg.contains("not an admissible identifier"), "{msg}");
+        assert!(
+            !msg.contains("Syntax validation failed"),
+            "invalid-name error must be distinct from syntax error: {msg}"
+        );
+    }
+
+    #[test]
+    fn rename_symbol_invalid_new_name_is_distinct_error() {
+        let dir = TempDir::with_suffix("rename_invalid_name").unwrap();
+        let file_path = dir.path().join("sample.py");
+        std::fs::write(&file_path, "def foo():\n    pass\n").unwrap();
+        let err = RefactorService::new()
+            .rename_symbol(
+                RenameSymbolCommand::new("foo", "not valid", file_path.to_str().unwrap()),
+                &test_basis(&dir),
+            )
+            .unwrap_err();
+        assert!(
+            matches!(err, AppError::InvalidParameter(_)),
+            "invalid name must be InvalidParameter, got: {err:?}"
+        );
+        assert!(err.to_string().contains("invalid new name"), "{err}");
+    }
+
+    #[test]
+    fn generate_rename_edits_syntax_breaking_name_is_rejected() {
+        // `lambda` is lexically an identifier, so it passes the
+        // invalid-name gate; substituted at the call site the real
+        // parser answers `Ok(false)` (probed: a bare `def lambda()`
+        // parses clean in tree-sitter-python, `lambda()` does not).
+        let dir = TempDir::with_suffix("generate_syntax_break").unwrap();
+        let file_path = dir.path().join("sample.py");
+        std::fs::write(&file_path, "def foo():\n    foo()\n").unwrap();
+        let err = RefactorService::new()
+            .generate_rename_edits(file_path.to_str().unwrap(), "foo", "lambda")
+            .unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("Syntax validation failed"), "{msg}");
+        assert!(msg.contains("does not parse cleanly"), "{msg}");
+        assert!(
+            !msg.contains("invalid new name"),
+            "syntax error must be distinct from invalid-name: {msg}"
+        );
+    }
+
+    #[test]
+    fn validate_edits_syntax_rejects_edits_that_do_not_parse_cleanly() {
+        let dir = TempDir::with_suffix("validate_syntax_false").unwrap();
+        let file_path = dir.path().join("sample.py");
+        let source = "def foo():\n    pass\n\nfoo()\n";
+        std::fs::write(&file_path, source).unwrap();
+        let edits = vec![TextEdit::new(
+            SourceRange::new(
+                Location::new(file_path.to_str().unwrap(), 3, 0),
+                Location::new(file_path.to_str().unwrap(), 3, 3),
+            ),
+            "lambda".to_string(),
+        )];
+        let err = RefactorService::new()
+            .validate_edits_syntax(file_path.to_str().unwrap(), source, &edits)
+            .unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("Syntax validation failed"), "{msg}");
+        assert!(msg.contains("does not parse cleanly"), "{msg}");
+    }
+
+    #[test]
+    fn generate_rename_edits_identity_produces_no_edits() {
+        let dir = TempDir::with_suffix("generate_identity").unwrap();
+        let file_path = dir.path().join("sample.py");
+        std::fs::write(&file_path, "def foo():\n    foo()\n    foo()\n").unwrap();
+        let edits = RefactorService::new()
+            .generate_rename_edits(file_path.to_str().unwrap(), "foo", "foo")
+            .unwrap();
+        assert!(
+            edits.is_empty(),
+            "identity rename must produce no effective edits: {edits:?}"
+        );
     }
 }
