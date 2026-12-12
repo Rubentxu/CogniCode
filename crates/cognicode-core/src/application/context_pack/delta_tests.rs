@@ -853,3 +853,222 @@ fn a_duplicated_id_in_the_head_is_ambiguous_never_the_first_match() {
     );
     assert!(outcome.item.is_none());
 }
+
+/// A slice item: shaped by the focus, unlike a full body.
+fn slice_item(id: &str, name: &str, file: &str, body: &str, source: &str) -> PackItem {
+    let mut item = item(id, name, file, body, source);
+    if let Some(shown) = &mut item.representation {
+        shown.level = Detail::Slice;
+    }
+    item
+}
+
+#[test]
+fn policy_change_delivers_under_the_new_policy_then_reuses() {
+    let shaped = item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1");
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &[shaped]);
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-1",
+        vec![Head::declaration(item(
+            "a:parse:1",
+            "parse",
+            "src/a.rs",
+            "parse body reshaped",
+            "a-1",
+        ))],
+    );
+    let head_inputs = DeltaInputs {
+        policy: "selection-policy/v2".to_string(),
+        ..inputs("s1", &["parse"])
+    };
+
+    // Turn 1: the policy change invalidates the shaped item AND delivers
+    // its recomputed body under the new policy.
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta over a new policy");
+    let outcome = decision_of(&plan, "src/a.rs", "parse");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert_eq!(outcome.reason, DeltaReason::PolicyChanged);
+    let delivered = outcome
+        .item
+        .as_ref()
+        .expect("the recomputed body is delivered, not an empty recompute");
+    let next = base.next(&head_inputs, &plan);
+    assert_eq!(next.policy, head_inputs.policy);
+    let held = next
+        .items
+        .iter()
+        .find(|held| held.name == "parse")
+        .expect("the session still holds the item");
+    assert_eq!(held.policy.as_deref(), Some("selection-policy/v2"));
+    assert_eq!(held.body_digest, body_digest(delivered));
+
+    // Turn 2 (unchanged control): the delivered item is reused, not
+    // recomputed again.
+    let plan2 = plan_delta(&next, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta of the following turn");
+    let outcome2 = decision_of(&plan2, "src/a.rs", "parse");
+    assert_eq!(outcome2.decision, DeltaDecision::Reuse);
+    assert_eq!(outcome2.id, "a:parse:1");
+}
+
+#[test]
+fn focus_change_delivers_under_the_new_focus_then_reuses() {
+    let shaped = slice_item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1");
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &[shaped]);
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-1",
+        vec![Head::declaration(slice_item(
+            "a:parse:1",
+            "parse",
+            "src/a.rs",
+            "parse body refocused",
+            "a-1",
+        ))],
+    );
+    let head_inputs = DeltaInputs {
+        focus: digest("focus-2"),
+        ..inputs("s1", &["parse"])
+    };
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta over a new focus");
+    let outcome = decision_of(&plan, "src/a.rs", "parse");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert_eq!(outcome.reason, DeltaReason::FocusChanged);
+    let delivered = outcome
+        .item
+        .as_ref()
+        .expect("the refocused body is delivered, not an empty recompute");
+    let next = base.next(&head_inputs, &plan);
+    assert_eq!(next.focus, head_inputs.focus);
+    let held = next
+        .items
+        .iter()
+        .find(|held| held.name == "parse")
+        .expect("the session still holds the item");
+    assert_eq!(held.focus.as_deref(), Some(head_inputs.focus.as_str()));
+    assert_eq!(held.body_digest, body_digest(delivered));
+
+    let plan2 = plan_delta(&next, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta of the following turn");
+    assert_eq!(
+        decision_of(&plan2, "src/a.rs", "parse").decision,
+        DeltaDecision::Reuse
+    );
+}
+
+#[test]
+fn analyzer_change_delivers_then_reuses_over_two_turns() {
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-1",
+        vec![Head::declaration(item(
+            "a:parse:1",
+            "parse",
+            "src/a.rs",
+            "parse body",
+            "a-1",
+        ))],
+    );
+    let head_inputs = DeltaInputs {
+        analyzer: digest("parser-2"),
+        ..inputs("s1", &["parse"])
+    };
+
+    // Turn 1: recomputed content exists under the new analyzer and is
+    // delivered with the outcome.
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta over a new parser");
+    let outcome = decision_of(&plan, "src/a.rs", "parse");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert_eq!(outcome.reason, DeltaReason::AnalyzerChanged);
+    let delivered = outcome
+        .item
+        .as_ref()
+        .expect("the body is recomputed under the new analyzer, not left empty");
+    let next = base.next(&head_inputs, &plan);
+    assert_eq!(next.analyzer, head_inputs.analyzer);
+    let held = next
+        .items
+        .iter()
+        .find(|held| held.name == "parse")
+        .expect("the session still holds the item");
+    assert_eq!(held.body_digest, body_digest(delivered));
+
+    // Turn 2: only now may the item be reused, under the new identity.
+    let plan2 = plan_delta(&next, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta of the following turn");
+    assert_eq!(
+        decision_of(&plan2, "src/a.rs", "parse").decision,
+        DeltaDecision::Reuse
+    );
+}
+
+#[test]
+fn analyzer_change_without_a_deliverable_body_stays_pending() {
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    // The head holds the file but no declaration the evidence can deliver.
+    let head = Head::default().with("src/a.rs", "a-1", vec![]);
+    let head_inputs = DeltaInputs {
+        analyzer: digest("parser-2"),
+        ..inputs("s1", &["parse"])
+    };
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta over a new parser with no deliverable body");
+    let outcome = decision_of(&plan, "src/a.rs", "parse");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert_eq!(outcome.reason, DeltaReason::AnalyzerChanged);
+    assert!(outcome.item.is_none(), "nothing deliverable was produced");
+
+    // The version does not advance: the state still names the old analyzer,
+    // so the invalidation stays pending instead of being consumed.
+    let next = base.next(&head_inputs, &plan);
+    assert_eq!(next.analyzer, base.analyzer);
+    assert_eq!(
+        next.items.len(),
+        1,
+        "the held item is pending, not forgotten"
+    );
+
+    // Turn 2: still pending — never a Reuse of the old-analyzer body.
+    let plan2 = plan_delta(&next, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta of the following turn");
+    let outcome2 = decision_of(&plan2, "src/a.rs", "parse");
+    assert_eq!(outcome2.decision, DeltaDecision::Recompute);
+    assert_eq!(outcome2.reason, DeltaReason::AnalyzerChanged);
+}
+
+#[test]
+fn measure_change_without_a_deliverable_body_stays_pending() {
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default().with("src/a.rs", "a-1", vec![]);
+    let head_inputs = DeltaInputs {
+        measure: "upper_bound:utf8".to_string(),
+        ..inputs("s1", &["parse"])
+    };
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta over a new tokenizer with no deliverable body");
+    let outcome = decision_of(&plan, "src/a.rs", "parse");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert_eq!(outcome.reason, DeltaReason::MeasureChanged);
+    assert!(outcome.item.is_none());
+
+    let next = base.next(&head_inputs, &plan);
+    assert_eq!(next.measure, base.measure);
+
+    let plan2 = plan_delta(&next, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta of the following turn");
+    assert_eq!(
+        decision_of(&plan2, "src/a.rs", "parse").decision,
+        DeltaDecision::Recompute
+    );
+}
