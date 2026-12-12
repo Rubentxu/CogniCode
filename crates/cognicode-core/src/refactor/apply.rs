@@ -21,9 +21,13 @@
 //!   4. Prepare EVERY file before publishing any (CGH-226): read each
 //!      original once, judge its metadata (what the publication would
 //!      not carry is refused here, with the whole batch untouched,
-//!      CGH-224), and compute the final bytes with the same one-pass
-//!      transformation the preview used — invalid ranges and overlaps
-//!      refuse the batch here, before the first write.
+//!      CGH-224), compare the digest of those prepared originals with
+//!      the approved state (CGH-240: the bytes that will be transformed
+//!      and restored on rollback are the approved ones, even under an
+//!      A→B→A sequence during preparation), and compute the final
+//!      bytes with the same one-pass transformation the preview used —
+//!      invalid ranges and overlaps refuse the batch here, before the
+//!      first write.
 //!   5. Per file: write a temporary of the apply's own next to the file,
 //!      `sync_all`, atomic `rename`.
 //!   6. If a publication fails, restore the files already published to
@@ -543,7 +547,7 @@ fn apply_with_hooks(
     //     the shared one-pass transformation whose result is exactly
     //     the preview's `new_bytes`. Invalid ranges and overlaps refuse
     //     the batch here, while every file is still as it was.
-    let prepared = prepare_files(plan, &|path| fs::read(path))?;
+    let prepared = prepare_files(plan, &|path| fs::read(path), workspace_state_digest)?;
 
     // (5) Recheck the precondition immediately before publishing: the
     //     approved state is judged again against the originals as they
@@ -612,11 +616,22 @@ struct PreparedFile {
 /// transform with the preview's core, so `new_bytes` here is the
 /// preview's `new_bytes`. Invalid or overlapping ranges refuse the
 /// whole batch here, with zero writes.
+///
+/// CGH-240: the digest of the *prepared* originals — the exact bytes
+/// that will be transformed and restored on rollback — is compared
+/// with the approved `workspace_state_digest` before any
+/// transformation. The disk checks in `apply` bracket this function,
+/// but without this comparison an A→B→A sequence during preparation
+/// (disk back at A by the second check) would let B feed the
+/// transformation and the rollback while the approved digest still
+/// matched. A mismatch refuses the batch here, with zero writes.
 fn prepare_files(
     plan: &RefactorPlan,
     read: &dyn Fn(&Path) -> std::io::Result<Vec<u8>>,
+    expected_workspace_state_digest: &str,
 ) -> Result<Vec<PreparedFile>, ApplyError> {
-    let mut prepared: Vec<PreparedFile> = Vec::new();
+    // Phase 1: read every original once and judge its metadata.
+    let mut staged: Vec<(PathBuf, Vec<&PlannedEdit>, Vec<u8>, u32)> = Vec::new();
     for group in group_edits_by_file(plan) {
         let (path, edits) = group;
         let original = read(&path).map_err(|source| ApplyError::IoError {
@@ -624,6 +639,26 @@ fn prepare_files(
             source,
         })?;
         let carried_mode = carried_permissions(&path)?;
+        staged.push((path, edits, original, carried_mode));
+    }
+
+    // Phase 2: the prepared originals themselves must be the approved
+    // state, before anything is transformed from them.
+    let prepared_originals: Vec<(PathBuf, &[u8])> = staged
+        .iter()
+        .map(|(path, _, original, _)| (path.clone(), original.as_slice()))
+        .collect();
+    let actual_digest = compute_workspace_state_digest_from_originals(&prepared_originals);
+    if actual_digest != expected_workspace_state_digest {
+        return Err(ApplyError::WorkspaceStateMismatch {
+            expected: expected_workspace_state_digest.to_string(),
+            actual: actual_digest,
+        });
+    }
+
+    // Phase 3: transform each verified original.
+    let mut prepared: Vec<PreparedFile> = Vec::new();
+    for (path, edits, original, carried_mode) in staged {
         let group_edits: Vec<PlannedEdit> = edits.iter().map(|e| (*e).clone()).collect();
         let (new_bytes, _) =
             transform_file_edits(&path, &original, &group_edits).map_err(|e| match e {
@@ -982,7 +1017,8 @@ mod tests {
             vec![],
         )
         .unwrap();
-        let prepared_files = prepare_files(&plan, &|p| std::fs::read(p)).expect("prepare");
+        let digest = compute_workspace_state_digest(&plan).expect("digest of the original");
+        let prepared_files = prepare_files(&plan, &|p| std::fs::read(p), &digest).expect("prepare");
         assert_eq!(prepared_files[0].path, file);
         publish_prepared_file(&prepared_files[0], &link).expect("publish prepared");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "hello safe\n");
@@ -1170,11 +1206,16 @@ mod tests {
         )
         .unwrap();
 
+        let digest = compute_workspace_state_digest(&plan).expect("digest of the originals");
         let reads: RefCell<HashMap<PathBuf, usize>> = RefCell::new(HashMap::new());
-        let prepared_files = prepare_files(&plan, &|path| {
-            *reads.borrow_mut().entry(path.to_path_buf()).or_insert(0) += 1;
-            fs::read(path)
-        })
+        let prepared_files = prepare_files(
+            &plan,
+            &|path| {
+                *reads.borrow_mut().entry(path.to_path_buf()).or_insert(0) += 1;
+                fs::read(path)
+            },
+            &digest,
+        )
         .expect("prepare");
 
         let reads = reads.into_inner();
@@ -1189,6 +1230,46 @@ mod tests {
             prepared_files[0].new_bytes,
             b"hello Rust extended!baz".to_vec(),
             "all of a file's edits land in one pass over the original"
+        );
+    }
+
+    /// CGH-240 AC-3 — deterministic A→B→A during preparation: the
+    /// approved state is A (`hello world` on disk); the reader seam
+    /// yields B (`hello other`) — the file as it stood
+    /// mid-preparation before returning to A on disk, which is where
+    /// it still is when the test ends. B differs from A only inside
+    /// the replaced range, so the result bytes alone cannot expose
+    /// it; the digest of the prepared originals can, and preparation
+    /// must refuse before transforming or publishing anything.
+    /// (RED on the pre-fix code: B fed the transformation and the
+    /// rollback bytes while the approved digest still matched.)
+    #[test]
+    fn unit_prepare_rejects_b_originals_in_an_aba_sequence() {
+        let tmp = TempDir::new().unwrap();
+        let plan = simple_plan(&tmp);
+        let approved = compute_workspace_state_digest(&plan).expect("approved digest of A");
+        let b_digest = {
+            let key = canonical_file_key(&tmp.path().join("a.rs"));
+            compute_workspace_state_digest_from_originals(&[(key, b"hello other".as_slice())])
+        };
+
+        let res = prepare_files(
+            &plan,
+            &|_| Ok::<Vec<u8>, std::io::Error>(b"hello other".to_vec()),
+            &approved,
+        );
+        assert!(
+            matches!(
+                res,
+                Err(ApplyError::WorkspaceStateMismatch { ref expected, ref actual })
+                    if expected == &approved && actual == &b_digest
+            ),
+            "B must be rejected against the approved A digest, got {res:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("a.rs")).unwrap(),
+            "hello world",
+            "the file is A again — the sequence really was A→B→A"
         );
     }
 

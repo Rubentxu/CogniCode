@@ -23,6 +23,7 @@ mod b5_w3_cli_apply_uses_preview_state;
 mod b6_w3_cogh_lifecycle;
 mod b6_w4_skills_autodiscovery;
 mod backtick_provenance_contract;
+mod cgh240_plan_preview_shows_diff;
 mod cli_exit_code_propagation;
 mod cogh_cli;
 mod cognicode_ide_adapter;
