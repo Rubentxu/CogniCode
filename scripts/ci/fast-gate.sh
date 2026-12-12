@@ -83,6 +83,13 @@ if [ "${contracts_rc}" -ne 0 ]; then
         # lane names the stage and prints what evidence there is.
         echo "--- contracts: the suite FAILED ---"
         show "${work}/failure-report.txt"
+        # No report file exists in the serial runner (`CONTRACTS_JOBS=1`):
+        # it names each failed contract and its cause on its own stdout.
+        # Show that diagnosis instead of a stage name alone (CGH-236, AC4);
+        # the rc above is already the verdict either way.
+        if [ ! -s "${work}/failure-report.txt" ]; then
+            show "${work}/contracts.out"
+        fi
         show "${work}/contracts.err"
         failed_contracts=1
     else

@@ -330,6 +330,127 @@ def test_a_change_in_the_dependent_does_not_pull_its_dependency_in() -> None:
         )
 
 
+def test_a_global_change_combined_with_a_crate_keeps_every_package() -> None:
+    """CGH-236: a root `Cargo.toml` change affects EVERY crate, so combined
+    with a change in `alpha` the radius cannot stop at alpha's closure:
+    `gamma` is in. Adding the global change to an alpha-only batch must
+    never shrink the chosen set (monotonicity)."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        base, _ = _fixture(root)
+        _git(root, "reset", "-q", "--hard", base)
+        _write(root / "alpha" / "src" / "lib.rs", "pub fn value() -> u32 {\n    2\n}\n")
+        _commit(root, "chore: touch the leaf")
+        local, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {local.get('reason')}")
+        check(
+            local.get("test-scope") == "alpha beta",
+            f"el control local ya no es el cierre minimo: {local.get('test-scope')!r}",
+        )
+        _write(
+            root / "Cargo.toml",
+            '[workspace]\nmembers = ["alpha", "beta", "gamma"]\nresolver = "2"\n'
+            "# CGH-236: cambio global de configuracion\n",
+        )
+        _commit(root, "chore: global config")
+        answer, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {answer.get('reason')}")
+        check(
+            answer.get("test-scope") == "alpha beta gamma",
+            "el cambio global combinado con `alpha` descarto a `gamma`: "
+            f"{answer.get('test-scope')!r}",
+        )
+        check(
+            answer.get("test-scope-full") == "true",
+            "un cambio global no se declaro de radio completo",
+        )
+        check(
+            set(answer.get("test-scope", "").split())
+            >= set(local.get("test-scope", "").split()),
+            "anadir el cambio global REDUJO el conjunto elegido: "
+            f"{local.get('test-scope')!r} -> {answer.get('test-scope')!r}",
+        )
+
+
+def test_an_untracked_file_participates_in_the_radius() -> None:
+    """CGH-236: a file that is not tracked yet is still part of the batch the
+    gate is about to certify. Names with a space and with a newline ride
+    along: the git listings must not split them apart."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        base, _ = _fixture(root)
+        _git(root, "reset", "-q", "--hard", base)
+        _write(root / "alpha" / "src" / "lib.rs", "pub fn value() -> u32 {\n    3\n}\n")
+        _commit(root, "chore: touch the leaf")
+        _write(root / "gamma" / "src" / "con espacio.rs", "pub fn extra() {}\n")
+        _write(root / "gamma" / "src" / "con\nsalto.rs", "pub fn extra2() {}\n")
+        answer, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {answer.get('reason')}")
+        check(
+            "gamma" in answer.get("touched", "").split(),
+            "el fichero no seguido de `gamma` quedo fuera del lote: "
+            f"tocado={answer.get('touched')!r}",
+        )
+        check(
+            answer.get("test-scope") == "alpha beta gamma",
+            "el radio no incluye al crate del fichero nuevo: "
+            f"{answer.get('test-scope')!r}",
+        )
+
+
+def test_an_unknown_path_in_the_package_container_falls_back_to_everything() -> None:
+    """CGH-236: a changed path inside the directory that holds the packages
+    but owned by none of them has unknown impact. The conservative answer
+    is the whole workspace, even combined with a known crate change."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        _write(
+            root / "Cargo.toml",
+            '[workspace]\nmembers = ["crates/alpha", "crates/beta", "crates/gamma"]\n'
+            'resolver = "2"\n',
+        )
+        _write(
+            root / "crates" / "alpha" / "Cargo.toml",
+            '[package]\nname = "alpha"\nversion = "0.1.0"\nedition = "2021"\n',
+        )
+        _write(
+            root / "crates" / "alpha" / "src" / "lib.rs",
+            "pub fn value() -> u32 {\n    1\n}\n",
+        )
+        _write(
+            root / "crates" / "beta" / "Cargo.toml",
+            '[package]\nname = "beta"\nversion = "0.1.0"\nedition = "2021"\n\n'
+            '[dependencies]\nalpha = { path = "../alpha" }\n',
+        )
+        _write(root / "crates" / "beta" / "src" / "lib.rs", "pub fn d() -> u32 {\n    2\n}\n")
+        _write(
+            root / "crates" / "gamma" / "Cargo.toml",
+            '[package]\nname = "gamma"\nversion = "0.1.0"\nedition = "2021"\n',
+        )
+        _write(root / "crates" / "gamma" / "src" / "lib.rs", "pub fn o() -> u32 {\n    7\n}\n")
+        _git(root, "init", "-q", "-b", "main")
+        _git(root, "add", "-A")
+        _commit(root, "chore: base")
+        base = _git(root, "rev-parse", "HEAD")
+        _write(
+            root / "crates" / "alpha" / "src" / "lib.rs",
+            "pub fn value() -> u32 {\n    2\n}\n",
+        )
+        _write(root / "crates" / "shared.rs", "pub fn shared() {}\n")
+        _commit(root, "chore: leaf plus unknown")
+        answer, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {answer.get('reason')}")
+        check(
+            answer.get("test-scope") == "alpha beta gamma",
+            "un camino de impacto desconocido en el contenedor no activo el "
+            f"fallback conservador: {answer.get('test-scope')!r}",
+        )
+        check(
+            answer.get("test-scope-full") == "true",
+            "un camino de impacto desconocido no se declaro de radio completo",
+        )
+
+
 def test_an_undetermined_radius_is_the_whole_gate() -> None:
     """A base that cannot be resolved is not an empty radius: it is every
     package. An empty radius would mean "nothing to check", and a gate that
