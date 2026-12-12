@@ -89,7 +89,8 @@ reportable correctness and safety issue.
 
 | Version | Supported |
 |---|---|
-| 0.108.0 (current cut) | yes |
+| 0.109.0 (current cut) | yes |
+| 0.108.0 (previous cut, never published) | no |
 | 0.107.0 (previous cut, never published) | no |
 | 0.106.0 (previous cut, never published) | no |
 | 0.105.0 (previous published release, `v0.105.0`) | yes |

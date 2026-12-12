@@ -38,7 +38,7 @@ lenguajes de serie: 20 con evidencia de aceptación completa y 11 experimentales
 curl -fsSL https://raw.githubusercontent.com/Rubentxu/CogniCode/main/install.sh | sh
 ```
 
-Instala solo el ejecutable `cogh` en `~/.cognicode/bin` (verificado contra los checksums de la release oficial de GitHub). En Linux x86_64 instala la build **standalone**: enlazada estáticamente contra musl, sin dependencia de glibc, así que corre en cualquier Linux x86_64 sea cual sea la glibc de la máquina (2.39 en Ubuntu 24.04, 2.44 en Fedora 42). Fija una versión con `COGNICODE_VERSION=v0.108.0`. Después ejecuta `cogh init && cogh install mcp-server --profile reviewer --ide opencode` para instalar CLI, MCP y las skills portables. Consulta [Distribución e instalación](docs/distribution/INSTALL.md) para actualización, rollback, desinstalación, plataformas y recuperación.
+Instala solo el ejecutable `cogh` en `~/.cognicode/bin` (verificado contra los checksums de la release oficial de GitHub). En Linux x86_64 instala la build **standalone**: enlazada estáticamente contra musl, sin dependencia de glibc, así que corre en cualquier Linux x86_64 sea cual sea la glibc de la máquina (2.39 en Ubuntu 24.04, 2.44 en Fedora 42). Fija una versión con `COGNICODE_VERSION=v0.109.0`. Después ejecuta `cogh init && cogh install mcp-server --profile reviewer --ide opencode` para instalar CLI, MCP y las skills portables. Consulta [Distribución e instalación](docs/distribution/INSTALL.md) para actualización, rollback, desinstalación, plataformas y recuperación.
 
 ### mise
 
@@ -46,7 +46,7 @@ Instala solo el ejecutable `cogh` en `~/.cognicode/bin` (verificado contra los c
 mise install "github:Rubentxu/CogniCode[matching=cogh-]"
 ```
 
-Fija una versión con `@v0.108.0`. Ambos canales instalan el mismo asset de la release publicada — la prueba de identidad por digest ya no está versionada en este árbol (limitación conocida). Contrato de propiedad: instalado vía mise, mise es dueño del binario `cogh` de Capa 0 (actualiza con `mise upgrade`); `cogh` solo es dueño del runtime de Capa 1 (`~/.cognicode`).
+Fija una versión con `@v0.109.0`. Ambos canales instalan el mismo asset de la release publicada — la prueba de identidad por digest ya no está versionada en este árbol (limitación conocida). Contrato de propiedad: instalado vía mise, mise es dueño del binario `cogh` de Capa 0 (actualiza con `mise upgrade`); `cogh` solo es dueño del runtime de Capa 1 (`~/.cognicode`).
 
 Una release publica dos lanes de Linux x86_64, así que hay que nombrar el que quieres: con mise, `asset_pattern = "cogh-*-x86_64-unknown-linux-musl.tar.gz"` selecciona la build standalone (enlazada estáticamente, sin dependencia de glibc) y `asset_pattern = "cogh-*-x86_64-unknown-linux-gnu.tar.gz"` la nativa.
 
@@ -72,9 +72,9 @@ cd CogniCode
 cargo build --release -p cognicode-cli --features cognicode-core/evidence-kernel
 # Daemon MCP
 cargo build --release -p cognicode-mcp
-./target/release/cogh --version         # esperado: cogh 0.108.0
-./target/release/cognicode --version    # esperado: cognicode 0.108.0
-./target/release/cognicode-mcp --version # esperado: cognicode-mcp 0.108.0
+./target/release/cogh --version         # esperado: cogh 0.109.0
+./target/release/cognicode --version    # esperado: cognicode 0.109.0
+./target/release/cognicode-mcp --version # esperado: cognicode-mcp 0.109.0
 ```
 
 > **Nota:** los binarios publicados también incluyen los de la cadena de herramientas cruzada
@@ -496,33 +496,24 @@ trazado de rutas de ejecución** y mucho más.
 
 ## Versionado
 
-- **Release vigente:** `v0.108.0`, cortada desde este árbol; el tag y la
-  publicación en crates.io esperan el gate humano de CGH-212.04.03 (la
-  credencial del registro y la autorización de push). Un minor: la feature
-  `multimodal` sale del core y la rotura de API que supone se publica como
-  minor (decisión de la persona, 2026-11-23); las variantes del vocabulario
-  del grafo que estaban gateadas — `NodeKind::{Issue, Component, Container,
-  System, Route}` y `EdgeKind::{PartOf, DeployedAs, InSystem, DependsOn,
-  HttpCalls, GraphqlCalls, GrpcCalls, TrpcCalls}` — quedan siempre presentes,
-  con los mismos discriminantes y strings de parseo, y el material multimodal
-  que ya vive en `cognicode-explorer` salió del core en las rondas A y B
-  (CGH-212.04.01), junto con `cognicode-graph-wasm`, que CogniCode deja de
-  publicar (CGH-212.05.01) (96 herramientas MCP, 18 de ellas goals). Los
-  assets binarios se generan con la release factory desde el mismo árbol. Los
-  crates de librería del SDK siguen publicados en crates.io en `0.103.1`; se
-  publican en `0.108.0` con el procedimiento de release del SDK, una operación
-  aparte posterior al tag. El corte anterior, `v0.107.0`, tiene tag en
-  `origin` y nunca se publicó; la última release publicada es
+- **Release vigente:** `v0.109.0`, cortada desde este árbol; el tag y la
+  publicación en crates.io están pendientes (este bump prepara el corte; el
+  tag y la release son un paso posterior). Un minor que reúne 0.106.0–0.108.0
+  (ya etiquetadas, con el SDK publicado) y la campaña CQA integrada el
+  2026-12-11 (CGH-223…234: puerta fiel, medición por idioma, fixes de
+  contrato y `just test` sin duplicar tests). Los assets binarios se generan
+  con la release factory desde el mismo árbol. El corte anterior, `v0.108.0`,
+  tiene tag en `origin` y nunca se publicó como release de GitHub; la última release publicada es
   [`v0.105.0`](https://github.com/Rubentxu/CogniCode/releases/tag/v0.105.0);
   la completa anterior a ella es
   [`v0.103.1`](https://github.com/Rubentxu/CogniCode/releases/tag/v0.103.1).
   `v0.101.24`, `v0.101.25` y `v0.101.26` tienen tag pero nunca se publicaron,
   y un tag que no se publicó no se mueve. La release sale sin atestación de
   procedencia (misma decisión abierta de custodia de la clave desde v0.103.0).
-- **Los binarios informan:** `0.108.0` (`cogh`, `cognicode`, `cognicode-mcp`).
-- **Tag:** `v0.108.0`, aún sin cortar: cortarlo es parte del gate humano de
-  CGH-212.04.03. El tag anterior, `v0.107.0`, está en `origin`; todavía no hay
-  release de GitHub para él.
+- **Los binarios informan:** `0.109.0` (`cogh`, `cognicode`, `cognicode-mcp`).
+- **Tag:** `v0.109.0`, aún sin cortar: cortarlo viene después de este bump.
+  El tag anterior, `v0.108.0`, está en `origin`; todavía no hay release de
+  GitHub para él.
 - **Tags sin release:** `v0.99.2`, `v0.100.0`, `v0.101.6`, `v0.101.7`,
   `v0.101.8`, `v0.101.18`, `v0.101.19`, `v0.101.24`, `v0.101.25` y
   `v0.101.26` existen y nunca se publicaron; cada uno tiene una entrada en el

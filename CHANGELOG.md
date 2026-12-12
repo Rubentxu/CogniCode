@@ -10,6 +10,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 > tienen entradas aquí; el historial completo puede reconstruirse
 > desde `docs/roadmap/ROADMAP.md` (la autoridad de agenda).
 
+## [v0.109.0] — 2026-12-12
+
+**Minor: corte acumulativo que reúne 0.106.0–0.108.0 (ya etiquetadas, con
+SDK publicado) y la campaña CQA integrada el 2026-12-11 (CGH-223…234).**
+
+### Changed
+
+- **Campaña CQA (CGH-223…234):** puerta fiel, medición por idioma, fixes de
+  contrato y `just test` sin duplicar tests.
+
 ## [v0.108.0] — 2026-12-10
 
 **Minor: la feature `multimodal` sale del core y la rotura de API que
