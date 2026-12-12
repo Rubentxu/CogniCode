@@ -90,10 +90,28 @@ pub fn change(
         workspace_root: ctx.workspace.to_path_buf(),
     };
     let refactor = RefactorService::new();
-    let command = RenameSymbolCommand::new(symbol, new_name, path.to_string_lossy().to_string());
+    let path_str = path.to_string_lossy().into_owned();
+    let command = RenameSymbolCommand::new(symbol, new_name, path_str.clone());
+    // CGH-241 r2: the goal only announces what it actually checked.
+    // An identity rename announces nothing, and the edit generation
+    // (admissible name, clean parse, keyword gate in the service)
+    // must produce edits before any rename is announced as real.
+    if symbol == new_name {
+        return Err(format!(
+            "`{symbol}` is already named `{new_name}`, so there is nothing to rename."
+        ));
+    }
     let preview = refactor
         .rename_symbol(command, &basis)
         .map_err(|error| format!("`{symbol}` could not be renamed: {error}"))?;
+    let edits = refactor
+        .generate_rename_edits(&path_str, symbol, new_name)
+        .map_err(|error| format!("`{symbol}` could not be renamed: {error}"))?;
+    if edits.is_empty() {
+        return Err(format!(
+            "`{symbol}` could not be renamed: renaming it produced no edits although the symbol exists."
+        ));
+    }
 
     let summary = format!(
         "renaming `{symbol}` to `{new_name}` touches {} file(s) and {} symbol(s) (risk: {}).",
@@ -141,6 +159,50 @@ pub fn render(answer: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // CGH-241 r2: an identity rename announces nothing real: the goal
+    // refuses instead of publishing a rename to itself.
+    #[test]
+    fn an_identity_rename_is_not_announced_as_a_change() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("main.rs"), "fn helper() {}").expect("write");
+
+        let answer = change(
+            &GoalEnvironment::new(dir.path(), None),
+            "helper",
+            "helper",
+            Some("main.rs"),
+        );
+
+        let message = answer.expect_err("identity must not be announced as a rename");
+        assert!(
+            message.contains("already named"),
+            "the refusal names the identity: {message}"
+        );
+    }
+
+    // CGH-241 r2: a name the target language's parser refuses as an
+    // identifier (a keyword at the renamed site) is not announced as
+    // a rename either: the goal runs the same syntax gate as the
+    // edit-producing routes before it announces anything.
+    #[test]
+    fn a_keyword_new_name_is_not_announced_as_a_change() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("main.rs"), "fn helper() {}").expect("write");
+
+        let answer = change(
+            &GoalEnvironment::new(dir.path(), None),
+            "helper",
+            "match",
+            Some("main.rs"),
+        );
+
+        let message = answer.expect_err("a keyword name must not be announced as a rename");
+        assert!(
+            message.contains("keyword"),
+            "the refusal names the keyword gate: {message}"
+        );
+    }
 
     #[test]
     fn a_symbol_that_is_nowhere_cannot_be_changed() {

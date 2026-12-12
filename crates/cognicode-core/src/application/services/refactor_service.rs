@@ -887,6 +887,30 @@ impl RefactorService {
             ));
         }
 
+        // CGH-241 r2: clean parsing is not enough. Tree-sitter lexes
+        // a keyword placed at a definition name back as `identifier`
+        // and reports no error (`def lambda():` parses clean), so the
+        // edited-in word itself must not be a keyword token of the
+        // file's grammar — the parser decides, per language.
+        for edit in edits {
+            let keyword = self
+                .parser
+                .is_keyword(language, &edit.new_text)
+                .map_err(|e| {
+                    AppError::AnalysisError(format!(
+                        "Syntax validation failed: parser error: {}",
+                        e
+                    ))
+                })?;
+            if keyword {
+                return Err(AppError::AnalysisError(format!(
+                    "Syntax validation failed: '{}' is a keyword in {} and cannot be used as an identifier",
+                    edit.new_text,
+                    language.name()
+                )));
+            }
+        }
+
         Ok(())
     }
 
@@ -1162,6 +1186,58 @@ mod tests {
         let msg = err.to_string();
         assert!(msg.contains("Syntax validation failed"), "{msg}");
         assert!(msg.contains("does not parse cleanly"), "{msg}");
+    }
+
+    /// CGH-241 r2 (probe with the real parser): tree-sitter lexes a
+    /// keyword used as a definition name back as `identifier` and
+    /// reports no error, so `parses_cleanly` alone published these
+    /// renames as valid. Renaming a definition with no call sites to
+    /// a keyword of its own language must be refused as a keyword.
+    #[test]
+    fn generate_rename_edits_definition_only_keyword_is_rejected() {
+        let cases: Vec<(&str, &str, &str)> = vec![
+            ("sample.py", "def foo():\n    pass\n", "lambda"),
+            ("sample.py", "def foo():\n    pass\n", "class"),
+            ("sample.py", "def foo():\n    pass\n", "return"),
+            ("sample.rs", "fn foo() {}\n", "match"),
+            ("sample.rs", "fn foo() {}\n", "fn"),
+            ("sample.js", "function foo() {}\n", "class"),
+            ("sample.go", "package p\nfunc foo() {}\n", "func"),
+        ];
+        for (file_name, source, new_name) in cases {
+            let dir = TempDir::with_suffix("generate_keyword").unwrap();
+            let file_path = dir.path().join(file_name);
+            std::fs::write(&file_path, source).unwrap();
+            let err = RefactorService::new()
+                .generate_rename_edits(file_path.to_str().unwrap(), "foo", new_name)
+                .unwrap_err();
+            let msg = err.to_string();
+            assert!(
+                msg.contains("keyword") && msg.contains(new_name),
+                "{file_name} foo->{new_name} must be refused as a keyword: {msg}"
+            );
+        }
+    }
+
+    /// CGH-241 r2: a word that is a keyword in one language may be a
+    /// plain identifier in another (`lambda` in Rust, `match` in
+    /// JavaScript); the per-language gate must keep those renames.
+    #[test]
+    fn generate_rename_edits_keyword_of_another_language_is_kept() {
+        let cases: Vec<(&str, &str, &str)> = vec![
+            ("sample.rs", "fn foo() {}\n", "lambda"),
+            ("sample.js", "function foo() {}\n", "match"),
+            ("sample.py", "def foo():\n    pass\n", "fn"),
+        ];
+        for (file_name, source, new_name) in cases {
+            let dir = TempDir::with_suffix("generate_other_kw").unwrap();
+            let file_path = dir.path().join(file_name);
+            std::fs::write(&file_path, source).unwrap();
+            let edits = RefactorService::new()
+                .generate_rename_edits(file_path.to_str().unwrap(), "foo", new_name)
+                .unwrap_or_else(|e| panic!("{file_name} foo->{new_name} must stay legal: {e}"));
+            assert_eq!(edits.len(), 1, "{file_name} foo->{new_name}: {edits:?}");
+        }
     }
 
     #[test]

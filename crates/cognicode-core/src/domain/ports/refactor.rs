@@ -51,6 +51,17 @@ pub trait RefactorParser: Send + Sync {
     /// A file that does not parse is not a file with no syntax errors:
     /// the port says which of the two it is, by refusing.
     fn parses_cleanly(&self, language: Language, source: &str) -> Result<bool, ParseError>;
+
+    /// Whether `word` is a keyword token of `language`'s grammar
+    /// (CGH-241 r2): the grammar itself decides, from its own token
+    /// kinds, never from a hand-kept list in this layer.
+    ///
+    /// A keyword used as a definition name can parse without errors
+    /// (tree-sitter lexes it back as an identifier in that position),
+    /// so "parses cleanly" does not prove the new name is an
+    /// identifier at the renamed site; this says whether the word
+    /// could only ever be that keyword in this language.
+    fn is_keyword(&self, language: Language, word: &str) -> Result<bool, ParseError>;
 }
 
 /// Says what a refactor would do to a file.

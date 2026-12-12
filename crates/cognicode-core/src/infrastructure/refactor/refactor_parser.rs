@@ -10,6 +10,7 @@ use crate::domain::ports::refactor::RefactorParser;
 use crate::domain::traits::parser::{ParseError, ParseResult};
 use crate::domain::value_objects::{IdentifierOccurrence, Language};
 use crate::infrastructure::parser::TreeSitterParser;
+use crate::infrastructure::parser::tree_sitter_parser::TsLanguage;
 
 /// Reads a file with tree-sitter.
 #[derive(Debug, Clone, Copy, Default)]
@@ -47,5 +48,22 @@ impl RefactorParser for TreeSitterRefactorParser {
         let parser = self.parser_for(language)?;
         let tree = parser.parse_tree(source)?;
         Ok(!tree.root_node().has_error())
+    }
+
+    fn is_keyword(&self, language: Language, word: &str) -> Result<bool, ParseError> {
+        // The grammar enumerates its own token kinds: a keyword is a
+        // visible anonymous (unnamed, non-supertype) kind whose text
+        // is the word. Hidden rules and supertypes (`expression`,
+        // `_type`, …) are grammar internals, not source tokens.
+        let ts_language = language.to_ts_language();
+        Ok((0..ts_language.node_kind_count()).any(|id| {
+            let Some(id) = u16::try_from(id).ok() else {
+                return false;
+            };
+            !ts_language.node_kind_is_named(id)
+                && ts_language.node_kind_is_visible(id)
+                && !ts_language.node_kind_is_supertype(id)
+                && ts_language.node_kind_for_id(id) == Some(word)
+        }))
     }
 }
