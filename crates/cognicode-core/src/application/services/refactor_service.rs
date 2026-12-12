@@ -8,7 +8,9 @@ use crate::domain::aggregates::Symbol;
 use crate::domain::aggregates::call_graph::CallGraph;
 use crate::domain::aggregates::call_graph::SymbolId;
 use crate::domain::aggregates::refactor::{Refactor, RefactorKind, RefactorParameters, TextEdit};
-use crate::domain::ports::refactor::{RefactorParser, RefactorStrategies, SourceEditor};
+use crate::domain::ports::refactor::{
+    RefactorParser, RefactorStrategies, RenameAnalysis, RenameSite, SourceEditor,
+};
 use crate::domain::ports::source_inventory::SourceInventoryPort;
 use crate::domain::safety::{OperationType, SafetyOperation, SafetyValidator};
 use crate::domain::traits::TextEdit as VfsTextEdit;
@@ -121,11 +123,101 @@ pub(crate) fn is_admissible_identifier(name: &str) -> bool {
     chars.all(|c| c.is_alphanumeric() || c == '_')
 }
 
+/// Whether `name` obeys the identifier rule of `language`
+/// (CGH-247): JavaScript and TypeScript also admit `$` as first and
+/// inner character (`$bar`), which the generic rule above refuses.
+/// This is only the identifier rule — whether the word is a keyword
+/// or a reserved token of the language is the parser's question,
+/// asked later with a distinct error.
+pub(crate) fn is_admissible_identifier_for(language: Language, name: &str) -> bool {
+    if !matches!(language, Language::JavaScript | Language::TypeScript) {
+        return is_admissible_identifier(name);
+    }
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_alphabetic() && first != '_' && first != '$' {
+        return false;
+    }
+    chars.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+}
+
 /// The distinct error for a new name that is not admissible (CGH-241).
 pub(crate) fn invalid_new_name_error(new_name: &str) -> AppError {
     AppError::InvalidParameter(format!(
         "invalid new name '{new_name}': not an admissible identifier"
     ))
+}
+
+/// The identifier-rule refusal, naming the language whose rule the
+/// new name violates when the file's language is known (CGH-247).
+fn invalid_new_name_error_for(new_name: &str, language: Option<Language>) -> AppError {
+    match language {
+        Some(language) => AppError::InvalidParameter(format!(
+            "invalid new name '{new_name}': not an admissible identifier in {}",
+            language.name()
+        )),
+        None => invalid_new_name_error(new_name),
+    }
+}
+
+/// Whether `new_name` is admissible for the language of
+/// `file_path` (generic rule when the extension names no language,
+/// CGH-247), with the language carried for the refusal message.
+fn admissible_for_path(file_path: &str, new_name: &str) -> (Option<Language>, bool) {
+    let language = Language::from_extension(Path::new(file_path).extension());
+    let admissible = match language {
+        Some(language) => is_admissible_identifier_for(language, new_name),
+        None => is_admissible_identifier(new_name),
+    };
+    (language, admissible)
+}
+
+/// The refusal a rename analysis verdict maps to, `None` when the
+/// rename is valid (CGH-247). Each cause keeps its CGH-241 error
+/// shape and wording, and the reserved/position causes are told
+/// apart in the message.
+fn rename_analysis_error(
+    analysis: RenameAnalysis,
+    new_text: &str,
+    language: Language,
+) -> Option<AppError> {
+    match analysis {
+        RenameAnalysis::Valid => None,
+        RenameAnalysis::ModifiedDoesNotParse => Some(AppError::AnalysisError(
+            "Syntax validation failed: the refactored code does not parse cleanly".to_string(),
+        )),
+        RenameAnalysis::Keyword => Some(AppError::AnalysisError(format!(
+            "Syntax validation failed: '{new_text}' is a keyword in {} and cannot be used as an identifier",
+            language.name()
+        ))),
+        RenameAnalysis::Reserved => Some(AppError::InvalidParameter(format!(
+            "invalid new name '{new_text}': it is not a valid identifier in this position in {}: '{new_text}' is a reserved word in {}",
+            language.name(),
+            language.name()
+        ))),
+        RenameAnalysis::NotIdentifierAtSite => Some(AppError::InvalidParameter(format!(
+            "invalid new name '{new_text}': it is not a valid identifier in this position in {}: the edited site is not an identifier there",
+            language.name()
+        ))),
+    }
+}
+
+/// A rename's edits already judged against the exact bytes they came
+/// from (CGH-247): `source` is the file content the edits were found
+/// in and validated against, `modified_source` is that same content
+/// with the edits applied. Consumers publish from this result
+/// without reading or validating the file again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedRenameEdits {
+    /// The validated edits, in the original source's coordinates.
+    pub edits: Vec<TextEdit>,
+    /// The exact source bytes the edits were validated against.
+    /// Empty only for an identity rename, which edits nothing.
+    pub source: String,
+    /// `source` with `edits` applied; empty only for identity.
+    pub modified_source: String,
 }
 
 impl RefactorService {
@@ -174,8 +266,9 @@ impl RefactorService {
         command: RenameSymbolCommand,
         basis: &RefactorBasis,
     ) -> AppResult<RefactorPreviewDto> {
-        if !is_admissible_identifier(&command.new_name) {
-            return Err(invalid_new_name_error(&command.new_name));
+        let (language, admissible) = admissible_for_path(&command.file_path, &command.new_name);
+        if !admissible {
+            return Err(invalid_new_name_error_for(&command.new_name, language));
         }
         // First, find the symbol in the project graph
         let symbol = self.find_symbol(&command.old_name, &command.file_path)?;
@@ -797,11 +890,33 @@ impl RefactorService {
         old_name: &str,
         new_name: &str,
     ) -> AppResult<Vec<TextEdit>> {
-        if !is_admissible_identifier(new_name) {
-            return Err(invalid_new_name_error(new_name));
+        Ok(self
+            .generate_validated_rename_edits(file_path, old_name, new_name)?
+            .edits)
+    }
+
+    /// Generates a rename's edits and validates them against the
+    /// exact bytes they were found in, in one reading of the file
+    /// (CGH-247). The returned result binds edits, source and
+    /// transformed source together, so a consumer (the MCP
+    /// `safe_refactor` handler, a twin route) publishes the verdict
+    /// without re-reading or re-validating the same content.
+    pub fn generate_validated_rename_edits(
+        &self,
+        file_path: &str,
+        old_name: &str,
+        new_name: &str,
+    ) -> AppResult<ValidatedRenameEdits> {
+        let (language, admissible) = admissible_for_path(file_path, new_name);
+        if !admissible {
+            return Err(invalid_new_name_error_for(new_name, language));
         }
         if old_name == new_name {
-            return Ok(Vec::new());
+            return Ok(ValidatedRenameEdits {
+                edits: Vec::new(),
+                source: String::new(),
+                modified_source: String::new(),
+            });
         }
         let source = std::fs::read_to_string(file_path).map_err(|e| {
             AppError::InvalidParameter(format!("Failed to read {}: {}", file_path, e))
@@ -830,10 +945,82 @@ impl RefactorService {
             })
             .collect();
 
+        let mut modified_source = source.clone();
         if !edits.is_empty() {
-            self.validate_edits_syntax(file_path, &source, &edits)?;
+            modified_source = self.apply_edits(file_path, &source, &edits)?;
+            let sites = self.rename_sites(&source, &edits);
+            let analysis = self
+                .parser
+                .analyze_rename(language, &source, &modified_source, &sites, new_name)
+                .map_err(|e| {
+                    AppError::AnalysisError(format!(
+                        "Syntax validation failed: parser error: {}",
+                        e
+                    ))
+                })?;
+            if let Some(error) = rename_analysis_error(analysis, new_name, language) {
+                return Err(error);
+            }
         }
-        Ok(edits)
+        Ok(ValidatedRenameEdits {
+            edits,
+            source,
+            modified_source,
+        })
+    }
+
+    /// The source with `edits` applied, through the editor port.
+    fn apply_edits(&self, file_path: &str, source: &str, edits: &[TextEdit]) -> AppResult<String> {
+        let vfs_edits: Vec<VfsTextEdit> = edits
+            .iter()
+            .map(|edit| {
+                let start_offset = self.line_column_to_offset(source, edit.range.start());
+                let end_offset = self.line_column_to_offset(source, edit.range.end());
+                VfsTextEdit {
+                    range: (start_offset, end_offset),
+                    new_text: edit.new_text.clone(),
+                }
+            })
+            .collect();
+        self.editor
+            .apply(file_path, source, &vfs_edits)
+            .map_err(|e| AppError::AnalysisError(format!("Failed to apply edits: {}", e)))
+    }
+
+    /// Every edit as a rename site: its byte range in the original
+    /// source and the range the same edit occupies after every edit
+    /// is applied (the editor applies ranges in original
+    /// coordinates, descending, so an edit's transformed position
+    /// shifts by the net length change of earlier edits).
+    fn rename_sites(&self, source: &str, edits: &[TextEdit]) -> Vec<RenameSite> {
+        let original_ranges: Vec<(usize, usize)> = edits
+            .iter()
+            .map(|edit| {
+                (
+                    self.line_column_to_offset(source, edit.range.start()) as usize,
+                    self.line_column_to_offset(source, edit.range.end()) as usize,
+                )
+            })
+            .collect();
+        edits
+            .iter()
+            .enumerate()
+            .map(|(index, edit)| {
+                let (orig_start, orig_end) = original_ranges[index];
+                let shift: i64 = original_ranges
+                    .iter()
+                    .zip(edits.iter())
+                    .filter(|((start, _), _)| *start < orig_start)
+                    .map(|((start, end), other)| other.new_text.len() as i64 - (end - start) as i64)
+                    .sum();
+                let new_start = (orig_start as i64 + shift).try_into().unwrap_or(usize::MAX);
+                let new_end = new_start.saturating_add(edit.new_text.len());
+                RenameSite {
+                    original: (orig_start, orig_end),
+                    edited: (new_start, new_end),
+                }
+            })
+            .collect()
     }
 
     /// Validates that proposed edits won't break syntax by applying them to a
@@ -852,138 +1039,65 @@ impl RefactorService {
                 AppError::InvalidParameter(format!("Unsupported file type: {}", file_path))
             })?;
 
-        // Convert our TextEdit to the editor's TextEdit
-        let vfs_edits: Vec<VfsTextEdit> = edits
-            .iter()
-            .map(|edit| {
-                // Calculate byte offsets from line/column
-                let start_offset = self.line_column_to_offset(source, edit.range.start());
-                let end_offset = self.line_column_to_offset(source, edit.range.end());
-                VfsTextEdit {
-                    range: (start_offset, end_offset),
-                    new_text: edit.new_text.clone(),
-                }
-            })
-            .collect();
-
         // Apply the edits to a copy of the file
-        let modified_content = self
-            .editor
-            .apply(file_path, source, &vfs_edits)
-            .map_err(|e| AppError::AnalysisError(format!("Failed to apply edits: {}", e)))?;
+        let modified_content = self.apply_edits(file_path, source, edits)?;
 
-        // Parse the result to validate syntax. The boolean is consumed
-        // (CGH-241): `Ok(false)` refuses the change, and a parser `Err`
-        // propagates as its own failure — neither becomes success.
-        let cleanly = self
-            .parser
-            .parses_cleanly(language, &modified_content)
-            .map_err(|e| {
-                AppError::AnalysisError(format!("Syntax validation failed: parser error: {}", e))
-            })?;
-        if !cleanly {
-            return Err(AppError::AnalysisError(
-                "Syntax validation failed: the refactored code does not parse cleanly".to_string(),
-            ));
-        }
-
-        // CGH-241 r2: clean parsing is not enough. Tree-sitter lexes
-        // a keyword placed at a definition name back as `identifier`
-        // and reports no error (`def lambda():` parses clean), so the
-        // edited-in word itself must not be a keyword token of the
-        // file's grammar — the parser decides, per language.
-        for edit in edits {
-            let keyword = self
+        if edits.is_empty() {
+            // No site to judge: only the clean-parse question remains
+            // (CGH-241): `Ok(false)` refuses, a parser `Err` propagates.
+            let cleanly = self
                 .parser
-                .is_keyword(language, &edit.new_text)
+                .parses_cleanly(language, &modified_content)
                 .map_err(|e| {
                     AppError::AnalysisError(format!(
                         "Syntax validation failed: parser error: {}",
                         e
                     ))
                 })?;
-            if keyword {
-                return Err(AppError::AnalysisError(format!(
-                    "Syntax validation failed: '{}' is a keyword in {} and cannot be used as an identifier",
-                    edit.new_text,
-                    language.name()
-                )));
+            if !cleanly {
+                return Err(AppError::AnalysisError(
+                    "Syntax validation failed: the refactored code does not parse cleanly"
+                        .to_string(),
+                ));
+            }
+            return Ok(());
+        }
+
+        // CGH-241 r2/r3 + CGH-247: clean parsing is not enough.
+        // Tree-sitter lexes a keyword or a named reserved token
+        // (`self`/`mut`/`Self`, `None`, `void`/`int`) placed at a
+        // definition name back as `identifier` and reports no error,
+        // and at other sites the kind at the renamed range changes.
+        // So the parser judges, per language and in one bounded
+        // analysis per distinct new text: clean parse of the
+        // transformed source, keyword token, reserved token, and the
+        // identifier kind at every renamed site — all from the same
+        // original and transformed trees, never one parse per edit.
+        let all_sites = self.rename_sites(source, edits);
+        let mut distinct_texts: Vec<&str> = Vec::new();
+        for edit in edits {
+            if !distinct_texts.contains(&edit.new_text.as_str()) {
+                distinct_texts.push(edit.new_text.as_str());
             }
         }
-
-        // CGH-241 r3: clean parsing plus the anonymous-keyword gate
-        // still miss reserved words whose grammar kind is a NAMED
-        // token (`self`/`mut`/`Self`, `None`, `true`, `void`/`int`
-        // as `primitive_type`). Probed with the real parsers: at a
-        // definition site tree-sitter lexes even those back as
-        // `identifier`, so the renamed site's kind alone cannot
-        // distinguish them there — but at sites where the kind does
-        // change it must not, and the word's own reservation is a
-        // grammar question. So: re-parse the edited content and
-        // require the node now occupying each edited range to be
-        // the same identifier kind the old name occupied there,
-        // with the new text in it; and require the new word not to
-        // be a reserved token of the grammar (the parser decides).
-        // Any other outcome refuses the rename here, in the one
-        // gate every announcing route (handler, twin, goals)
-        // passes through via `generate_rename_edits`.
-        let original_ranges: Vec<(usize, usize)> = edits
-            .iter()
-            .map(|edit| {
-                (
-                    self.line_column_to_offset(source, edit.range.start()) as usize,
-                    self.line_column_to_offset(source, edit.range.end()) as usize,
-                )
-            })
-            .collect();
-        for (index, edit) in edits.iter().enumerate() {
-            let (orig_start, orig_end) = original_ranges[index];
-            // The editor applies ranges in the original coordinates
-            // (descending), so an edit's position in the modified
-            // content shifts by the net length change of every edit
-            // that started before it.
-            let shift: i64 = original_ranges
+        for new_text in distinct_texts {
+            let sites: Vec<RenameSite> = all_sites
                 .iter()
                 .zip(edits.iter())
-                .filter(|((start, _), _)| *start < orig_start)
-                .map(|((start, end), other)| other.new_text.len() as i64 - (end - start) as i64)
-                .sum();
-            let new_start = (orig_start as i64 + shift).try_into().unwrap_or(usize::MAX);
-            let new_end = new_start.saturating_add(edit.new_text.len());
-            let text_ok = modified_content.get(new_start..new_end) == Some(edit.new_text.as_str());
-            let original_kind = self
+                .filter(|(_, edit)| edit.new_text == new_text)
+                .map(|(site, _)| *site)
+                .collect();
+            let analysis = self
                 .parser
-                .node_kind_at(language, source, orig_start, orig_end)
+                .analyze_rename(language, source, &modified_content, &sites, new_text)
                 .map_err(|e| {
                     AppError::AnalysisError(format!(
                         "Syntax validation failed: parser error: {}",
                         e
                     ))
                 })?;
-            let edited_kind = self
-                .parser
-                .node_kind_at(language, &modified_content, new_start, new_end)
-                .map_err(|e| {
-                    AppError::AnalysisError(format!(
-                        "Syntax validation failed: parser error: {}",
-                        e
-                    ))
-                })?;
-            let reserved = self
-                .parser
-                .is_reserved_word(language, &edit.new_text)
-                .map_err(|e| {
-                    AppError::AnalysisError(format!(
-                        "Syntax validation failed: parser error: {}",
-                        e
-                    ))
-                })?;
-            if !text_ok || reserved || original_kind.is_none() || edited_kind != original_kind {
-                return Err(AppError::InvalidParameter(format!(
-                    "invalid new name '{}': it is not a valid identifier in this position in {}",
-                    edit.new_text,
-                    language.name()
-                )));
+            if let Some(error) = rename_analysis_error(analysis, new_text, language) {
+                return Err(error);
             }
         }
 
@@ -1355,6 +1469,172 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{file_name} foo->{new_name} must stay legal: {e}"));
             assert_eq!(edits.len(), 1, "{file_name} foo->{new_name}: {edits:?}");
         }
+    }
+
+    /// CGH-247 RED: unusual but legal names per language/context must
+    /// publish edits through the real service and parser: Rust `block`
+    /// and `Match`, Python `module` and `Class`, JavaScript `$bar`.
+    /// `block`/`module` are internal tree node kinds and the rest are
+    /// case or `$` variants the old mixed rules refused.
+    #[test]
+    fn generate_rename_edits_unusual_legal_names_are_kept() {
+        let cases: Vec<(&str, &str, &str)> = vec![
+            ("sample.rs", "fn foo() {}\nfn main() { foo(); }\n", "block"),
+            ("sample.rs", "fn foo() {}\nfn main() { foo(); }\n", "Match"),
+            ("sample.py", "def foo():\n    pass\n\nfoo()\n", "module"),
+            ("sample.py", "def foo():\n    pass\n\nfoo()\n", "Class"),
+            ("sample.js", "function foo() {}\nfoo();\n", "$bar"),
+        ];
+        for (file_name, source, new_name) in cases {
+            let dir = TempDir::with_suffix("generate_legal_unusual").unwrap();
+            let file_path = dir.path().join(file_name);
+            std::fs::write(&file_path, source).unwrap();
+            let edits = RefactorService::new()
+                .generate_rename_edits(file_path.to_str().unwrap(), "foo", new_name)
+                .unwrap_or_else(|e| panic!("{file_name} foo->{new_name} must be legal: {e}"));
+            assert_eq!(edits.len(), 2, "{file_name} foo->{new_name}: {edits:?}");
+            assert!(
+                edits.iter().all(|e| e.new_text == new_name),
+                "{file_name} foo->{new_name}: {edits:?}"
+            );
+        }
+    }
+
+    /// CGH-247 RED: a name legal in JavaScript (`$bar`) violates the
+    /// identifier rule in Rust, and the refusal must say so (identifier
+    /// rule), not syntax or keyword.
+    #[test]
+    fn generate_rename_edits_dollar_name_in_rust_is_identifier_rule_refusal() {
+        let dir = TempDir::with_suffix("generate_dollar_rust").unwrap();
+        let file_path = dir.path().join("sample.rs");
+        std::fs::write(&file_path, "fn foo() {}\n").unwrap();
+        let err = RefactorService::new()
+            .generate_rename_edits(file_path.to_str().unwrap(), "foo", "$bar")
+            .unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            msg.contains("invalid new name") && msg.contains("not an admissible identifier"),
+            "Rust foo->$bar must be refused by the identifier rule: {msg}"
+        );
+        assert!(
+            !msg.contains("Syntax validation failed") && !msg.contains("is a keyword"),
+            "identifier-rule refusal must be distinct: {msg}"
+        );
+    }
+
+    /// CGH-247 RED: parse cost per validation is bounded per file, not
+    /// per occurrence. A counting wrapper over the real parser counts
+    /// every port call that parses a tree; 1 and 100 occurrences must
+    /// cost the same number of trees.
+    #[test]
+    fn generate_rename_edits_parse_count_is_bounded_per_file() {
+        struct CountingParser {
+            inner: crate::infrastructure::refactor::TreeSitterRefactorParser,
+            trees: Arc<std::sync::atomic::AtomicUsize>,
+        }
+        impl crate::domain::ports::refactor::RefactorParser for CountingParser {
+            fn symbols(
+                &self,
+                language: Language,
+                source: &str,
+                file_path: &str,
+            ) -> Result<Vec<Symbol>, crate::domain::traits::parser::ParseError> {
+                self.trees.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                self.inner.symbols(language, source, file_path)
+            }
+            fn occurrences(
+                &self,
+                language: Language,
+                source: &str,
+                identifier: &str,
+            ) -> Result<Vec<IdentifierOccurrence>, crate::domain::traits::parser::ParseError>
+            {
+                self.trees.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                self.inner.occurrences(language, source, identifier)
+            }
+            fn parses_cleanly(
+                &self,
+                language: Language,
+                source: &str,
+            ) -> Result<bool, crate::domain::traits::parser::ParseError> {
+                self.trees.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                self.inner.parses_cleanly(language, source)
+            }
+            fn is_keyword(
+                &self,
+                language: Language,
+                word: &str,
+            ) -> Result<bool, crate::domain::traits::parser::ParseError> {
+                self.inner.is_keyword(language, word)
+            }
+            fn node_kind_at(
+                &self,
+                language: Language,
+                source: &str,
+                start_byte: usize,
+                end_byte: usize,
+            ) -> Result<Option<String>, crate::domain::traits::parser::ParseError> {
+                self.trees.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                self.inner
+                    .node_kind_at(language, source, start_byte, end_byte)
+            }
+            fn is_reserved_word(
+                &self,
+                language: Language,
+                word: &str,
+            ) -> Result<bool, crate::domain::traits::parser::ParseError> {
+                self.inner.is_reserved_word(language, word)
+            }
+            fn analyze_rename(
+                &self,
+                language: Language,
+                source: &str,
+                modified: &str,
+                sites: &[crate::domain::ports::refactor::RenameSite],
+                new_text: &str,
+            ) -> Result<
+                crate::domain::ports::refactor::RenameAnalysis,
+                crate::domain::traits::parser::ParseError,
+            > {
+                // One analysis parses the original tree, the
+                // transformed tree and the word-sized lexing of the
+                // new name (the folded lexing only fires for a
+                // capitalized spelling, not this test's name).
+                self.trees.fetch_add(3, std::sync::atomic::Ordering::SeqCst);
+                self.inner
+                    .analyze_rename(language, source, modified, sites, new_text)
+            }
+        }
+        fn count_for(occurrences: usize) -> usize {
+            let dir = TempDir::with_suffix("generate_parse_count").unwrap();
+            let file_path = dir.path().join("sample.py");
+            let mut source = String::from("def foo():\n    pass\n\n");
+            for _ in 0..occurrences {
+                source.push_str("foo()\n");
+            }
+            std::fs::write(&file_path, &source).unwrap();
+            let trees = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let mut service = RefactorService::new();
+            service.parser = Arc::new(CountingParser {
+                inner: crate::infrastructure::refactor::TreeSitterRefactorParser,
+                trees: trees.clone(),
+            });
+            let edits = service
+                .generate_rename_edits(file_path.to_str().unwrap(), "foo", "barbar")
+                .unwrap();
+            assert_eq!(edits.len(), occurrences + 1);
+            trees.load(std::sync::atomic::Ordering::SeqCst)
+        }
+        let one = count_for(1);
+        let hundred = count_for(100);
+        assert_eq!(
+            one, hundred,
+            "parse trees must be bounded per file: 1 occurrence={one}, 100={hundred}"
+        );
+        assert!(
+            one <= 4,
+            "one validation parses at most original+transformed (+occurrences): {one}"
+        );
     }
 
     #[test]

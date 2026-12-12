@@ -104,24 +104,27 @@ fn unsupported_output(
 }
 
 /// Builds the `safe_refactor` answer for a rename from the edits the
-/// service generated. Errors propagate as `Failed` — never as an empty
-/// successful preview — and an empty edit list is a failure unless the
-/// rename is a genuine no-op (new name equals the target, CGH-241: an
-/// identity rename publishes NoOp with no changes even if the caller
-/// handed identity edits, and a non-admissible new name is Failed with
-/// the invalid-name error, never a valid preview). Each change
-/// publishes the bytes actually found at the edit's range, so a range
-/// that does not contain the target name fails instead of publishing.
+/// service generated and validated (CGH-247). The verdict arrives
+/// bound to the exact bytes it was judged against
+/// (`ValidatedRenameEdits`): this builder does not re-read the file,
+/// does not re-check the new name, and does not re-validate — a
+/// refusal (invalid name, keyword, reserved word, syntax) arrives
+/// as the service error and propagates as `Failed`, and an identity
+/// rename publishes NoOp with no changes (CGH-241). Each change
+/// publishes the bytes actually found at the edit's range in the
+/// validated source, so a range that does not contain the target
+/// name fails instead of publishing.
 fn rename_output(
     action: RefactorAction,
     old_name: &str,
     new_name: &str,
-    source: &str,
-    edits: crate::application::error::AppResult<Vec<crate::domain::aggregates::refactor::TextEdit>>,
+    validated: crate::application::error::AppResult<
+        crate::application::services::refactor_service::ValidatedRenameEdits,
+    >,
     symbols_affected: usize,
 ) -> SafeRefactorOutput {
-    let edits = match edits {
-        Ok(edits) => edits,
+    let validated = match validated {
+        Ok(validated) => validated,
         Err(e) => return failed_output(action, e.to_string()),
     };
     if old_name == new_name {
@@ -138,21 +141,25 @@ fn rename_output(
             status: SafeRefactorStatus::NoOp,
         };
     }
-    if !crate::application::services::refactor_service::is_admissible_identifier(new_name) {
-        return failed_output(
-            action,
-            crate::application::services::refactor_service::invalid_new_name_error(new_name)
-                .to_string(),
-        );
-    }
+    let edits = &validated.edits;
     if edits.is_empty() {
         return failed_output(
             action,
             format!("rename of '{old_name}' produced no edits although the symbol exists"),
         );
     }
+    let source = validated.source.as_str();
     let mut changes = Vec::with_capacity(edits.len());
-    for edit in &edits {
+    for edit in edits {
+        if edit.new_text != new_name {
+            return failed_output(
+                action,
+                format!(
+                    "validated edit carries '{}', not the requested new name '{new_name}'",
+                    edit.new_text
+                ),
+            );
+        }
         let start = edit.range.start();
         let end = edit.range.end();
         let old_text = source
@@ -242,41 +249,23 @@ pub async fn handle_safe_refactor(
             let basis = refactor_basis(ctx).await?;
             match ctx.refactor_service.rename_symbol(command, &basis) {
                 Ok(preview) => {
-                    // The edits are the preview: a generation error is a
-                    // failure, never an empty successful answer (CGH-232).
-                    let edits = ctx.refactor_service.generate_rename_edits(
+                    // The edits are the preview, already validated
+                    // against the exact bytes they were read from
+                    // (CGH-247): one reading, one bounded analysis in
+                    // the service. A generation or validation refusal
+                    // is a failure, never an empty successful answer
+                    // (CGH-232/CGH-241) — and this handler does not
+                    // re-read the file or re-validate the same content.
+                    let validated = ctx.refactor_service.generate_validated_rename_edits(
                         &file_path_str,
                         &input.target,
                         &new_name,
                     );
-                    let source = match std::fs::read_to_string(&file_path) {
-                        Ok(source) => source,
-                        Err(e) => {
-                            return Ok(failed_output(
-                                input.action,
-                                format!("Failed to read {file_path_str}: {e}"),
-                            ));
-                        }
-                    };
-                    // The syntax verdict is consumed here too (CGH-241):
-                    // edits that do not parse cleanly are Failed, never a
-                    // valid preview, even if generation handed them over.
-                    let edits = match edits {
-                        Ok(edits) if !edits.is_empty() && new_name != input.target => match ctx
-                            .refactor_service
-                            .validate_edits_syntax(&file_path_str, &source, &edits)
-                        {
-                            Ok(()) => Ok(edits),
-                            Err(e) => Err(e),
-                        },
-                        other => other,
-                    };
                     Ok(rename_output(
                         input.action,
                         &input.target,
                         &new_name,
-                        &source,
-                        edits,
+                        validated,
                         preview.symbols_affected.len(),
                     ))
                 }
@@ -466,14 +455,7 @@ mod tests {
         let injected = crate::application::error::AppError::AnalysisError(
             "injected generation failure".to_string(),
         );
-        let output = rename_output(
-            RefactorAction::Rename,
-            "foo",
-            "bar",
-            "fn foo() {}",
-            Err(injected),
-            1,
-        );
+        let output = rename_output(RefactorAction::Rename, "foo", "bar", Err(injected), 1);
         assert_eq!(output.status, SafeRefactorStatus::Failed);
         assert!(!output.success);
         assert!(!output.validation_result.is_valid);
@@ -492,12 +474,17 @@ mod tests {
     /// edits for a real rename is a failure.
     #[test]
     fn rename_without_edits_distinguishes_no_op_from_failure() {
+        use crate::application::services::refactor_service::ValidatedRenameEdits;
+        let empty = |source: &str| ValidatedRenameEdits {
+            edits: Vec::new(),
+            source: source.to_string(),
+            modified_source: source.to_string(),
+        };
         let noop = rename_output(
             RefactorAction::Rename,
             "foo",
             "foo",
-            "fn foo() {}",
-            Ok(vec![]),
+            Ok(empty("fn foo() {}")),
             1,
         );
         assert_eq!(noop.status, SafeRefactorStatus::NoOp);
@@ -508,8 +495,7 @@ mod tests {
             RefactorAction::Rename,
             "foo",
             "bar",
-            "fn foo() {}",
-            Ok(vec![]),
+            Ok(empty("fn foo() {}")),
             1,
         );
         assert_eq!(failed.status, SafeRefactorStatus::Failed);
@@ -773,8 +759,44 @@ mod tests {
         assert!(output.success && output.validation_result.is_valid);
     }
 
+    /// CGH-247: a JavaScript `$bar` rename publishes a valid preview
+    /// through the real handler and parser; the verdict arrives bound
+    /// to the bytes the service validated, with no second MCP
+    /// validation of the same content.
+    #[tokio::test]
+    async fn test_handle_safe_refactor_rename_dollar_name_js_is_valid() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let js_file = tempdir.path().join("test.js");
+        std::fs::write(&js_file, "function foo() {}\nfoo();\n").unwrap();
+        let ctx = HandlerContext::builder()
+            .with_working_dir(tempdir.path().to_path_buf())
+            .build();
+        let input = SafeRefactorInput {
+            action: RefactorAction::Rename,
+            target: "foo".to_string(),
+            params: Some(serde_json::json!({
+                "new_name": "$bar",
+                "file_path": js_file.to_str().unwrap()
+            })),
+        };
+        let output = handle_safe_refactor(&ctx, input)
+            .await
+            .expect("legal $bar rename must answer");
+        assert_eq!(output.status, SafeRefactorStatus::Preview, "{output:?}");
+        assert!(output.success && output.validation_result.is_valid);
+        assert_eq!(output.changes.len(), 2, "{:?}", output.changes);
+        assert!(output.changes.iter().all(|c| c.new_text == "$bar"));
+    }
+
+    /// CGH-247: the invalid-name refusal is the service's verdict now
+    /// (it arrives as the validated-result error, bound to the bytes);
+    /// `rename_output` re-checks nothing and publishes Failed, while
+    /// an identity rename still publishes NoOp with no changes.
     #[test]
     fn rename_output_identity_edits_are_noop_and_invalid_name_is_failed() {
+        use crate::application::services::refactor_service::{
+            ValidatedRenameEdits, invalid_new_name_error,
+        };
         use crate::domain::aggregates::refactor::TextEdit;
         use crate::domain::value_objects::{Location, SourceRange};
         let identity_edit = TextEdit::new(
@@ -784,14 +806,12 @@ mod tests {
             ),
             "foo".to_string(),
         );
-        let noop = rename_output(
-            RefactorAction::Rename,
-            "foo",
-            "foo",
-            "fn foo() {}",
-            Ok(vec![identity_edit]),
-            1,
-        );
+        let validated = ValidatedRenameEdits {
+            edits: vec![identity_edit],
+            source: "fn foo() {}".to_string(),
+            modified_source: "fn foo() {}".to_string(),
+        };
+        let noop = rename_output(RefactorAction::Rename, "foo", "foo", Ok(validated), 1);
         assert_eq!(noop.status, SafeRefactorStatus::NoOp);
         assert!(noop.changes.is_empty());
 
@@ -799,14 +819,7 @@ mod tests {
             RefactorAction::Rename,
             "foo",
             "not valid",
-            "fn foo() {}",
-            Ok(vec![TextEdit::new(
-                SourceRange::new(
-                    Location::new("test.rs", 0, 3),
-                    Location::new("test.rs", 0, 6),
-                ),
-                "not valid".to_string(),
-            )]),
+            Err(invalid_new_name_error("not valid")),
             1,
         );
         assert_eq!(invalid.status, SafeRefactorStatus::Failed);

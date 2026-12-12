@@ -95,6 +95,58 @@ pub trait RefactorParser: Send + Sync {
     /// visible non-identifier token kind denoting this word, and
     /// does the word alone lex as a non-identifier token?
     fn is_reserved_word(&self, language: Language, word: &str) -> Result<bool, ParseError>;
+
+    /// Judges a rename of one file in a bounded number of parses
+    /// (CGH-247): one parse of the original source, one of the
+    /// transformed source, and at most a word-sized lexing of the new
+    /// name — never one parse per occurrence. The caller hands every
+    /// renamed site as its byte range before and after the edit, so
+    /// the verdict covers all sites from those same two trees.
+    ///
+    /// The questions are kept apart (CGH-247): whether the
+    /// transformed file parses, whether the new word is a keyword
+    /// token of the grammar, whether it is a reserved token, and
+    /// whether each edited site still holds the identifier kind it
+    /// held before. Internal node-kind names of the grammar are
+    /// never, by themselves, a reason to refuse a name.
+    fn analyze_rename(
+        &self,
+        language: Language,
+        source: &str,
+        modified: &str,
+        sites: &[RenameSite],
+        new_text: &str,
+    ) -> Result<RenameAnalysis, ParseError>;
+}
+
+/// One renamed site: its byte range in the original source and in
+/// the transformed source (CGH-247).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RenameSite {
+    /// `[start, end)` in the original source.
+    pub original: (usize, usize),
+    /// `[start, end)` in the transformed source.
+    pub edited: (usize, usize),
+}
+
+/// The verdict of `analyze_rename`, one variant per cause so the
+/// caller can refuse with a distinct, useful error (CGH-247).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenameAnalysis {
+    /// The transformed source parses cleanly, the new word is an
+    /// admissible identifier token here, and every site still holds
+    /// an identifier.
+    Valid,
+    /// The transformed source does not parse cleanly.
+    ModifiedDoesNotParse,
+    /// The new word is a keyword token of the language's grammar.
+    Keyword,
+    /// The new word is a reserved token of the language's grammar
+    /// beyond the anonymous keywords (a named token such as `self`).
+    Reserved,
+    /// A renamed site no longer holds the identifier kind it held,
+    /// or does not hold the new text.
+    NotIdentifierAtSite,
 }
 
 /// Says what a refactor would do to a file.

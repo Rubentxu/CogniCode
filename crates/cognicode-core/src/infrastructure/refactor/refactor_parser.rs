@@ -6,7 +6,7 @@
 //! different languages in the same session.
 
 use crate::domain::aggregates::Symbol;
-use crate::domain::ports::refactor::RefactorParser;
+use crate::domain::ports::refactor::{RefactorParser, RenameAnalysis, RenameSite};
 use crate::domain::traits::parser::{ParseError, ParseResult};
 use crate::domain::value_objects::{IdentifierOccurrence, Language};
 use crate::infrastructure::parser::TreeSitterParser;
@@ -20,6 +20,155 @@ impl TreeSitterRefactorParser {
     /// The parser for `language`.
     fn parser_for(&self, language: Language) -> ParseResult<TreeSitterParser> {
         TreeSitterParser::new(language)
+    }
+
+    /// The kind of the deepest node in `tree` whose byte range is
+    /// exactly `[start_byte, end_byte)`: nested grammar wrappers can
+    /// share a range, so depth breaks the tie toward the most
+    /// specific node at that position. Pure tree walk: no new parse.
+    fn deepest_kind_at(
+        tree: &tree_sitter::Tree,
+        start_byte: usize,
+        end_byte: usize,
+    ) -> Option<String> {
+        let mut best: Option<(usize, String)> = None;
+        let mut stack: Vec<(tree_sitter::Node<'_>, usize)> = vec![(tree.root_node(), 0)];
+        while let Some((node, depth)) = stack.pop() {
+            if node.start_byte() == start_byte
+                && node.end_byte() == end_byte
+                && best
+                    .as_ref()
+                    .is_none_or(|(best_depth, _)| depth > *best_depth)
+            {
+                best = Some((depth, node.kind().to_string()));
+            }
+            if node.start_byte() <= start_byte && end_byte <= node.end_byte() {
+                stack.extend(
+                    node.children(&mut node.walk())
+                        .map(|child| (child, depth + 1)),
+                );
+            }
+        }
+        best.map(|(_, kind)| kind)
+    }
+
+    /// How the grammar lexes `word` alone: the deepest kind over the
+    /// whole word-sized input. This is the spelling question the
+    /// catalogue cannot answer (CGH-247, probed with the real
+    /// parsers): Rust `block` and Python `module` lex as
+    /// `identifier` alone although grammar rules bear those names,
+    /// while `match`, `class`, `none` (`None`), `primitive_type`
+    /// (C `int`) and `void_type` (Java `void`) lex as themselves.
+    fn lexed_kind(parser: &TreeSitterParser, word: &str) -> Result<Option<String>, ParseError> {
+        let tree = parser.parse_tree(word)?;
+        Ok(Self::deepest_kind_at(&tree, 0, word.len()))
+    }
+
+    /// Whether the grammar catalogues an anonymous (keyword-token)
+    /// kind whose text is exactly `word`, case included.
+    fn catalogues_anonymous_kind(language: Language, word: &str) -> bool {
+        let ts_language = language.to_ts_language();
+        (0..ts_language.node_kind_count()).any(|id| {
+            let Some(id) = u16::try_from(id).ok() else {
+                return false;
+            };
+            !ts_language.node_kind_is_named(id)
+                && ts_language.node_kind_is_visible(id)
+                && !ts_language.node_kind_is_supertype(id)
+                && ts_language.node_kind_for_id(id) == Some(word)
+        })
+    }
+
+    /// Whether `word` is a reserved token of `language`, given how
+    /// the grammar lexed the word alone (CGH-247). Three grammar
+    /// questions, none of them a node-kind name:
+    /// (a) the word alone lexes as a non-identifier token
+    /// (`match`, `None` → `none`, C `int` → `primitive_type`);
+    /// (b) a visible token kind of the type/pattern/specifier
+    /// families is headed by the exact word (`void_type`,
+    /// `mut_pattern`), which alone may lex as an identifier;
+    /// (c) the capitalized spelling of a named token whose
+    /// lowercase spelling lexes as that token (`Self` over `self`).
+    /// A capitalized spelling whose lowercase is a keyword token
+    /// (`Match`, `Class`) or an internal rule name (`Block`,
+    /// `Module`) fails (c) because those lowercase words lex as
+    /// plain identifiers, so case alone never reserves a name.
+    fn is_reserved_with_lexed(
+        &self,
+        parser: &TreeSitterParser,
+        language: Language,
+        word: &str,
+        lexed: &Option<String>,
+    ) -> Result<bool, ParseError> {
+        if let Some(kind) = lexed
+            && kind != "ERROR"
+            && !kind.contains("identifier")
+        {
+            return Ok(true);
+        }
+        let ts_language = language.to_ts_language();
+        let word_headed = (0..ts_language.node_kind_count()).any(|id| {
+            let Some(id) = u16::try_from(id).ok() else {
+                return false;
+            };
+            let Some(kind) = ts_language.node_kind_for_id(id) else {
+                return false;
+            };
+            ts_language.node_kind_is_visible(id)
+                && !ts_language.node_kind_is_supertype(id)
+                && !kind.contains("identifier")
+                && kind.len() > word.len()
+                && kind.starts_with(word)
+                && kind[word.len()..].starts_with('_')
+                && (kind.ends_with("_type")
+                    || kind.ends_with("_pattern")
+                    || kind.ends_with("_specifier"))
+        });
+        if word_headed {
+            return Ok(true);
+        }
+        // (c) Capitalized spelling over a named token: `Self`.
+        let folded = word.to_lowercase();
+        let capitalized = {
+            let mut chars = word.chars();
+            match (chars.next(), chars.next()) {
+                (Some(first), _) if first.is_uppercase() => {
+                    let rest = &word[first.len_utf8()..];
+                    let folded_rest = folded
+                        .char_indices()
+                        .nth(1)
+                        .map(|(index, _)| &folded[index..])
+                        .unwrap_or("");
+                    folded != word && rest == folded_rest
+                }
+                _ => false,
+            }
+        };
+        if !capitalized {
+            return Ok(false);
+        }
+        let named_token = (0..ts_language.node_kind_count()).any(|id| {
+            let Some(id) = u16::try_from(id).ok() else {
+                return false;
+            };
+            ts_language.node_kind_is_named(id)
+                && ts_language.node_kind_is_visible(id)
+                && !ts_language.node_kind_is_supertype(id)
+                && !ts_language
+                    .node_kind_for_id(id)
+                    .is_some_and(|kind| kind.contains("identifier"))
+                && ts_language.node_kind_for_id(id) == Some(folded.as_str())
+        });
+        if !named_token {
+            return Ok(false);
+        }
+        Ok(match Self::lexed_kind(parser, &folded)? {
+            Some(kind) => {
+                kind == folded
+                    || (kind.starts_with(&folded) && kind[folded.len()..].starts_with('_'))
+            }
+            None => false,
+        })
     }
 }
 
@@ -54,17 +203,12 @@ impl RefactorParser for TreeSitterRefactorParser {
         // The grammar enumerates its own token kinds: a keyword is a
         // visible anonymous (unnamed, non-supertype) kind whose text
         // is the word. Hidden rules and supertypes (`expression`,
-        // `_type`, …) are grammar internals, not source tokens.
-        let ts_language = language.to_ts_language();
-        Ok((0..ts_language.node_kind_count()).any(|id| {
-            let Some(id) = u16::try_from(id).ok() else {
-                return false;
-            };
-            !ts_language.node_kind_is_named(id)
-                && ts_language.node_kind_is_visible(id)
-                && !ts_language.node_kind_is_supertype(id)
-                && ts_language.node_kind_for_id(id) == Some(word)
-        }))
+        // `_type`, …) are grammar internals, not source tokens. This
+        // is the catalogue question alone; `analyze_rename` also
+        // asks how the word lexes alone before refusing on it, so an
+        // anonymous kind name that lexes as an identifier (Rust
+        // `block`) never refuses a rename by itself (CGH-247).
+        Ok(Self::catalogues_anonymous_kind(language, word))
     }
 
     fn node_kind_at(
@@ -74,72 +218,60 @@ impl RefactorParser for TreeSitterRefactorParser {
         start_byte: usize,
         end_byte: usize,
     ) -> Result<Option<String>, ParseError> {
-        // Deepest node whose byte range is exactly the asked range:
-        // nested grammar wrappers can share a range, so depth breaks
-        // the tie toward the most specific node at that position.
         let parser = self.parser_for(language)?;
         let tree = parser.parse_tree(source)?;
-        let mut best: Option<(usize, String)> = None;
-        let mut stack: Vec<(tree_sitter::Node<'_>, usize)> = vec![(tree.root_node(), 0)];
-        while let Some((node, depth)) = stack.pop() {
-            if node.start_byte() == start_byte
-                && node.end_byte() == end_byte
-                && best
-                    .as_ref()
-                    .is_none_or(|(best_depth, _)| depth > *best_depth)
-            {
-                best = Some((depth, node.kind().to_string()));
-            }
-            if node.start_byte() <= start_byte && end_byte <= node.end_byte() {
-                stack.extend(
-                    node.children(&mut node.walk())
-                        .map(|child| (child, depth + 1)),
-                );
-            }
-        }
-        Ok(best.map(|(_, kind)| kind))
+        Ok(Self::deepest_kind_at(&tree, start_byte, end_byte))
     }
 
     fn is_reserved_word(&self, language: Language, word: &str) -> Result<bool, ParseError> {
-        // Grammar-declared token kinds denoting the word: an exact
-        // kind (`self`, `true`, …), the case-folded kind for
-        // capitalized literals (`None` → `none`, `Self` → `self`),
-        // or a word-headed token kind of the type/pattern/specifier
-        // families (`void_type`, `mut_pattern`, …). Identifier
-        // family kinds name valid identifiers, never reservations;
-        // hidden rules and supertypes are grammar internals.
-        let ts_language = language.to_ts_language();
-        let folded = word.to_lowercase();
-        let folded_applies = !(word.len() > 1 && word.chars().all(|c| c.is_uppercase()));
-        let declared = (0..ts_language.node_kind_count()).any(|id| {
-            let Some(id) = u16::try_from(id).ok() else {
-                return false;
-            };
-            let Some(kind) = ts_language.node_kind_for_id(id) else {
-                return false;
-            };
-            ts_language.node_kind_is_visible(id)
-                && !ts_language.node_kind_is_supertype(id)
-                && !kind.contains("identifier")
-                && (kind == word
-                    || (folded_applies && kind == folded)
-                    || ((kind.starts_with(word) && kind[word.len()..].starts_with('_'))
-                        && (kind.ends_with("_type")
-                            || kind.ends_with("_pattern")
-                            || kind.ends_with("_specifier"))))
-        });
-        if declared {
-            return Ok(true);
+        let parser = self.parser_for(language)?;
+        let lexed = Self::lexed_kind(&parser, word)?;
+        self.is_reserved_with_lexed(&parser, language, word, &lexed)
+    }
+
+    fn analyze_rename(
+        &self,
+        language: Language,
+        source: &str,
+        modified: &str,
+        sites: &[RenameSite],
+        new_text: &str,
+    ) -> Result<RenameAnalysis, ParseError> {
+        // Bounded parses (CGH-247): the transformed source, the
+        // original source, and one word-sized lexing of the new name
+        // (plus, only for a capitalized spelling, one of its folded
+        // form). Every site is judged from the same two trees.
+        let parser = self.parser_for(language)?;
+        let modified_tree = parser.parse_tree(modified)?;
+        if modified_tree.root_node().has_error() {
+            return Ok(RenameAnalysis::ModifiedDoesNotParse);
         }
-        // The word alone, lexed by the grammar: a reserved token
-        // (`primitive_type` for C `int`/`void`, `none` for Python
-        // `None`, `void_type` for Java `void`) occupies the whole
-        // input as a non-identifier node, while a plain identifier
-        // lexes as one. The deepest exact-range kind decides, the
-        // same question `node_kind_at` answers at a renamed site.
-        Ok(match self.node_kind_at(language, word, 0, word.len())? {
-            Some(kind) => kind != "ERROR" && !kind.contains("identifier"),
-            None => false,
-        })
+        let lexed = Self::lexed_kind(&parser, new_text)?;
+        let lexed_as_identifier = lexed
+            .as_deref()
+            .is_some_and(|kind| kind.contains("identifier"));
+        // A keyword-token catalogue hit that lexes as a plain
+        // identifier alone is an internal kind name, not a keyword
+        // of the language (Rust `block`); the lexing decides.
+        if Self::catalogues_anonymous_kind(language, new_text) && !lexed_as_identifier {
+            return Ok(RenameAnalysis::Keyword);
+        }
+        if self.is_reserved_with_lexed(&parser, language, new_text, &lexed)? {
+            return Ok(RenameAnalysis::Reserved);
+        }
+        let source_tree = parser.parse_tree(source)?;
+        for site in sites {
+            let (new_start, new_end) = site.edited;
+            if modified.get(new_start..new_end) != Some(new_text) {
+                return Ok(RenameAnalysis::NotIdentifierAtSite);
+            }
+            let original_kind =
+                Self::deepest_kind_at(&source_tree, site.original.0, site.original.1);
+            let edited_kind = Self::deepest_kind_at(&modified_tree, new_start, new_end);
+            if original_kind.is_none() || edited_kind != original_kind {
+                return Ok(RenameAnalysis::NotIdentifierAtSite);
+            }
+        }
+        Ok(RenameAnalysis::Valid)
     }
 }

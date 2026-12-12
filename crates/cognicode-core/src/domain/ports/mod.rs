@@ -73,7 +73,7 @@ pub use quality_store::{
     IssueFilter, NewIssue, QualityError, QualityGateSummary, QualityIssue, QualityStore,
     RuleSummary, UpsertSummary,
 };
-pub use refactor::{RefactorParser, RefactorStrategies, SourceEditor};
+pub use refactor::{RefactorParser, RefactorStrategies, RenameAnalysis, RenameSite, SourceEditor};
 pub use report_store::{ReportError, ReportStore, ReportSummary};
 pub use revision_store::{RevisionError, RevisionStore};
 pub use session_store::{SessionError, SessionRow, SessionStore};
