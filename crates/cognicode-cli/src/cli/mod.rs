@@ -16,6 +16,8 @@ pub mod goals_clap;
 pub mod graph_cmd;
 /// The names the command line publishes for the formats of the graph.
 pub mod mermaid_format;
+/// CGH-240 — the plan-file preview answer the operator receives.
+pub(crate) mod plan_preview_output;
 // CU-1.3 — presentadores puros AnalysisOutcome → GraphResult N−1.
 pub mod presenter_bridge;
 /// The two channels of the CLI, and the rule that decides between them.

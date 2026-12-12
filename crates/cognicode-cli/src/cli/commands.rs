@@ -508,15 +508,6 @@ impl CommandExecutor {
                             format!("failed to load --plan-file {}: {}", plan_path.display(), e)
                                 .into()
                         })?;
-                    eprintln!(
-                        "B5.W1 plan preview: id={} files={} edits={} \
-                         risks={} digest={}",
-                        plan.id,
-                        plan.affected_files.len(),
-                        plan.edits.len(),
-                        plan.risks.len(),
-                        plan.digest
-                    );
                     // TASK-220/CGH-225: persist the proposal this
                     // preview prepared; apply never recalculates it.
                     let preview = cognicode_core::refactor::preview::render_preview(
@@ -543,14 +534,17 @@ impl CommandExecutor {
                         )
                         .into()
                     })?;
-                    eprintln!(
-                        "B5.W3 proposal: {} (token {} issued {}; pass the \
-                         token via --authorization-token)",
-                        proposal_path.display(),
-                        proposal.token.value,
-                        proposal.token.created_at
-                    );
-                    return Ok(CommandOutput::Other);
+                    // CGH-240 (CQR-05): deliver the preview just
+                    // rendered and persisted — exact diff included —
+                    // in the requested format, bound to its proposal.
+                    let text = crate::cli::plan_preview_output::render_plan_preview_output(
+                        &plan,
+                        &preview,
+                        &proposal,
+                        &proposal_path,
+                        format.as_str(),
+                    )?;
+                    return Ok(CommandOutput::rendered(text));
                 }
                 Ok(Self::execute_refactor(operation, symbol, new_name.as_deref(), format).await?)
             }
