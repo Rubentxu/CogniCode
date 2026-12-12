@@ -224,10 +224,14 @@ GLOBAL_PATHS = frozenset(
 # proof that the path decides no verdict the radius owes.
 #
 # Two deliberate exclusions:
-#   * Documentation (`.md`) keeps the established semantics: markdown
-#     decides no build or gate verdict, so a document mixed with a crate
-#     keeps the minimal closure. Inside the package container it is the
-#     container rule below that answers, unchanged.
+#   * Documentation in its proven locations only: a `.md` under `docs/`
+#     or at the repository root keeps the established semantics (CGH-236),
+#     because markdown there decides no build or gate verdict, so it
+#     mixed with a crate keeps the minimal closure. Any other `.md` is
+#     not proven innocuous by its suffix: inside the package container
+#     the container rule answers, and in a shared fixture or resource
+#     tree (outside every package) it is content a crate may read, so
+#     the general rule applies and it widens.
 #   * `.cargo/mutants.toml`: it configures the mutation step, not a
 #     build, and the calendar skip already compares it byte for byte
 #     with its anchor, so widening the radius for it would cancel a skip
@@ -387,14 +391,19 @@ def _wide_impact(path: str, package_roots: list[str]) -> bool:
     never innocuous by default: treating it as innocuous answered a
     smaller radius precisely when a local change was added to it.
 
-    False only for the proven innocuous paths: documentation (`.md`),
+    False only for the proven innocuous paths: documentation in its
+    proven locations (a `.md` under `docs/` or at the repository root),
     which decides no build or gate verdict, and `.cargo/mutants.toml`
     (`MACHINERY_EXCLUDED`), which the calendar skip already compares
     with its anchor. A batch that touches no package at all is answered
     with the whole workspace upstream, whatever this returns.
     """
-    if path in MACHINERY_EXCLUDED or path.lower().endswith(".md"):
+    if path in MACHINERY_EXCLUDED:
         return False
+    # The container and machinery rules answer before the documentation
+    # exclusion, so a suffix never short-circuits them (CGH-244 round 2):
+    # a `.md` in the package container widens exactly as it did on the
+    # CGH-236 base.
     if path in GLOBAL_PATHS or _is_gate_machinery(path):
         return True
     parts = path.split("/")
@@ -405,8 +414,12 @@ def _wide_impact(path: str, package_roots: list[str]) -> bool:
         for root_parts in [root.split("/")]
     ):
         return True
+    if path.lower().endswith(".md") and (len(parts) == 1 or parts[0] == "docs"):
+        return False
     # CGH-244: no catalog class recognizes this path, so its impact is
-    # unknown. Unknown widens; it is never innocuous by default.
+    # unknown. A `.md` outside the proven documentation locations lands
+    # here too: a shared fixture is content, not documentation, and
+    # unknown widens; it is never innocuous by default.
     return True
 
 

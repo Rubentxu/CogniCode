@@ -510,8 +510,8 @@ def test_an_unrecognized_path_combined_with_a_crate_keeps_every_package() -> Non
     `alpha` it activates the conservative fallback (whole workspace),
     wherever it lives: a shared-fixture tree, an assets tree, or a plain
     file at the root. The only proven innocuous unowned paths stay the
-    catalog exclusions (`.md` documentation and `.cargo/mutants.toml`),
-    covered by their own contracts."""
+    catalog exclusions (`.md` documentation under `docs/` or at the root,
+    and `.cargo/mutants.toml`), covered by their own contracts."""
     cases = (
         "sandbox/fixtures/shared/golden.txt",
         "assets/diagram.puml",
@@ -609,6 +609,90 @@ def test_a_document_combined_with_a_crate_keeps_the_minimal_closure() -> None:
             answer.get("test-scope") == "alpha beta",
             "un documento mezclado con `alpha` infló el radio: "
             f"{answer.get('test-scope')!r}",
+        )
+
+
+def test_a_document_in_the_package_container_combined_with_a_crate_widens() -> None:
+    """CGH-244 ronda 2: a `.md` inside the package container but owned by
+    no package is not innocuous by suffix. On the CGH-236 base the
+    container rule widened for it; excluding every `.md` before that rule
+    narrowed `crates/shared.md` plus a local change to the minimal
+    closure. Mixed with `alpha` it must keep the conservative fallback."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        _write(
+            root / "Cargo.toml",
+            '[workspace]\nmembers = ["crates/alpha", "crates/beta", "crates/gamma"]\n'
+            'resolver = "2"\n',
+        )
+        _write(
+            root / "crates" / "alpha" / "Cargo.toml",
+            '[package]\nname = "alpha"\nversion = "0.1.0"\nedition = "2021"\n',
+        )
+        _write(
+            root / "crates" / "alpha" / "src" / "lib.rs",
+            "pub fn value() -> u32 {\n    1\n}\n",
+        )
+        _write(
+            root / "crates" / "beta" / "Cargo.toml",
+            '[package]\nname = "beta"\nversion = "0.1.0"\nedition = "2021"\n\n'
+            '[dependencies]\nalpha = { path = "../alpha" }\n',
+        )
+        _write(root / "crates" / "beta" / "src" / "lib.rs", "pub fn d() -> u32 {\n    2\n}\n")
+        _write(
+            root / "crates" / "gamma" / "Cargo.toml",
+            '[package]\nname = "gamma"\nversion = "0.1.0"\nedition = "2021"\n',
+        )
+        _write(root / "crates" / "gamma" / "src" / "lib.rs", "pub fn o() -> u32 {\n    7\n}\n")
+        _git(root, "init", "-q", "-b", "main")
+        _git(root, "add", "-A")
+        _commit(root, "chore: base")
+        base = _git(root, "rev-parse", "HEAD")
+        _write(
+            root / "crates" / "alpha" / "src" / "lib.rs",
+            "pub fn value() -> u32 {\n    2\n}\n",
+        )
+        _write(root / "crates" / "shared.md", "# compartido\n")
+        _commit(root, "chore: leaf plus a document in the container")
+        answer, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {answer.get('reason')}")
+        check(
+            answer.get("test-scope") == "alpha beta gamma",
+            "un `.md` en el contenedor de paquetes estrecho el radio: "
+            f"{answer.get('test-scope')!r}",
+        )
+        check(
+            answer.get("test-scope-full") == "true",
+            "un `.md` en el contenedor no se declaro de radio completo",
+        )
+
+
+def test_a_markdown_shared_fixture_combined_with_a_local_change_keeps_every_consumer() -> None:
+    """CGH-244 ronda 2: a `.md` shared fixture outside every package is
+    content, not documentation: a crate can read it by relative path and
+    fail on it without any package-graph edge (`gamma`). Excluding it by
+    suffix dropped that consumer when a local `alpha` change joined the
+    batch; it must widen like every other unrecognized shared resource."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        base, _ = _fixture(root)
+        _git(root, "reset", "-q", "--hard", base)
+        _write(root / "alpha" / "src" / "lib.rs", "pub fn value() -> u32 {\n    2\n}\n")
+        _write(
+            root / "sandbox" / "fixtures" / "shared" / "golden.md",
+            "# golden compartido\n",
+        )
+        _commit(root, "chore: leaf plus a markdown shared fixture")
+        answer, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {answer.get('reason')}")
+        check(
+            answer.get("test-scope") == "alpha beta gamma",
+            "la fixture `.md` compartida mas un cambio local descarto a "
+            f"`gamma`: {answer.get('test-scope')!r}",
+        )
+        check(
+            answer.get("test-scope-full") == "true",
+            "la fixture `.md` compartida no se declaro de radio completo",
         )
 
 
