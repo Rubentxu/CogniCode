@@ -202,15 +202,16 @@ impl ContextDelta {
                     let Some(held) = self.held(outcome) else {
                         continue;
                     };
-                    let mut updated = held.clone();
+                    // Only a delivered body advances the held item to the
+                    // head's identity (digests, policy and focus). A
+                    // recompute without an item is pending: the held item
+                    // keeps its old identity until content exists under
+                    // the new one —invalidation is not the result.
                     if let Some(item) = &outcome.item {
-                        updated.id = item.id.clone();
-                        updated.range = item.range.clone();
-                        updated.source_digest = item.source_digest.clone();
-                        updated.body_digest = body_digest(item);
-                        updated.signature_digest = signature_digest(&item.signature);
+                        items.push(state_item(item, &head.policy, &head.focus));
+                    } else {
+                        items.push(held.clone());
                     }
-                    items.push(updated);
                 }
                 DeltaDecision::Drop => {}
                 DeltaDecision::Add => {
@@ -220,15 +221,31 @@ impl ContextDelta {
                 }
             }
         }
+        // The version (the head's identity) advances only when every
+        // recomputed item was delivered. A pending recompute —an outcome
+        // without an item— keeps the old identity in the state, so the
+        // next turn still sees the invalidation instead of reusing the
+        // old content under the new identity.
+        let pending = plan
+            .outcomes
+            .iter()
+            .any(|outcome| outcome.decision == DeltaDecision::Recompute && outcome.item.is_none());
+        let keep = |head_value: &str, held_value: &str| -> String {
+            if pending {
+                held_value.to_string()
+            } else {
+                head_value.to_string()
+            }
+        };
         Self {
             schema: DELTA_SCHEMA.to_string(),
             session: head.session.clone(),
             anchors: head.anchors.clone(),
-            snapshot: head.snapshot.clone(),
-            analyzer: head.analyzer.clone(),
-            measure: head.measure.clone(),
-            policy: head.policy.clone(),
-            focus: head.focus.clone(),
+            snapshot: keep(&head.snapshot, &self.snapshot),
+            analyzer: keep(&head.analyzer, &self.analyzer),
+            measure: keep(&head.measure, &self.measure),
+            policy: keep(&head.policy, &self.policy),
+            focus: keep(&head.focus, &self.focus),
             items,
         }
     }
@@ -514,22 +531,27 @@ fn decide(
     changed: &ChangedFacts,
     evidence: &dyn HeadEvidence,
 ) -> DeltaOutcome {
-    // The inputs every item was built from.
+    // The inputs every item was built from. An input change invalidates
+    // the item, but the invalidation is pending until the recomputed body
+    // exists under the new identity: fetch it from the head with the
+    // reason of the input kept. With no deliverable body the outcome
+    // stays an explicit pending recompute (no item), never an empty
+    // result the state can advance on.
     if base.analyzer != head.analyzer {
-        return recomputed(item, DeltaReason::AnalyzerChanged, None);
+        return recomputed_from_head(item, base, DeltaReason::AnalyzerChanged, evidence);
     }
     if base.measure != head.measure {
-        return recomputed(item, DeltaReason::MeasureChanged, None);
+        return recomputed_from_head(item, base, DeltaReason::MeasureChanged, evidence);
     }
     if let Some(policy) = &item.policy
         && *policy != head.policy
     {
-        return recomputed(item, DeltaReason::PolicyChanged, None);
+        return recomputed_from_head(item, base, DeltaReason::PolicyChanged, evidence);
     }
     if let Some(focus) = &item.focus
         && *focus != head.focus
     {
-        return recomputed(item, DeltaReason::FocusChanged, None);
+        return recomputed_from_head(item, base, DeltaReason::FocusChanged, evidence);
     }
     // The place the item was read from: what the change says about it.
     let read = ScopedRead {
@@ -593,7 +615,9 @@ fn decide(
 /// When the evidence cannot determine that identity unequivocally the
 /// outcome is explicitly inconclusive: the item is recomputed with the
 /// unknown-evidence reason and with no item, never with the body of the
-/// first declaration that shares its name.
+/// first declaration that shares its name. When the head holds no such
+/// declaration at all, the absence is definitive only if the file is gone
+/// or changed (`Drop`); with the recorded file intact it stays pending.
 fn recomputed_from_head(
     item: &DeltaItem,
     base: &ContextDelta,
@@ -603,7 +627,18 @@ fn recomputed_from_head(
     let declarations = evidence.declarations(&item.file, item.detail);
     match match_head(item, base, &declarations) {
         HeadMatch::Found(index) => recomputed(item, reason, Some(declarations[index].item.clone())),
-        HeadMatch::Absent => recomputed(item, reason, None),
+        HeadMatch::Absent => match evidence.file_digest(&item.file) {
+            // The file is gone: the absence is definitive, so the item is
+            // dropped and the identity can advance instead of pending.
+            None => dropped(item, DeltaReason::FileRemoved),
+            // The file changed and no longer holds the symbol: also
+            // definitive — dropped, never an endless empty recompute.
+            Some(digest) if digest != item.source_digest => dropped(item, DeltaReason::Removed),
+            // The file is still the recorded one but the evidence under
+            // the new identity delivers no declaration: legitimate
+            // pending, kept as an explicit recompute without an item.
+            Some(_) => recomputed(item, reason, None),
+        },
         HeadMatch::Ambiguous => ambiguous(item),
     }
 }

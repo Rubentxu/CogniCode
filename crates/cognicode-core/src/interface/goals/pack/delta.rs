@@ -269,8 +269,12 @@ pub(super) fn build(
         match outcome.decision {
             DeltaDecision::Reuse => unchanged.push(reference),
             DeltaDecision::Recompute => {
-                changed.push(reference);
+                // Only a delivered body is changed content. A recompute
+                // without an item is pending: it is named in the notes,
+                // not counted as changed, and the state keeps the old
+                // identity (`next` does not advance on it).
                 if let Some(item) = &outcome.item {
+                    changed.push(reference);
                     items.push(item.clone());
                 }
             }
@@ -397,6 +401,17 @@ fn notes_of(
         notes.push(format!(
             "{unknown} item(s) were recomputed because the change could not be proven not to \
              touch them"
+        ));
+    }
+    let pending = plan
+        .outcomes
+        .iter()
+        .filter(|outcome| outcome.decision == DeltaDecision::Recompute && outcome.item.is_none())
+        .count();
+    if pending > 0 {
+        notes.push(format!(
+            "{pending} item(s) are pending recompute without a delivered body: the state keeps \
+             the previous identity until the content is delivered under the new one"
         ));
     }
     notes

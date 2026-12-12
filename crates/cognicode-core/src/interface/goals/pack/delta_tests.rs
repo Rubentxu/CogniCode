@@ -246,3 +246,76 @@ fn two_sessions_with_different_anchors_do_not_mix() {
 
     assert!(refused.contains("anchors"), "refusal: {refused}");
 }
+
+#[test]
+fn a_recompute_without_a_deliverable_body_is_not_counted_as_changed() {
+    let dir = project();
+    let first = run_pack(
+        dir.path(),
+        json!({"symbols": ["parse"], "delta_session": "s1"}),
+    )
+    .unwrap();
+    let mut state = first["state"].clone();
+    // A new analyzer turn over a state holding one item the head cannot
+    // deliver (its file is intact, its name is gone from the evidence):
+    // that recompute is pending, without a body.
+    state["analyzer"] = json!("sha256:old-parser");
+    let items = state["items"]
+        .as_array_mut()
+        .expect("the state holds items");
+    assert!(!items.is_empty(), "answer: {first}");
+    items[0]["id"] = json!("ghost:parse:99");
+    items[0]["name"] = json!("ghost");
+
+    let second = run_pack(
+        dir.path(),
+        json!({
+            "symbols": ["parse"],
+            "delta_session": "s1",
+            "change_scope": "working_tree",
+            "delta": state,
+        }),
+    )
+    .unwrap();
+
+    // AC3: no deliverable body, no changed content.
+    assert!(
+        !names(&second, "changed").contains(&"ghost".to_string()),
+        "answer: {second}"
+    );
+    assert!(
+        !names(&second, "removed").contains(&"ghost".to_string()),
+        "answer: {second}"
+    );
+    let delivered = second["items"]
+        .as_array()
+        .expect("the answer carries items");
+    assert!(
+        delivered.iter().all(|item| item["name"] != "ghost"),
+        "answer: {second}"
+    );
+    // The pending recompute is explicit in the notes, and the state at the
+    // same transition keeps the old analyzer and the held ghost item.
+    let notes = second["delta"]["notes"]
+        .as_array()
+        .expect("the delta carries notes");
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.as_str().is_some_and(|note| note.contains("pending"))),
+        "answer: {second}"
+    );
+    let next_state = &second["delta"]["state"];
+    assert_eq!(
+        next_state["analyzer"], "sha256:old-parser",
+        "answer: {second}"
+    );
+    assert!(
+        next_state["items"]
+            .as_array()
+            .expect("the next state holds items")
+            .iter()
+            .any(|item| item["name"] == "ghost"),
+        "answer: {second}"
+    );
+}
