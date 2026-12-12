@@ -40125,3 +40125,13 @@ los recuentos son los de la sesión que los lanzó.
 **La base del bloque 8 es `a48113cd`.**
 
 Medición del calendario: crate=cognicode-graph-algos sha=3d195e7155d1940f85fdf37efba1ae90c060c662 cargo-mutants=27.1.0 rustc=1.96.0/ac68faa20 resultado=PASS
+
+---
+
+## Entrada — 2026-12-12 — Bump del workspace a 0.109.0
+
+La versión del workspace pasa de 0.108.0 a 0.109.0 en la rama
+`chore/release-0.109.0` (base `7be0a443`): corte acumulativo que reúne
+0.106.0–0.108.0 (ya etiquetadas, con SDK publicado) y la campaña CQA
+integrada el 2026-12-11 (CGH-223…234). El tag `v0.109.0` y la publicación
+quedan para un paso posterior; este bump no los corta.
