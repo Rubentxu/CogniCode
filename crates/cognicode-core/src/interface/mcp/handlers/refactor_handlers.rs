@@ -106,7 +106,10 @@ fn unsupported_output(
 /// Builds the `safe_refactor` answer for a rename from the edits the
 /// service generated. Errors propagate as `Failed` — never as an empty
 /// successful preview — and an empty edit list is a failure unless the
-/// rename is a genuine no-op (new name equals the target). Each change
+/// rename is a genuine no-op (new name equals the target, CGH-241: an
+/// identity rename publishes NoOp with no changes even if the caller
+/// handed identity edits, and a non-admissible new name is Failed with
+/// the invalid-name error, never a valid preview). Each change
 /// publishes the bytes actually found at the edit's range, so a range
 /// that does not contain the target name fails instead of publishing.
 fn rename_output(
@@ -121,21 +124,28 @@ fn rename_output(
         Ok(edits) => edits,
         Err(e) => return failed_output(action, e.to_string()),
     };
+    if old_name == new_name {
+        return SafeRefactorOutput {
+            action,
+            success: true,
+            changes: Vec::new(),
+            validation_result: ValidationResult {
+                is_valid: true,
+                warnings: vec![format!("No-op: '{old_name}' renamed to itself; no changes")],
+                errors: Vec::new(),
+            },
+            error_message: None,
+            status: SafeRefactorStatus::NoOp,
+        };
+    }
+    if !crate::application::services::refactor_service::is_admissible_identifier(new_name) {
+        return failed_output(
+            action,
+            crate::application::services::refactor_service::invalid_new_name_error(new_name)
+                .to_string(),
+        );
+    }
     if edits.is_empty() {
-        if old_name == new_name {
-            return SafeRefactorOutput {
-                action,
-                success: true,
-                changes: Vec::new(),
-                validation_result: ValidationResult {
-                    is_valid: true,
-                    warnings: vec![format!("No-op: '{old_name}' renamed to itself; no changes")],
-                    errors: Vec::new(),
-                },
-                error_message: None,
-                status: SafeRefactorStatus::NoOp,
-            };
-        }
         return failed_output(
             action,
             format!("rename of '{old_name}' produced no edits although the symbol exists"),
@@ -247,6 +257,19 @@ pub async fn handle_safe_refactor(
                                 format!("Failed to read {file_path_str}: {e}"),
                             ));
                         }
+                    };
+                    // The syntax verdict is consumed here too (CGH-241):
+                    // edits that do not parse cleanly are Failed, never a
+                    // valid preview, even if generation handed them over.
+                    let edits = match edits {
+                        Ok(edits) if !edits.is_empty() && new_name != input.target => match ctx
+                            .refactor_service
+                            .validate_edits_syntax(&file_path_str, &source, &edits)
+                        {
+                            Ok(()) => Ok(edits),
+                            Err(e) => Err(e),
+                        },
+                        other => other,
                     };
                     Ok(rename_output(
                         input.action,
@@ -661,6 +684,141 @@ mod tests {
         assert!(result.is_ok());
         let output = result.unwrap();
         assert!(!output.success);
+    }
+
+    #[tokio::test]
+    async fn test_handle_safe_refactor_rename_invalid_new_name_is_failed_not_valid() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let rust_file = tempdir.path().join("test.rs");
+        std::fs::write(&rust_file, "fn foo() {}\nfn bar() { foo(); }").unwrap();
+        let ctx = HandlerContext::builder()
+            .with_working_dir(tempdir.path().to_path_buf())
+            .build();
+        let input = SafeRefactorInput {
+            action: RefactorAction::Rename,
+            target: "foo".to_string(),
+            params: Some(serde_json::json!({
+                "new_name": "not valid",
+                "file_path": rust_file.to_str().unwrap()
+            })),
+        };
+        let output = handle_safe_refactor(&ctx, input)
+            .await
+            .expect("invalid rename must answer, not error the handler");
+        assert_eq!(output.status, SafeRefactorStatus::Failed);
+        assert!(!output.success);
+        assert!(!output.validation_result.is_valid);
+        assert!(output.changes.is_empty());
+        let msg = output.error_message.clone().unwrap_or_default();
+        assert!(msg.contains("invalid new name"), "{msg}");
+        assert!(msg.contains("not valid"), "{msg}");
+        assert!(
+            !msg.contains("Syntax validation failed"),
+            "invalid-name must be distinct from syntax: {msg}"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_handle_safe_refactor_rename_syntax_breaking_name_is_failed() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let py_file = tempdir.path().join("test.py");
+        // `lambda` passes the lexical gate; at the call site the real
+        // parser refuses the result (`Ok(false)`), so this must be the
+        // syntax failure, not the invalid-name one.
+        std::fs::write(&py_file, "def foo():\n    foo()\n").unwrap();
+        let ctx = HandlerContext::builder()
+            .with_working_dir(tempdir.path().to_path_buf())
+            .build();
+        let input = SafeRefactorInput {
+            action: RefactorAction::Rename,
+            target: "foo".to_string(),
+            params: Some(serde_json::json!({
+                "new_name": "lambda",
+                "file_path": py_file.to_str().unwrap()
+            })),
+        };
+        let output = handle_safe_refactor(&ctx, input)
+            .await
+            .expect("syntax-breaking rename must answer");
+        assert_eq!(output.status, SafeRefactorStatus::Failed);
+        assert!(!output.success);
+        assert!(!output.validation_result.is_valid);
+        assert!(output.changes.is_empty());
+        let msg = output.error_message.clone().unwrap_or_default();
+        assert!(msg.contains("Syntax validation failed"), "{msg}");
+        assert!(msg.contains("does not parse cleanly"), "{msg}");
+    }
+
+    #[tokio::test]
+    async fn test_handle_safe_refactor_rename_identity_is_noop() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let rust_file = tempdir.path().join("test.rs");
+        std::fs::write(&rust_file, "fn foo() {}\nfn bar() { foo(); }").unwrap();
+        let ctx = HandlerContext::builder()
+            .with_working_dir(tempdir.path().to_path_buf())
+            .build();
+        let input = SafeRefactorInput {
+            action: RefactorAction::Rename,
+            target: "foo".to_string(),
+            params: Some(serde_json::json!({
+                "new_name": "foo",
+                "file_path": rust_file.to_str().unwrap()
+            })),
+        };
+        let output = handle_safe_refactor(&ctx, input)
+            .await
+            .expect("identity rename must answer");
+        assert_eq!(output.status, SafeRefactorStatus::NoOp);
+        assert!(output.changes.is_empty(), "{:?}", output.changes);
+        assert!(output.success && output.validation_result.is_valid);
+    }
+
+    #[test]
+    fn rename_output_identity_edits_are_noop_and_invalid_name_is_failed() {
+        use crate::domain::aggregates::refactor::TextEdit;
+        use crate::domain::value_objects::{Location, SourceRange};
+        let identity_edit = TextEdit::new(
+            SourceRange::new(
+                Location::new("test.rs", 0, 3),
+                Location::new("test.rs", 0, 6),
+            ),
+            "foo".to_string(),
+        );
+        let noop = rename_output(
+            RefactorAction::Rename,
+            "foo",
+            "foo",
+            "fn foo() {}",
+            Ok(vec![identity_edit]),
+            1,
+        );
+        assert_eq!(noop.status, SafeRefactorStatus::NoOp);
+        assert!(noop.changes.is_empty());
+
+        let invalid = rename_output(
+            RefactorAction::Rename,
+            "foo",
+            "not valid",
+            "fn foo() {}",
+            Ok(vec![TextEdit::new(
+                SourceRange::new(
+                    Location::new("test.rs", 0, 3),
+                    Location::new("test.rs", 0, 6),
+                ),
+                "not valid".to_string(),
+            )]),
+            1,
+        );
+        assert_eq!(invalid.status, SafeRefactorStatus::Failed);
+        assert!(!invalid.validation_result.is_valid);
+        assert!(invalid.changes.is_empty());
+        assert!(
+            invalid
+                .error_message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("invalid new name")
+        );
     }
 
     // =========================================================================

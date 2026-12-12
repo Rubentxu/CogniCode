@@ -16,7 +16,8 @@ use tokio::sync::{RwLock, broadcast};
 use crate::application::commands::MoveSymbolCommand;
 use crate::application::dto::{
     AnalyzeImpactResult, ComplexitySummaryDto, GetCallHierarchyResult, GraphStatsDto, HotPathDto,
-    ProjectDiagnosticsDto, RefactorResult, SourceLocation, SymbolDto, ValidationResult,
+    ProjectDiagnosticsDto, RefactorAction, RefactorResult, SourceLocation, SymbolDto,
+    ValidationResult,
 };
 use crate::application::ports::{
     ComplexityAnalysis, PathPolicy, SharedGraph, SymbolSearch, SymbolSource, SyntaxAnalysis,
@@ -1416,56 +1417,93 @@ impl WorkspaceSession {
         let command = RenameSymbolCommand::new(symbol, new_name, &path_str);
         let basis = self.refactor_basis().await?;
 
-        match self.refactor.rename_symbol(command, &basis) {
-            Ok(preview) => {
-                let edits = self
-                    .refactor
-                    .generate_rename_edits(&path_str, symbol, new_name)
-                    .unwrap_or_default();
+        // CGH-241: refusals, identity and empties are distinguished in rename_result.
+        let preview = self.refactor.rename_symbol(command, &basis);
+        let edits = self
+            .refactor
+            .generate_rename_edits(&path_str, symbol, new_name);
+        Ok(Self::rename_result(symbol, new_name, preview, edits))
+    }
 
-                let changes: Vec<crate::application::dto::ChangeEntry> = edits
-                    .iter()
-                    .map(|edit| {
-                        let start_loc = edit.range.start();
-                        crate::application::dto::ChangeEntry {
-                            file: start_loc.file().to_string(),
-                            old_text: symbol.to_string(),
-                            new_text: new_name.to_string(),
-                            location: crate::application::dto::SourceLocation {
-                                file: start_loc.file().to_string(),
-                                line: published_line(start_loc.line()),
-                                column: published_column(start_loc.column()),
-                            },
-                        }
-                    })
-                    .collect();
-
-                Ok(crate::application::dto::RefactorResult {
-                    action: crate::application::dto::RefactorAction::Rename,
-                    success: true,
-                    changes,
-                    validation_result: crate::application::dto::ValidationResult {
-                        is_valid: true,
-                        warnings: vec![format!(
-                            "Impact: {} symbols affected",
-                            preview.symbols_affected.len()
-                        )],
-                        errors: Vec::new(),
+    /// Twin-route rename answer (CGH-241 r2): like the MCP `rename_output`.
+    fn rename_result(
+        symbol: &str,
+        new_name: &str,
+        preview: crate::application::error::AppResult<crate::application::dto::RefactorPreviewDto>,
+        edits: crate::application::error::AppResult<
+            Vec<crate::domain::aggregates::refactor::TextEdit>,
+        >,
+    ) -> RefactorResult {
+        use crate::application::dto::ChangeEntry;
+        let fail = |message: String| Self::preview_result(RefactorAction::Rename, "", Err(message));
+        let (preview, edits) = match (preview, edits) {
+            (Ok(preview), Ok(edits)) => (preview, edits),
+            (Err(e), _) | (_, Err(e)) => return fail(e.to_string()),
+        };
+        if edits.is_empty() && symbol != new_name {
+            return fail(format!(
+                "rename of '{symbol}' produced no edits although the symbol exists"
+            ));
+        }
+        let mut result = fail(String::new());
+        result.success = true;
+        result.validation_result.is_valid = true;
+        result.validation_result.errors = Vec::new();
+        result.error_message = None;
+        if symbol == new_name {
+            result.validation_result.warnings =
+                vec![format!("No-op: '{symbol}' renamed to itself; no changes")];
+            return result;
+        }
+        let changes: Vec<ChangeEntry> = edits
+            .iter()
+            .map(|edit| {
+                let start_loc = edit.range.start();
+                ChangeEntry {
+                    file: start_loc.file().to_string(),
+                    old_text: symbol.to_string(),
+                    new_text: new_name.to_string(),
+                    location: SourceLocation {
+                        file: start_loc.file().to_string(),
+                        line: published_line(start_loc.line()),
+                        column: published_column(start_loc.column()),
                     },
-                    error_message: None,
-                })
-            }
-            Err(e) => Ok(crate::application::dto::RefactorResult {
-                action: crate::application::dto::RefactorAction::Rename,
-                success: false,
-                changes: Vec::new(),
-                validation_result: crate::application::dto::ValidationResult {
-                    is_valid: false,
-                    warnings: Vec::new(),
-                    errors: vec![e.to_string()],
-                },
-                error_message: Some(e.to_string()),
-            }),
+                }
+            })
+            .collect();
+        result.changes = changes;
+        result.validation_result.warnings = vec![format!(
+            "Impact: {} symbols affected",
+            preview.symbols_affected.len()
+        )];
+        result
+    }
+
+    /// Shared session answer for preview-only refactor actions.
+    fn preview_result(
+        action: RefactorAction,
+        label: &str,
+        outcome: Result<usize, String>,
+    ) -> RefactorResult {
+        let (success, warnings, errors, error_message) = match outcome {
+            Ok(count) => (
+                true,
+                vec![format!("{label}: {count} symbols affected")],
+                Vec::new(),
+                None,
+            ),
+            Err(message) => (false, Vec::new(), vec![message.clone()], Some(message)),
+        };
+        RefactorResult {
+            action,
+            success,
+            changes: Vec::new(),
+            validation_result: ValidationResult {
+                is_valid: success,
+                warnings,
+                errors,
+            },
+            error_message,
         }
     }
 
@@ -1474,33 +1512,14 @@ impl WorkspaceSession {
         let path = self.resolve_path(file)?;
         let path_str = path.to_string_lossy().into_owned();
 
-        match self.refactor.inline_symbol(&path_str, symbol) {
-            Ok(preview) => Ok(RefactorResult {
-                action: crate::application::dto::RefactorAction::Inline,
-                success: true,
-                changes: Vec::new(),
-                validation_result: ValidationResult {
-                    is_valid: true,
-                    warnings: vec![format!(
-                        "Inline: {} symbols affected",
-                        preview.symbols_affected.len()
-                    )],
-                    errors: Vec::new(),
-                },
-                error_message: None,
-            }),
-            Err(e) => Ok(RefactorResult {
-                action: crate::application::dto::RefactorAction::Inline,
-                success: false,
-                changes: Vec::new(),
-                validation_result: ValidationResult {
-                    is_valid: false,
-                    warnings: Vec::new(),
-                    errors: vec![e.to_string()],
-                },
-                error_message: Some(e.to_string()),
-            }),
-        }
+        Ok(match self.refactor.inline_symbol(&path_str, symbol) {
+            Ok(preview) => Self::preview_result(
+                RefactorAction::Inline,
+                "Inline",
+                Ok(preview.symbols_affected.len()),
+            ),
+            Err(e) => Self::preview_result(RefactorAction::Inline, "Inline", Err(e.to_string())),
+        })
     }
 
     /// Move a symbol from one module to another
@@ -1515,33 +1534,14 @@ impl WorkspaceSession {
         let command = MoveSymbolCommand::new(symbol, &source_str, target_path);
         let basis = self.refactor_basis().await?;
 
-        match self.refactor.move_symbol(command, &basis) {
-            Ok(preview) => Ok(RefactorResult {
-                action: crate::application::dto::RefactorAction::Move,
-                success: true,
-                changes: Vec::new(),
-                validation_result: ValidationResult {
-                    is_valid: true,
-                    warnings: vec![format!(
-                        "Move: {} symbols affected",
-                        preview.symbols_affected.len()
-                    )],
-                    errors: Vec::new(),
-                },
-                error_message: None,
-            }),
-            Err(e) => Ok(RefactorResult {
-                action: crate::application::dto::RefactorAction::Move,
-                success: false,
-                changes: Vec::new(),
-                validation_result: ValidationResult {
-                    is_valid: false,
-                    warnings: Vec::new(),
-                    errors: vec![e.to_string()],
-                },
-                error_message: Some(e.to_string()),
-            }),
-        }
+        Ok(match self.refactor.move_symbol(command, &basis) {
+            Ok(preview) => Self::preview_result(
+                RefactorAction::Move,
+                "Move",
+                Ok(preview.symbols_affected.len()),
+            ),
+            Err(e) => Self::preview_result(RefactorAction::Move, "Move", Err(e.to_string())),
+        })
     }
 
     /// Extract a function — creates a new function from selected code.
@@ -2027,6 +2027,90 @@ mod tests {
             session.workspace_root().canonicalize().unwrap(),
             temp_dir.path().canonicalize().unwrap()
         );
+    }
+
+    // CGH-241 r2: the CLI twin route must not publish a plain valid
+    // success for an identity rename: the answer distinguishes the
+    // no-op in its warnings, with no changes and no error.
+    #[tokio::test(flavor = "current_thread")]
+    async fn rename_to_itself_is_a_distinguished_no_op() {
+        let temp_dir = TempDir::new().unwrap();
+        std::fs::write(temp_dir.path().join("sample.py"), "def foo():\n    pass\n").unwrap();
+        let session = WorkspaceSession::new(temp_dir.path()).await.unwrap();
+
+        let result = session
+            .rename_symbol("foo", "foo", "sample.py")
+            .await
+            .unwrap();
+
+        assert!(result.success, "identity is acknowledged: {result:?}");
+        assert!(result.changes.is_empty(), "identity changes nothing");
+        assert!(
+            result
+                .validation_result
+                .warnings
+                .iter()
+                .any(|w| w.contains("No-op")),
+            "identity must be distinguished as NoOp, not plain success: {:?}",
+            result.validation_result.warnings
+        );
+        assert!(result.error_message.is_none());
+    }
+
+    // CGH-241 r2: the twin route's builder distinguishes an empty
+    // non-identity result (failure, like the handler) from identity
+    // (distinguished NoOp) — `rename_symbol` on a session cannot be
+    // driven to the empty-with-symbol case, so the builder is the
+    // focal unit; the session test above proves the wiring.
+    #[test]
+    fn rename_result_distinguishes_empty_from_identity() {
+        use crate::application::dto::RefactorPreviewDto;
+        let preview = || Ok(RefactorPreviewDto::new("preview"));
+
+        let empty = WorkspaceSession::rename_result("foo", "bar", preview(), Ok(vec![]));
+        assert!(!empty.success && !empty.validation_result.is_valid);
+        assert!(empty.changes.is_empty());
+        assert!(
+            empty
+                .error_message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("produced no edits"),
+            "{:?}",
+            empty.error_message
+        );
+
+        let identity = WorkspaceSession::rename_result("foo", "foo", preview(), Ok(vec![]));
+        assert!(identity.success && identity.validation_result.is_valid);
+        assert!(identity.changes.is_empty());
+        assert!(
+            identity
+                .validation_result
+                .warnings
+                .iter()
+                .any(|w| w.contains("No-op")),
+            "{:?}",
+            identity.validation_result.warnings
+        );
+        assert!(identity.error_message.is_none());
+    }
+
+    // CGH-241 r2 control: a real rename through the twin route still
+    // publishes its changes as valid.
+    #[tokio::test(flavor = "current_thread")]
+    async fn rename_to_a_fresh_name_still_publishes_changes() {
+        let temp_dir = TempDir::new().unwrap();
+        std::fs::write(temp_dir.path().join("sample.py"), "def foo():\n    pass\n").unwrap();
+        let session = WorkspaceSession::new(temp_dir.path()).await.unwrap();
+
+        let result = session
+            .rename_symbol("foo", "bar", "sample.py")
+            .await
+            .unwrap();
+
+        assert!(result.success && result.validation_result.is_valid);
+        assert_eq!(result.changes.len(), 1, "{result:?}");
+        assert!(result.error_message.is_none());
     }
 
     #[tokio::test(flavor = "current_thread")]

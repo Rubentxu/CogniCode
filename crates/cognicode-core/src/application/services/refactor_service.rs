@@ -106,6 +106,28 @@ fn transitive_dependents(graph: &CallGraph, id: &SymbolId) -> Vec<SymbolId> {
     result
 }
 
+/// Whether `name` is admissible as a new identifier: non-empty, first
+/// char alphabetic or `_`, rest alphanumeric or `_` (CGH-241). This is
+/// the lexical gate only; a keyword passes it and is refused later by
+/// the syntax check, with a distinct error.
+pub(crate) fn is_admissible_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_alphabetic() && first != '_' {
+        return false;
+    }
+    chars.all(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// The distinct error for a new name that is not admissible (CGH-241).
+pub(crate) fn invalid_new_name_error(new_name: &str) -> AppError {
+    AppError::InvalidParameter(format!(
+        "invalid new name '{new_name}': not an admissible identifier"
+    ))
+}
+
 impl RefactorService {
     /// Creates a new RefactorService with the product's own collaborators.
     ///
@@ -152,6 +174,9 @@ impl RefactorService {
         command: RenameSymbolCommand,
         basis: &RefactorBasis,
     ) -> AppResult<RefactorPreviewDto> {
+        if !is_admissible_identifier(&command.new_name) {
+            return Err(invalid_new_name_error(&command.new_name));
+        }
         // First, find the symbol in the project graph
         let symbol = self.find_symbol(&command.old_name, &command.file_path)?;
 
@@ -772,6 +797,12 @@ impl RefactorService {
         old_name: &str,
         new_name: &str,
     ) -> AppResult<Vec<TextEdit>> {
+        if !is_admissible_identifier(new_name) {
+            return Err(invalid_new_name_error(new_name));
+        }
+        if old_name == new_name {
+            return Ok(Vec::new());
+        }
         let source = std::fs::read_to_string(file_path).map_err(|e| {
             AppError::InvalidParameter(format!("Failed to read {}: {}", file_path, e))
         })?;
@@ -799,6 +830,9 @@ impl RefactorService {
             })
             .collect();
 
+        if !edits.is_empty() {
+            self.validate_edits_syntax(file_path, &source, &edits)?;
+        }
         Ok(edits)
     }
 
@@ -838,17 +872,120 @@ impl RefactorService {
             .apply(file_path, source, &vfs_edits)
             .map_err(|e| AppError::AnalysisError(format!("Failed to apply edits: {}", e)))?;
 
-        // Parse the result to validate syntax. A parse that fails is
-        // refused; a parse that recovers is the parser's answer, and the
-        // refactor accepted it before too.
-        self.parser
+        // Parse the result to validate syntax. The boolean is consumed
+        // (CGH-241): `Ok(false)` refuses the change, and a parser `Err`
+        // propagates as its own failure — neither becomes success.
+        let cleanly = self
+            .parser
             .parses_cleanly(language, &modified_content)
             .map_err(|e| {
-                AppError::AnalysisError(format!(
-                    "Syntax validation failed: the refactored code has syntax errors: {}",
-                    e
-                ))
+                AppError::AnalysisError(format!("Syntax validation failed: parser error: {}", e))
             })?;
+        if !cleanly {
+            return Err(AppError::AnalysisError(
+                "Syntax validation failed: the refactored code does not parse cleanly".to_string(),
+            ));
+        }
+
+        // CGH-241 r2: clean parsing is not enough. Tree-sitter lexes
+        // a keyword placed at a definition name back as `identifier`
+        // and reports no error (`def lambda():` parses clean), so the
+        // edited-in word itself must not be a keyword token of the
+        // file's grammar — the parser decides, per language.
+        for edit in edits {
+            let keyword = self
+                .parser
+                .is_keyword(language, &edit.new_text)
+                .map_err(|e| {
+                    AppError::AnalysisError(format!(
+                        "Syntax validation failed: parser error: {}",
+                        e
+                    ))
+                })?;
+            if keyword {
+                return Err(AppError::AnalysisError(format!(
+                    "Syntax validation failed: '{}' is a keyword in {} and cannot be used as an identifier",
+                    edit.new_text,
+                    language.name()
+                )));
+            }
+        }
+
+        // CGH-241 r3: clean parsing plus the anonymous-keyword gate
+        // still miss reserved words whose grammar kind is a NAMED
+        // token (`self`/`mut`/`Self`, `None`, `true`, `void`/`int`
+        // as `primitive_type`). Probed with the real parsers: at a
+        // definition site tree-sitter lexes even those back as
+        // `identifier`, so the renamed site's kind alone cannot
+        // distinguish them there — but at sites where the kind does
+        // change it must not, and the word's own reservation is a
+        // grammar question. So: re-parse the edited content and
+        // require the node now occupying each edited range to be
+        // the same identifier kind the old name occupied there,
+        // with the new text in it; and require the new word not to
+        // be a reserved token of the grammar (the parser decides).
+        // Any other outcome refuses the rename here, in the one
+        // gate every announcing route (handler, twin, goals)
+        // passes through via `generate_rename_edits`.
+        let original_ranges: Vec<(usize, usize)> = edits
+            .iter()
+            .map(|edit| {
+                (
+                    self.line_column_to_offset(source, edit.range.start()) as usize,
+                    self.line_column_to_offset(source, edit.range.end()) as usize,
+                )
+            })
+            .collect();
+        for (index, edit) in edits.iter().enumerate() {
+            let (orig_start, orig_end) = original_ranges[index];
+            // The editor applies ranges in the original coordinates
+            // (descending), so an edit's position in the modified
+            // content shifts by the net length change of every edit
+            // that started before it.
+            let shift: i64 = original_ranges
+                .iter()
+                .zip(edits.iter())
+                .filter(|((start, _), _)| *start < orig_start)
+                .map(|((start, end), other)| other.new_text.len() as i64 - (end - start) as i64)
+                .sum();
+            let new_start = (orig_start as i64 + shift).try_into().unwrap_or(usize::MAX);
+            let new_end = new_start.saturating_add(edit.new_text.len());
+            let text_ok = modified_content.get(new_start..new_end) == Some(edit.new_text.as_str());
+            let original_kind = self
+                .parser
+                .node_kind_at(language, source, orig_start, orig_end)
+                .map_err(|e| {
+                    AppError::AnalysisError(format!(
+                        "Syntax validation failed: parser error: {}",
+                        e
+                    ))
+                })?;
+            let edited_kind = self
+                .parser
+                .node_kind_at(language, &modified_content, new_start, new_end)
+                .map_err(|e| {
+                    AppError::AnalysisError(format!(
+                        "Syntax validation failed: parser error: {}",
+                        e
+                    ))
+                })?;
+            let reserved = self
+                .parser
+                .is_reserved_word(language, &edit.new_text)
+                .map_err(|e| {
+                    AppError::AnalysisError(format!(
+                        "Syntax validation failed: parser error: {}",
+                        e
+                    ))
+                })?;
+            if !text_ok || reserved || original_kind.is_none() || edited_kind != original_kind {
+                return Err(AppError::InvalidParameter(format!(
+                    "invalid new name '{}': it is not a valid identifier in this position in {}",
+                    edit.new_text,
+                    language.name()
+                )));
+            }
+        }
 
         Ok(())
     }
@@ -1043,5 +1180,194 @@ mod tests {
             .unwrap();
 
         assert_eq!(edits.len(), 3, "Should generate 3 edits");
+    }
+
+    #[test]
+    fn generate_rename_edits_invalid_new_name_is_distinct_error() {
+        let dir = TempDir::with_suffix("generate_invalid_name").unwrap();
+        let file_path = dir.path().join("sample.py");
+        std::fs::write(&file_path, "def foo():\n    foo()\n").unwrap();
+        let err = RefactorService::new()
+            .generate_rename_edits(file_path.to_str().unwrap(), "foo", "not valid")
+            .unwrap_err();
+        assert!(
+            matches!(err, AppError::InvalidParameter(_)),
+            "invalid name must be InvalidParameter, got: {err:?}"
+        );
+        let msg = err.to_string();
+        assert!(msg.contains("invalid new name"), "{msg}");
+        assert!(msg.contains("not valid"), "{msg}");
+        assert!(msg.contains("not an admissible identifier"), "{msg}");
+        assert!(
+            !msg.contains("Syntax validation failed"),
+            "invalid-name error must be distinct from syntax error: {msg}"
+        );
+    }
+
+    #[test]
+    fn rename_symbol_invalid_new_name_is_distinct_error() {
+        let dir = TempDir::with_suffix("rename_invalid_name").unwrap();
+        let file_path = dir.path().join("sample.py");
+        std::fs::write(&file_path, "def foo():\n    pass\n").unwrap();
+        let err = RefactorService::new()
+            .rename_symbol(
+                RenameSymbolCommand::new("foo", "not valid", file_path.to_str().unwrap()),
+                &test_basis(&dir),
+            )
+            .unwrap_err();
+        assert!(
+            matches!(err, AppError::InvalidParameter(_)),
+            "invalid name must be InvalidParameter, got: {err:?}"
+        );
+        assert!(err.to_string().contains("invalid new name"), "{err}");
+    }
+
+    #[test]
+    fn generate_rename_edits_syntax_breaking_name_is_rejected() {
+        // `lambda` is lexically an identifier, so it passes the
+        // invalid-name gate; substituted at the call site the real
+        // parser answers `Ok(false)` (probed: a bare `def lambda()`
+        // parses clean in tree-sitter-python, `lambda()` does not).
+        let dir = TempDir::with_suffix("generate_syntax_break").unwrap();
+        let file_path = dir.path().join("sample.py");
+        std::fs::write(&file_path, "def foo():\n    foo()\n").unwrap();
+        let err = RefactorService::new()
+            .generate_rename_edits(file_path.to_str().unwrap(), "foo", "lambda")
+            .unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("Syntax validation failed"), "{msg}");
+        assert!(msg.contains("does not parse cleanly"), "{msg}");
+        assert!(
+            !msg.contains("invalid new name"),
+            "syntax error must be distinct from invalid-name: {msg}"
+        );
+    }
+
+    #[test]
+    fn validate_edits_syntax_rejects_edits_that_do_not_parse_cleanly() {
+        let dir = TempDir::with_suffix("validate_syntax_false").unwrap();
+        let file_path = dir.path().join("sample.py");
+        let source = "def foo():\n    pass\n\nfoo()\n";
+        std::fs::write(&file_path, source).unwrap();
+        let edits = vec![TextEdit::new(
+            SourceRange::new(
+                Location::new(file_path.to_str().unwrap(), 3, 0),
+                Location::new(file_path.to_str().unwrap(), 3, 3),
+            ),
+            "lambda".to_string(),
+        )];
+        let err = RefactorService::new()
+            .validate_edits_syntax(file_path.to_str().unwrap(), source, &edits)
+            .unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("Syntax validation failed"), "{msg}");
+        assert!(msg.contains("does not parse cleanly"), "{msg}");
+    }
+
+    /// CGH-241 r2 (probe with the real parser): tree-sitter lexes a
+    /// keyword used as a definition name back as `identifier` and
+    /// reports no error, so `parses_cleanly` alone published these
+    /// renames as valid. Renaming a definition with no call sites to
+    /// a keyword of its own language must be refused as a keyword.
+    #[test]
+    fn generate_rename_edits_definition_only_keyword_is_rejected() {
+        let cases: Vec<(&str, &str, &str)> = vec![
+            ("sample.py", "def foo():\n    pass\n", "lambda"),
+            ("sample.py", "def foo():\n    pass\n", "class"),
+            ("sample.py", "def foo():\n    pass\n", "return"),
+            ("sample.rs", "fn foo() {}\n", "match"),
+            ("sample.rs", "fn foo() {}\n", "fn"),
+            ("sample.js", "function foo() {}\n", "class"),
+            ("sample.go", "package p\nfunc foo() {}\n", "func"),
+        ];
+        for (file_name, source, new_name) in cases {
+            let dir = TempDir::with_suffix("generate_keyword").unwrap();
+            let file_path = dir.path().join(file_name);
+            std::fs::write(&file_path, source).unwrap();
+            let err = RefactorService::new()
+                .generate_rename_edits(file_path.to_str().unwrap(), "foo", new_name)
+                .unwrap_err();
+            let msg = err.to_string();
+            assert!(
+                msg.contains("keyword") && msg.contains(new_name),
+                "{file_name} foo->{new_name} must be refused as a keyword: {msg}"
+            );
+        }
+    }
+
+    /// CGH-241 r3 (reviewer probe, real service): reserved words
+    /// whose grammar kind is a NAMED token (`self`/`mut`/`Self` in
+    /// Rust, `None` in Python, `void`/`int` in Java/C) slip past
+    /// `is_keyword`, which only sees anonymous kinds, and past
+    /// `parses_cleanly`. At the renamed site they are no longer an
+    /// identifier at all, so the rename must be refused with the
+    /// position error — distinct from the syntax and anonymous
+    /// keyword errors — and never publish edits.
+    #[test]
+    fn generate_rename_edits_named_token_reserved_word_is_rejected() {
+        let cases: Vec<(&str, &str, &str)> = vec![
+            ("sample.rs", "fn foo() {}\n", "self"),
+            ("sample.rs", "fn foo() {}\n", "mut"),
+            ("sample.rs", "fn foo() {}\n", "Self"),
+            ("sample.py", "def foo():\n    pass\n", "None"),
+            ("Sample.java", "class A { void foo() {} }\n", "void"),
+            ("sample.c", "void foo() {}\n", "int"),
+        ];
+        for (file_name, source, new_name) in cases {
+            let dir = TempDir::with_suffix("generate_named_token").unwrap();
+            let file_path = dir.path().join(file_name);
+            std::fs::write(&file_path, source).unwrap();
+            let err = RefactorService::new()
+                .generate_rename_edits(file_path.to_str().unwrap(), "foo", new_name)
+                .unwrap_err();
+            assert!(
+                matches!(err, AppError::InvalidParameter(_)),
+                "{file_name} foo->{new_name} must be InvalidParameter, got: {err:?}"
+            );
+            let msg = err.to_string();
+            assert!(
+                msg.contains("not a valid identifier in this position") && msg.contains(new_name),
+                "{file_name} foo->{new_name} must be refused by position: {msg}"
+            );
+            assert!(
+                !msg.contains("Syntax validation failed") && !msg.contains("is a keyword"),
+                "{file_name} foo->{new_name} error must be distinct: {msg}"
+            );
+        }
+    }
+
+    /// CGH-241 r2: a word that is a keyword in one language may be a
+    /// plain identifier in another (`lambda` in Rust, `match` in
+    /// JavaScript); the per-language gate must keep those renames.
+    #[test]
+    fn generate_rename_edits_keyword_of_another_language_is_kept() {
+        let cases: Vec<(&str, &str, &str)> = vec![
+            ("sample.rs", "fn foo() {}\n", "lambda"),
+            ("sample.js", "function foo() {}\n", "match"),
+            ("sample.py", "def foo():\n    pass\n", "fn"),
+        ];
+        for (file_name, source, new_name) in cases {
+            let dir = TempDir::with_suffix("generate_other_kw").unwrap();
+            let file_path = dir.path().join(file_name);
+            std::fs::write(&file_path, source).unwrap();
+            let edits = RefactorService::new()
+                .generate_rename_edits(file_path.to_str().unwrap(), "foo", new_name)
+                .unwrap_or_else(|e| panic!("{file_name} foo->{new_name} must stay legal: {e}"));
+            assert_eq!(edits.len(), 1, "{file_name} foo->{new_name}: {edits:?}");
+        }
+    }
+
+    #[test]
+    fn generate_rename_edits_identity_produces_no_edits() {
+        let dir = TempDir::with_suffix("generate_identity").unwrap();
+        let file_path = dir.path().join("sample.py");
+        std::fs::write(&file_path, "def foo():\n    foo()\n    foo()\n").unwrap();
+        let edits = RefactorService::new()
+            .generate_rename_edits(file_path.to_str().unwrap(), "foo", "foo")
+            .unwrap();
+        assert!(
+            edits.is_empty(),
+            "identity rename must produce no effective edits: {edits:?}"
+        );
     }
 }

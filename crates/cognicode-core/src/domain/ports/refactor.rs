@@ -51,6 +51,50 @@ pub trait RefactorParser: Send + Sync {
     /// A file that does not parse is not a file with no syntax errors:
     /// the port says which of the two it is, by refusing.
     fn parses_cleanly(&self, language: Language, source: &str) -> Result<bool, ParseError>;
+
+    /// Whether `word` is a keyword token of `language`'s grammar
+    /// (CGH-241 r2): the grammar itself decides, from its own token
+    /// kinds, never from a hand-kept list in this layer.
+    ///
+    /// A keyword used as a definition name can parse without errors
+    /// (tree-sitter lexes it back as an identifier in that position),
+    /// so "parses cleanly" does not prove the new name is an
+    /// identifier at the renamed site; this says whether the word
+    /// could only ever be that keyword in this language.
+    fn is_keyword(&self, language: Language, word: &str) -> Result<bool, ParseError>;
+
+    /// The kind of the deepest node in `source` whose byte range is
+    /// exactly `[start_byte, end_byte)`, or `None` when no node sits
+    /// exactly there (CGH-241 r3).
+    ///
+    /// This is the positional question behind the rename gate: a
+    /// reserved word whose grammar kind is a named token (`self`,
+    /// `none`, `true`, `primitive_type`, …) is invisible to
+    /// `is_keyword`, but at a renamed site the node occupying the
+    /// new name is no longer the identifier kind the old name had.
+    /// Comparing the kind at the same position before and after the
+    /// edit decides validity without a hand-kept word list.
+    fn node_kind_at(
+        &self,
+        language: Language,
+        source: &str,
+        start_byte: usize,
+        end_byte: usize,
+    ) -> Result<Option<String>, ParseError>;
+
+    /// Whether `word` is a reserved token of `language`'s grammar
+    /// beyond the anonymous keywords of `is_keyword` (CGH-241 r3):
+    /// the grammar itself decides, never a hand-kept list.
+    ///
+    /// Reserved words whose token kind is NAMED (`self`, `none`,
+    /// `true`, `void_type`, `primitive_type`, …) are invisible to
+    /// `is_keyword`, and at a definition site tree-sitter lexes even
+    /// those back as `identifier`, so neither a clean parse nor the
+    /// kind at the renamed site distinguishes them. This asks the
+    /// grammar two positional questions instead: does it declare a
+    /// visible non-identifier token kind denoting this word, and
+    /// does the word alone lex as a non-identifier token?
+    fn is_reserved_word(&self, language: Language, word: &str) -> Result<bool, ParseError>;
 }
 
 /// Says what a refactor would do to a file.
