@@ -911,6 +911,82 @@ impl RefactorService {
             }
         }
 
+        // CGH-241 r3: clean parsing plus the anonymous-keyword gate
+        // still miss reserved words whose grammar kind is a NAMED
+        // token (`self`/`mut`/`Self`, `None`, `true`, `void`/`int`
+        // as `primitive_type`). Probed with the real parsers: at a
+        // definition site tree-sitter lexes even those back as
+        // `identifier`, so the renamed site's kind alone cannot
+        // distinguish them there — but at sites where the kind does
+        // change it must not, and the word's own reservation is a
+        // grammar question. So: re-parse the edited content and
+        // require the node now occupying each edited range to be
+        // the same identifier kind the old name occupied there,
+        // with the new text in it; and require the new word not to
+        // be a reserved token of the grammar (the parser decides).
+        // Any other outcome refuses the rename here, in the one
+        // gate every announcing route (handler, twin, goals)
+        // passes through via `generate_rename_edits`.
+        let original_ranges: Vec<(usize, usize)> = edits
+            .iter()
+            .map(|edit| {
+                (
+                    self.line_column_to_offset(source, edit.range.start()) as usize,
+                    self.line_column_to_offset(source, edit.range.end()) as usize,
+                )
+            })
+            .collect();
+        for (index, edit) in edits.iter().enumerate() {
+            let (orig_start, orig_end) = original_ranges[index];
+            // The editor applies ranges in the original coordinates
+            // (descending), so an edit's position in the modified
+            // content shifts by the net length change of every edit
+            // that started before it.
+            let shift: i64 = original_ranges
+                .iter()
+                .zip(edits.iter())
+                .filter(|((start, _), _)| *start < orig_start)
+                .map(|((start, end), other)| other.new_text.len() as i64 - (end - start) as i64)
+                .sum();
+            let new_start = (orig_start as i64 + shift).try_into().unwrap_or(usize::MAX);
+            let new_end = new_start.saturating_add(edit.new_text.len());
+            let text_ok = modified_content.get(new_start..new_end) == Some(edit.new_text.as_str());
+            let original_kind = self
+                .parser
+                .node_kind_at(language, source, orig_start, orig_end)
+                .map_err(|e| {
+                    AppError::AnalysisError(format!(
+                        "Syntax validation failed: parser error: {}",
+                        e
+                    ))
+                })?;
+            let edited_kind = self
+                .parser
+                .node_kind_at(language, &modified_content, new_start, new_end)
+                .map_err(|e| {
+                    AppError::AnalysisError(format!(
+                        "Syntax validation failed: parser error: {}",
+                        e
+                    ))
+                })?;
+            let reserved = self
+                .parser
+                .is_reserved_word(language, &edit.new_text)
+                .map_err(|e| {
+                    AppError::AnalysisError(format!(
+                        "Syntax validation failed: parser error: {}",
+                        e
+                    ))
+                })?;
+            if !text_ok || reserved || original_kind.is_none() || edited_kind != original_kind {
+                return Err(AppError::InvalidParameter(format!(
+                    "invalid new name '{}': it is not a valid identifier in this position in {}",
+                    edit.new_text,
+                    language.name()
+                )));
+            }
+        }
+
         Ok(())
     }
 
@@ -1215,6 +1291,47 @@ mod tests {
             assert!(
                 msg.contains("keyword") && msg.contains(new_name),
                 "{file_name} foo->{new_name} must be refused as a keyword: {msg}"
+            );
+        }
+    }
+
+    /// CGH-241 r3 (reviewer probe, real service): reserved words
+    /// whose grammar kind is a NAMED token (`self`/`mut`/`Self` in
+    /// Rust, `None` in Python, `void`/`int` in Java/C) slip past
+    /// `is_keyword`, which only sees anonymous kinds, and past
+    /// `parses_cleanly`. At the renamed site they are no longer an
+    /// identifier at all, so the rename must be refused with the
+    /// position error — distinct from the syntax and anonymous
+    /// keyword errors — and never publish edits.
+    #[test]
+    fn generate_rename_edits_named_token_reserved_word_is_rejected() {
+        let cases: Vec<(&str, &str, &str)> = vec![
+            ("sample.rs", "fn foo() {}\n", "self"),
+            ("sample.rs", "fn foo() {}\n", "mut"),
+            ("sample.rs", "fn foo() {}\n", "Self"),
+            ("sample.py", "def foo():\n    pass\n", "None"),
+            ("Sample.java", "class A { void foo() {} }\n", "void"),
+            ("sample.c", "void foo() {}\n", "int"),
+        ];
+        for (file_name, source, new_name) in cases {
+            let dir = TempDir::with_suffix("generate_named_token").unwrap();
+            let file_path = dir.path().join(file_name);
+            std::fs::write(&file_path, source).unwrap();
+            let err = RefactorService::new()
+                .generate_rename_edits(file_path.to_str().unwrap(), "foo", new_name)
+                .unwrap_err();
+            assert!(
+                matches!(err, AppError::InvalidParameter(_)),
+                "{file_name} foo->{new_name} must be InvalidParameter, got: {err:?}"
+            );
+            let msg = err.to_string();
+            assert!(
+                msg.contains("not a valid identifier in this position") && msg.contains(new_name),
+                "{file_name} foo->{new_name} must be refused by position: {msg}"
+            );
+            assert!(
+                !msg.contains("Syntax validation failed") && !msg.contains("is a keyword"),
+                "{file_name} foo->{new_name} error must be distinct: {msg}"
             );
         }
     }

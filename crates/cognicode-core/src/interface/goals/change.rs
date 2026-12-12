@@ -204,6 +204,29 @@ mod tests {
         );
     }
 
+    // CGH-241 r3: a reserved word with a named grammar token
+    // (`self` in Rust) is not an identifier at the renamed site;
+    // the goal inherits the service position gate and announces
+    // nothing.
+    #[test]
+    fn a_named_token_new_name_is_not_announced_as_a_change() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("main.rs"), "fn helper() {}").expect("write");
+
+        let answer = change(
+            &GoalEnvironment::new(dir.path(), None),
+            "helper",
+            "self",
+            Some("main.rs"),
+        );
+
+        let message = answer.expect_err("a named-token name must not be announced as a rename");
+        assert!(
+            message.contains("not a valid identifier in this position"),
+            "the refusal names the position gate: {message}"
+        );
+    }
+
     #[test]
     fn a_symbol_that_is_nowhere_cannot_be_changed() {
         let dir = tempfile::tempdir().expect("tempdir");
