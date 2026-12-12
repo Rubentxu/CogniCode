@@ -174,6 +174,76 @@ VERDICT_INPUTS = (
 RECEIPT_LABEL = "Medición del calendario:"
 RECEIPT_KEYS = ("crate", "sha", "cargo-mutants", "rustc", "resultado")
 
+# Paths whose change can reach every crate, whichever crate the batch also
+# touched (CGH-236): the workspace manifest and lockfile, the pinned
+# toolchain, the cargo configuration and the clippy configuration are read
+# by every build in the workspace. A change to any of them is therefore
+# never answered with a narrowed radius, even when the batch also touches
+# one concrete crate: the global change still reaches the crates the local
+# closure does not.
+GLOBAL_PATHS = frozenset(
+    {
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain",
+        "rust-toolchain.toml",
+        "clippy.toml",
+        ".clippy.toml",
+        # The cargo build configuration. `.cargo/mutants.toml` is NOT here:
+        # it configures the mutation step, not a build, and the calendar
+        # skip already compares it byte for byte with its anchor.
+        ".cargo/config.toml",
+        ".cargo/config",
+    }
+)
+
+# Build/gate machinery no package owns (CGH-236 round 2): the directories
+# that hold the gate, the test runner and the CI configuration, the
+# workspace test fixtures, and the configuration FILES at the repository
+# root. None of them is reachable through the package graph, so a change
+# there mixed with a concrete crate used to be discarded and only the
+# `not touched` branch saved it. By class, not by enumeration: any
+# non-document path under those prefixes, and any root configuration
+# file (a task runner such as `justfile`, the `.tool-versions` pin, or a
+# `*.toml`/`*.json`/`*.yaml`/`*.yml`/`*.lock`/`*.sh` at the root such as
+# `deny.toml`), is of wide or unknown impact.
+#
+# Two deliberate exclusions:
+#   * Documentation (`.md`) keeps the established semantics: markdown
+#     decides no build or gate verdict, so a document mixed with a crate
+#     keeps the minimal closure. Inside the package container it is the
+#     container rule below that answers, unchanged.
+#   * `.cargo/mutants.toml`: it configures the mutation step, not a
+#     build, and the calendar skip already compares it byte for byte
+#     with its anchor, so widening the radius for it would cancel a skip
+#     the anchor has already proven. Every other `.cargo/` file is
+#     build configuration and is wide.
+MACHINERY_PREFIXES = (
+    "scripts/",
+    ".cargo/",
+    ".config/",
+    ".github/",
+    "tests/",
+)
+MACHINERY_ROOT_NAMES = frozenset(
+    {"justfile", ".justfile", "makefile", "dockerfile", ".tool-versions"}
+)
+MACHINERY_ROOT_SUFFIXES = (".toml", ".json", ".yaml", ".yml", ".lock", ".sh")
+MACHINERY_EXCLUDED = frozenset({".cargo/mutants.toml"})
+
+
+def _is_gate_machinery(path: str) -> bool:
+    """Whether an unowned path belongs to a build/gate machinery class."""
+    if path in MACHINERY_EXCLUDED or path.lower().endswith(".md"):
+        return False
+    if path.startswith(MACHINERY_PREFIXES):
+        return True
+    if "/" not in path:
+        return path.lower() in MACHINERY_ROOT_NAMES or path.endswith(
+            MACHINERY_ROOT_SUFFIXES
+        )
+    return False
+
 
 def _bounded(args: list[str], cwd: Path) -> "subprocess.CompletedProcess[str]":
     """Run a command with a deadline; a command that does not answer is an
@@ -268,25 +338,83 @@ def _resolve_base(repo: Path, requested: str | None) -> str:
     return _git(["merge-base", "HEAD", main_ref], repo).strip()
 
 
-def _touched_packages(repo: Path, base: str, roots: dict[str, str]) -> set[str]:
-    """The packages whose own files the batch changed.
+def _changed_paths(repo: Path, base: str) -> list[str]:
+    """Every path the batch changed, tracked or not, names intact.
 
     The diff is against the working tree, not against the last commit: the gate
     measures the tree it is about to certify, and a tree with uncommitted
-    changes is a tree whose tests may fail.
+    changes is a tree whose tests may fail. A file that is not tracked yet
+    is part of that tree too, so the untracked listing joins the diff
+    (CGH-236). Both listings are NUL-delimited (`-z`): a name with a space
+    or a newline is one path, not two broken halves.
     """
-    output = _git(["diff", "--name-only", base], repo)
-    changed = [line for line in output.splitlines() if line.strip()]
+    tracked = _git(["diff", "--name-only", "--no-renames", "-z", base], repo)
+    untracked = _git(["ls-files", "--others", "--exclude-standard", "-z"], repo)
+    return [path for chunk in (tracked, untracked) for path in chunk.split("\0") if path]
+
+
+def _wide_impact(path: str, package_roots: list[str]) -> bool:
+    """Whether a path no package owns can still reach the whole workspace.
+
+    True for the workspace-level configuration (`GLOBAL_PATHS`, mainly
+    `.cargo/config.toml`), for a path inside the directory that holds the
+    packages (for example `crates/`) but owned by none of them, and for
+    build/gate machinery no package owns (`_is_gate_machinery`:
+    `scripts/`, `.cargo/`, `.config/`, `.github/`, `tests/` and the root
+    configuration files): its impact cannot be proven narrow, so the
+    answer is the conservative fallback (CGH-236 round 2). A path
+    outside all of those -- documentation (`.md`) above all -- keeps the
+    established semantics: it narrows nothing by itself, and a batch
+    that touches no package at all is answered with the whole workspace
+    upstream.
+    """
+    if path in GLOBAL_PATHS or _is_gate_machinery(path):
+        return True
+    parts = path.split("/")
+    if len(parts) < 2:
+        return False
+    return any(
+        len(root_parts) >= 2 and root_parts[0] == parts[0]
+        for root in package_roots
+        if root not in ("", ".")
+        for root_parts in [root.split("/")]
+    )
+
+
+def _touched_packages(
+    repo: Path, base: str, roots: dict[str, str]
+) -> tuple[set[str], bool]:
+    """The packages whose own files the batch changed, and whether the
+    batch also carries a change of wide or unknown impact.
+
+    Returns (touched, wide). `wide` is True when a global-configuration
+    path or a path of unknown impact changed (CGH-236): discarding it
+    because some concrete package was also touched would answer a
+    narrower radius than the batch can break, which is exactly the
+    failure a gate must not have. Adding such a change to a batch can
+    therefore only widen the answer, never shrink it.
+    """
+    changed = _changed_paths(repo, base)
+    prefixes = {
+        name: root if root.endswith("/") else root + "/"
+        for name, root in roots.items()
+    }
+    package_roots = [
+        os.path.relpath(root, repo).replace(os.sep, "/") for root in roots.values()
+    ]
 
     touched: set[str] = set()
-    for name, root in roots.items():
-        prefix = root if root.endswith("/") else root + "/"
-        for path in changed:
-            absolute = str((repo / path).resolve())
-            if absolute.startswith(prefix):
-                touched.add(name)
-                break
-    return touched
+    wide = False
+    for path in changed:
+        absolute = str((repo / path).resolve())
+        owners = [
+            name for name, prefix in prefixes.items() if absolute.startswith(prefix)
+        ]
+        if owners:
+            touched.update(owners)
+        elif _wide_impact(path, package_roots):
+            wide = True
+    return touched, wide
 
 
 def _closure(touched: set[str], dependents: dict[str, set[str]]) -> set[str]:
@@ -528,7 +656,9 @@ def _skip_anchor(
     # it. The journal and the root manifest are watched too: the first holds the
     # receipt this decision read, the second is compared by meaning above.
     watched = [*compared, str(WORKSPACE_MANIFEST_REL), str(JOURNAL_REL)]
-    if _git(["status", "--porcelain", "--untracked-files=all", "--", *watched], repo).strip():
+    if _git(
+        ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", *watched], repo
+    ).strip("\0").strip():
         raise SkipRefused(f"hay cambios sin confirmar en {', '.join(watched)}")
     return sha
 
@@ -553,13 +683,21 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
 
     base = _resolve_base(repo, args.base)
     roots, dependents = _workspace(repo)
-    touched = _touched_packages(repo, base, roots)
+    touched, wide_impact = _touched_packages(repo, base, roots)
     affordable = _declared_roots(roots, args)
 
     # A batch that touched no package of the workspace leaves every test
     # standing: the whole workspace is the scope, because a test that reads a
-    # file outside its crate has no dependency edge to be selected by.
-    test_scope = _closure(touched, dependents) if touched else set(roots)
+    # file outside its crate has no dependency edge to be selected by. The
+    # same whole workspace is the answer when the batch carries a global
+    # configuration change or a path of unknown impact (CGH-236): that
+    # change reaches crates outside the touched closure, so discarding it
+    # because a concrete package was also touched would narrow the radius
+    # below what the batch can break. A purely local batch keeps the
+    # minimal inverse closure.
+    test_scope = (
+        set(roots) if wide_impact or not touched else _closure(touched, dependents)
+    )
 
     mutant_scope = touched & affordable
     calendar_state = "waits"
@@ -598,11 +736,25 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
             mutant_scope.add(args.calendar_crate)
 
     reason = calendar_reason
+    if wide_impact:
+        # A global or unknown-impact change can move the verdicts of the
+        # affordable crates without touching them, so their mutants are
+        # measured whole, not only on the lines of the diff (CGH-236).
+        mutant_scope |= affordable
+        if not reason:
+            reason = (
+                "hay un cambio global o de impacto desconocido: "
+                "el radio es todo el workspace"
+            )
     # `diff` needs a calendar that has been counted and either is not due or
     # was due and is proven redundant: without a counted calendar, nothing
     # would ever measure the whole crate.
     mutant_mode = (
-        "diff" if args.calendar_crate and calendar_state in ("waits", "skipped") else "full"
+        "diff"
+        if not wide_impact
+        and args.calendar_crate
+        and calendar_state in ("waits", "skipped")
+        else "full"
     )
     return {
         "status": "ok",

@@ -234,7 +234,15 @@ def test_a_report_cut_mid_line_keeps_the_verdict_on_its_own_line() -> None:
 
 def test_a_missing_report_does_not_turn_the_gate_green() -> None:
     # The serial runner reports failures on its own stdout and writes no file.
-    assert_verdict(run_gate(ASSERTION, CONTRACTS_JOBS="1"), "FAIL", 1)
+    # CGH-236 (AC4): with no report to show, the lane still names the failed
+    # contract and its cause, and still exits with the failure rc.
+    stdout = assert_verdict(run_gate(ASSERTION, CONTRACTS_JOBS="1"), "FAIL", 1)
+    assert "test_fails_assertion.py" in stdout, (
+        f"sin informe, el nombre del contrato fallido no se muestra\n{stdout}"
+    )
+    assert "expected control failure" in stdout, (
+        f"sin informe, la causa del fallo no se muestra\n{stdout}"
+    )
 
 
 def test_a_suite_that_exits_with_two_fails_the_gate() -> None:
