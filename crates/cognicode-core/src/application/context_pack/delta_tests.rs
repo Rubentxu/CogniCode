@@ -1072,3 +1072,75 @@ fn measure_change_without_a_deliverable_body_stays_pending() {
         DeltaDecision::Recompute
     );
 }
+
+#[test]
+fn analyzer_change_and_file_removed_drops_instead_of_pending_forever() {
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    // The head holds no such file: it was deleted in the same turn the
+    // analyzer changed. The absence is definitive, not pending.
+    let head = Head::default();
+    let head_inputs = DeltaInputs {
+        analyzer: digest("parser-2"),
+        ..inputs("s1", &["parse"])
+    };
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta over a new parser and a deleted file");
+    let outcome = decision_of(&plan, "src/a.rs", "parse");
+    assert_eq!(outcome.decision, DeltaDecision::Drop);
+    assert_eq!(outcome.reason, DeltaReason::FileRemoved);
+    assert!(outcome.item.is_none());
+
+    // No pending remains, so the identity advances and the item is forgotten.
+    let next = base.next(&head_inputs, &plan);
+    assert_eq!(next.analyzer, head_inputs.analyzer);
+    assert!(next.items.is_empty(), "the dropped item is forgotten");
+
+    // Turn 2: the gone item is not decided (or pending) again.
+    let plan2 = plan_delta(&next, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta of the following turn");
+    assert!(
+        plan2
+            .outcomes
+            .iter()
+            .all(|outcome| outcome.file != "src/a.rs"),
+        "turn 2 must not repeat the gone item: {plan2:?}"
+    );
+}
+
+#[test]
+fn policy_change_and_removed_symbol_drops_instead_of_pending_forever() {
+    let shaped = item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1");
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &[shaped]);
+    // The file changed (a-2) and no longer declares `parse`: the symbol
+    // is definitively gone under the new policy, not pending.
+    let head = Head::default().with("src/a.rs", "a-2", vec![]);
+    let head_inputs = DeltaInputs {
+        policy: "selection-policy/v2".to_string(),
+        ..inputs("s1", &["parse"])
+    };
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta over a new policy and a removed symbol");
+    let outcome = decision_of(&plan, "src/a.rs", "parse");
+    assert_eq!(outcome.decision, DeltaDecision::Drop);
+    assert_eq!(outcome.reason, DeltaReason::Removed);
+    assert!(outcome.item.is_none());
+
+    // No pending remains, so the identity advances and the item is forgotten.
+    let next = base.next(&head_inputs, &plan);
+    assert_eq!(next.policy, head_inputs.policy);
+    assert!(next.items.is_empty(), "the dropped item is forgotten");
+
+    // Turn 2: the gone item is not decided (or pending) again.
+    let plan2 = plan_delta(&next, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("the delta of the following turn");
+    assert!(
+        plan2
+            .outcomes
+            .iter()
+            .all(|outcome| outcome.file != "src/a.rs"),
+        "turn 2 must not repeat the gone item: {plan2:?}"
+    );
+}

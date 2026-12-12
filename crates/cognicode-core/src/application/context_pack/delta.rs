@@ -615,7 +615,9 @@ fn decide(
 /// When the evidence cannot determine that identity unequivocally the
 /// outcome is explicitly inconclusive: the item is recomputed with the
 /// unknown-evidence reason and with no item, never with the body of the
-/// first declaration that shares its name.
+/// first declaration that shares its name. When the head holds no such
+/// declaration at all, the absence is definitive only if the file is gone
+/// or changed (`Drop`); with the recorded file intact it stays pending.
 fn recomputed_from_head(
     item: &DeltaItem,
     base: &ContextDelta,
@@ -625,7 +627,18 @@ fn recomputed_from_head(
     let declarations = evidence.declarations(&item.file, item.detail);
     match match_head(item, base, &declarations) {
         HeadMatch::Found(index) => recomputed(item, reason, Some(declarations[index].item.clone())),
-        HeadMatch::Absent => recomputed(item, reason, None),
+        HeadMatch::Absent => match evidence.file_digest(&item.file) {
+            // The file is gone: the absence is definitive, so the item is
+            // dropped and the identity can advance instead of pending.
+            None => dropped(item, DeltaReason::FileRemoved),
+            // The file changed and no longer holds the symbol: also
+            // definitive — dropped, never an endless empty recompute.
+            Some(digest) if digest != item.source_digest => dropped(item, DeltaReason::Removed),
+            // The file is still the recorded one but the evidence under
+            // the new identity delivers no declaration: legitimate
+            // pending, kept as an explicit recompute without an item.
+            Some(_) => recomputed(item, reason, None),
+        },
         HeadMatch::Ambiguous => ambiguous(item),
     }
 }
