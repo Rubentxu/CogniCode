@@ -38,7 +38,12 @@ Every uncertain answer is MORE measurement, never less.
     radius       If the base cannot be resolved, cargo cannot describe the
                  workspace, or the diff cannot be read, the answer is the whole
                  workspace and every package the gate can mutate, with the
-                 reason in the same breath.
+                 reason in the same breath. A changed path no package owns
+                 and no catalog class recognizes (a shared fixture, for
+                 example) is the same kind of uncertainty (CGH-244): it
+                 widens to the whole workspace and is never treated as
+                 innocuous by default. Only paths the catalog proves
+                 innocuous (documentation, `.cargo/mutants.toml`) narrow.
 
     calendar     If the calendar cannot be counted, the crate that carries the
                  graph logic is measured NOW. An uncertain calendar must not
@@ -208,6 +213,16 @@ GLOBAL_PATHS = frozenset(
 # `*.toml`/`*.json`/`*.yaml`/`*.yml`/`*.lock`/`*.sh` at the root such as
 # `deny.toml`), is of wide or unknown impact.
 #
+# The default for everything else is WIDE (CGH-244): an unowned path no
+# catalog class above recognizes -- a shared fixture tree such as
+# `sandbox/fixtures/`, which real crates read by relative path, or any
+# other tree or root file -- has UNKNOWN impact, and unknown is never
+# innocuous by default. Discarding it because a concrete crate was also
+# touched let a shared-fixture change plus a local change drop a real
+# consumer from the radius. Only the two proven exclusions below may
+# narrow; every later exclusion must be justified the same way, by
+# proof that the path decides no verdict the radius owes.
+#
 # Two deliberate exclusions:
 #   * Documentation (`.md`) keeps the established semantics: markdown
 #     decides no build or gate verdict, so a document mixed with a crate
@@ -362,23 +377,37 @@ def _wide_impact(path: str, package_roots: list[str]) -> bool:
     build/gate machinery no package owns (`_is_gate_machinery`:
     `scripts/`, `.cargo/`, `.config/`, `.github/`, `tests/` and the root
     configuration files): its impact cannot be proven narrow, so the
-    answer is the conservative fallback (CGH-236 round 2). A path
-    outside all of those -- documentation (`.md`) above all -- keeps the
-    established semantics: it narrows nothing by itself, and a batch
-    that touches no package at all is answered with the whole workspace
-    upstream.
+    answer is the conservative fallback (CGH-236 round 2).
+
+    True also for every other unowned path the catalog does not
+    recognize (CGH-244): a shared fixture outside every package (for
+    example `sandbox/fixtures/`, read by relative path from crates the
+    package graph does not connect to it), any other tree, or a plain
+    root file. Unrecognized impact is unknown impact, and unknown is
+    never innocuous by default: treating it as innocuous answered a
+    smaller radius precisely when a local change was added to it.
+
+    False only for the proven innocuous paths: documentation (`.md`),
+    which decides no build or gate verdict, and `.cargo/mutants.toml`
+    (`MACHINERY_EXCLUDED`), which the calendar skip already compares
+    with its anchor. A batch that touches no package at all is answered
+    with the whole workspace upstream, whatever this returns.
     """
+    if path in MACHINERY_EXCLUDED or path.lower().endswith(".md"):
+        return False
     if path in GLOBAL_PATHS or _is_gate_machinery(path):
         return True
     parts = path.split("/")
-    if len(parts) < 2:
-        return False
-    return any(
+    if len(parts) >= 2 and any(
         len(root_parts) >= 2 and root_parts[0] == parts[0]
         for root in package_roots
         if root not in ("", ".")
         for root_parts in [root.split("/")]
-    )
+    ):
+        return True
+    # CGH-244: no catalog class recognizes this path, so its impact is
+    # unknown. Unknown widens; it is never innocuous by default.
+    return True
 
 
 def _touched_packages(
@@ -388,11 +417,13 @@ def _touched_packages(
     batch also carries a change of wide or unknown impact.
 
     Returns (touched, wide). `wide` is True when a global-configuration
-    path or a path of unknown impact changed (CGH-236): discarding it
-    because some concrete package was also touched would answer a
-    narrower radius than the batch can break, which is exactly the
-    failure a gate must not have. Adding such a change to a batch can
-    therefore only widen the answer, never shrink it.
+    path or a path of unknown impact changed (CGH-236, CGH-244):
+    discarding it because some concrete package was also touched would
+    answer a narrower radius than the batch can break, which is exactly
+    the failure a gate must not have. An unowned path is of unknown
+    impact unless the catalog proves it innocuous (see `_wide_impact`).
+    Adding such a change to a batch can therefore only widen the
+    answer, never shrink it.
     """
     changed = _changed_paths(repo, base)
     prefixes = {

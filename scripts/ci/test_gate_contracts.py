@@ -451,6 +451,98 @@ def test_an_unknown_path_in_the_package_container_falls_back_to_everything() -> 
         )
 
 
+def test_a_shared_fixture_plus_a_local_change_keeps_every_consumer() -> None:
+    """CGH-244 (CQS-01): a shared fixture (outside every package, like
+    `sandbox/fixtures/`, which real crates read by relative path) changed
+    on its own selects the whole workspace, because no package is touched.
+    Adding a local change to `alpha` on top must never shrink that set:
+    the fixture's impact is not recognized by the catalog, so no consumer
+    can be proven safe, and `gamma` -- a consumer the package graph cannot
+    see -- stays in. Before the fix the fixture-plus-local batch answered
+    only `alpha beta` and dropped the consumer."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        base, _ = _fixture(root)
+        _git(root, "reset", "-q", "--hard", base)
+        _write(
+            root / "sandbox" / "fixtures" / "shared" / "golden.txt",
+            "golden-v1\n",
+        )
+        _commit(root, "chore: shared fixture")
+        alone, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {alone.get('reason')}")
+        check(
+            alone.get("test-scope") == "alpha beta gamma",
+            "cambiar solo la fixture compartida no selecciono todo el "
+            f"workspace: {alone.get('test-scope')!r}",
+        )
+        check(
+            alone.get("test-scope-full") == "true",
+            "la fixture compartida sola no se declaro de radio completo",
+        )
+        _write(root / "alpha" / "src" / "lib.rs", "pub fn value() -> u32 {\n    2\n}\n")
+        _commit(root, "chore: touch the leaf")
+        combined, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(
+            rc == 0, f"el selector no pudo decidir el radio: {combined.get('reason')}"
+        )
+        check(
+            combined.get("test-scope") == "alpha beta gamma",
+            "la fixture compartida mas un cambio local descarto a un "
+            f"consumidor (`gamma`): {combined.get('test-scope')!r}",
+        )
+        check(
+            combined.get("test-scope-full") == "true",
+            "la fixture compartida mas un cambio local no se declaro de "
+            "radio completo",
+        )
+        check(
+            set(combined.get("test-scope", "").split())
+            >= set(alone.get("test-scope", "").split()),
+            "anadir el cambio local REDUJO el conjunto elegido: "
+            f"{alone.get('test-scope')!r} -> {combined.get('test-scope')!r}",
+        )
+
+
+def test_an_unrecognized_path_combined_with_a_crate_keeps_every_package() -> None:
+    """CGH-244 (CQS-01): a path no package owns and no catalog class
+    recognizes is never innocuous by default. Mixed with a change in
+    `alpha` it activates the conservative fallback (whole workspace),
+    wherever it lives: a shared-fixture tree, an assets tree, or a plain
+    file at the root. The only proven innocuous unowned paths stay the
+    catalog exclusions (`.md` documentation and `.cargo/mutants.toml`),
+    covered by their own contracts."""
+    cases = (
+        "sandbox/fixtures/shared/golden.txt",
+        "assets/diagram.puml",
+        "notes.txt",
+    )
+    for rel in cases:
+        with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+            root = Path(tmp)
+            base, _ = _fixture(root)
+            _git(root, "reset", "-q", "--hard", base)
+            _write(
+                root / "alpha" / "src" / "lib.rs",
+                "pub fn value() -> u32 {\n    2\n}\n",
+            )
+            _write(root / rel, "dato compartido\n")
+            _commit(root, "chore: leaf plus unrecognized path")
+            answer, rc = _radius(root, "--base", base, "--affordable", "alpha")
+            check(
+                rc == 0, f"[{rel}] el selector no pudo decidir: {answer.get('reason')}"
+            )
+            check(
+                answer.get("test-scope") == "alpha beta gamma",
+                f"[{rel}] el camino no reconocido mezclado con `alpha` "
+                f"descarto a `gamma`: {answer.get('test-scope')!r}",
+            )
+            check(
+                answer.get("test-scope-full") == "true",
+                f"[{rel}] el camino no reconocido no se declaro de radio completo",
+            )
+
+
 def test_gate_machinery_combined_with_a_crate_keeps_every_package() -> None:
     """CGH-236 ronda 2: build/gate machinery paths live outside every
     package and outside `GLOBAL_PATHS` (`scripts/ci/target-dir.sh`,
