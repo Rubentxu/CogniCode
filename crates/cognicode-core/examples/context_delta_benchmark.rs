@@ -20,8 +20,8 @@
 
 use cognicode_core::application::change_tracking::read_scope::{ChangedFacts, ScopedRead};
 use cognicode_core::application::context_pack::delta::{
-    ContextDelta, DeltaDecision, DeltaInputs, HeadDeclaration, HeadEvidence, plan_delta,
-    render_delta,
+    ContextDelta, DeclarationsEvidence, DeltaDecision, DeltaInputs, FileDigestEvidence,
+    HeadDeclaration, HeadEvidence, plan_delta, render_delta,
 };
 use cognicode_core::application::context_pack::detail::{Representation, Segment};
 use cognicode_core::application::context_pack::measure::{TokenMeasure, measure_named};
@@ -276,19 +276,21 @@ impl Head {
 }
 
 impl HeadEvidence for Head {
-    fn file_digest(&self, path: &str) -> Option<String> {
-        self.files
-            .iter()
-            .find(|(held, _)| held == path)
-            .map(|(_, digest)| digest.clone())
+    fn file_digest(&self, path: &str) -> FileDigestEvidence {
+        match self.files.iter().find(|(held, _)| held == path) {
+            Some((_, digest)) => FileDigestEvidence::Present(digest.clone()),
+            None => FileDigestEvidence::Absent,
+        }
     }
 
-    fn declarations(&self, path: &str, _detail: Detail) -> Vec<HeadDeclaration> {
-        self.declarations
-            .iter()
-            .find(|(held, _)| held == path)
-            .map(|(_, declarations)| declarations.clone())
-            .unwrap_or_default()
+    fn declarations(&self, path: &str, _detail: Detail) -> DeclarationsEvidence {
+        DeclarationsEvidence::Known(
+            self.declarations
+                .iter()
+                .find(|(held, _)| held == path)
+                .map(|(_, declarations)| declarations.clone())
+                .unwrap_or_default(),
+        )
     }
 }
 

@@ -65,12 +65,31 @@ fn signature_item(id: &str, name: &str, file: &str, source: &str) -> PackItem {
 struct Head {
     files: BTreeMap<String, String>,
     declarations: BTreeMap<String, Vec<HeadDeclaration>>,
+    /// Files whose bytes the evidence cannot deliver: an omission, not
+    /// a known absence.
+    unreadable_files: std::collections::BTreeSet<String>,
+    /// Files whose declarations the evidence cannot deliver, though it
+    /// knows the digest of their bytes.
+    unreadable_declarations: std::collections::BTreeSet<String>,
 }
 
 impl Head {
     fn with(mut self, path: &str, source: &str, declarations: Vec<HeadDeclaration>) -> Self {
         self.files.insert(path.to_string(), digest(source));
         self.declarations.insert(path.to_string(), declarations);
+        self
+    }
+
+    /// The evidence cannot read or deliver the bytes of `path`.
+    fn unreadable_file(mut self, path: &str) -> Self {
+        self.unreadable_files.insert(path.to_string());
+        self
+    }
+
+    /// The evidence knows the bytes of `path` but cannot deliver its
+    /// declarations.
+    fn unreadable_declarations(mut self, path: &str) -> Self {
+        self.unreadable_declarations.insert(path.to_string());
         self
     }
 
@@ -83,32 +102,43 @@ impl Head {
 }
 
 impl HeadEvidence for Head {
-    fn file_digest(&self, path: &str) -> Option<String> {
-        self.files.get(path).cloned()
+    fn file_digest(&self, path: &str) -> FileDigestEvidence {
+        if self.unreadable_files.contains(path) {
+            return FileDigestEvidence::Unavailable;
+        }
+        match self.files.get(path) {
+            Some(digest) => FileDigestEvidence::Present(digest.clone()),
+            None => FileDigestEvidence::Absent,
+        }
     }
 
-    fn declarations(&self, path: &str, detail: Detail) -> Vec<HeadDeclaration> {
-        self.declarations
-            .get(path)
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|mut declaration| {
-                declaration.item.representation =
+    fn declarations(&self, path: &str, detail: Detail) -> DeclarationsEvidence {
+        if self.unreadable_files.contains(path) || self.unreadable_declarations.contains(path) {
+            return DeclarationsEvidence::Unavailable;
+        }
+        DeclarationsEvidence::Known(
+            self.declarations
+                .get(path)
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|mut declaration| {
+                    declaration.item.representation =
+                        declaration
+                            .item
+                            .representation
+                            .as_ref()
+                            .map(|shown| Representation {
+                                level: detail,
+                                degraded_from: None,
+                                selected_by: shown.selected_by.clone(),
+                                segments: shown.segments.clone(),
+                                elided: shown.elided.clone(),
+                            });
                     declaration
-                        .item
-                        .representation
-                        .as_ref()
-                        .map(|shown| Representation {
-                            level: detail,
-                            degraded_from: None,
-                            selected_by: shown.selected_by.clone(),
-                            segments: shown.segments.clone(),
-                            elided: shown.elided.clone(),
-                        });
-                declaration
-            })
-            .collect()
+                })
+                .collect(),
+        )
     }
 }
 
@@ -1142,5 +1172,133 @@ fn policy_change_and_removed_symbol_drops_instead_of_pending_forever() {
             .iter()
             .all(|outcome| outcome.file != "src/a.rs"),
         "turn 2 must not repeat the gone item: {plan2:?}"
+    );
+}
+
+#[test]
+fn a_partial_pack_never_delivers_the_unretained_homonym_survivor() {
+    // The pack retained only `A::run` (run:1), although the file also
+    // held `B::run` (run:10), which was never delivered to the session.
+    // `A::run` is deleted and `B::run` survives alone. The pack's
+    // selection is not a census of the file: that the session holds one
+    // `run` does not prove the file held one, so the lone survivor has
+    // no exclusive owner among the file's homonyms and must never be
+    // delivered as the recomputation of `A::run`.
+    let base_items = vec![homonym("src/a.rs:run:1", 1, 3, "a run body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["run"]), &base_items);
+    let head_inputs = DeltaInputs {
+        snapshot: digest("snapshot-2"),
+        ..inputs("s1", &["run"])
+    };
+    let head = Head::default().with(
+        "src/a.rs",
+        "a-2",
+        vec![Head::declaration(homonym(
+            "src/a.rs:run:10",
+            10,
+            12,
+            "b run body",
+            "a-2",
+        ))],
+    );
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("delta over a partial pack and a deleted homonym");
+
+    // Without an unequivocal identity the result is inconclusive: an
+    // explicit recompute with no item, never `B::run` under `A::run`.
+    let outcome = outcome_by_id(&plan, "src/a.rs:run:1");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert_eq!(
+        outcome.reason,
+        DeltaReason::UnknownEvidence {
+            detail: "ambiguous_identity".to_string()
+        }
+    );
+    assert!(outcome.item.is_none(), "no survivor is attributed to A");
+    assert!(!plan.outcomes.iter().any(|outcome| {
+        outcome
+            .item
+            .as_ref()
+            .is_some_and(|item| item.id == "src/a.rs:run:10")
+    }));
+}
+
+#[test]
+fn an_unreadable_file_is_uncertainty_never_a_removal() {
+    // Port/oracle partition (not an end-to-end reader failure): the
+    // head evidence cannot deliver the bytes of the file at all. An
+    // omission is not evidence of absence, so it must never produce
+    // `FileRemoved`; the item stays inconclusive and pending.
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default().unreadable_file("src/a.rs");
+
+    let plan = plan_delta(
+        &base,
+        &inputs("s1", &["parse"]),
+        &ChangedFacts::default(),
+        &head,
+    )
+    .expect("delta over an unreadable head file");
+
+    let outcome = outcome_by_id(&plan, "a:parse:1");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert!(matches!(
+        outcome.reason,
+        DeltaReason::UnknownEvidence { .. }
+    ));
+    assert!(outcome.item.is_none());
+    assert!(
+        !plan
+            .outcomes
+            .iter()
+            .any(|outcome| outcome.reason == DeltaReason::FileRemoved
+                || outcome.reason == DeltaReason::Removed),
+        "an omission is never reported as a deletion"
+    );
+    // Nothing advances on an omission: the held item stays pending.
+    let next = base.next(&inputs("s1", &["parse"]), &plan);
+    assert_eq!(
+        next.items.len(),
+        1,
+        "the held item is pending, not forgotten"
+    );
+}
+
+#[test]
+fn undeliverable_declarations_are_uncertainty_never_a_removal() {
+    // Port/oracle partition: the evidence knows the file changed but
+    // cannot deliver its declarations. A failed or partial reading of
+    // the declarations proves no absence, so it must never produce
+    // `Removed` —declaring one needs a known census of the file.
+    let base_items = vec![item("a:parse:1", "parse", "src/a.rs", "parse body", "a-1")];
+    let base = ContextDelta::from_items(&inputs("s1", &["parse"]), &base_items);
+    let head = Head::default()
+        .with("src/a.rs", "a-2", vec![])
+        .unreadable_declarations("src/a.rs");
+
+    let plan = plan_delta(
+        &base,
+        &inputs("s1", &["parse"]),
+        &ChangedFacts::default(),
+        &head,
+    )
+    .expect("delta over undeliverable head declarations");
+
+    let outcome = outcome_by_id(&plan, "a:parse:1");
+    assert_eq!(outcome.decision, DeltaDecision::Recompute);
+    assert!(matches!(
+        outcome.reason,
+        DeltaReason::UnknownEvidence { .. }
+    ));
+    assert!(outcome.item.is_none());
+    assert!(
+        !plan
+            .outcomes
+            .iter()
+            .any(|outcome| outcome.reason == DeltaReason::Removed
+                || outcome.reason == DeltaReason::FileRemoved),
+        "an omission is never reported as a deletion"
     );
 }

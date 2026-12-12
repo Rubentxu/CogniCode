@@ -28,8 +28,8 @@ use serde::{Deserialize, Serialize};
 use crate::application::change_tracking::read_scope::{ChangedFacts, ScopedRead};
 use crate::application::context_pack::change::seed::ChangeSeed;
 use crate::application::context_pack::delta::{
-    ContextDelta, DeltaDecision, DeltaInputs, DeltaPlan, HeadDeclaration, HeadEvidence, plan_delta,
-    render_delta,
+    ContextDelta, DeclarationsEvidence, DeltaDecision, DeltaInputs, DeltaPlan, FileDigestEvidence,
+    HeadDeclaration, HeadEvidence, plan_delta, render_delta,
 };
 use crate::application::context_pack::policy::Detail;
 use crate::application::context_pack::projection::{ProjectionOutcome, decide};
@@ -155,24 +155,29 @@ struct Head<'a> {
     service: &'a ContextPackService<'a>,
     focus: Vec<String>,
     sources: RefCell<SourceCache>,
-    declarations: RefCell<HashMap<(String, Detail), Vec<HeadDeclaration>>>,
+    declarations: RefCell<HashMap<(String, Detail), DeclarationsEvidence>>,
 }
 
 impl HeadEvidence for Head<'_> {
-    fn file_digest(&self, path: &str) -> Option<String> {
-        self.service
-            .snapshot
-            .files
-            .get(path)
-            .map(|digest| format!("sha256:{digest}"))
+    fn file_digest(&self, path: &str) -> FileDigestEvidence {
+        // The snapshot is the census of the head's files: a path it does
+        // not hold is a known absence, not an omission.
+        match self.service.snapshot.files.get(path) {
+            Some(digest) => FileDigestEvidence::Present(format!("sha256:{digest}")),
+            None => FileDigestEvidence::Absent,
+        }
     }
 
-    fn declarations(&self, path: &str, detail: Detail) -> Vec<HeadDeclaration> {
+    fn declarations(&self, path: &str, detail: Detail) -> DeclarationsEvidence {
         let key = (path.to_string(), detail);
         if let Some(found) = self.declarations.borrow().get(&key) {
             return found.clone();
         }
         let mut found = Vec::new();
+        // A symbol of this file that cannot be delivered makes the whole
+        // reading unavailable: what was delivered is a partial census,
+        // and a partial census proves no absence.
+        let mut complete = true;
         for (id, symbol) in self.service.snapshot.graph.symbol_ids() {
             let relative = self.service.snapshot.relative(symbol.location().file());
             if relative != path {
@@ -183,18 +188,23 @@ impl HeadEvidence for Head<'_> {
                 reason: Reason::Anchor,
                 score: 0.0,
             };
-            let item = self.service.item_at(
+            match self.service.item_at(
                 &candidate,
                 detail,
                 &self.focus,
                 &mut self.sources.borrow_mut(),
-            );
-            if let Ok(item) = item {
-                found.push(HeadDeclaration {
+            ) {
+                Ok(item) => found.push(HeadDeclaration {
                     name: symbol.name().to_string(),
                     item,
-                });
+                }),
+                Err(_) => complete = false,
             }
+        }
+        if !complete {
+            let evidence = DeclarationsEvidence::Unavailable;
+            self.declarations.borrow_mut().insert(key, evidence.clone());
+            return evidence;
         }
         // Homonyms share a name: the stable id breaks the tie, so the
         // order the core matches over is the same on every run.
@@ -203,8 +213,9 @@ impl HeadEvidence for Head<'_> {
                 .cmp(&right.name)
                 .then_with(|| left.item.id.cmp(&right.item.id))
         });
-        self.declarations.borrow_mut().insert(key, found.clone());
-        found
+        let evidence = DeclarationsEvidence::Known(found);
+        self.declarations.borrow_mut().insert(key, evidence.clone());
+        evidence
     }
 }
 

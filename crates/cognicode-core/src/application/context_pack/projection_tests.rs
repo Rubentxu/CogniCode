@@ -101,12 +101,17 @@ impl Head {
 }
 
 impl HeadEvidence for Head {
-    fn file_digest(&self, path: &str) -> Option<String> {
-        self.files.get(path).cloned()
+    fn file_digest(&self, path: &str) -> super::delta::FileDigestEvidence {
+        match self.files.get(path) {
+            Some(digest) => super::delta::FileDigestEvidence::Present(digest.clone()),
+            None => super::delta::FileDigestEvidence::Absent,
+        }
     }
 
-    fn declarations(&self, path: &str, _detail: Detail) -> Vec<HeadDeclaration> {
-        self.declarations.get(path).cloned().unwrap_or_default()
+    fn declarations(&self, path: &str, _detail: Detail) -> super::delta::DeclarationsEvidence {
+        super::delta::DeclarationsEvidence::Known(
+            self.declarations.get(path).cloned().unwrap_or_default(),
+        )
     }
 }
 
