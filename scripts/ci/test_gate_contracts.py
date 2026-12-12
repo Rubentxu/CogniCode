@@ -594,8 +594,10 @@ def test_gate_machinery_combined_with_a_crate_keeps_every_package() -> None:
 
 def test_a_document_combined_with_a_crate_keeps_the_minimal_closure() -> None:
     """CGH-236 ronda 2: documentation outside the package container keeps
-    the established semantics. A `.md` path mixed with `alpha` does not
-    widen the radius: markdown decides no build or gate verdict."""
+    the established semantics when no test is proven to consume it. A
+    `.md` path mixed with `alpha` does not widen the radius: unconsumed
+    markdown decides no build or gate verdict. A consumed document is
+    the CGH-249 case below, recognized before this exclusion."""
     with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
         root = Path(tmp)
         base, _ = _fixture(root)
@@ -609,6 +611,69 @@ def test_a_document_combined_with_a_crate_keeps_the_minimal_closure() -> None:
             answer.get("test-scope") == "alpha beta",
             "un documento mezclado con `alpha` infló el radio: "
             f"{answer.get('test-scope')!r}",
+        )
+
+
+def test_a_contract_document_consumed_by_a_test_keeps_its_consumer() -> None:
+    """CGH-249 (CQT-01): a root document that a real test reads and asserts
+    on is not innocuous documentation. `AGENTS.md` is read by
+    `crates/cognicode-cli/tests/it/test_taxonomy_contract.rs`, which
+    verifies that it names the gate steps and states there are no other
+    test classes; altering it can fail that consumer without touching any
+    package the document is combined with. Changed alone it selects the
+    whole workspace, and combined with the independent leaf `alpha` (the
+    `cognicode-governed-improvement` shape: outside `gamma`'s closure) it
+    must still keep `gamma`, the fixture's consumer. Before the fix the
+    combined batch answered only `alpha beta` and dropped the consumer
+    because the `.md` suffix excluded the document by extension alone."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        base, _ = _fixture(root)
+        _git(root, "reset", "-q", "--hard", base)
+        # The consumer is committed BEFORE the batch, as the real test is:
+        # the batch itself changes only the document (and then `alpha`).
+        _write(
+            root / "gamma" / "tests" / "it" / "test_taxonomy_contract.rs",
+            "fn the_governing_document_declares_the_two_classes() {\n"
+            '    let agents = std::fs::read_to_string(repo_root().join("AGENTS.md"))\n'
+            '        .expect("AGENTS.md is readable");\n'
+            '    assert!(agents.contains("No existen otras clases"));\n'
+            "}\n",
+        )
+        _commit(root, "test: a consumer of the governing document")
+        base = _git(root, "rev-parse", "HEAD")
+        _write(
+            root / "AGENTS.md",
+            "# AGENTS\n\nNo existen otras clases.\n",
+        )
+        _commit(root, "docs: the governing document")
+        alone, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {alone.get('reason')}")
+        check(
+            "gamma" in alone.get("test-scope", "").split(),
+            "cambiar solo `AGENTS.md` excluyo a su consumidor (`gamma`): "
+            f"{alone.get('test-scope')!r}",
+        )
+        _write(root / "alpha" / "src" / "lib.rs", "pub fn value() -> u32 {\n    2\n}\n")
+        _commit(root, "chore: touch the independent leaf")
+        combined, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(
+            rc == 0, f"el selector no pudo decidir el radio: {combined.get('reason')}"
+        )
+        check(
+            combined.get("test-scope") == "alpha beta gamma",
+            "`AGENTS.md` mas el cambio local descarto a su consumidor "
+            f"(`gamma`): {combined.get('test-scope')!r}",
+        )
+        check(
+            combined.get("test-scope-full") == "true",
+            "`AGENTS.md` mas el cambio local no se declaro de radio completo",
+        )
+        check(
+            set(combined.get("test-scope", "").split())
+            >= set(alone.get("test-scope", "").split()),
+            "anadir el cambio local REDUJO el conjunto elegido: "
+            f"{alone.get('test-scope')!r} -> {combined.get('test-scope')!r}",
         )
 
 

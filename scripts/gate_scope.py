@@ -43,7 +43,8 @@ Every uncertain answer is MORE measurement, never less.
                  example) is the same kind of uncertainty (CGH-244): it
                  widens to the whole workspace and is never treated as
                  innocuous by default. Only paths the catalog proves
-                 innocuous (documentation, `.cargo/mutants.toml`) narrow.
+                 innocuous (documentation with no proven test consumer,
+                 `.cargo/mutants.toml`) narrow.
 
     calendar     If the calendar cannot be counted, the crate that carries the
                  graph logic is measured NOW. An uncertain calendar must not
@@ -224,14 +225,18 @@ GLOBAL_PATHS = frozenset(
 # proof that the path decides no verdict the radius owes.
 #
 # Two deliberate exclusions:
-#   * Documentation in its proven locations only: a `.md` under `docs/`
-#     or at the repository root keeps the established semantics (CGH-236),
-#     because markdown there decides no build or gate verdict, so it
-#     mixed with a crate keeps the minimal closure. Any other `.md` is
-#     not proven innocuous by its suffix: inside the package container
-#     the container rule answers, and in a shared fixture or resource
-#     tree (outside every package) it is content a crate may read, so
-#     the general rule applies and it widens.
+#   * Documentation in its proven locations only, and only when no test
+#     is proven to consume it: a `.md` under `docs/` or at the repository
+#     root keeps the established semantics (CGH-236), because such
+#     markdown decides no build or gate verdict, so it mixed with a
+#     crate keeps the minimal closure. The suffix and the directory are
+#     NOT the proof (CGH-249): a document a test reads and asserts on
+#     decides that test's verdict, so consumed documents are recognized
+#     before this exclusion and widen (`CONSUMED_DOCUMENT_PATHS` below).
+#     Any other `.md` is not proven innocuous by its suffix either:
+#     inside the package container the container rule answers, and in a
+#     shared fixture or resource tree (outside every package) it is
+#     content a crate may read, so the general rule applies and it widens.
 #   * `.cargo/mutants.toml`: it configures the mutation step, not a
 #     build, and the calendar skip already compares it byte for byte
 #     with its anchor, so widening the radius for it would cancel a skip
@@ -249,6 +254,21 @@ MACHINERY_ROOT_NAMES = frozenset(
 )
 MACHINERY_ROOT_SUFFIXES = (".toml", ".json", ".yaml", ".yml", ".lock", ".sh")
 MACHINERY_EXCLUDED = frozenset({".cargo/mutants.toml"})
+
+# Documents a test reads and asserts on (CGH-249): recognized BEFORE the
+# documentation exclusion below, so the `.md` suffix and the root/`docs/`
+# location never discard them. The proof for each entry is its named
+# consumer test, not its extension or directory:
+#   * `AGENTS.md` -- `crates/cognicode-cli/tests/it/test_taxonomy_contract.rs`
+#     reads it (`repo_root().join("AGENTS.md")`) and asserts it names the
+#     gate steps and states there are no other test classes. Altering it
+#     fails that test, and no package-graph edge selects the consumer, so
+#     discarding it beside an unrelated crate dropped the consumer.
+# Widening to the whole workspace is this selector's answer for every
+# non-innocuous unowned path; selecting only the consumer package is the
+# consumed-resource generalization left to CGQ-03. Remove an entry when
+# its consumer test stops reading the document.
+CONSUMED_DOCUMENT_PATHS = frozenset({"AGENTS.md"})
 
 
 def _is_gate_machinery(path: str) -> bool:
@@ -391,9 +411,14 @@ def _wide_impact(path: str, package_roots: list[str]) -> bool:
     never innocuous by default: treating it as innocuous answered a
     smaller radius precisely when a local change was added to it.
 
+    True also for a proven-location document a test consumes
+    (`CONSUMED_DOCUMENT_PATHS`, CGH-249): the suffix and directory are
+    checked only after that recognition.
+
     False only for the proven innocuous paths: documentation in its
-    proven locations (a `.md` under `docs/` or at the repository root),
-    which decides no build or gate verdict, and `.cargo/mutants.toml`
+    proven locations (a `.md` under `docs/` or at the repository root)
+    with no proven consumer test, which decides no build or gate
+    verdict, and `.cargo/mutants.toml`
     (`MACHINERY_EXCLUDED`), which the calendar skip already compares
     with its anchor. A batch that touches no package at all is answered
     with the whole workspace upstream, whatever this returns.
@@ -413,6 +438,13 @@ def _wide_impact(path: str, package_roots: list[str]) -> bool:
         if root not in ("", ".")
         for root_parts in [root.split("/")]
     ):
+        return True
+    # A document a test is proven to consume decides that test's verdict,
+    # so it is recognized before the documentation exclusion (CGH-249):
+    # neither its `.md` suffix nor its root/`docs/` location makes it
+    # innocuous. Documentation with no proven consumer (`AGENTS.md` is
+    # the only consumed entry today) keeps the exclusion below.
+    if path in CONSUMED_DOCUMENT_PATHS:
         return True
     if path.lower().endswith(".md") and (len(parts) == 1 or parts[0] == "docs"):
         return False
