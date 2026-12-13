@@ -91,9 +91,13 @@ pub trait RefactorParser: Send + Sync {
     /// `is_keyword`, and at a definition site tree-sitter lexes even
     /// those back as `identifier`, so neither a clean parse nor the
     /// kind at the renamed site distinguishes them. This asks the
-    /// grammar two positional questions instead: does it declare a
-    /// visible non-identifier token kind denoting this word, and
-    /// does the word alone lex as a non-identifier token?
+    /// grammar positional questions instead: does the word alone
+    /// lex as a non-identifier token, does it lex as one in a
+    /// binding context, or is it the capitalized spelling of a
+    /// named token? (CGH-252): a structural kind merely headed by
+    /// the word (`tuple_type` for Rust `tuple`) never reserves the
+    /// word by itself — admission is contextual, decided by how
+    /// the grammar lexes the word, never by a node-kind name.
     fn is_reserved_word(&self, language: Language, word: &str) -> Result<bool, ParseError>;
 
     /// Judges a rename of one file in a bounded number of parses
