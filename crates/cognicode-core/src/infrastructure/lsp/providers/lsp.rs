@@ -5,6 +5,7 @@ use crate::domain::traits::code_intelligence::{
     ReferenceKind, RenameEdits, TextEdit, TypeHierarchy, TypeHierarchyNode,
 };
 use crate::domain::value_objects::{Location, SourceRange, WorkspaceTrust};
+use crate::infrastructure::lsp::process::file_uri;
 use crate::infrastructure::lsp::process_manager::LspProcessManager;
 use crate::infrastructure::parser::Language;
 use serde_json::Value;
@@ -112,6 +113,55 @@ impl LspIntelligenceProvider {
             .map_err(|e| CodeIntelligenceError::LspError(e.to_string()))
     }
 
+    /// Semantic-readiness retry for one request.
+    ///
+    /// `Ready` in this client means the `initialize` handshake finished, but
+    /// a server such as rust-analyzer keeps loading the workspace
+    /// afterwards: semantic requests in that window come back empty/null or
+    /// fail with `content modified` (-32801). Retrying with backoff inside
+    /// a bounded budget separates "not yet loaded" from "genuinely empty";
+    /// after the budget the last outcome stands and the composite falls
+    /// through to the native tier as before (CGH-261).
+    async fn request_when_ready(
+        &self,
+        language: Language,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, CodeIntelligenceError> {
+        const DELAYS_MS: &[u64] = &[500, 1000, 2000, 4000];
+        let mut last_value = Value::Null;
+        let mut saw_response = false;
+        let mut last_err: Option<CodeIntelligenceError> = None;
+        for attempt in 0..=DELAYS_MS.len() {
+            match self
+                .process_manager
+                .request(language, method, Some(params.clone()))
+                .await
+            {
+                Ok(value) => {
+                    saw_response = true;
+                    let ready =
+                        !value.is_null() && value.as_array().is_none_or(|items| !items.is_empty());
+                    last_value = value;
+                    if ready {
+                        return Ok(last_value);
+                    }
+                }
+                Err(e) => last_err = Some(CodeIntelligenceError::LspError(e.to_string())),
+            }
+            if let Some(delay) = DELAYS_MS.get(attempt) {
+                tokio::time::sleep(std::time::Duration::from_millis(*delay)).await;
+            }
+        }
+        if saw_response {
+            Ok(last_value)
+        } else if let Some(e) = last_err {
+            Err(e)
+        } else {
+            Ok(last_value)
+        }
+    }
+
     fn language_from_file(file_path: &str) -> Result<Language, CodeIntelligenceError> {
         Language::from_extension(Path::new(file_path).extension())
             .ok_or_else(|| CodeIntelligenceError::LanguageNotSupported(file_path.to_string()))
@@ -119,7 +169,7 @@ impl LspIntelligenceProvider {
 
     async fn text_document_position_params(file_path: &str, line: u32, column: u32) -> Value {
         serde_json::json!({
-            "textDocument": { "uri": format!("file://{}", file_path) },
+            "textDocument": { "uri": file_uri(Path::new(file_path)) },
             "position": {
                 "line": line.saturating_sub(1),
                 "character": column.saturating_sub(1)
@@ -131,7 +181,7 @@ impl LspIntelligenceProvider {
 /// `textDocument/rename` parameters: the position plus the new name.
 fn rename_params(file_path: &str, line: u32, column: u32, new_name: &str) -> Value {
     serde_json::json!({
-        "textDocument": { "uri": format!("file://{}", file_path) },
+        "textDocument": { "uri": file_uri(Path::new(file_path)) },
         "position": {
             "line": line.saturating_sub(1),
             "character": column.saturating_sub(1)
@@ -339,8 +389,7 @@ fn parse_type_nodes(result: &Value) -> Result<Vec<TypeHierarchyNode>, CodeIntell
 impl CodeIntelligenceProvider for LspIntelligenceProvider {
     async fn get_symbols(&self, path: &Path) -> Result<Vec<Symbol>, CodeIntelligenceError> {
         let language = Self::language_from_file(&path.to_string_lossy())?;
-        let file_uri = format!("file://{}", path.display());
-        let params = serde_json::json!({ "textDocument": { "uri": file_uri } });
+        let params = serde_json::json!({ "textDocument": { "uri": file_uri(path) } });
 
         let result = self
             .process_manager
@@ -391,10 +440,8 @@ impl CodeIntelligenceProvider for LspIntelligenceProvider {
         params["context"] = serde_json::json!({ "includeDeclaration": include_declaration });
 
         let result = self
-            .process_manager
-            .request(language, "textDocument/references", Some(params))
-            .await
-            .map_err(|e| CodeIntelligenceError::LspError(e.to_string()))?;
+            .request_when_ready(language, "textDocument/references", params)
+            .await?;
 
         if result.is_null() || !result.is_array() {
             return Ok(Vec::new());
@@ -470,10 +517,8 @@ impl CodeIntelligenceProvider for LspIntelligenceProvider {
         .await;
 
         let result = self
-            .process_manager
-            .request(language, "textDocument/definition", Some(params))
-            .await
-            .map_err(|e| CodeIntelligenceError::LspError(e.to_string()))?;
+            .request_when_ready(language, "textDocument/definition", params)
+            .await?;
 
         if result.is_null() {
             return Ok(None);
@@ -549,13 +594,29 @@ impl CodeIntelligenceProvider for LspIntelligenceProvider {
         .await;
 
         let delays_ms = [1000, 2000, 3000];
+        let mut last_err: Option<CodeIntelligenceError> = None;
 
         for (attempt, delay_ms) in delays_ms.iter().enumerate() {
-            let result = self
+            // A request error here is usually the not-yet-loaded window
+            // (`content modified`, -32801), so it retries on the same
+            // budget as an empty answer instead of aborting (CGH-261).
+            let result = match self
                 .process_manager
                 .request(language, "textDocument/hover", Some(params.clone()))
                 .await
-                .map_err(|e| CodeIntelligenceError::LspError(e.to_string()))?;
+            {
+                Ok(result) => {
+                    last_err = None;
+                    result
+                }
+                Err(e) => {
+                    last_err = Some(CodeIntelligenceError::LspError(e.to_string()));
+                    if attempt < delays_ms.len() - 1 {
+                        tokio::time::sleep(std::time::Duration::from_millis(*delay_ms)).await;
+                    }
+                    continue;
+                }
+            };
 
             if !result.is_null() {
                 let contents = &result["contents"];
@@ -598,7 +659,10 @@ impl CodeIntelligenceProvider for LspIntelligenceProvider {
             }
         }
 
-        Ok(None)
+        match last_err {
+            Some(e) => Err(e),
+            None => Ok(None),
+        }
     }
 
     async fn prepare_rename(
