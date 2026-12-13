@@ -11,6 +11,7 @@ use super::detail::{Representation, Segment};
 use super::policy::Detail;
 use super::service::{ItemRange, PackItem};
 use crate::application::change_tracking::read_scope::{ChangedFacts, ScopedRead};
+use crate::domain::evidence_kernel::SymbolFqn;
 
 /// The digest of a file, as the snapshot records it.
 fn digest(text: &str) -> String {
@@ -1264,6 +1265,67 @@ fn an_unreadable_file_is_uncertainty_never_a_removal() {
         1,
         "the held item is pending, not forgotten"
     );
+}
+
+#[test]
+fn a_positional_id_recycled_by_a_displaced_homonym_is_never_delivered_as_the_deleted_one() {
+    // The real legacy producer (`SymbolFqn` via `Symbol::new`): the id is
+    // the positional locator `file:simple-name:line`, not a stable
+    // identity. The session holds `A::run` (line 1) and `B::run` (line
+    // 10). `A::run` is deleted and `B::run` is displaced onto A's lines,
+    // so the producer stamps it with A's very locator. Equality of that
+    // locator does not prove the occupant is `A::run` edited: it may be
+    // `B::run` shifted, and the held `B::run` has no locator of its own
+    // left in the census to claim it. Continuity is undemonstrated, so
+    // neither held item may receive the occupant's body.
+    let a_id = SymbolFqn::from_legacy_side("src/a.rs", "run", 1).assemble();
+    let b_id = SymbolFqn::from_legacy_side("src/a.rs", "run", 10).assemble();
+    assert_eq!(a_id, "src/a.rs:run:1");
+    assert_eq!(b_id, "src/a.rs:run:10");
+    let base_items = vec![
+        homonym(&a_id.clone(), 1, 3, "a run body", "a-1"),
+        homonym(&b_id.clone(), 10, 12, "b run body", "a-1"),
+    ];
+    let base = ContextDelta::from_items(&inputs("s1", &["run"]), &base_items);
+    let head_inputs = DeltaInputs {
+        snapshot: digest("snapshot-2"),
+        ..inputs("s1", &["run"])
+    };
+    // B displaced onto A's position: same positional id A carried, A's
+    // lines, B's body.
+    let occupant = homonym(&a_id.clone(), 1, 3, "b run body", "a-2");
+    let occupant_body = body_digest(&occupant);
+    let head = Head::default().with("src/a.rs", "a-2", vec![Head::declaration(occupant)]);
+
+    let plan = plan_delta(&base, &head_inputs, &ChangedFacts::default(), &head)
+        .expect("delta over a recycled positional id");
+
+    for held_id in [&a_id, &b_id] {
+        let outcome = outcome_by_id(&plan, held_id);
+        assert_eq!(outcome.decision, DeltaDecision::Recompute, "{held_id}");
+        assert_eq!(
+            outcome.reason,
+            DeltaReason::UnknownEvidence {
+                detail: "ambiguous_identity".to_string()
+            },
+            "{held_id}"
+        );
+        assert!(outcome.item.is_none(), "{held_id} claims no declaration");
+    }
+    // B's body is never delivered as the recomputation of any held item.
+    assert!(!plan.outcomes.iter().any(|outcome| {
+        outcome
+            .item
+            .as_ref()
+            .is_some_and(|item| body_digest(item) == occupant_body)
+    }));
+    // No identity advances on undemonstrated continuity: the next state
+    // keeps the old snapshot and both held locators, pending explicit
+    // reconstruction of the context.
+    let next = base.next(&head_inputs, &plan);
+    assert_eq!(next.snapshot, base.snapshot);
+    let ids: Vec<&str> = next.items.iter().map(|held| held.id.as_str()).collect();
+    assert_eq!(ids, vec![a_id.as_str(), b_id.as_str()]);
 }
 
 #[test]

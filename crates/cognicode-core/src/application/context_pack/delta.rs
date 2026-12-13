@@ -96,7 +96,17 @@ pub struct DeltaInputs {
 /// changed without reading what did not change.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct DeltaItem {
-    /// The identity of the symbol in the snapshot it was delivered from.
+    /// The positional locator of the symbol in the snapshot it was
+    /// delivered from: `file:simple-name:line`, the grammar every
+    /// producer emits today (`SymbolFqn`).
+    ///
+    /// A locator is not a revision-stable identity. Equality across two
+    /// snapshots says only that a declaration of the same simple name
+    /// stands at the same position in both; which declaration it is must
+    /// be demonstrated from the census and the held items (see
+    /// `match_head`), never assumed from the locator alone. A locator
+    /// whose occupant cannot be demonstrated to be this declaration
+    /// stays pending: no identity advances on it.
     pub id: String,
     /// The declared name: the place the item was read from.
     pub name: String,
@@ -109,9 +119,11 @@ pub struct DeltaItem {
     /// The digest of the signature the item was delivered with.
     ///
     /// The body digest covers the signature and the body together, so it
-    /// cannot say which of the two changed. This one can: it is what
-    /// proves that a declaration the session holds is still the same
-    /// declaration in the head.
+    /// cannot say which of the two changed. This one can: it separates a
+    /// signature change from a body change. It is not identity evidence:
+    /// homonyms routinely declare identical headers, and a body digest
+    /// would be no better —neither hash says *which* declaration stands
+    /// in the head, only what text it carries.
     #[serde(default)]
     pub signature_digest: String,
     /// The lines of the declaration, as they were delivered.
@@ -288,11 +300,14 @@ fn state_item(item: &PackItem, policy: &str, focus: &str) -> DeltaItem {
 ///
 /// The name may repeat within a file: two declarations can share a name
 /// (homonyms, as two types' `run` methods do) and stay distinct
-/// declarations. The identity of a declaration is the stable id its item
-/// carries (`item.id`), never its name, so matching a held item against
-/// the head is by that id alone; the name only groups candidates, and
-/// no candidate is ever attributed to a held item by name, by
-/// elimination or by order.
+/// declarations. The id its item carries (`item.id`) is a positional
+/// locator (`file:simple-name:line`), never a revision-stable identity,
+/// so matching a held item against the head needs more than locator
+/// equality: the locator must match exactly one declaration of a known
+/// census *and* no other held homonym may be missing from that census,
+/// because a displaced sibling can have been recycled onto this
+/// locator. The name only groups candidates, and no candidate is ever
+/// attributed to a held item by name, by elimination or by order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeadDeclaration {
     /// The declared name.
@@ -572,20 +587,20 @@ fn decide(
     // stays an explicit pending recompute (no item), never an empty
     // result the state can advance on.
     if base.analyzer != head.analyzer {
-        return recomputed_from_head(item, DeltaReason::AnalyzerChanged, evidence);
+        return recomputed_from_head(item, base, DeltaReason::AnalyzerChanged, evidence);
     }
     if base.measure != head.measure {
-        return recomputed_from_head(item, DeltaReason::MeasureChanged, evidence);
+        return recomputed_from_head(item, base, DeltaReason::MeasureChanged, evidence);
     }
     if let Some(policy) = &item.policy
         && *policy != head.policy
     {
-        return recomputed_from_head(item, DeltaReason::PolicyChanged, evidence);
+        return recomputed_from_head(item, base, DeltaReason::PolicyChanged, evidence);
     }
     if let Some(focus) = &item.focus
         && *focus != head.focus
     {
-        return recomputed_from_head(item, DeltaReason::FocusChanged, evidence);
+        return recomputed_from_head(item, base, DeltaReason::FocusChanged, evidence);
     }
     // The place the item was read from: what the change says about it.
     let read = ScopedRead {
@@ -596,7 +611,7 @@ fn decide(
     let resolution = resolve_reads(Some(&scope), changed);
     match resolution.verdict {
         ReadVerdict::Invalidated => {
-            return recomputed_from_head(item, DeltaReason::SymbolChanged { read }, evidence);
+            return recomputed_from_head(item, base, DeltaReason::SymbolChanged { read }, evidence);
         }
         ReadVerdict::Revalidate => {
             let detail = resolution
@@ -605,7 +620,12 @@ fn decide(
                 .map(read_reason_code)
                 .collect::<Vec<_>>()
                 .join(", ");
-            return recomputed_from_head(item, DeltaReason::UnknownEvidence { detail }, evidence);
+            return recomputed_from_head(
+                item,
+                base,
+                DeltaReason::UnknownEvidence { detail },
+                evidence,
+            );
         }
         ReadVerdict::Valid => {}
     }
@@ -625,7 +645,7 @@ fn decide(
         DeclarationsEvidence::Known(declarations) => declarations,
         DeclarationsEvidence::Unavailable => return unavailable(item),
     };
-    let declaration = match match_head(item, &declarations) {
+    let declaration = match match_head(item, &declarations, &base.items) {
         HeadMatch::Found(index) => &declarations[index],
         HeadMatch::Absent => return dropped(item, DeltaReason::Removed),
         HeadMatch::Ambiguous => return ambiguous(item),
@@ -660,6 +680,7 @@ fn decide(
 /// as a deletion.
 fn recomputed_from_head(
     item: &DeltaItem,
+    base: &ContextDelta,
     reason: DeltaReason,
     evidence: &dyn HeadEvidence,
 ) -> DeltaOutcome {
@@ -667,7 +688,7 @@ fn recomputed_from_head(
         DeclarationsEvidence::Known(declarations) => declarations,
         DeclarationsEvidence::Unavailable => return recomputed(item, reason, None),
     };
-    match match_head(item, &declarations) {
+    match match_head(item, &declarations, &base.items) {
         HeadMatch::Found(index) => recomputed(item, reason, Some(declarations[index].item.clone())),
         HeadMatch::Absent => match evidence.file_digest(&item.file) {
             // The file is gone: the absence is definitive, so the item is
@@ -717,7 +738,8 @@ fn ambiguous(item: &DeltaItem) -> DeltaOutcome {
     )
 }
 
-/// How a held item matches one declaration of the head, by stable id.
+/// How a held item matches one declaration of the head, by positional
+/// locator with demonstrated continuity.
 enum HeadMatch {
     /// Index, in the declarations slice, of the one declaration the
     /// evidence determines is this item.
@@ -733,26 +755,64 @@ enum HeadMatch {
 
 /// Match a held item against the declarations of its file.
 ///
-/// The stable identity is the id the item carries: a declaration whose
-/// item has the held id is this item, however many homonyms the file
-/// holds. The name never determines identity on its own. The pack is a
+/// The id the item carries is a positional locator
+/// (`file:simple-name:line`): it says where a declaration of this name
+/// stood when the item was delivered, not which declaration stands
+/// there now. Continuity is demonstrated only when the locator matches
+/// exactly one declaration of the known census **and** the occupant has
+/// exclusive ownership among the held items: no other held homonym of
+/// the same file and name may be missing from the census. A missing
+/// sibling is the competing explanation for the occupant —this item
+/// edited and the sibling deleted, or the sibling displaced onto this
+/// item's position and this item deleted— and the evidence available
+/// here (locators, ranges, signature and body digests) cannot tell the
+/// two apart: homonyms share headers, and a differing body is as
+/// consistent with an edit as with a different declaration. Neither
+/// hash is identity evidence.
+///
+/// The name never determines identity on its own. The pack is a
 /// **partial selection**, not a census of the file: that the session
 /// holds a single item of a name does not prove the file held a single
 /// declaration of that name, because a homonym may exist in the file
 /// without ever having been retained. A lone namesake survivor is
 /// therefore indistinguishable, by name, from this item shifted to a
-/// new identity — treating it as this item would deliver another
+/// new locator — treating it as this item would deliver another
 /// declaration's body, range and digest as this item's recomputation.
-/// With no id match and at least one namesake, the outcome is
+/// With no locator match and at least one namesake, the outcome is
 /// inconclusive; only a census with no namesake at all proves absence.
-fn match_head(item: &DeltaItem, declarations: &[HeadDeclaration]) -> HeadMatch {
+///
+/// Residual, declared: when the session holds a single homonym and the
+/// occupant of its locator is a displaced sibling that was never
+/// retained, no competing held item exists and the evidence above
+/// cannot separate that case from this declaration edited. The
+/// guarantee here covers every case the held state can demonstrate;
+/// the rest needs a producer that emits a revision-stable identity.
+fn match_head(
+    item: &DeltaItem,
+    declarations: &[HeadDeclaration],
+    held_items: &[DeltaItem],
+) -> HeadMatch {
     let mut by_id = declarations
         .iter()
         .enumerate()
         .filter(|(_, declaration)| declaration.item.id == item.id)
         .map(|(index, _)| index);
     match (by_id.next(), by_id.next()) {
-        (Some(index), None) => return HeadMatch::Found(index),
+        (Some(index), None) => {
+            let sibling_missing = held_items.iter().any(|held| {
+                held.id != item.id
+                    && held.file == item.file
+                    && held.name == item.name
+                    && !declarations
+                        .iter()
+                        .any(|declaration| declaration.item.id == held.id)
+            });
+            return if sibling_missing {
+                HeadMatch::Ambiguous
+            } else {
+                HeadMatch::Found(index)
+            };
+        }
         (Some(_), Some(_)) | (None, Some(_)) => return HeadMatch::Ambiguous,
         (None, None) => {}
     }
@@ -770,10 +830,13 @@ fn match_head(item: &DeltaItem, declarations: &[HeadDeclaration]) -> HeadMatch {
 ///
 /// The change facts name the symbols it touched, and a name may name
 /// several homonyms at once. Every declaration of a touched name whose
-/// stable id the session does not hold —and that no outcome already
-/// consumed, for instance a held homonym recomputed under a new id—is
-/// a distinct addition of its own: deduplication is by id, never by
-/// file and name alone.
+/// positional locator the session does not hold —and that no outcome
+/// already consumed, for instance a held homonym recomputed under a
+/// new locator—is a distinct addition of its own: deduplication is by
+/// locator, never by file and name alone. A recycled locator is held
+/// by construction, so its occupant is not added either: it arrives
+/// only through explicit reconstruction, never as the held item's
+/// recomputation.
 fn additions(
     base: &ContextDelta,
     head: &DeltaInputs,
