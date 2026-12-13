@@ -232,7 +232,7 @@ GLOBAL_PATHS = frozenset(
 #     crate keeps the minimal closure. The suffix and the directory are
 #     NOT the proof (CGH-249): a document a test reads and asserts on
 #     decides that test's verdict, so consumed documents are recognized
-#     before this exclusion and widen (`CONSUMED_DOCUMENT_PATHS` below).
+#     before this exclusion (`CONSUMED_RESOURCES` below, CGH-256).
 #     Any other `.md` is not proven innocuous by its suffix either:
 #     inside the package container the container rule answers, and in a
 #     shared fixture or resource tree (outside every package) it is
@@ -255,20 +255,56 @@ MACHINERY_ROOT_NAMES = frozenset(
 MACHINERY_ROOT_SUFFIXES = (".toml", ".json", ".yaml", ".yml", ".lock", ".sh")
 MACHINERY_EXCLUDED = frozenset({".cargo/mutants.toml"})
 
-# Documents a test reads and asserts on (CGH-249): recognized BEFORE the
-# documentation exclusion below, so the `.md` suffix and the root/`docs/`
-# location never discard them. The proof for each entry is its named
-# consumer test, not its extension or directory:
+# Resources a test reads and asserts on (CGH-249, generalized by
+# CGH-256): recognized BEFORE the documentation exclusion below, so the
+# `.md` suffix and the root/`docs/` location never discard them. The
+# proof for each entry is its named consumer -- a test that joins/reads
+# the path and asserts on its content -- not its extension, directory,
+# or a mere mention: a document that is only CITED creates no entry and
+# no dependency. Each entry maps the resource to (consumer test,
+# consumer package), and the selector shows that path
+# (change -> consumption -> test/package) in its explanation:
 #   * `AGENTS.md` -- `crates/cognicode-cli/tests/it/test_taxonomy_contract.rs`
-#     reads it (`repo_root().join("AGENTS.md")`) and asserts it names the
-#     gate steps and states there are no other test classes. Altering it
-#     fails that test, and no package-graph edge selects the consumer, so
-#     discarding it beside an unrelated crate dropped the consumer.
-# Widening to the whole workspace is this selector's answer for every
-# non-innocuous unowned path; selecting only the consumer package is the
-# consumed-resource generalization left to CGQ-03. Remove an entry when
-# its consumer test stops reading the document.
-CONSUMED_DOCUMENT_PATHS = frozenset({"AGENTS.md"})
+#     reads it and asserts the gate steps and that there are no other
+#     test classes (CGH-249).
+#   * `docs/roadmap/ROADMAP.md`, `docs/roadmap/CURRENT.md` and
+#     `docs/cognicode-community-productization/16-ACTION-REGISTER.md` --
+#     `crates/cognicode-core/tests/it/roadmap_claims_contract.rs` reads
+#     each by `repo_root().join(...)` + `read_to_string` and asserts on
+#     its declarations (roadmap authority, snapshot marker, register IDs).
+#   * `README.md`/`README.es.md` -- `scripts/ci/test_readme_contract.py`;
+#     `CHANGELOG.md` -- `scripts/ci/test_release_truth_convergence.py`.
+#     The consumer is a Python contract, not a cargo package (None), so
+#     no package can be selected for it: the conservative fallback (the
+#     whole workspace) is kept and the explanation declares that the
+#     impact coverage ends there.
+# When the named package exists in the workspace, the resource selects
+# exactly that package (plus its inverse closure) instead of widening;
+# when it does not, or there is no package, the fallback above applies.
+# Remove or retarget an entry when its consumer test stops reading the
+# resource. This single catalog is the only consumed-resource list:
+# there is no parallel selector and no second catalog.
+CONSUMED_RESOURCES: dict[str, tuple[str, str | None]] = {
+    "AGENTS.md": (
+        "crates/cognicode-cli/tests/it/test_taxonomy_contract.rs",
+        "cognicode-cli",
+    ),
+    "docs/roadmap/ROADMAP.md": (
+        "crates/cognicode-core/tests/it/roadmap_claims_contract.rs",
+        "cognicode-core",
+    ),
+    "docs/roadmap/CURRENT.md": (
+        "crates/cognicode-core/tests/it/roadmap_claims_contract.rs",
+        "cognicode-core",
+    ),
+    "docs/cognicode-community-productization/16-ACTION-REGISTER.md": (
+        "crates/cognicode-core/tests/it/roadmap_claims_contract.rs",
+        "cognicode-core",
+    ),
+    "README.md": ("scripts/ci/test_readme_contract.py", None),
+    "README.es.md": ("scripts/ci/test_readme_contract.py", None),
+    "CHANGELOG.md": ("scripts/ci/test_release_truth_convergence.py", None),
+}
 
 
 def _is_gate_machinery(path: str) -> bool:
@@ -392,7 +428,9 @@ def _changed_paths(repo: Path, base: str) -> list[str]:
     return [path for chunk in (tracked, untracked) for path in chunk.split("\0") if path]
 
 
-def _wide_impact(path: str, package_roots: list[str]) -> bool:
+def _wide_impact(
+    path: str, package_roots: list[str], package_names: set[str]
+) -> bool:
     """Whether a path no package owns can still reach the whole workspace.
 
     True for the workspace-level configuration (`GLOBAL_PATHS`, mainly
@@ -411,9 +449,12 @@ def _wide_impact(path: str, package_roots: list[str]) -> bool:
     never innocuous by default: treating it as innocuous answered a
     smaller radius precisely when a local change was added to it.
 
-    True also for a proven-location document a test consumes
-    (`CONSUMED_DOCUMENT_PATHS`, CGH-249): the suffix and directory are
-    checked only after that recognition.
+    True also for a consumed resource (`CONSUMED_RESOURCES`, CGH-256)
+    whose proven consumer is not a package of this workspace (a Python
+    contract, or a package the workspace does not have): no package can
+    be selected for it, so the fallback applies. When the consumer
+    package does exist, the resource is not wide: it selects that
+    package (see `_touched_packages`) instead of the whole workspace.
 
     False only for the proven innocuous paths: documentation in its
     proven locations (a `.md` under `docs/` or at the repository root)
@@ -439,13 +480,15 @@ def _wide_impact(path: str, package_roots: list[str]) -> bool:
         for root_parts in [root.split("/")]
     ):
         return True
-    # A document a test is proven to consume decides that test's verdict,
-    # so it is recognized before the documentation exclusion (CGH-249):
-    # neither its `.md` suffix nor its root/`docs/` location makes it
-    # innocuous. Documentation with no proven consumer (`AGENTS.md` is
-    # the only consumed entry today) keeps the exclusion below.
-    if path in CONSUMED_DOCUMENT_PATHS:
-        return True
+    # A resource a test is proven to consume decides that test's verdict,
+    # so it is recognized before the documentation exclusion (CGH-249,
+    # CGH-256): neither its `.md` suffix nor its root/`docs/` location
+    # makes it innocuous. Documentation with no proven consumer keeps
+    # the exclusion below; a mere citation is not consumption and
+    # creates no entry in `CONSUMED_RESOURCES`.
+    if path in CONSUMED_RESOURCES:
+        _test, package = CONSUMED_RESOURCES[path]
+        return package is None or package not in package_names
     if path.lower().endswith(".md") and (len(parts) == 1 or parts[0] == "docs"):
         return False
     # CGH-244: no catalog class recognizes this path, so its impact is
@@ -457,20 +500,41 @@ def _wide_impact(path: str, package_roots: list[str]) -> bool:
 
 def _touched_packages(
     repo: Path, base: str, roots: dict[str, str]
-) -> tuple[set[str], bool]:
+) -> tuple[set[str], bool, set[str], list[str]]:
     """The packages whose own files the batch changed, and whether the
     batch also carries a change of wide or unknown impact.
 
-    Returns (touched, wide). `wide` is True when a global-configuration
-    path or a path of unknown impact changed (CGH-236, CGH-244):
-    discarding it because some concrete package was also touched would
-    answer a narrower radius than the batch can break, which is exactly
-    the failure a gate must not have. An unowned path is of unknown
-    impact unless the catalog proves it innocuous (see `_wide_impact`).
-    Adding such a change to a batch can therefore only widen the
-    answer, never shrink it.
+    Returns (touched, wide, consumers, consumption_paths). `wide` is
+    True when a global-configuration path or a path of unknown impact
+    changed (CGH-236, CGH-244): discarding it because some concrete
+    package was also touched would answer a narrower radius than the
+    batch can break, which is exactly the failure a gate must not have.
+    An unowned path is of unknown impact unless the catalog proves it
+    innocuous (see `_wide_impact`). Adding such a change to a batch can
+    therefore only widen the answer, never shrink it.
+
+    `consumers` are the packages a changed consumed resource selects
+    (CGH-256): a resource in `CONSUMED_RESOURCES` whose named consumer
+    package exists here. `consumption_paths` renders each such change
+    as `resource -> consumer test -> consumer package` (or, when the
+    consumer has no package, `resource -> consumer test`), the path the
+    explanation shows. A resource whose consumer package is absent
+    contributes no consumer and is answered by `_wide_impact`'s
+    fallback.
     """
     changed = _changed_paths(repo, base)
+    consumers: set[str] = set()
+    consumption_paths: list[str] = []
+    for path in changed:
+        entry = CONSUMED_RESOURCES.get(path)
+        if entry is None:
+            continue
+        test, package = entry
+        if package is not None and package in roots:
+            consumers.add(package)
+            consumption_paths.append(f"{path} -> {test} -> {package}")
+        else:
+            consumption_paths.append(f"{path} -> {test}")
     prefixes = {
         name: root if root.endswith("/") else root + "/"
         for name, root in roots.items()
@@ -488,9 +552,9 @@ def _touched_packages(
         ]
         if owners:
             touched.update(owners)
-        elif _wide_impact(path, package_roots):
+        elif _wide_impact(path, package_roots, set(roots)):
             wide = True
-    return touched, wide
+    return touched, wide, consumers, sorted(consumption_paths)
 
 
 def _closure(touched: set[str], dependents: dict[str, set[str]]) -> set[str]:
@@ -759,7 +823,9 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
 
     base = _resolve_base(repo, args.base)
     roots, dependents = _workspace(repo)
-    touched, wide_impact = _touched_packages(repo, base, roots)
+    touched, wide_impact, consumers, consumption_paths = _touched_packages(
+        repo, base, roots
+    )
     affordable = _declared_roots(roots, args)
 
     # A batch that touched no package of the workspace leaves every test
@@ -770,10 +836,32 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
     # change reaches crates outside the touched closure, so discarding it
     # because a concrete package was also touched would narrow the radius
     # below what the batch can break. A purely local batch keeps the
-    # minimal inverse closure.
-    test_scope = (
-        set(roots) if wide_impact or not touched else _closure(touched, dependents)
-    )
+    # minimal inverse closure. A consumed resource seeds its proven
+    # consumer package (CGH-256), whose inverse closure joins the touched
+    # one; the consumer is selected even when no package was touched.
+    seeds = touched | consumers
+    whole = wide_impact or not seeds
+    test_scope = set(roots) if whole else _closure(seeds, dependents)
+    # Where the impact coverage ends, stated in the same answer (CGH-256):
+    # at the proven consumer when one was selected, at the whole
+    # workspace under the conservative fallback, else at the inverse
+    # closure of what was touched. Nothing beyond that is claimed.
+    if whole:
+        impact_coverage = (
+            "la cobertura del impacto termina en todo el workspace "
+            "(fallback conservador): no hay evidencia suficiente para "
+            "excluir trabajo fuera de el"
+        )
+    elif consumption_paths:
+        impact_coverage = (
+            "la cobertura del impacto termina en el consumidor probado "
+            "y su cierre inverso: fuera de ese camino no se afirma consumo"
+        )
+    else:
+        impact_coverage = (
+            "la cobertura del impacto termina en el cierre inverso de "
+            "los paquetes tocados"
+        )
 
     mutant_scope = touched & affordable
     calendar_state = "waits"
@@ -849,6 +937,8 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
         "calendar-anchor": calendar_anchor,
         "calendar-skip-refused": skip_refused,
         "workspace": sorted(roots),
+        "consumption-paths": "; ".join(consumption_paths),
+        "impact-coverage": impact_coverage,
         "reason": reason,
     }
 
@@ -882,6 +972,11 @@ def _whole_gate(args: argparse.Namespace, reason: str) -> dict[str, object]:
         "calendar-anchor": "",
         "calendar-skip-refused": "",
         "workspace": sorted(roots),
+        "consumption-paths": "",
+        "impact-coverage": (
+            "la cobertura del impacto termina en todo el workspace "
+            "(fallback conservador): el radio no pudo determinarse"
+        ),
         "reason": reason,
     }
 
@@ -930,6 +1025,8 @@ def main() -> int:
             "calendar",
             "calendar-anchor",
             "calendar-skip-refused",
+            "consumption-paths",
+            "impact-coverage",
         ],
         help="un unico campo, separado por espacios, para consumo del shell",
     )
@@ -975,6 +1072,10 @@ def main() -> int:
             )
         elif result["calendar-skip-refused"]:
             print(f"  turno medido:   {result['calendar-skip-refused']}")
+        if result["consumption-paths"]:
+            print(f"  consumo:        {result['consumption-paths']}")
+        if result["impact-coverage"]:
+            print(f"  cobertura:      {result['impact-coverage']}")
         if result["reason"]:
             print(f"  motivo:         {result['reason']}")
         return 0 if result["status"] == "ok" else 1
@@ -1004,6 +1105,8 @@ def main() -> int:
     print(f"calendar-next={result['calendar-next']}")
     print(f"calendar-anchor={result['calendar-anchor']}")
     print(f"calendar-skip-refused={result['calendar-skip-refused']}")
+    print(f"consumption-paths={result['consumption-paths']}")
+    print(f"impact-coverage={result['impact-coverage']}")
     print(f"reason={result['reason']}")
     return 0 if result["status"] == "ok" else 1
 

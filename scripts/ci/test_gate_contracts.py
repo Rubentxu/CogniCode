@@ -677,6 +677,167 @@ def test_a_contract_document_consumed_by_a_test_keeps_its_consumer() -> None:
         )
 
 
+def _roadmap_consumer_fixture(root: Path) -> str:
+    """A workspace shaped like the real one for CGH-256: `alpha`/`beta` are
+    the local closure, `cognicode-core` is the consumer of the roadmap
+    documents (outside that closure, as in the real repository) and
+    `delta` is unrelated to everything. The consumer test is committed
+    BEFORE the batch, as the real `roadmap_claims_contract.rs` is."""
+    _write(
+        root / "Cargo.toml",
+        '[workspace]\nmembers = ["alpha", "beta", "crates/cognicode-core", "crates/delta"]\n'
+        'resolver = "2"\n',
+    )
+    _write(
+        root / "alpha" / "Cargo.toml",
+        '[package]\nname = "alpha"\nversion = "0.1.0"\nedition = "2021"\n',
+    )
+    _write(root / "alpha" / "src" / "lib.rs", "pub fn value() -> u32 {\n    1\n}\n")
+    _write(
+        root / "beta" / "Cargo.toml",
+        '[package]\nname = "beta"\nversion = "0.1.0"\nedition = "2021"\n\n'
+        '[dependencies]\nalpha = { path = "../alpha" }\n',
+    )
+    _write(root / "beta" / "src" / "lib.rs", "pub fn doubled() -> u32 {\n    alpha::value() * 2\n}\n")
+    _write(
+        root / "crates" / "cognicode-core" / "Cargo.toml",
+        '[package]\nname = "cognicode-core"\nversion = "0.1.0"\nedition = "2021"\n',
+    )
+    _write(
+        root / "crates" / "cognicode-core" / "src" / "lib.rs",
+        "pub fn other() -> u32 {\n    7\n}\n",
+    )
+    _write(
+        root / "crates" / "delta" / "Cargo.toml",
+        '[package]\nname = "delta"\nversion = "0.1.0"\nedition = "2021"\n',
+    )
+    _write(root / "crates" / "delta" / "src" / "lib.rs", "pub fn lone() -> u32 {\n    9\n}\n")
+    _write(
+        root / "crates" / "cognicode-core" / "tests" / "it" / "roadmap_claims_contract.rs",
+        "//! See docs/roadmap/PROTOCOL.md for the protocol (a citation, not a read).\n"
+        "fn reads_the_roadmap() {\n"
+        '    let path = repo_root().join("docs/roadmap/ROADMAP.md");\n'
+        "    let text = std::fs::read_to_string(&path).expect(\"ROADMAP\");\n"
+        '    assert!(text.contains("unica autoridad"));\n'
+        "}\n"
+        "fn reads_current() {\n"
+        '    let path = repo_root().join("docs/roadmap/CURRENT.md");\n'
+        "    let text = std::fs::read_to_string(&path).expect(\"CURRENT\");\n"
+        '    assert!(text.contains("Snapshot"));\n'
+        "}\n",
+    )
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "add", "-A")
+    _commit(root, "chore: base")
+    return _git(root, "rev-parse", "HEAD")
+
+
+def test_a_consumed_roadmap_document_selects_its_consumer_showing_the_path() -> None:
+    """CGH-256 (CGQ-03): a document a real test reads selects its consumer
+    package and the explanation shows the change-consumption-test path.
+    `docs/roadmap/ROADMAP.md` is read by
+    `crates/cognicode-core/tests/it/roadmap_claims_contract.rs`
+    (`repo_root().join("docs/roadmap/ROADMAP.md")` + `read_to_string` +
+    assert), outside the closure of the unrelated leaf `alpha`. Before
+    the fix the combined batch answered only `alpha beta`: the `.md`
+    suffix excluded the document and dropped `cognicode-core`."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        base = _roadmap_consumer_fixture(root)
+        _write(root / "docs" / "roadmap" / "ROADMAP.md", "# agenda\n\nunica autoridad\n")
+        _commit(root, "docs: the roadmap")
+        alone, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {alone.get('reason')}")
+        check(
+            alone.get("test-scope") == "cognicode-core",
+            "cambiar solo `ROADMAP.md` no selecciono exactamente a su "
+            f"consumidor: {alone.get('test-scope')!r}",
+        )
+        check(
+            "docs/roadmap/ROADMAP.md" in alone.get("consumption-paths", "")
+            and "roadmap_claims_contract.rs" in alone.get("consumption-paths", "")
+            and "cognicode-core" in alone.get("consumption-paths", ""),
+            "la explicacion no muestra el camino cambio-consumo-prueba: "
+            f"{alone.get('consumption-paths')!r}",
+        )
+        check(
+            "termina en el consumidor probado"
+            in alone.get("impact-coverage", ""),
+            "la explicacion no declara donde termina la cobertura: "
+            f"{alone.get('impact-coverage')!r}",
+        )
+        _write(root / "alpha" / "src" / "lib.rs", "pub fn value() -> u32 {\n    2\n}\n")
+        _write(
+            root / "docs" / "roadmap" / "CURRENT.md",
+            "# snapshot\n\nSnapshot unica autoridad\n",
+        )
+        _commit(root, "chore: leaf plus the current snapshot")
+        combined, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(
+            rc == 0, f"el selector no pudo decidir el radio: {combined.get('reason')}"
+        )
+        check(
+            combined.get("test-scope") == "alpha beta cognicode-core",
+            "`ROADMAP.md`/`CURRENT.md` mas el cambio local descarto a su "
+            f"consumidor (`cognicode-core`): {combined.get('test-scope')!r}",
+        )
+        check(
+            "docs/roadmap/CURRENT.md" in combined.get("consumption-paths", ""),
+            "el camino de `CURRENT.md` no aparece en la explicacion: "
+            f"{combined.get('consumption-paths')!r}",
+        )
+
+
+def test_a_document_only_cited_stays_narrow_and_an_unpackaged_consumer_falls_back() -> None:
+    """CGH-256 controls: (a) a document only CITED (mentioned in a test
+    comment, never read) creates no selection dependency and stays
+    narrow beside a local change; (b) a resource whose proven consumer
+    is a Python contract with no cargo package (`README.md`, read by
+    `scripts/ci/test_readme_contract.py`) cannot be narrowed to a
+    package, so the conservative fallback (whole workspace) is kept and
+    the explanation declares that the coverage ends there."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        base = _roadmap_consumer_fixture(root)
+        _write(root / "alpha" / "src" / "lib.rs", "pub fn value() -> u32 {\n    2\n}\n")
+        _write(root / "docs" / "roadmap" / "PROTOCOL.md", "# protocolo\n")
+        _commit(root, "chore: leaf plus a merely cited document")
+        cited, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {cited.get('reason')}")
+        check(
+            cited.get("test-scope") == "alpha beta",
+            "un documento solo citado creo una dependencia de seleccion "
+            f"o inflo el radio: {cited.get('test-scope')!r}",
+        )
+        check(
+            "PROTOCOL.md" not in cited.get("consumption-paths", ""),
+            "la cita documental se explico como consumo: "
+            f"{cited.get('consumption-paths')!r}",
+        )
+        _write(root / "README.md", "# CogniCode\n")
+        _commit(root, "docs: the readme")
+        fallback, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(
+            rc == 0, f"el selector no pudo decidir el radio: {fallback.get('reason')}"
+        )
+        check(
+            fallback.get("test-scope-full") == "true",
+            "`README.md` (consumidor Python sin paquete) mas el cambio "
+            f"local estrecho el radio: {fallback.get('test-scope')!r}",
+        )
+        check(
+            "README.md" in fallback.get("consumption-paths", "")
+            and "test_readme_contract.py" in fallback.get("consumption-paths", ""),
+            "el camino del consumidor Python no aparece: "
+            f"{fallback.get('consumption-paths')!r}",
+        )
+        check(
+            "fallback" in fallback.get("impact-coverage", ""),
+            "la explicacion no declara el fallback ni donde termina la "
+            f"cobertura: {fallback.get('impact-coverage')!r}",
+        )
+
+
 def test_a_document_in_the_package_container_combined_with_a_crate_widens() -> None:
     """CGH-244 ronda 2: a `.md` inside the package container but owned by
     no package is not innocuous by suffix. On the CGH-236 base the
