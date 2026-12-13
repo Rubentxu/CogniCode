@@ -124,6 +124,10 @@ pub struct HierarchyEntry {
     pub depth: u32,
     /// The side the entry was reached from.
     pub direction: Direction,
+    /// The stable identity of the edge that reached this entry, as
+    /// minted by `CallGraph::relation_id`: the same id `build_graph`
+    /// publishes for that edge.
+    pub relation_id: String,
 }
 
 /// A diagram, and what it holds.
@@ -333,6 +337,7 @@ pub fn hierarchy(
             line: neighbour.line,
             column: neighbour.column,
             depth: neighbour.depth,
+            relation_id: neighbour.relation_id,
             direction: match neighbour.relation {
                 Relation::Callers => Direction::Callers,
                 _ => Direction::Callees,
@@ -354,6 +359,8 @@ pub struct Neighbour {
     pub depth: u32,
     /// The relation that reached it.
     pub relation: Relation,
+    /// The stable identity of the edge that reached it.
+    pub relation_id: String,
 }
 
 /// The symbols a typed query reaches, in the order surfaces publish them
@@ -381,6 +388,7 @@ pub fn neighbours(
                 column: published_column(symbol.location().column()),
                 depth: row.depth,
                 relation: row.relation,
+                relation_id: row.relation_id.clone(),
             })
         })
         .collect();
@@ -878,6 +886,37 @@ mod tests {
             1,
             "one box, and no arrow to a section that is not drawn: {}",
             flow.mermaid
+        );
+    }
+
+    #[test]
+    fn hierarchy_entries_carry_the_graph_edge_relation_id() {
+        let (graph, ids) = two_modules();
+        let entries = hierarchy(&graph, "a", 2, Direction::Callees).expect("a is in the graph");
+        let by_name: HashMap<&str, &HierarchyEntry> =
+            entries.iter().map(|e| (e.name.as_str(), e)).collect();
+        assert_eq!(
+            by_name["b"].relation_id,
+            CallGraph::relation_id(&ids[0], &ids[1], DependencyType::Calls),
+            "la entrada directa lleva el id de la arista a->b"
+        );
+        assert_eq!(
+            by_name["d"].relation_id,
+            CallGraph::relation_id(&ids[2], &ids[3], DependencyType::Calls),
+            "la entrada a profundidad lleva el id de la arista c->d que la alcanza"
+        );
+    }
+
+    #[test]
+    fn hierarchy_callers_carry_the_same_relation_id_as_the_edge() {
+        let (graph, ids) = two_modules();
+        let entries = hierarchy(&graph, "b", 1, Direction::Callers).expect("b is in the graph");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].name, "a");
+        assert_eq!(
+            entries[0].relation_id,
+            CallGraph::relation_id(&ids[0], &ids[1], DependencyType::Calls),
+            "mirar la arista desde el destino devuelve el mismo id, orientado"
         );
     }
 }

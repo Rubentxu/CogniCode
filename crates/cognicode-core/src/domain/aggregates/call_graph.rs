@@ -5,6 +5,7 @@
 #![allow(clippy::type_complexity)]
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
@@ -339,6 +340,25 @@ impl CallGraph {
     /// and dependency type. The order is part of the contract of the
     /// aggregate: the same graph publishes the same list of edges on
     /// every run.
+    /// The stable identity of one graph edge.
+    ///
+    /// An edge is its ordered endpoints and its dependency type: the same
+    /// triple always yields the same id, in every process and every build
+    /// over the same snapshot, and any change to an endpoint or to the
+    /// type yields a different one. This is the single place that mints
+    /// the id; `build_graph` and the call hierarchy both publish it, so
+    /// the same edge carries the same id on every surface.
+    pub fn relation_id(source: &SymbolId, target: &SymbolId, kind: DependencyType) -> String {
+        let canonical = format!("{}\u{1f}{}\u{1f}{}", source.as_str(), target.as_str(), kind);
+        let digest = Sha256::digest(canonical.as_bytes());
+        let mut id = String::with_capacity(4 + 32);
+        id.push_str("rel:");
+        for byte in &digest[..16] {
+            id.push_str(&format!("{byte:02x}"));
+        }
+        id
+    }
+
     pub fn all_dependencies(
         &self,
     ) -> impl Iterator<Item = (&SymbolId, &SymbolId, &DependencyType)> {
@@ -1512,6 +1532,29 @@ fn path_to_target(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relation_ids_are_stable_and_keyed_by_endpoints_and_type() {
+        let a = SymbolId::new("a@src/one.rs:1");
+        let b = SymbolId::new("b@src/one.rs:10");
+        let id = CallGraph::relation_id(&a, &b, DependencyType::Calls);
+        assert!(id.starts_with("rel:"), "el id nombra su clase: {id}");
+        assert_eq!(
+            id,
+            CallGraph::relation_id(&a, &b, DependencyType::Calls),
+            "misma arista, mismo id en cada ejecucion"
+        );
+        assert_ne!(
+            id,
+            CallGraph::relation_id(&b, &a, DependencyType::Calls),
+            "la direccion es parte de la arista"
+        );
+        assert_ne!(
+            id,
+            CallGraph::relation_id(&a, &b, DependencyType::Imports),
+            "el tipo de dependencia es parte de la arista"
+        );
+    }
 
     /// The count of every file, measured in one pass, is the number the
     /// per-file question gives — for a path relative to the root, for the
