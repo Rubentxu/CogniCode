@@ -318,7 +318,7 @@ pub fn inspect_legacy(cache_root: &Path, workspace: &Path) -> LegacyCache {
     }
     let current = SnapshotKey::for_current_analyzer(canonical_workspace(workspace));
     match load_durable_snapshot(&path) {
-        Some((key, _, _)) if key.same_producer_as(&current) => LegacyCache::Current,
+        Some((key, _, _, _, _)) if key.same_producer_as(&current) => LegacyCache::Current,
         _ => LegacyCache::Stale(path),
     }
 }

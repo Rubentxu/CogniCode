@@ -141,7 +141,8 @@ impl DaemonState {
 /// vouch for.
 pub fn index_from_snapshot(cache_root: &Path, workspace: &Path) -> Option<IndexRecord> {
     let path = graph_cache::snapshot_path(cache_root, workspace);
-    let (_key, graph, manifest) = graph_snapshot::load_durable_snapshot(&path)?;
+    let (_key, graph, manifest, _pending, _rejected) =
+        graph_snapshot::load_durable_snapshot(&path)?;
     Some(IndexRecord {
         manifest_digest: graph_snapshot::manifest_digest(&manifest),
         symbols: graph.symbol_count(),

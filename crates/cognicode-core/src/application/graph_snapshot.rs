@@ -120,10 +120,17 @@ fn loaded(
     source: GraphSource,
     tree: TreeState,
     timings: crate::application::graph_timings::GraphPhaseTimings,
+    status: Option<&crate::domain::graph_report::BuildStatus>,
 ) -> LoadedGraph {
+    // The build that calculated THIS graph: the snapshot's stored status
+    // when one is handed in (the graph was served from disk, so this
+    // session's last build is some other graph's), else this session's
+    // own last build.
+    let own_report = service.get_last_build_report();
+    let effective_status = status.or(own_report.as_ref().map(|report| &report.status));
     let coverage = crate::application::services::analyze::coverage_verdict(
         source,
-        service.get_last_build_report().as_ref(),
+        effective_status,
         &tree.holes,
         crate::application::services::analyze::holds_material(graph.symbol_count()),
     );
@@ -240,6 +247,7 @@ fn decide_the_graph(
                         // Served from the graph this session already
                         // holds: no stage ran now, so none is measured.
                         crate::application::graph_timings::GraphPhaseTimings::default(),
+                        None,
                     );
                     // The report of the build that produced this graph is
                     // the session's own, so what that build measured is
@@ -260,7 +268,7 @@ fn decide_the_graph(
             // The session's graph is stale, or nothing says what it read:
             // the tree is read again.
         } else if let Some(path) = snapshot_path.as_ref().filter(|path| path.exists())
-            && let Some((key, graph, manifest)) = load_durable_snapshot(path)
+            && let Some((key, graph, manifest, pending, rejected)) = load_durable_snapshot(path)
         {
             let cache_lookup_ms = lookup_started.elapsed().as_millis() as u64;
             // The session holds nothing: the durable snapshot may still
@@ -289,6 +297,19 @@ fn decide_the_graph(
                     // graph hands out this same `Arc`, so whatever is
                     // derived per snapshot is derived once.
                     service.graph_cache().replace(graph);
+                    // The served graph's own holes: the references its
+                    // build could not tie and the relations it refused
+                    // travel in the snapshot, so the served coverage
+                    // names them instead of claiming an empty set.
+                    let stored_status = if pending.is_empty() && rejected.is_empty() {
+                        crate::domain::graph_report::BuildStatus::Complete
+                    } else {
+                        crate::domain::graph_report::BuildStatus::Partial {
+                            skipped: Vec::new(),
+                            pending,
+                            rejected,
+                        }
+                    };
                     let served = loaded(
                         service,
                         service.get_project_graph(),
@@ -303,6 +324,7 @@ fn decide_the_graph(
                             cache_lookup_ms: Some(cache_lookup_ms),
                             ..Default::default()
                         },
+                        Some(&stored_status),
                     );
                     remember_the_measure(service, project_dir, &served, None);
                     return Ok(served);
@@ -337,23 +359,37 @@ fn decide_the_graph(
     // timings absent, which is what an unmeasured stage means.
     let mut timings = service.take_build_timings().unwrap_or_default();
 
-    // Only persist a snapshot when the build is Complete. A Partial build
-    // (unreadable/failed files) must not leave behind a snapshot that a
-    // later session could mistake for full coverage — rebuild-every-time
-    // is the safe default.
-    let build_complete = service.last_build_was_complete();
+    // Persist the snapshot when the build READ every file the walk
+    // found. A file that was not read is a graph that does not cover
+    // the tree, and no later session may serve it as its graph — that
+    // build leaves the safe default behind: rebuild every time.
+    //
+    // References the build could not tie and relations the store
+    // refused do not block persistence (CGH-260.05): the graph over
+    // the files that were read is the same graph either way, those
+    // holes are facts ABOUT the graph rather than missing parts of
+    // it, and they travel inside the snapshot so a served answer
+    // names them — the coverage verdict publishes them from the
+    // stored status, never as an empty set. Requiring them empty made
+    // the snapshot unreachable on any real tree (every homonym call
+    // leaves one), so every process paid the full build again.
+    let build_report = service.get_last_build_report();
+    let (read_every_file, pending, rejected) = match build_report.as_ref().map(|r| &r.status) {
+        Some(crate::domain::graph_report::BuildStatus::Complete) => (true, Vec::new(), Vec::new()),
+        Some(crate::domain::graph_report::BuildStatus::Partial {
+            skipped,
+            pending,
+            rejected,
+        }) if skipped.is_empty() => (true, pending.clone(), rejected.clone()),
+        _ => (false, Vec::new(), Vec::new()),
+    };
     // The manifest the caller keeps describes the TREE that was read, not
     // the completeness of the graph: a build that left holes read the tree
     // all the same, and its manifest says which tree it read. A response
     // that cannot be dated cannot be compared with another one, and the
     // answer that most needs a date is the one with holes: the consumer
     // has to know whether it is from before or after the change.
-    //
-    // What a partial build does NOT leave behind is the durable snapshot:
-    // that one is what another session serves as the graph of the tree,
-    // and a graph that did not read the whole tree would be published with
-    // the coverage of a complete one.
-    let manifest_to_keep = if build_complete {
+    let manifest_to_keep = if read_every_file {
         match snapshot_path.as_ref() {
             Some(path) => {
                 // The snapshot is written with the key of the analyzer
@@ -367,7 +403,9 @@ fn decide_the_graph(
                 );
                 let graph = service.get_project_graph();
                 let serialize_started = std::time::Instant::now();
-                if let Err(e) = save_durable_snapshot(path, &key, &graph, &manifest) {
+                if let Err(e) =
+                    save_durable_snapshot(path, &key, &graph, &manifest, &pending, &rejected)
+                {
                     tracing::warn!("durable snapshot save failed: {}", e);
                 }
                 timings.snapshot_serialize_ms =
@@ -397,6 +435,7 @@ fn decide_the_graph(
         GraphSource::Built,
         tree,
         timings,
+        None,
     );
     remember_the_measure(service, project_dir, &built, None);
     Ok(built)
@@ -507,24 +546,39 @@ pub fn source_digest(manifest: &FileManifest) -> String {
 /// The snapshot carries the **key** —who produced it, over what, and with
 /// which shape— next to the graph and the manifest. Without it, a snapshot
 /// is a graph with no author, and any other build would serve it as its own.
+/// What a durable snapshot holds: its producer key, the graph, the
+/// manifest that dates it, and the pending references and rejected
+/// relations its build stated (CGH-260.05).
+pub type DurableSnapshot = (
+    SnapshotKey,
+    crate::domain::aggregates::call_graph::CallGraph,
+    crate::domain::value_objects::file_manifest::FileManifest,
+    Vec<crate::domain::value_objects::PendingReference>,
+    Vec<crate::domain::value_objects::RejectedRelation>,
+);
+
 pub fn save_durable_snapshot(
     db_path: &Path,
     key: &SnapshotKey,
     graph: &crate::domain::aggregates::call_graph::CallGraph,
     manifest: &crate::domain::value_objects::file_manifest::FileManifest,
+    pending: &[crate::domain::value_objects::PendingReference],
+    rejected: &[crate::domain::value_objects::RejectedRelation],
 ) -> std::io::Result<()> {
     use bincode::config::standard;
     use bincode::serde::encode_to_vec;
 
     // The version says what the snapshot means, and the meaning of a
-    // snapshot changed three times: a graph is now only "complete" when its
+    // snapshot changed several times: a graph is now only "complete" when its
     // references are tied too, and a snapshot written before that says
     // complete about a graph that had holes in it; the manifest now records
     // a modification time that can be absent, a shape the previous layout
-    // cannot hold; and the snapshot now names the analyzer that produced
-    // it, a shape the previous layout cannot hold either. A snapshot of an
+    // cannot hold; the snapshot names the analyzer that produced it, a
+    // shape the previous layout cannot hold either; and since CGH-260.05
+    // it also carries the pending references and rejected relations of
+    // its build, so a served answer can name them. A snapshot of an
     // older version is therefore not evidence of anything: it is rebuilt.
-    let snapshot = (SNAPSHOT_SCHEMA, key, graph, manifest);
+    let snapshot = (SNAPSHOT_SCHEMA, key, graph, manifest, pending, rejected);
     let bytes = encode_to_vec(snapshot, standard())
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
 
@@ -567,13 +621,7 @@ pub fn tmp_path_for(db_path: &Path) -> PathBuf {
 /// The key comes back with the graph: who produced it is part of what the
 /// snapshot says, and the caller decides whether that producer is the one
 /// standing here.
-pub fn load_durable_snapshot(
-    db_path: &Path,
-) -> Option<(
-    SnapshotKey,
-    crate::domain::aggregates::call_graph::CallGraph,
-    crate::domain::value_objects::file_manifest::FileManifest,
-)> {
+pub fn load_durable_snapshot(db_path: &Path) -> Option<DurableSnapshot> {
     load_durable_snapshot_capped(db_path, MAX_SNAPSHOT_BYTES)
 }
 
@@ -584,14 +632,7 @@ pub fn load_durable_snapshot(
 /// bounding the bytes bounds the decode.
 pub const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024 * 1024;
 
-pub fn load_durable_snapshot_capped(
-    db_path: &Path,
-    max_bytes: u64,
-) -> Option<(
-    SnapshotKey,
-    crate::domain::aggregates::call_graph::CallGraph,
-    crate::domain::value_objects::file_manifest::FileManifest,
-)> {
+pub fn load_durable_snapshot_capped(db_path: &Path, max_bytes: u64) -> Option<DurableSnapshot> {
     use bincode::config::standard;
     use bincode::serde::decode_from_slice;
 
@@ -605,12 +646,12 @@ pub fn load_durable_snapshot_capped(
     // is still cut at the cap, and a cut snapshot fails to decode.
     let mut bytes = Vec::new();
     file.take(max_bytes).read_to_end(&mut bytes).ok()?;
-    let (snapshot, consumed): ((String, _, _, _), usize) =
+    let (snapshot, consumed): ((String, _, _, _, _, _), usize) =
         decode_from_slice(&bytes, standard()).ok()?;
     if consumed != bytes.len() || snapshot.0 != SNAPSHOT_SCHEMA {
         return None;
     }
-    Some((snapshot.1, snapshot.2, snapshot.3))
+    Some((snapshot.1, snapshot.2, snapshot.3, snapshot.4, snapshot.5))
 }
 
 /// El workspace canónico: el mismo string en la clave y en la base.
@@ -874,6 +915,59 @@ mod tests {
             second.graph.edge_count(),
             "the served graph holds the same relations: the consumer cannot \
              tell them apart"
+        );
+    }
+
+    /// CGH-260.05: a build that read every file but left a reference
+    /// untied — a call to a name two declarations share — still
+    /// persists its snapshot, and the next session serves it with the
+    /// pending reference named in its coverage instead of paying the
+    /// full build again. Before this, the snapshot only existed for a
+    /// `Complete` build, which no real tree produces, so every process
+    /// rebuilt from zero.
+    #[test]
+    fn a_build_with_pending_references_still_serves_its_snapshot() {
+        let root = tempfile::tempdir().expect("a temporary root");
+        let ws = root.path().join("ws");
+        std::fs::create_dir_all(&ws).expect("the workspace is created");
+        std::fs::write(ws.join("a.rs"), "pub fn twin() -> u32 { 1 }\n").expect("a.rs");
+        std::fs::write(ws.join("b.rs"), "pub fn twin() -> u32 { 2 }\n").expect("b.rs");
+        std::fs::write(ws.join("c.rs"), "pub fn caller() -> u32 { twin() }\n").expect("c.rs");
+        let cache = root.path().join("cache");
+
+        let first = load_or_build_graph(&AnalysisService::new(), &ws, Some(&cache), None, false)
+            .expect("the first call answers");
+        assert_eq!(first.source, GraphSource::Built);
+        let first_pending = first.coverage.facts().pending.len();
+        assert!(
+            first_pending >= 1,
+            "the ambiguous call leaves a pending reference: {:?}",
+            first.coverage.facts()
+        );
+        assert!(
+            first.coverage.facts().skipped.is_empty(),
+            "every file was read: {:?}",
+            first.coverage.facts()
+        );
+
+        let second = load_or_build_graph(&AnalysisService::new(), &ws, Some(&cache), None, false)
+            .expect("the second call answers");
+        assert_eq!(
+            second.source,
+            GraphSource::Cache,
+            "the second session serves the snapshot the first one wrote"
+        );
+        assert_eq!(
+            second.graph.symbol_count(),
+            first.graph.symbol_count(),
+            "the served graph is the calculated one"
+        );
+        assert_eq!(
+            second.coverage.facts().pending.len(),
+            first_pending,
+            "the pending reference travels in the snapshot and the served \
+             coverage names it: {:?}",
+            second.coverage.facts()
         );
     }
 
