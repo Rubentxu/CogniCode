@@ -430,19 +430,23 @@ impl ProgramAnalysisService {
     ///
     /// # Enforced limits
     ///
-    /// Deterministic, cheaply checkable bounds are enforced and **error**
-    /// (never truncate silently):
+    /// Every bound errors (never truncates silently), so an exhausted budget
+    /// is an inconclusive result, never a partial success:
     ///
     /// - `max_visited_nodes` — number of statements supplied;
     /// - `max_visited_edges` — DFG edge count;
     /// - `max_path_count` (or, failing that, `max_result_rows`) — number of
-    ///   reported paths.
+    ///   reported paths;
+    /// - `cancellation` — polled before and after the run (CGH-259);
+    /// - `time_ms` — wall-clock deadline checked before returning; a limit
+    ///   of `0` is already exhausted;
+    /// - `max_memory_bytes` — deterministic size estimate of the request
+    ///   (statements, variable names and DFG edges), not an RSS reading.
     ///
     /// # Not enforced (declared honestly)
     ///
-    /// `time_ms`, `cancellation`, `max_memory_bytes`, `max_depth` and
-    /// `max_hops` are **not** enforced by this v1 facade. Callers must not
-    /// assume they are.
+    /// `max_depth` and `max_hops` are **not** enforced by this v1 facade.
+    /// Callers must not assume they are.
     pub fn taint_flow(
         &self,
         request: &TaintFlowRequest,
@@ -450,6 +454,9 @@ impl ProgramAnalysisService {
     ) -> Result<TaintFlowResult, AnalyticsError> {
         use crate::domain::plan::limits::PlanLimitKind;
         use cognicode_graph_algos::algorithms::{Statement, dfg_edges, taint_forward};
+
+        let started = std::time::Instant::now();
+        check_cancellation(limits)?;
 
         let statements: Vec<Statement> = request
             .statements
@@ -479,6 +486,12 @@ impl ProgramAnalysisService {
             ));
         }
 
+        if let Some(max) = limits.max_memory_bytes
+            && estimate_taint_request_bytes(&statements, edges.len()) > max
+        {
+            return Err(AnalyticsError::LimitExceeded(PlanLimitKind::MemoryBytes));
+        }
+
         let result = taint_forward(&edges, &request.sources, &request.sinks, &request.untaints);
 
         // Path-count bound: a pathological analysis must fail, not truncate.
@@ -490,6 +503,16 @@ impl ProgramAnalysisService {
             && result.paths.len() as u64 > max
         {
             return Err(AnalyticsError::LimitExceeded(PlanLimitKind::MaxResultRows));
+        }
+
+        // External budget frontiers (CGH-259): cancellation and the time
+        // deadline are re-checked after the work, so an exhausted budget
+        // errors instead of presenting partial paths as a complete run.
+        check_cancellation(limits)?;
+        if let Some(max_ms) = limits.time_ms
+            && started.elapsed().as_millis() as u64 >= max_ms
+        {
+            return Err(AnalyticsError::LimitExceeded(PlanLimitKind::TimeMs));
         }
 
         Ok(TaintFlowResult {
@@ -680,6 +703,41 @@ impl ProgramAnalysisService {
     }
 }
 
+/// Poll the shared cancellation token, if any (CGH-259 external frontier).
+fn check_cancellation(limits: &PlanLimits) -> Result<(), AnalyticsError> {
+    use crate::domain::plan::limits::PlanLimitKind;
+    if let Some(token) = &limits.cancellation
+        && token.is_cancelled()
+    {
+        return Err(AnalyticsError::LimitExceeded(PlanLimitKind::Cancellation));
+    }
+    Ok(())
+}
+
+/// Deterministic size estimate of a taint request in bytes (CGH-259):
+/// per-statement overhead plus variable-name bytes, plus per-edge bytes.
+/// This is an accounting frontier for tests and callers, not an RSS measure.
+fn estimate_taint_request_bytes(
+    statements: &[cognicode_graph_algos::algorithms::Statement],
+    edge_count: usize,
+) -> u64 {
+    const STMT_BYTES: u64 = 64;
+    const EDGE_BYTES: u64 = 32;
+    let stmt_bytes: u64 = statements
+        .iter()
+        .map(|s| {
+            STMT_BYTES
+                + s.kind.len() as u64
+                + s.defs
+                    .iter()
+                    .chain(s.uses.iter())
+                    .map(|v| v.len() as u64 + 1)
+                    .sum::<u64>()
+        })
+        .sum();
+    stmt_bytes + edge_count as u64 * EDGE_BYTES
+}
+
 /// Parse the flat adjacency list from the dispatch params.
 ///
 /// Expected shape:
@@ -751,6 +809,112 @@ mod tests {
         assert!(svc.supports(&SLICE_FORWARD));
         assert!(svc.supports(&SLICE_BACKWARD));
         assert!(svc.supports(&TAINT_FLOW));
+    }
+
+    fn budget_request() -> TaintFlowRequest {
+        TaintFlowRequest {
+            function_id: "f".to_string(),
+            dfg_digest: "d".to_string(),
+            statements: vec![
+                TaintFlowStatement {
+                    id: 1,
+                    kind: "stmt".to_string(),
+                    defs: vec!["a".to_string()],
+                    uses: vec![],
+                },
+                TaintFlowStatement {
+                    id: 2,
+                    kind: "stmt".to_string(),
+                    defs: vec!["b".to_string()],
+                    uses: vec!["a".to_string()],
+                },
+                TaintFlowStatement {
+                    id: 3,
+                    kind: "stmt".to_string(),
+                    defs: vec![],
+                    uses: vec!["b".to_string()],
+                },
+            ],
+            sources: vec![1],
+            sinks: vec![3],
+            untaints: vec![],
+        }
+    }
+
+    #[test]
+    fn cancelled_token_is_an_inconclusive_limit_error() {
+        use crate::domain::plan::CancellationToken;
+        let token = CancellationToken::new();
+        token.set();
+        let limits = PlanLimits {
+            cancellation: Some(token),
+            ..PlanLimits::default()
+        };
+        let err = ProgramAnalysisService::new()
+            .taint_flow(&budget_request(), &limits)
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                AnalyticsError::LimitExceeded(
+                    crate::domain::plan::limits::PlanLimitKind::Cancellation
+                )
+            ),
+            "got {err:?}"
+        );
+    }
+
+    #[test]
+    fn zero_time_budget_is_already_exhausted() {
+        let limits = PlanLimits {
+            time_ms: Some(0),
+            ..PlanLimits::default()
+        };
+        let err = ProgramAnalysisService::new()
+            .taint_flow(&budget_request(), &limits)
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                AnalyticsError::LimitExceeded(crate::domain::plan::limits::PlanLimitKind::TimeMs)
+            ),
+            "got {err:?}"
+        );
+    }
+
+    #[test]
+    fn tiny_memory_budget_errors_deterministically() {
+        let limits = PlanLimits {
+            max_memory_bytes: Some(1),
+            ..PlanLimits::default()
+        };
+        let err = ProgramAnalysisService::new()
+            .taint_flow(&budget_request(), &limits)
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                AnalyticsError::LimitExceeded(
+                    crate::domain::plan::limits::PlanLimitKind::MemoryBytes
+                )
+            ),
+            "got {err:?}"
+        );
+    }
+
+    #[test]
+    fn within_the_full_budget_the_flow_is_reported() {
+        use crate::domain::plan::CancellationToken;
+        let limits = PlanLimits {
+            time_ms: Some(60_000),
+            cancellation: Some(CancellationToken::new()),
+            max_memory_bytes: Some(64 * 1024 * 1024),
+            ..PlanLimits::default()
+        };
+        let result = ProgramAnalysisService::new()
+            .taint_flow(&budget_request(), &limits)
+            .expect("within budget");
+        assert_eq!(result.paths.len(), 1);
     }
 
     #[test]

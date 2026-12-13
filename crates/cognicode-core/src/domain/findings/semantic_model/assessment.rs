@@ -205,6 +205,8 @@ mod tests {
         SemanticModelCatalog::builtin().classify(
             Weakness::SqlInjection,
             &ObservedFunction {
+                params: Vec::new(),
+                returns: Vec::new(),
                 id: "f".to_string(),
                 path: "f".to_string(),
                 language,

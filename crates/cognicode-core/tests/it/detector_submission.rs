@@ -45,6 +45,8 @@ fn call(line: u32, callee: &str, args: Vec<CallArg>, def: Option<&str>) -> Obser
 
 fn tainted_sql(name: &str, path: &str) -> ObservedFunction {
     ObservedFunction {
+        params: Vec::new(),
+        returns: Vec::new(),
         id: name.to_string(),
         path: path.to_string(),
         language: SourceLanguage::Rust,

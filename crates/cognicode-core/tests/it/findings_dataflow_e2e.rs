@@ -81,6 +81,9 @@ fn sql_injection_ir() -> DetectorIr {
 /// `a = input(); b = f(a); sink(b)` — an unsanitised chain.
 fn tainted_function() -> DataflowFunction {
     DataflowFunction {
+        params: Vec::new(),
+        returns: Vec::new(),
+        calls: Vec::new(),
         id: "handler".to_string(),
         statements: vec![
             stmt(1, &["security.user_input"], 10, &["a"], &[]),
@@ -93,6 +96,9 @@ fn tainted_function() -> DataflowFunction {
 /// The same chain, but with a sanitizer between input and sink.
 fn sanitized_function() -> DataflowFunction {
     DataflowFunction {
+        params: Vec::new(),
+        returns: Vec::new(),
+        calls: Vec::new(),
         id: "handler".to_string(),
         statements: vec![
             stmt(1, &["security.user_input"], 10, &["a"], &[]),
@@ -230,12 +236,20 @@ fn u41_sanitized_path_cannot_reappear() {
 
 #[test]
 fn u41_dataflow_backend_advertises_only_dataflow() {
+    // Migration (CGH-259): the backend now joins resolved contextual calls
+    // over the call graph, so it advertises exactly the `Interprocedural`
+    // obligations instead of Dataflow alone.
     let backend = M5DataflowBackend::new(ProgramAnalysisService::new());
     let caps: BTreeSet<AnalysisCapability> = backend.capabilities();
     assert_eq!(
         caps,
-        [AnalysisCapability::Dataflow].into_iter().collect(),
-        "it must not advertise GraphQuery to win planning"
+        [
+            AnalysisCapability::Dataflow,
+            AnalysisCapability::SemanticResolution,
+            AnalysisCapability::GraphQuery,
+        ]
+        .into_iter()
+        .collect()
     );
     assert_eq!(backend.evidence_ceiling(), EvidenceClass::B);
 }
@@ -300,6 +314,9 @@ fn u41_unrelated_match_subject_cannot_seed_a_traversal() {
     .unwrap();
 
     let function = DataflowFunction {
+        params: Vec::new(),
+        returns: Vec::new(),
+        calls: Vec::new(),
         id: "handler".to_string(),
         statements: vec![
             stmt(1, &["security.cookie"], 10, &["c"], &[]),
@@ -346,6 +363,9 @@ fn u41_exceeded_limits_stay_execution_errors() {
 
     // Two sinks reachable from the single source ⇒ two paths.
     let function = DataflowFunction {
+        params: Vec::new(),
+        returns: Vec::new(),
+        calls: Vec::new(),
         id: "handler".to_string(),
         statements: vec![
             stmt(1, &["security.user_input"], 10, &["a"], &[]),

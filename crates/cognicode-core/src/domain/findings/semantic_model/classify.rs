@@ -15,8 +15,8 @@ use super::catalog::{
 use super::jvm::JvmContext;
 use super::rule::{SANITIZER_SUBJECT, USER_INPUT_SUBJECT};
 use crate::domain::findings::{
-    DataflowFunction, DataflowInput, DataflowLocation, DataflowStatement, GroundingRef,
-    SubjectPattern,
+    DataflowCall, DataflowFunction, DataflowInput, DataflowLocation, DataflowStatement,
+    GroundingRef, SubjectPattern,
 };
 
 /// One argument of an observed call.
@@ -106,6 +106,12 @@ pub struct ObservedFunction {
     pub path: String,
     /// The language whose adapter classifies the calls.
     pub language: SourceLanguage,
+    /// Parameter variables in order (producer-declared; empty if unknown).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub params: Vec<String>,
+    /// Result variables the producer declares (empty if unknown).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub returns: Vec<String>,
     /// Statements in program order.
     pub observations: Vec<Observation>,
     /// Imports and classpath supertypes at the call sites, for JVM languages.
@@ -173,11 +179,19 @@ impl SemanticModelCatalog {
 
         let mut unmodeled = BTreeSet::new();
         let mut context_resolved = BTreeSet::new();
+        let mut calls: Vec<DataflowCall> = Vec::new();
         let mut statements = Vec::with_capacity(function.observations.len());
         for (index, observation) in function.observations.iter().enumerate() {
             let (defs, uses, subject) = match &observation.kind {
                 ObservationKind::Assign { def, uses } => (vec![def.clone()], dedup(uses), None),
                 ObservationKind::Call(call) => {
+                    // Record the resolved call for interprocedural joins
+                    // (CGH-259): contextual callee identity + per-arg uses.
+                    calls.push(DataflowCall {
+                        statement_id: index as u64 + 1,
+                        callee_id: call.callee.clone(),
+                        args: call.args.iter().map(|a| dedup(a.uses().iter())).collect(),
+                    });
                     let defs: Vec<String> = call.def.iter().cloned().collect();
                     let model =
                         lookup_model(adapter, function, &call.callee, &mut context_resolved);
@@ -222,6 +236,9 @@ impl SemanticModelCatalog {
         Classification::Modeled(ModeledFunction {
             function: DataflowFunction {
                 id: function.id.clone(),
+                params: function.params.clone(),
+                returns: function.returns.clone(),
+                calls,
                 statements,
             },
             unmodeled_callees: unmodeled.into_iter().collect(),
@@ -295,6 +312,8 @@ mod tests {
         SemanticModelCatalog::builtin().classify(
             Weakness::SqlInjection,
             &ObservedFunction {
+                params: Vec::new(),
+                returns: Vec::new(),
                 id: "f".to_string(),
                 path: "f".to_string(),
                 language,
@@ -420,6 +439,8 @@ mod tests {
 
     fn jvm_function(language: SourceLanguage, jvm: Option<JvmContext>) -> ObservedFunction {
         ObservedFunction {
+            params: Vec::new(),
+            returns: Vec::new(),
             id: "f".to_string(),
             path: "f".to_string(),
             language,
@@ -479,6 +500,8 @@ mod tests {
         let call = vec![call("os/exec.Command", vec![val(&["c"])], None)];
         let catalog = SemanticModelCatalog::builtin();
         let function = ObservedFunction {
+            params: Vec::new(),
+            returns: Vec::new(),
             id: "f".to_string(),
             path: "f".to_string(),
             language: SourceLanguage::Go,
@@ -506,6 +529,8 @@ mod tests {
         let catalog = SemanticModelCatalog::builtin();
         let run = |callee: &str, weakness| {
             let function = ObservedFunction {
+                params: Vec::new(),
+                returns: Vec::new(),
                 id: "f".to_string(),
                 path: "f".to_string(),
                 language: SourceLanguage::Go,
