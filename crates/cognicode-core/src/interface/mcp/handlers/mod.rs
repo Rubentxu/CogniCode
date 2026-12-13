@@ -1334,8 +1334,8 @@ pub async fn handle_build_graph(
     // manifiesto nunca lo vio, y un árbol con un hueco es `partial` —el
     // mismo veredicto que daría un recorrido en frío. Las referencias y las
     // relaciones rechazadas son las del grafo servido: viajan en la
-    // instantánea (CGH-260.05), que existe para todo build que leyó cada
-    // fichero, tenga o no referencias pendientes.
+    // instantánea (CGH-260.05), que existe para todo build, tenga o no
+    // referencias pendientes o ficheros sin leer.
     let coverage = loaded.coverage;
     let facts = coverage.facts();
     let status = coverage.published_state().published_label().to_string();

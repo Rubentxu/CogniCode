@@ -161,8 +161,9 @@ impl Coverage {
 ///   has now — a hole is not one of the files the graph was built from,
 ///   so the manifest never knew about it — while its references and
 ///   relations are the ones its build stated, carried by the snapshot
-///   (CGH-260.05: a snapshot exists for every build that read every
-///   file, pending references included);
+///   (CGH-260.05: a snapshot exists for every build, pending
+///   references and unread files included — files are re-measured
+///   against the tree when serving);
 /// - an answer built here is measured by its build's status, and a build
 ///   that left nothing open is `Complete`;
 /// - an answer whose coverage nobody measured is `Unmeasured`: measuring

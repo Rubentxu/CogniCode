@@ -359,29 +359,26 @@ fn decide_the_graph(
     // timings absent, which is what an unmeasured stage means.
     let mut timings = service.take_build_timings().unwrap_or_default();
 
-    // Persist the snapshot when the build READ every file the walk
-    // found. A file that was not read is a graph that does not cover
-    // the tree, and no later session may serve it as its graph — that
-    // build leaves the safe default behind: rebuild every time.
+    // Persist the snapshot of every build (CGH-260.05). Requiring a
+    // `Complete` build made the snapshot unreachable on any real tree:
+    // a homonym call leaves a pending reference and a malformed
+    // fixture leaves a skipped file, so every process paid the full
+    // build again and the partial branch deleted what an older build
+    // may have saved.
     //
-    // References the build could not tie and relations the store
-    // refused do not block persistence (CGH-260.05): the graph over
-    // the files that were read is the same graph either way, those
-    // holes are facts ABOUT the graph rather than missing parts of
-    // it, and they travel inside the snapshot so a served answer
-    // names them — the coverage verdict publishes them from the
-    // stored status, never as an empty set. Requiring them empty made
-    // the snapshot unreachable on any real tree (every homonym call
-    // leaves one), so every process paid the full build again.
+    // A served snapshot stays honest without the gate: the coverage
+    // verdict measures the files against the tree as it is NOW (a
+    // skipped file that gets fixed makes the manifest stale and the
+    // tree is read again; one that stays unreadable is named as a
+    // hole), and the pending references and rejected relations the
+    // build stated travel inside the snapshot and are published from
+    // the stored status — never as an empty set.
     let build_report = service.get_last_build_report();
-    let (read_every_file, pending, rejected) = match build_report.as_ref().map(|r| &r.status) {
-        Some(crate::domain::graph_report::BuildStatus::Complete) => (true, Vec::new(), Vec::new()),
+    let (pending, rejected) = match build_report.as_ref().map(|r| &r.status) {
         Some(crate::domain::graph_report::BuildStatus::Partial {
-            skipped,
-            pending,
-            rejected,
-        }) if skipped.is_empty() => (true, pending.clone(), rejected.clone()),
-        _ => (false, Vec::new(), Vec::new()),
+            pending, rejected, ..
+        }) => (pending.clone(), rejected.clone()),
+        _ => (Vec::new(), Vec::new()),
     };
     // The manifest the caller keeps describes the TREE that was read, not
     // the completeness of the graph: a build that left holes read the tree
@@ -389,43 +386,35 @@ fn decide_the_graph(
     // that cannot be dated cannot be compared with another one, and the
     // answer that most needs a date is the one with holes: the consumer
     // has to know whether it is from before or after the change.
-    let manifest_to_keep = if read_every_file {
-        match snapshot_path.as_ref() {
-            Some(path) => {
-                // The snapshot is written with the key of the analyzer
-                // that just calculated it. A snapshot that does not name
-                // its producer cannot be told apart from one written by
-                // another build.
-                let key = SnapshotKey::new(
-                    canonical_workspace(project_dir),
-                    AnalyzerBuild::current(),
-                    SNAPSHOT_SCHEMA,
-                );
-                let graph = service.get_project_graph();
-                let serialize_started = std::time::Instant::now();
-                if let Err(e) =
-                    save_durable_snapshot(path, &key, &graph, &manifest, &pending, &rejected)
-                {
-                    tracing::warn!("durable snapshot save failed: {}", e);
-                }
-                timings.snapshot_serialize_ms =
-                    Some(serialize_started.elapsed().as_millis() as u64);
-                Some(manifest)
+    let manifest_to_keep = match snapshot_path.as_ref() {
+        Some(path) => {
+            // The snapshot is written with the key of the analyzer
+            // that just calculated it. A snapshot that does not name
+            // its producer cannot be told apart from one written by
+            // another build. Saving replaces any older snapshot
+            // atomically, so a stale one never survives this build.
+            let key = SnapshotKey::new(
+                canonical_workspace(project_dir),
+                AnalyzerBuild::current(),
+                SNAPSHOT_SCHEMA,
+            );
+            let graph = service.get_project_graph();
+            let serialize_started = std::time::Instant::now();
+            if let Err(e) =
+                save_durable_snapshot(path, &key, &graph, &manifest, &pending, &rejected)
+            {
+                tracing::warn!("durable snapshot save failed: {}", e);
             }
-            None => {
-                tracing::warn!(
-                    "no cache root is configured: the graph snapshot is not persisted, \
-                     and every request rebuilds the graph"
-                );
-                Some(manifest)
-            }
+            timings.snapshot_serialize_ms = Some(serialize_started.elapsed().as_millis() as u64);
+            Some(manifest)
         }
-    } else {
-        if let Some(path) = snapshot_path.as_ref() {
-            // A stale/partial snapshot must not survive a failed rebuild.
-            let _ = std::fs::remove_file(path);
+        None => {
+            tracing::warn!(
+                "no cache root is configured: the graph snapshot is not persisted, \
+                 and every request rebuilds the graph"
+            );
+            Some(manifest)
         }
-        Some(manifest)
     };
 
     let built = loaded(
