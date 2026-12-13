@@ -206,8 +206,10 @@ impl HeadEvidence for Head<'_> {
             self.declarations.borrow_mut().insert(key, evidence.clone());
             return evidence;
         }
-        // Homonyms share a name: the stable id breaks the tie, so the
-        // order the core matches over is the same on every run.
+        // Homonyms share a name: the positional locator breaks the tie
+        // for ordering only, so the order the core matches over is the
+        // same on every run. The locator never proves which declaration
+        // stands in the head; that is the core's continuity question.
         found.sort_by(|left, right| {
             left.name
                 .cmp(&right.name)

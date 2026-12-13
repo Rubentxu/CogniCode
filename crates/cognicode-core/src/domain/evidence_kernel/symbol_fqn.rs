@@ -18,6 +18,18 @@
 //! parsed string is producer-defined and round-trips byte-identically
 //! through [`SymbolFqn::assemble`].
 //!
+//! Guarantee: this string is a **positional locator**, not a
+//! revision-stable identity. It records where a declaration of a simple
+//! name stood in one snapshot. The same string in a later snapshot only
+//! proves that a declaration of that name stands at that position now —
+//! never that it is the same declaration: a deleted declaration's
+//! position can be recycled by a displaced homonym, which then carries
+//! the identical locator. Consumers that match across revisions must
+//! demonstrate continuity from their own evidence (unchanged file
+//! bytes, a known census, exclusive ownership among the items held)
+//! and stay pending when they cannot; locator equality alone is not
+//! continuity, and no hash of a body or a header is identity either.
+//!
 //! This module is deliberately NOT gated behind the `evidence-kernel`
 //! feature: the identity grammar is shared by the always-compiled legacy
 //! path (`Symbol`) and the fact path, and gating it would force the grammar
