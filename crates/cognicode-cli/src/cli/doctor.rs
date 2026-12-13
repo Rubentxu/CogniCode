@@ -236,6 +236,73 @@ fn check_binary(name: &str, version_args: &[&str]) -> (bool, Option<String>, Opt
     (found, version, path)
 }
 
+/// First PATH entry named `name` in `dirs`, seen with `symlink_metadata` so a
+/// broken symlink still counts as found — unlike `which`, which silently
+/// skips it and reports the tool as simply absent.
+fn first_path_entry_in(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
+    dirs.iter()
+        .map(|dir| dir.join(name))
+        .find(|candidate| candidate.symlink_metadata().is_ok())
+}
+
+/// Why a PATH entry cannot be executed, if it cannot: a symlink chain whose
+/// final target is gone, a target that is not a file, or (Unix) a target
+/// without any executable bit. `None` means the entry resolves to an
+/// executable file.
+fn path_entry_problem(candidate: &Path) -> Option<String> {
+    let real = match std::fs::canonicalize(candidate) {
+        Ok(real) => real,
+        Err(e) => {
+            return Some(format!("{} does not resolve: {e}", candidate.display()));
+        }
+    };
+    let metadata = std::fs::metadata(&real).ok()?;
+    if !metadata.is_file() {
+        return Some(format!(
+            "{} resolves to {}, which is not a file",
+            candidate.display(),
+            real.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o111 == 0 {
+            return Some(format!(
+                "{} resolves to {} but it is not executable",
+                candidate.display(),
+                real.display()
+            ));
+        }
+    }
+    None
+}
+
+/// Diagnose the PATH entries of CogniCode's own binaries. A shim installation
+/// is a chain of symlinks (`~/.local/bin/cognicode` -> shim -> release
+/// binary); when the final target disappears the chain breaks and every
+/// launch fails with a bare "No such file or directory" that never names the
+/// link. `which` cannot see it — the entry is still listed as present — so
+/// the core section reports a broken entry as a warning instead of letting
+/// the user rediscover it by failure.
+fn check_path_links_section_entry(section: &mut DoctorSection) {
+    let dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    for name in ["cognicode", "cognicode-mcp"] {
+        let Some(entry) = first_path_entry_in(&dirs, name) else {
+            continue;
+        };
+        if let Some(problem) = path_entry_problem(&entry) {
+            section.add_check(DoctorCheck::warn(
+                &format!("{name} PATH entry"),
+                &problem,
+                "repair or reinstall the PATH symlink so it points to an existing executable",
+            ));
+        }
+    }
+}
+
 /// Check the core runtime section
 fn check_core_section() -> DoctorSection {
     let mut section = DoctorSection::new("Core Runtime");
@@ -255,6 +322,8 @@ fn check_core_section() -> DoctorSection {
             "cargo install cognicode",
         ));
     }
+
+    check_path_links_section_entry(&mut section);
 
     // Check OTLP telemetry (optional)
     let otlp_endpoint = std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT").ok();
@@ -747,6 +816,104 @@ mod tests {
         assert_ne!(
             schema_version, runtime_version,
             "schema_version and version must be independent (got both = {runtime_version:?})"
+        );
+    }
+
+    /// Unique scratch directory for the PATH-entry tests; removed on drop.
+    struct LinkDir(PathBuf);
+    impl LinkDir {
+        fn new(tag: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "cognicode-doctor-links-{}-{tag}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("scratch dir");
+            Self(dir)
+        }
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+    impl Drop for LinkDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn write_file(path: &Path, mode: u32) {
+        std::fs::write(path, b"#!/bin/sh\n").expect("fixture file");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+                .expect("fixture mode");
+        }
+        #[cfg(not(unix))]
+        let _ = mode;
+    }
+
+    /// A shim chain whose final target is gone is still FOUND by the PATH
+    /// scan (so the user sees the broken link named) and diagnosed as not
+    /// resolving. CGH-260.08 AC3.
+    #[cfg(unix)]
+    #[test]
+    fn a_broken_symlink_chain_is_found_and_diagnosed() {
+        use std::os::unix::fs::symlink;
+        let base = LinkDir::new("broken");
+        let missing_target = base.path().join("gone").join("cognicode-mcp");
+        let shim = base.path().join("shim");
+        symlink(&missing_target, &shim).expect("shim link");
+        let entry = base.path().join("cognicode-mcp");
+        symlink(&shim, &entry).expect("path link");
+
+        let found = first_path_entry_in(&[base.path().to_path_buf()], "cognicode-mcp");
+        assert_eq!(found.as_deref(), Some(entry.as_path()));
+
+        let problem = path_entry_problem(&entry).expect("broken chain must be diagnosed");
+        assert!(
+            problem.contains("does not resolve"),
+            "the warning must name the resolution failure: {problem}"
+        );
+    }
+
+    /// A healthy entry (real executable, and a symlink to one) produces no
+    /// problem: the check stays silent on a working installation.
+    #[cfg(unix)]
+    #[test]
+    fn a_resolving_executable_entry_has_no_problem() {
+        use std::os::unix::fs::symlink;
+        let base = LinkDir::new("healthy");
+        let binary = base.path().join("real-cognicode");
+        write_file(&binary, 0o755);
+        let entry = base.path().join("cognicode");
+        symlink(&binary, &entry).expect("path link");
+
+        assert_eq!(path_entry_problem(&entry), None);
+        assert_eq!(path_entry_problem(&binary), None);
+    }
+
+    /// A target that resolves but carries no executable bit is diagnosed
+    /// instead of passing silently.
+    #[cfg(unix)]
+    #[test]
+    fn a_non_executable_target_is_diagnosed() {
+        let base = LinkDir::new("nonexec");
+        let entry = base.path().join("cognicode-mcp");
+        write_file(&entry, 0o644);
+
+        let problem = path_entry_problem(&entry).expect("non-executable must be diagnosed");
+        assert!(problem.contains("not executable"), "{problem}");
+    }
+
+    /// No entry at all in the scanned dirs: the scan reports absence (the
+    /// existing missing-binary check owns that case), not a broken link.
+    #[test]
+    fn an_absent_entry_is_not_a_broken_link() {
+        let base = LinkDir::new("absent");
+        assert_eq!(
+            first_path_entry_in(&[base.path().to_path_buf()], "cognicode-absent"),
+            None
         );
     }
 }
