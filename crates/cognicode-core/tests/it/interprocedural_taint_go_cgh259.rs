@@ -135,19 +135,32 @@ fn assign_obs(line: u32, def: &str, uses: &[&str]) -> Observation {
 
 fn observed(
     id: &str,
-    params: &[&str],
-    returns: &[&str],
+    params: Vec<String>,
+    returns: Vec<String>,
     observations: Vec<Observation>,
 ) -> ObservedFunction {
     ObservedFunction {
         id: id.to_string(),
         path: "fixtures/go_oracle_cgh259/fixture.go".to_string(),
         language: SourceLanguage::Go,
-        params: params.iter().map(|s| s.to_string()).collect(),
-        returns: returns.iter().map(|s| s.to_string()).collect(),
+        params,
+        returns,
         observations,
         jvm: None,
     }
+}
+
+/// Signature consumed from the oracle: parameter names verbatim, and one
+/// result variable per declared result. The oracle reports only the
+/// result *count*; the result variable name is the producer convention
+/// `ret` (declared as a model limit in `dataflow_input.rs` and in the
+/// backend diagnostics), never a name read from the oracle.
+fn oracle_returns(resolved: &Resolved) -> Vec<String> {
+    (0..resolved.results).map(|_| "ret".to_string()).collect()
+}
+
+fn strs(values: &[&str]) -> Vec<String> {
+    values.iter().map(|s| s.to_string()).collect()
 }
 
 /// The five fixture functions, with callee ids taken from the oracle.
@@ -162,8 +175,8 @@ fn fixture_functions(res: &BTreeMap<u64, Resolved>) -> Vec<ObservedFunction> {
     vec![
         observed(
             "example.com/app.HandlerA",
-            &["r", "a"],
-            &[],
+            strs(&["r", "a"]),
+            strs(&[]),
             vec![
                 call_obs(
                     29,
@@ -177,8 +190,8 @@ fn fixture_functions(res: &BTreeMap<u64, Resolved>) -> Vec<ObservedFunction> {
         ),
         observed(
             "example.com/app.HandlerB",
-            &["r", "b"],
-            &[],
+            strs(&["r", "b"]),
+            strs(&[]),
             vec![
                 call_obs(
                     35,
@@ -192,14 +205,14 @@ fn fixture_functions(res: &BTreeMap<u64, Resolved>) -> Vec<ObservedFunction> {
         ),
         observed(
             &add_prefix.id,
-            &["s"],
-            &["ret"],
+            add_prefix.params.clone(),
+            oracle_returns(add_prefix),
             vec![assign_obs(27, "ret", &["s"])],
         ),
         observed(
             &a_run.id,
-            &["q"],
-            &[],
+            a_run.params.clone(),
+            oracle_returns(a_run),
             vec![call_obs(
                 20,
                 "database/sql.DB.Query",
@@ -209,8 +222,8 @@ fn fixture_functions(res: &BTreeMap<u64, Resolved>) -> Vec<ObservedFunction> {
         ),
         observed(
             &b_run.id,
-            &["q"],
-            &["ret"],
+            b_run.params.clone(),
+            oracle_returns(b_run),
             vec![assign_obs(24, "ret", &["q"])],
         ),
     ]

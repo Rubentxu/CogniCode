@@ -143,8 +143,13 @@ impl<R: TaintFlowRunner> M5DataflowBackend<R> {
         }
 
         let mut by_id: BTreeMap<&str, &DataflowFunction> = BTreeMap::new();
+        let mut duplicate_function_ids: usize = 0;
         for f in &dataflow.functions {
-            by_id.entry(f.id.as_str()).or_insert(f);
+            if by_id.contains_key(f.id.as_str()) {
+                duplicate_function_ids += 1;
+            } else {
+                by_id.insert(f.id.as_str(), f);
+            }
         }
         let mut builder = MergeBuilder {
             by_id,
@@ -156,6 +161,7 @@ impl<R: TaintFlowRunner> M5DataflowBackend<R> {
             groundings: BTreeMap::new(),
             node_cap: self.limits.max_visited_nodes.unwrap_or(u64::MAX),
             unresolved_calls: 0,
+            arity_mismatches: 0,
             overflow: false,
         };
         let mut stack: Vec<String> = Vec::new();
@@ -187,11 +193,39 @@ impl<R: TaintFlowRunner> M5DataflowBackend<R> {
         outcome.diagnostics.push(DetectorDiagnostic {
             code: "interprocedural_model_limits".to_string(),
             message: "flows follow resolved contextual calls present in the \
-                          input; unresolved or recursive calls remain \
-                          statement-level; absence of a path is not proof of \
+                          input with positional binding (args[i] -> \
+                          params[i], returns[i] -> i-th call def); \
+                          unresolved or recursive calls remain \
+                          statement-level; callee_id carries no parameter \
+                          signature (sufficient for Go, which has no \
+                          overloading; overloaded callees are not \
+                          distinguished); result variables are \
+                          producer-declared names (the Go fixture convention \
+                          is `ret`); absence of a path is not proof of \
                           absence"
                 .into(),
         });
+        if builder.arity_mismatches > 0 {
+            outcome.diagnostics.push(DetectorDiagnostic {
+                code: "call_arity_mismatch".to_string(),
+                message: format!(
+                    "{} call(s) have mismatched arg/param or return/def \
+                     counts; only zipped positions bind and extra \
+                     positions do not flow",
+                    builder.arity_mismatches
+                ),
+            });
+        }
+        if duplicate_function_ids > 0 {
+            outcome.diagnostics.push(DetectorDiagnostic {
+                code: "duplicate_function_id".to_string(),
+                message: format!(
+                    "{} duplicate function id(s) in the input; the first \
+                     declaration wins for callee lookup",
+                    duplicate_function_ids
+                ),
+            });
+        }
         if builder.unresolved_calls > 0 {
             outcome.diagnostics.push(DetectorDiagnostic {
                 code: "unresolved_calls".to_string(),
@@ -363,6 +397,7 @@ struct MergeBuilder<'a> {
     groundings: BTreeMap<usize, Option<GroundingRef>>,
     node_cap: u64,
     unresolved_calls: usize,
+    arity_mismatches: usize,
     overflow: bool,
 }
 
@@ -452,32 +487,46 @@ impl<'a> MergeBuilder<'a> {
                 break;
             }
             let callee_ctx = format!("{ctx}>{} @{}", callee.id, stmt.id);
-            let mut bind_uses: Vec<String> =
-                call.args.iter().flat_map(|a| prefixed(a, ctx)).collect();
-            bind_uses.sort();
-            bind_uses.dedup();
-            self.emit(
-                "call-bind",
-                prefixed(&callee.params, &callee_ctx),
-                bind_uses,
-                format!(
-                    "call {} @ {}:{} -> params of {}",
-                    call.callee_id, stmt.location.path, stmt.location.line, callee.id
-                ),
-                stmt.grounding,
-            );
-            self.expand(callee, &callee_ctx, stack, flow_source, flow_sink, excludes);
-            if !callee.returns.is_empty() && !stmt.defs.is_empty() {
+            // Positional binding (CGH-259 r2): one bind per zipped
+            // position, never an all-args to all-params union.
+            if call.args.len() != callee.params.len() {
+                self.arity_mismatches += 1;
+            }
+            for (i, (arg, param)) in call.args.iter().zip(callee.params.iter()).enumerate() {
                 self.emit(
-                    "call-return",
-                    prefixed(&stmt.defs, ctx),
-                    prefixed(&callee.returns, &callee_ctx),
+                    "call-bind",
+                    prefixed(std::slice::from_ref(param), &callee_ctx),
+                    prefixed(arg, ctx),
                     format!(
-                        "return from {} -> {} @ {}:{}",
-                        callee.id, call.callee_id, stmt.location.path, stmt.location.line
+                        "call {} @ {}:{} -> param {} ({}) of {}",
+                        call.callee_id, stmt.location.path, stmt.location.line, i, param, callee.id
                     ),
                     stmt.grounding,
                 );
+                if self.overflow {
+                    break;
+                }
+            }
+            self.expand(callee, &callee_ctx, stack, flow_source, flow_sink, excludes);
+            if !callee.returns.is_empty() && !stmt.defs.is_empty() {
+                if callee.returns.len() != stmt.defs.len() {
+                    self.arity_mismatches += 1;
+                }
+                for (ret, def) in callee.returns.iter().zip(stmt.defs.iter()) {
+                    self.emit(
+                        "call-return",
+                        prefixed(std::slice::from_ref(def), ctx),
+                        prefixed(std::slice::from_ref(ret), &callee_ctx),
+                        format!(
+                            "return from {} -> {} @ {}:{}",
+                            callee.id, call.callee_id, stmt.location.path, stmt.location.line
+                        ),
+                        stmt.grounding,
+                    );
+                    if self.overflow {
+                        break;
+                    }
+                }
             }
         }
         stack.pop();
@@ -1126,6 +1175,180 @@ mod tests {
             outcome.matches[0].message.contains("example.com/app.Run"),
             "{}",
             outcome.matches[0].message
+        );
+    }
+
+    /// Positional semantics (CGH-259 r2): `args[i]` binds only to
+    /// `params[i]`, and `returns[i]` binds only to the i-th call-site def.
+    /// A taint on arg2 / returns[1] must never reach the sink reading
+    /// param1 / the first def.
+    fn positional_input(args: Vec<Vec<String>>) -> AnalysisInput {
+        use crate::domain::findings::DataflowCall;
+        AnalysisInput {
+            scope: None,
+            ast: None,
+            graph: None,
+            dataflow: Some(DataflowInput {
+                functions: vec![
+                    DataflowFunction {
+                        id: "example.com/app.Handler".to_string(),
+                        params: vec![],
+                        returns: vec![],
+                        calls: vec![DataflowCall {
+                            statement_id: 2,
+                            callee_id: "example.com/app.Run".to_string(),
+                            args,
+                        }],
+                        statements: vec![
+                            stmt(1, &["security.user_input"], 10, &["tainted"], &[]),
+                            stmt(2, &[], 11, &[], &["tainted", "clean"]),
+                        ],
+                    },
+                    DataflowFunction {
+                        id: "example.com/app.Run".to_string(),
+                        params: vec!["p1".to_string(), "p2".to_string()],
+                        returns: vec![],
+                        calls: vec![],
+                        statements: vec![stmt(1, &["security.sql_execution"], 20, &[], &["p1"])],
+                    },
+                ],
+            }),
+        }
+    }
+
+    #[test]
+    fn positional_arg2_taint_does_not_reach_param1_sink() {
+        let backend = M5DataflowBackend::new(ProgramAnalysisService::new());
+        let input = positional_input(vec![vec!["clean".to_string()], vec!["tainted".to_string()]]);
+        let outcome = backend.run(permit().admitted(), &input).unwrap();
+        assert_eq!(
+            outcome.matches.len(),
+            0,
+            "arg2 taint must not bind to param1: {outcome:?}"
+        );
+    }
+
+    #[test]
+    fn positional_arg1_taint_reaches_param1_sink() {
+        let backend = M5DataflowBackend::new(ProgramAnalysisService::new());
+        let input = positional_input(vec![vec!["tainted".to_string()], vec!["clean".to_string()]]);
+        let outcome = backend.run(permit().admitted(), &input).unwrap();
+        assert_eq!(outcome.matches.len(), 1, "{outcome:?}");
+    }
+
+    fn return_positional_input(sink_var: &str) -> AnalysisInput {
+        use crate::domain::findings::DataflowCall;
+        AnalysisInput {
+            scope: None,
+            ast: None,
+            graph: None,
+            dataflow: Some(DataflowInput {
+                functions: vec![
+                    DataflowFunction {
+                        id: "example.com/app.Handler".to_string(),
+                        params: vec![],
+                        returns: vec![],
+                        calls: vec![
+                            DataflowCall {
+                                statement_id: 2,
+                                callee_id: "example.com/app.Run".to_string(),
+                                args: vec![vec!["a".to_string()]],
+                            },
+                            DataflowCall {
+                                statement_id: 3,
+                                callee_id: "example.com/app.SinkFn".to_string(),
+                                args: vec![vec![sink_var.to_string()]],
+                            },
+                        ],
+                        statements: vec![
+                            stmt(1, &["security.user_input"], 10, &["a"], &[]),
+                            stmt(2, &[], 11, &["x", "y"], &["a"]),
+                            stmt(3, &[], 12, &[], &[sink_var]),
+                        ],
+                    },
+                    DataflowFunction {
+                        id: "example.com/app.Run".to_string(),
+                        params: vec!["p".to_string()],
+                        returns: vec!["r0".to_string(), "r1".to_string()],
+                        calls: vec![],
+                        statements: vec![
+                            stmt(1, &[], 20, &["r0"], &[]),
+                            stmt(2, &[], 21, &["r1"], &["p"]),
+                        ],
+                    },
+                    DataflowFunction {
+                        id: "example.com/app.SinkFn".to_string(),
+                        params: vec!["s".to_string()],
+                        returns: vec![],
+                        calls: vec![],
+                        statements: vec![stmt(1, &["security.sql_execution"], 30, &[], &["s"])],
+                    },
+                ],
+            }),
+        }
+    }
+
+    #[test]
+    fn positional_second_return_does_not_reach_first_def_sink() {
+        let backend = M5DataflowBackend::new(ProgramAnalysisService::new());
+        let outcome = backend
+            .run(permit().admitted(), &return_positional_input("x"))
+            .unwrap();
+        assert_eq!(
+            outcome.matches.len(),
+            0,
+            "returns[1] taint must not bind to first def x: {outcome:?}"
+        );
+    }
+
+    #[test]
+    fn positional_second_return_reaches_second_def_sink() {
+        let backend = M5DataflowBackend::new(ProgramAnalysisService::new());
+        let outcome = backend
+            .run(permit().admitted(), &return_positional_input("y"))
+            .unwrap();
+        assert_eq!(outcome.matches.len(), 1, "{outcome:?}");
+    }
+
+    #[test]
+    fn arity_mismatch_is_declared_in_diagnostics() {
+        let backend = M5DataflowBackend::new(ProgramAnalysisService::new());
+        let mut input =
+            positional_input(vec![vec!["tainted".to_string()], vec!["clean".to_string()]]);
+        // Drop param2 from the callee: 2 args vs 1 param.
+        if let Some(dataflow) = &mut input.dataflow
+            && let Some(run) = dataflow.functions.iter_mut().find(|f| f.id.contains("Run"))
+        {
+            run.params.truncate(1);
+        }
+        let outcome = backend.run(permit().admitted(), &input).unwrap();
+        assert_eq!(outcome.matches.len(), 1, "{outcome:?}");
+        assert!(
+            outcome
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "call_arity_mismatch"),
+            "arity mismatch must be declared, got {:?}",
+            outcome.diagnostics
+        );
+    }
+
+    #[test]
+    fn duplicate_function_id_is_declared_in_diagnostics() {
+        let backend = M5DataflowBackend::new(ProgramAnalysisService::new());
+        let mut input = interprocedural_input();
+        if let Some(dataflow) = &mut input.dataflow {
+            let dup = dataflow.functions[1].clone();
+            dataflow.functions.push(dup);
+        }
+        let outcome = backend.run(permit().admitted(), &input).unwrap();
+        assert!(
+            outcome
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "duplicate_function_id"),
+            "duplicate id must be declared, got {:?}",
+            outcome.diagnostics
         );
     }
 
