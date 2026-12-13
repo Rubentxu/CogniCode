@@ -128,9 +128,16 @@ impl Workspace {
             .build();
         let rt = runtime();
         rt.block_on(async {
-            let build = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-                .await
-                .expect("build_graph responde");
+            let build = handle_build_graph(
+                &ctx,
+                BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                },
+            )
+            .await
+            .expect("build_graph responde");
             assert_eq!(
                 build.status, "complete",
                 "el grafo tiene que estar completo: si no, el manifiesto no se guarda y \

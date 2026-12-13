@@ -2378,7 +2378,11 @@ mod aix_tests {
             .build();
 
         // Build graph first
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let input = RankedSymbolsInput {
@@ -2435,7 +2439,11 @@ mod aix_tests {
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Test all goal variants
@@ -2470,7 +2478,11 @@ mod aix_tests {
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let input = AutoDiagnoseInput {
@@ -2509,7 +2521,11 @@ mod aix_tests {
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let input = NlToSymbolInput {
@@ -2581,7 +2597,11 @@ fn main() { f15(); }
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Use low thresholds that will catch f15 (calls 15 functions = complexity 16)
@@ -2611,7 +2631,15 @@ fn main() { f15(); }
         let ctx = HandlerContext::builder()
             .with_working_dir(temp.path().to_path_buf())
             .build();
-        let _ = handle_build_graph(&ctx, BuildGraphInput { directory: None }).await;
+        let _ = handle_build_graph(
+            &ctx,
+            BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            },
+        )
+        .await;
 
         let out = handle_detect_god_functions(
             &ctx,
@@ -2658,7 +2686,11 @@ fn main() { f15(); }
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let input = DetectLongParamsInput { max_params: 5 };
@@ -2682,7 +2714,11 @@ fn main() { f15(); }
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let input = SmartOverviewInput {
@@ -2732,7 +2768,11 @@ fn main() { f15(); }
         let ctx = HandlerContext::builder()
             .with_working_dir(temp.path().to_path_buf())
             .build();
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let quick = handle_smart_overview(
@@ -2786,7 +2826,11 @@ fn main() { f15(); }
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let input = CompareCallGraphsInput { baseline_dir: None };
@@ -2831,7 +2875,11 @@ fn main() { f15(); }
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Test XML format
@@ -2950,7 +2998,11 @@ fn main() { f15(); }
             .build();
 
         // Build graph first
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Pre-record a symbol as hot
@@ -3000,7 +3052,11 @@ fn main() {
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Use reasonable thresholds that simple functions won't meet
@@ -3047,7 +3103,11 @@ fn main() { f5(); }
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Very low thresholds - should find many god functions
@@ -3103,7 +3163,11 @@ fn main() {
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Strict threshold - no function has more than 2 params
@@ -3142,7 +3206,11 @@ fn main() {}
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Threshold of 3 - should catch many_params (6 params)
@@ -3175,7 +3243,11 @@ fn main() {}
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Compare with no baseline - shows current state
@@ -3211,7 +3283,11 @@ fn main() {}
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Test with no options
@@ -3251,7 +3327,11 @@ fn helper2() {}
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Test with hot paths enabled
@@ -3282,7 +3362,11 @@ fn helper2() {}
             .build();
 
         // Build graph but don't save baseline separately
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Evaluate with no saved baseline
@@ -3327,7 +3411,11 @@ fn y() {}
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let input = EvaluateRefactorQualityInput {};
@@ -3398,7 +3486,11 @@ fn another() {}
             .build();
 
         // Build graph first
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let input = SuggestContextInput {
@@ -3450,7 +3542,15 @@ fn another() {}
         let ctx = HandlerContext::builder()
             .with_working_dir(temp.path().to_path_buf())
             .build();
-        let _ = handle_build_graph(&ctx, BuildGraphInput { directory: None }).await;
+        let _ = handle_build_graph(
+            &ctx,
+            BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            },
+        )
+        .await;
 
         let output = handle_suggest_context(
             &ctx,
@@ -3484,7 +3584,15 @@ fn another() {}
         let ctx = HandlerContext::builder()
             .with_working_dir(temp.path().to_path_buf())
             .build();
-        let _ = handle_build_graph(&ctx, BuildGraphInput { directory: None }).await;
+        let _ = handle_build_graph(
+            &ctx,
+            BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            },
+        )
+        .await;
 
         let output = handle_suggest_context(
             &ctx,
@@ -3520,7 +3628,11 @@ fn helper() {}
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Request limit of 100 (should be capped to 50)
@@ -3605,7 +3717,11 @@ fn uncalled_func() {}
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let input = SuggestContextInput {
@@ -3647,7 +3763,11 @@ fn main() {}
             .build();
 
         // Build graph first
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         let input = ReparseOnEditInput {
@@ -3699,7 +3819,11 @@ fn main() {}
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Modify the file to trigger a change
@@ -3750,7 +3874,11 @@ fn main() {}
             .build();
 
         // Build graph
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Call reparse immediately without changing the file
@@ -3798,7 +3926,11 @@ fn main() {}
             .build();
 
         // Build graph first to establish baseline
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Modify the file
@@ -3863,7 +3995,11 @@ fn main() {}
             .with_working_dir(temp.path().to_path_buf())
             .build();
 
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Now add a new file
@@ -3919,7 +4055,11 @@ fn main() {}
             .with_working_dir(temp.path().to_path_buf())
             .build();
 
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Create an invalid/unparseable file

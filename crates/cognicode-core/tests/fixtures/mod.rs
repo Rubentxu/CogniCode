@@ -67,9 +67,16 @@ pub async fn graph_of(dir: &Path, fixture: &str) -> HandlerContext {
 /// The graph of a scratch directory whose files are already in it.
 pub async fn graph_of_dir(dir: &Path) -> HandlerContext {
     let ctx = HandlerContext::builder().with_working_dir(dir).build();
-    handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
     ctx
 }
 

@@ -51,9 +51,16 @@ async fn a_reference_to_a_declaration_that_does_not_exist_is_declared_pending() 
         .with_working_dir(dir.path())
         .build();
 
-    let answer = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    let answer = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 
     assert_ne!(
         answer.status, "complete",
@@ -96,9 +103,16 @@ async fn a_reference_that_another_file_declares_is_a_relation_and_not_a_gap() {
         .with_working_dir(dir.path())
         .build();
 
-    let answer = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    let answer = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 
     let pending = answer
         .pending_references
@@ -134,9 +148,16 @@ async fn a_project_without_dangling_references_says_it_knows_everything() {
         .with_working_dir(dir.path())
         .build();
 
-    let answer = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    let answer = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 
     // The fixture declares everything it mentions, so the graph has nothing
     // to report as missing. A name the language binds itself — the index of
@@ -165,9 +186,16 @@ async fn a_module_of_the_language_is_not_a_gap() {
         .with_working_dir(dir.path())
         .build();
 
-    let answer = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    let answer = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 
     let pending = answer
         .pending_references
@@ -282,9 +310,16 @@ async fn a_declaration_of_another_module_does_not_satisfy_a_reference() {
         .with_working_dir(dir.path())
         .build();
 
-    let answer = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    let answer = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 
     let pending = answer
         .pending_references
@@ -341,9 +376,16 @@ async fn a_name_that_two_declarations_carry_is_ambiguous() {
         .with_working_dir(dir.path())
         .build();
 
-    let answer = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    let answer = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 
     let pending = answer
         .pending_references
@@ -402,9 +444,16 @@ async fn a_name_that_a_for_expression_binds_is_not_a_gap() {
         .with_working_dir(dir.path())
         .build();
 
-    let answer = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    let answer = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 
     let pending = answer
         .pending_references
@@ -447,9 +496,16 @@ async fn a_declaration_of_the_parent_module_does_not_satisfy_a_reference() {
         .with_working_dir(dir.path())
         .build();
 
-    let answer = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    let answer = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 
     let pending = answer
         .pending_references

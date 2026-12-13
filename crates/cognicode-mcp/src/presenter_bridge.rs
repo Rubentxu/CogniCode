@@ -89,5 +89,7 @@ pub fn present_build_graph(outcome: &AnalysisOutcome<AnalysisValue>) -> BuildGra
         pending_references: Some(pending),
         rejected_relationships: Some(rejected),
         basis: None,
+        budget: Default::default(),
+        next_continuation_token: None,
     }
 }

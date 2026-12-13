@@ -411,7 +411,11 @@ async fn main() -> anyhow::Result<()> {
     // client finds a warm index and not a cold one. A daemon with no
     // index says nothing is fresh, and the client goes on without it.
     {
-        let input = cognicode_core::interface::mcp::handlers::BuildGraphInput { directory: None };
+        let input = cognicode_core::interface::mcp::handlers::BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         match cognicode_core::interface::mcp::handlers::handle_build_graph(&shared_ctx, input).await
         {
             Ok(output) => {
@@ -452,8 +456,11 @@ async fn main() -> anyhow::Result<()> {
                     "file watcher: {} files changed, rebuilding graph",
                     changed_files.len()
                 );
-                let input =
-                    cognicode_core::interface::mcp::handlers::BuildGraphInput { directory: None };
+                let input = cognicode_core::interface::mcp::handlers::BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                };
                 match cognicode_core::interface::mcp::handlers::handle_build_graph(
                     &ctx_for_watcher,
                     input,

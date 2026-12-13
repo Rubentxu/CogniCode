@@ -57,9 +57,16 @@ async fn workspace_with_two_homonyms() -> (tempfile::TempDir, HandlerContext) {
     std::fs::write(src.join("b.rs"), source_with_homonym("compute_b")).expect("se escribe b.rs");
 
     let ctx = ctx_for(workspace.path());
-    let build = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("build_graph responde");
+    let build = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("build_graph responde");
     assert_eq!(
         build.status, "complete",
         "el grafo tiene que estar completo: si no, la lectura de los ficheros \

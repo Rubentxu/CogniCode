@@ -258,6 +258,20 @@
               "string",
               "null"
             ]
+          },
+          "limit": {
+            "description": "Page size for this answer (default: 200, maximum: 1000). The counts always describe the whole result; only the list is paged.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "continuation_token": {
+            "description": "Signed cursor from a previous page's `budget.page`.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -717,6 +731,15 @@
                 "format": "uint",
                 "minimum": 0,
                 "type": "integer"
+              },
+              "budget": {
+                "$ref": "#/$defs/Budget"
+              },
+              "next_continuation_token": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
@@ -725,7 +748,8 @@
               "symbols_found",
               "relationships_found",
               "edges",
-              "message"
+              "message",
+              "budget"
             ],
             "title": "BuildGraphOutput",
             "type": "object"
@@ -3959,6 +3983,20 @@
           "symbol_name": {
             "description": "Fully qualified name (e.g., 'module::function' or 'Class.method')",
             "type": "string"
+          },
+          "limit": {
+            "description": "Page size for this answer (default: 200, maximum: 1000). The counts always describe the whole result; only the list is paged.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "continuation_token": {
+            "description": "Signed cursor from a previous page's `budget.page`.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4082,6 +4120,20 @@
             "default": false,
             "description": "Return compressed natural language summary instead of JSON (default: false)",
             "type": "boolean"
+          },
+          "limit": {
+            "description": "Page size for this answer (default: 200, maximum: 1000). The counts always describe the whole result; only the list is paged.",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "continuation_token": {
+            "description": "Signed cursor from a previous page's `budget.page`.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"

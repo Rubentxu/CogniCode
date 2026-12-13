@@ -41,9 +41,16 @@ use serde_json::Value;
 async fn graph_of(dir: &std::path::Path, fixture: &str) -> HandlerContext {
     fixtures::copy_fixture(dir, fixture);
     let ctx = HandlerContext::builder().with_working_dir(dir).build();
-    handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
     ctx
 }
 

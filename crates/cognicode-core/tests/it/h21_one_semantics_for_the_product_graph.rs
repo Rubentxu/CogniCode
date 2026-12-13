@@ -58,9 +58,16 @@ async fn the_consumer_finds_a_terraform_resource_the_way_it_is_named() {
         .with_working_dir(dir.path())
         .build();
 
-    handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 
     let answer = handle_iac_query(
         &ctx,
@@ -89,9 +96,16 @@ async fn the_consumer_finds_an_ansible_play_the_way_it_is_named() {
         .with_working_dir(dir.path())
         .build();
 
-    handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 
     let answer = handle_iac_query(
         &ctx,

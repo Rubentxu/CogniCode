@@ -1018,6 +1018,91 @@ fn skipped_file_dto(
     }
 }
 
+use crate::interface::cursor::{self, CursorContext};
+
+/// The agreed page size for exploration answers (CGH-260.01): `build_graph`,
+/// `get_entry_points` and `get_call_hierarchy` publish at most this many
+/// items by default, and at most `MAX_PAGE_SIZE` when the caller names one.
+/// The full counts always travel with the answer, so a page is a window
+/// over a known total, never a silent truncation.
+pub(crate) const DEFAULT_PAGE_SIZE: usize = 200;
+pub(crate) const MAX_PAGE_SIZE: usize = 1000;
+
+fn effective_page_limit(limit: Option<usize>) -> usize {
+    limit
+        .filter(|n| *n > 0)
+        .unwrap_or(DEFAULT_PAGE_SIZE)
+        .min(MAX_PAGE_SIZE)
+}
+
+fn page_cursor_context(
+    ctx: &HandlerContext,
+    graph: &crate::domain::aggregates::CallGraph,
+) -> CursorContext {
+    CursorContext {
+        workspace: ctx.working_dir().to_string_lossy().to_string(),
+        snapshot: crate::interface::mcp::handlers::graph_query_handlers::graph_revision(graph),
+    }
+}
+
+fn page_offset(
+    ctx: &HandlerContext,
+    graph: &crate::domain::aggregates::CallGraph,
+    token: Option<&str>,
+    tag: &str,
+) -> Result<usize, HandlerError> {
+    let Some(token) = token else {
+        return Ok(0);
+    };
+    let verified = cursor::verify_signed(token, &page_cursor_context(ctx, graph))
+        .map_err(|e| HandlerError::InvalidInput(format!("{tag} continuation refused: {e}")))?;
+    if verified.tag != tag {
+        return Err(HandlerError::InvalidInput(format!(
+            "{tag} continuation refused: token was minted for another answer"
+        )));
+    }
+    verified
+        .payload
+        .get("o")
+        .and_then(serde_json::Value::as_u64)
+        .map(|o| o as usize)
+        .ok_or_else(|| {
+            HandlerError::InvalidInput(format!(
+                "{tag} continuation refused: token carries no offset"
+            ))
+        })
+}
+
+/// One bounded page over a canonically ordered list, with its real budget:
+/// how many items were left out, and the signed cursor that resumes here.
+fn paginate<T>(
+    ctx: &HandlerContext,
+    graph: &crate::domain::aggregates::CallGraph,
+    tag: &str,
+    items: Vec<T>,
+    limit: Option<usize>,
+    token: Option<&str>,
+) -> Result<(Vec<T>, crate::interface::hateoas::Budget, Option<String>), HandlerError> {
+    let total = items.len();
+    let offset = page_offset(ctx, graph, token, tag)?;
+    let limit = effective_page_limit(limit);
+    let page: Vec<T> = items.into_iter().skip(offset).take(limit).collect();
+    let next_offset = offset + page.len();
+    let next = (next_offset < total).then(|| {
+        cursor::encode_signed(
+            &page_cursor_context(ctx, graph),
+            tag,
+            &serde_json::json!({"v": 1, "o": next_offset}),
+        )
+    });
+    let budget = crate::interface::hateoas::Budget {
+        omitted: Some(total - next_offset),
+        page: next.clone(),
+        reason: next.as_ref().map(|_| "page_limit".to_string()),
+    };
+    Ok((page, budget, next))
+}
+
 /// Input for build_graph
 ///
 /// Unknown arguments are a typed error, never silently ignored (a misspelled
@@ -1027,6 +1112,14 @@ fn skipped_file_dto(
 pub struct BuildGraphInput {
     /// Path to project directory to analyze (default: current working directory)
     pub directory: Option<String>,
+    /// Page size for the published edges (default: `DEFAULT_PAGE_SIZE`,
+    /// maximum: `MAX_PAGE_SIZE`). The counts always describe the whole
+    /// graph; only the edge list is paged.
+    #[serde(default)]
+    pub limit: Option<usize>,
+    /// Signed cursor from a previous page's `budget.page`.
+    #[serde(default)]
+    pub continuation_token: Option<String>,
 }
 
 /// A single edge in the build_graph response.
@@ -1111,6 +1204,12 @@ pub struct BuildGraphOutput {
     /// when the workspace had nothing to analyze.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub basis: Option<BasisDto>,
+    /// What this page left out and the signed cursor that resumes it.
+    /// `omitted` is the exact count of edges not in this page.
+    pub budget: crate::interface::hateoas::Budget,
+    /// Cursor for the next page of edges, when one exists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_continuation_token: Option<String>,
 }
 
 /// Per-file skipped-file record surfaced through `build_graph`.
@@ -1271,7 +1370,15 @@ pub async fn handle_build_graph(
     // order is not stable across builds, but the published payload must be
     // reproducible run-over-run for identical inputs.
     let mut edges = edges;
-    edges.sort_by(|a, b| (&a.from, &a.to).cmp(&(&b.from, &b.to)));
+    edges.sort_by(|a, b| (&a.from, &a.to, &a.relation_id).cmp(&(&b.from, &b.to, &b.relation_id)));
+    let (edges, budget, next_continuation_token) = paginate(
+        ctx,
+        &graph,
+        "build-graph-page",
+        edges,
+        input.limit,
+        input.continuation_token.as_deref(),
+    )?;
 
     let source = graph_source.published_message();
     // Identity basis for this result. With nothing to analyze, the basis
@@ -1306,6 +1413,8 @@ pub async fn handle_build_graph(
         pending_references: Some(pending_references),
         rejected_relationships: Some(rejected_relationships),
         basis: Some(basis),
+        budget,
+        next_continuation_token,
     })
 }
 
@@ -1369,10 +1478,20 @@ pub async fn handle_get_call_hierarchy(
         .collect();
 
     let total_calls = all_calls.len();
+    let (calls, budget, next_continuation_token) = paginate(
+        ctx,
+        &graph,
+        "call-hierarchy-page",
+        all_calls,
+        input.limit,
+        input.continuation_token.as_deref(),
+    )?;
 
     Ok(GetCallHierarchyOutput {
         symbol: input.symbol_name,
-        calls: all_calls,
+        calls,
+        budget,
+        next_continuation_token,
         metadata: AnalysisMetadata {
             total_calls,
             analysis_time_ms: start.elapsed().as_millis() as u64,
@@ -1947,7 +2066,7 @@ pub async fn handle_get_complexity(
 )]
 pub async fn handle_get_entry_points(
     ctx: &HandlerContext,
-    _input: GetEntryPointsInput,
+    input: GetEntryPointsInput,
 ) -> HandlerResult<GetEntryPointsOutput> {
     let start = Instant::now();
 
@@ -1959,7 +2078,7 @@ pub async fn handle_get_entry_points(
 
     // The question has one owner, and the CLI asks it too: every symbol
     // that starts the graph, and none of them dropped in silence.
-    let entry_points: Vec<SymbolInfo> =
+    let mut entry_points: Vec<SymbolInfo> =
         crate::application::services::analysis_service::AnalysisService::entry_points(&graph)
             .into_iter()
             .map(|symbol| SymbolInfo {
@@ -1981,10 +2100,36 @@ pub async fn handle_get_entry_points(
         ));
     }
 
+    // Canonical order before paging: a page boundary must not depend on
+    // the graph's internal iteration order.
+    entry_points.sort_by(|a, b| {
+        (
+            &a.name,
+            &a.location.file,
+            a.location.line,
+            a.location.column,
+        )
+            .cmp(&(
+                &b.name,
+                &b.location.file,
+                b.location.line,
+                b.location.column,
+            ))
+    });
     let total = entry_points.len();
+    let (entry_points, budget, next_continuation_token) = paginate(
+        ctx,
+        &graph,
+        "entry-points-page",
+        entry_points,
+        input.limit,
+        input.continuation_token.as_deref(),
+    )?;
 
     Ok(GetEntryPointsOutput {
         entry_points,
+        budget,
+        next_continuation_token,
         total,
         metadata: AnalysisMetadata {
             total_calls: total,
@@ -4672,7 +4817,11 @@ mod tests {
         let ctx = HandlerContext::builder()
             .with_working_dir(tempdir_path.to_path_buf())
             .build();
-        let input = BuildGraphInput { directory: None };
+        let input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
 
         let result = handle_build_graph(&ctx, input).await;
         assert!(result.is_ok());
@@ -4695,7 +4844,11 @@ mod tests {
         let ctx = HandlerContext::builder()
             .with_working_dir(tempdir_path.to_path_buf())
             .build();
-        let input = BuildGraphInput { directory: None };
+        let input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
 
         let first = handle_build_graph(&ctx, input.clone()).await.unwrap();
         let second = handle_build_graph(&ctx, input).await.unwrap();
@@ -4726,6 +4879,179 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_handle_build_graph_paginates_edges_with_cursor_and_budget() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let tempdir_path = tempdir.path();
+        std::fs::write(
+            tempdir_path.join("main.rs"),
+            "fn a() {}\nfn b() {}\nfn main() { a(); b(); }\n",
+        )
+        .unwrap();
+
+        let ctx = HandlerContext::builder()
+            .with_working_dir(tempdir_path.to_path_buf())
+            .build();
+        let page1 = handle_build_graph(
+            &ctx,
+            BuildGraphInput {
+                directory: None,
+                limit: Some(1),
+                continuation_token: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(page1.edges.len(), 1, "la primera pagina trae una arista");
+        assert_eq!(page1.relationships_found, 2, "el conteo total no se pagina");
+        assert_eq!(
+            page1.budget.omitted,
+            Some(1),
+            "el budget declara lo omitido"
+        );
+        let token1 = page1
+            .next_continuation_token
+            .clone()
+            .expect("hay una segunda pagina");
+        assert_eq!(page1.budget.page.as_deref(), Some(token1.as_str()));
+
+        let page2 = handle_build_graph(
+            &ctx,
+            BuildGraphInput {
+                directory: None,
+                limit: Some(1),
+                continuation_token: Some(token1),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(page2.edges.len(), 1);
+        assert_ne!(
+            page2.edges[0].relation_id, page1.edges[0].relation_id,
+            "la segunda pagina trae la otra arista"
+        );
+        assert_eq!(page2.budget.omitted, Some(0));
+        assert!(
+            page2.next_continuation_token.is_none(),
+            "no hay tercera pagina"
+        );
+
+        let all = handle_build_graph(
+            &ctx,
+            BuildGraphInput {
+                directory: None,
+                limit: None,
+                continuation_token: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            all.edges.len(),
+            2,
+            "sin limite, el proyecto pequeno cabe entero"
+        );
+    }
+
+    #[tokio::test]
+    #[allow(unused_assignments)]
+    async fn test_handle_get_entry_points_paginates_with_budget() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let tempdir_path = tempdir.path();
+        std::fs::write(
+            tempdir_path.join("lib.rs"),
+            "fn alpha() {}\nfn beta() {}\nfn gamma() {}\n",
+        )
+        .unwrap();
+        let ctx = HandlerContext::builder()
+            .with_working_dir(tempdir_path.to_path_buf())
+            .build();
+
+        let mut seen: Vec<String> = Vec::new();
+        let mut token: Option<String> = None;
+        let mut total = 0;
+        loop {
+            let out = handle_get_entry_points(
+                &ctx,
+                GetEntryPointsInput {
+                    compressed: false,
+                    limit: Some(1),
+                    continuation_token: token.take(),
+                },
+            )
+            .await
+            .unwrap();
+            total = out.total;
+            assert_eq!(
+                out.budget.omitted,
+                Some(total - seen.len() - out.entry_points.len())
+            );
+            seen.extend(out.entry_points.iter().map(|e| e.name.clone()));
+            token = out.next_continuation_token;
+            if token.is_none() {
+                break;
+            }
+        }
+        assert_eq!(total, 3);
+        assert_eq!(
+            seen.len(),
+            3,
+            "las paginas juntas cubren el total sin repetir"
+        );
+        let mut dedup = seen.clone();
+        dedup.sort();
+        dedup.dedup();
+        assert_eq!(dedup.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn test_handle_get_call_hierarchy_paginates_with_budget() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let tempdir_path = tempdir.path();
+        std::fs::write(
+            tempdir_path.join("main.rs"),
+            "fn hello() {}\nfn a() { hello(); }\nfn main() { hello(); }\n",
+        )
+        .unwrap();
+        let ctx = HandlerContext::builder()
+            .with_working_dir(tempdir_path.to_path_buf())
+            .build();
+
+        let mut seen_ids: Vec<String> = Vec::new();
+        let mut token: Option<String> = None;
+        loop {
+            let out = handle_get_call_hierarchy(
+                &ctx,
+                GetCallHierarchyInput {
+                    symbol_name: "hello".to_string(),
+                    depth: 1,
+                    include_external: false,
+                    compressed: false,
+                    direction: crate::interface::mcp::schemas::CallDirection::Incoming,
+                    limit: Some(1),
+                    continuation_token: token.take(),
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(out.metadata.total_calls, 2, "el total no se pagina");
+            assert_eq!(
+                out.budget.omitted.unwrap() + out.calls.len() + seen_ids.len(),
+                2
+            );
+            seen_ids.extend(out.calls.iter().map(|c| c.relation_id.clone()));
+            token = out.next_continuation_token;
+            if token.is_none() {
+                break;
+            }
+        }
+        assert_eq!(seen_ids.len(), 2);
+        let mut dedup = seen_ids.clone();
+        dedup.sort();
+        dedup.dedup();
+        assert_eq!(dedup.len(), 2, "cada pagina trae una arista distinta");
+    }
+
+    #[tokio::test]
     async fn test_handle_build_graph_rebuilds_on_second_call_different_context() {
         let tempdir = tempfile::tempdir().unwrap();
         let tempdir_path = tempdir.path();
@@ -4745,7 +5071,11 @@ mod tests {
             .with_working_dir(tempdir_path.to_path_buf())
             .with_cache_root(cache.path().to_path_buf())
             .build();
-        let input1 = BuildGraphInput { directory: None };
+        let input1 = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let result1 = handle_build_graph(&ctx1, input1).await;
         assert!(result1.is_ok());
         let output1 = result1.unwrap();
@@ -4758,7 +5088,11 @@ mod tests {
             .with_working_dir(tempdir_path.to_path_buf())
             .with_cache_root(cache.path().to_path_buf())
             .build();
-        let input2 = BuildGraphInput { directory: None };
+        let input2 = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let result2 = handle_build_graph(&ctx2, input2).await;
         assert!(result2.is_ok());
         let output2 = result2.unwrap();
@@ -4795,6 +5129,8 @@ mod tests {
 
         // First call with tempdir1
         let input1 = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some(tempdir1_path.to_string_lossy().to_string()),
         };
         let result1 = handle_build_graph(&ctx, input1).await;
@@ -4803,6 +5139,8 @@ mod tests {
 
         // Second call with tempdir2
         let input2 = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some(tempdir2_path.to_string_lossy().to_string()),
         };
         let result2 = handle_build_graph(&ctx, input2).await;
@@ -4824,7 +5162,11 @@ mod tests {
             .build();
 
         // First call - should build
-        let input1 = BuildGraphInput { directory: None };
+        let input1 = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let result1 = handle_build_graph(&ctx, input1).await;
         assert!(result1.is_ok());
         let output1 = result1.unwrap();
@@ -4835,7 +5177,11 @@ mod tests {
         std::fs::write(&rust_file, "fn hello() { let x = 1; }\n").unwrap();
 
         // Second call - should rebuild because file was modified
-        let input2 = BuildGraphInput { directory: None };
+        let input2 = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let result2 = handle_build_graph(&ctx, input2).await;
         assert!(result2.is_ok());
         let output2 = result2.unwrap();
@@ -4875,9 +5221,16 @@ mod tests {
             .build();
 
         // Baseline: directory=None.
-        let baseline = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-            .await
-            .expect("directory=None should succeed");
+        let baseline = handle_build_graph(
+            &ctx,
+            BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            },
+        )
+        .await
+        .expect("directory=None should succeed");
         assert!(baseline.success);
         assert_eq!(baseline.symbols_found, 2);
 
@@ -4885,6 +5238,8 @@ mod tests {
         let with_dot = handle_build_graph(
             &ctx,
             BuildGraphInput {
+                limit: None,
+                continuation_token: None,
                 directory: Some(".".into()),
             },
         )
@@ -4923,6 +5278,8 @@ mod tests {
         let explicit_b = handle_build_graph(
             &ctx,
             BuildGraphInput {
+                limit: None,
+                continuation_token: None,
                 directory: Some(tempdir_b.path().to_string_lossy().into_owned()),
             },
         )
@@ -4938,9 +5295,16 @@ mod tests {
             "Expected at least 1 symbol in B"
         );
 
-        let baseline_a = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-            .await
-            .expect("None should resolve to working_dir");
+        let baseline_a = handle_build_graph(
+            &ctx,
+            BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            },
+        )
+        .await
+        .expect("None should resolve to working_dir");
         // Both run against the same tempdir shape (one file with one fn),
         // so symbol counts must match — proving the absolute branch did
         // not fall back to working_dir.
@@ -4973,7 +5337,11 @@ mod tests {
             .build();
 
         // Build the graph first
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let build_result = handle_build_graph(&ctx, build_input).await;
         assert!(build_result.is_ok());
 
@@ -5021,7 +5389,11 @@ mod tests {
             .build();
 
         // Build the graph first
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Export WITHOUT module_filter (backwards compat - should return all symbols)
@@ -5064,7 +5436,11 @@ mod tests {
             .build();
 
         // Build the graph first
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Export with empty string filter - should behave same as None (no filtering)
@@ -5102,7 +5478,11 @@ mod tests {
             .build();
 
         // Build the graph first
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Export with filter that matches nothing
@@ -5143,7 +5523,11 @@ mod tests {
             .with_working_dir(tempdir_path.to_path_buf())
             .build();
 
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Export with filter + format=svg
@@ -5183,7 +5567,11 @@ mod tests {
             .with_working_dir(tempdir_path.to_path_buf())
             .build();
 
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Export with filter + format=code
@@ -5231,7 +5619,11 @@ mod tests {
             .with_working_dir(tempdir_path.to_path_buf())
             .build();
 
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Export with both root_symbol and module_filter
@@ -5278,7 +5670,11 @@ mod tests {
             .with_working_dir(tempdir_path.to_path_buf())
             .build();
 
-        let build_input = BuildGraphInput { directory: None };
+        let build_input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let _ = handle_build_graph(&ctx, build_input).await;
 
         // Filter by "interface/mcp" should match the nested path
@@ -5389,7 +5785,11 @@ mod tests {
             .build();
 
         // Call get_entry_points WITHOUT calling build_graph first
-        let input = GetEntryPointsInput { compressed: false };
+        let input = GetEntryPointsInput {
+            limit: None,
+            continuation_token: None,
+            compressed: false,
+        };
         let result = handle_get_entry_points(&ctx, input).await.unwrap();
 
         // The point of the test is the auto-build, so it has to observe one.
@@ -5575,6 +5975,8 @@ mod tests {
             .with_working_dir(PathBuf::from("/nonexistent/path"))
             .build();
         let input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some("/nonexistent/path".to_string()),
         };
 
@@ -5601,7 +6003,11 @@ mod tests {
         ctx.cancellation_token
             .store(true, std::sync::atomic::Ordering::SeqCst);
 
-        let input = BuildGraphInput { directory: None };
+        let input = BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        };
         let result = handle_build_graph(&ctx, input).await;
 
         assert!(result.is_err());
@@ -5642,6 +6048,8 @@ mod tests {
             .with_working_dir(PathBuf::from("/invalid path with spaces"))
             .build();
         let input = GetCallHierarchyInput {
+            limit: None,
+            continuation_token: None,
             symbol_name: "test".to_string(),
             depth: 1,
             include_external: false,
@@ -6227,7 +6635,11 @@ mod tests {
             let ctx = HandlerContext::builder()
                 .with_working_dir(tempdir.path())
                 .build();
-            let input = BuildGraphInput { directory: None };
+            let input = BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            };
             let out = handle_build_graph(&ctx, input).await.unwrap();
             assert_eq!(out.status, "complete");
             assert!(out.success);
@@ -6259,7 +6671,11 @@ mod tests {
             let ctx = HandlerContext::builder()
                 .with_working_dir(tempdir.path())
                 .build();
-            let input = BuildGraphInput { directory: None };
+            let input = BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            };
 
             let outcome = handle_build_graph(&ctx, input).await;
             let outcome = outcome.expect("the walk ran: it found nothing to read");
@@ -6306,7 +6722,11 @@ mod tests {
             let ctx = HandlerContext::builder()
                 .with_working_dir(tempdir.path())
                 .build();
-            let input = BuildGraphInput { directory: None };
+            let input = BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            };
             let out = handle_build_graph(&ctx, input).await.unwrap();
 
             // Restore perms so tempdir cleanup works.
@@ -6339,12 +6759,26 @@ mod tests {
             let ctx = HandlerContext::builder()
                 .with_working_dir(tempdir.path())
                 .build();
-            let out1 = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-                .await
-                .unwrap();
-            let out2 = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-                .await
-                .unwrap();
+            let out1 = handle_build_graph(
+                &ctx,
+                BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                },
+            )
+            .await
+            .unwrap();
+            let out2 = handle_build_graph(
+                &ctx,
+                BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                },
+            )
+            .await
+            .unwrap();
             assert!(
                 out1.status == "complete" || out1.status == "unknown",
                 "first call status must be a valid value, got: {}",
@@ -6374,12 +6808,26 @@ mod tests {
             let ctx = HandlerContext::builder()
                 .with_working_dir(tempdir.path())
                 .build();
-            let out1 = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-                .await
-                .unwrap();
-            let out2 = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-                .await
-                .unwrap();
+            let out1 = handle_build_graph(
+                &ctx,
+                BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                },
+            )
+            .await
+            .unwrap();
+            let out2 = handle_build_graph(
+                &ctx,
+                BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                },
+            )
+            .await
+            .unwrap();
 
             // Counts must match.
             assert_eq!(
@@ -6428,7 +6876,11 @@ mod tests {
                 let ctx = HandlerContext::builder()
                     .with_working_dir(tempdir.path())
                     .build();
-                let input = BuildGraphInput { directory: None };
+                let input = BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                };
                 let out = handle_build_graph(&ctx, input).await.unwrap();
                 let basis = out
                     .basis
@@ -6456,7 +6908,11 @@ mod tests {
                 let ctx = HandlerContext::builder()
                     .with_working_dir(tempdir.path())
                     .build();
-                let input = BuildGraphInput { directory: None };
+                let input = BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                };
                 let d1 = handle_build_graph(&ctx, input.clone())
                     .await
                     .unwrap()
@@ -6481,7 +6937,11 @@ mod tests {
                 let ctx = HandlerContext::builder()
                     .with_working_dir(tempdir.path())
                     .build();
-                let input = BuildGraphInput { directory: None };
+                let input = BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                };
                 let d1 = handle_build_graph(&ctx, input.clone())
                     .await
                     .unwrap()
@@ -6508,7 +6968,11 @@ mod tests {
                 let ctx = HandlerContext::builder()
                     .with_working_dir(tempdir.path())
                     .build();
-                let input = BuildGraphInput { directory: None };
+                let input = BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                };
                 let out = handle_build_graph(&ctx, input).await.unwrap();
                 let basis = out.basis.unwrap();
                 let canonical = tempdir.path().canonicalize().unwrap();
@@ -6565,9 +7029,16 @@ mod tests {
 
         async fn mcp_build_graph(p: &PathBuf) -> BuildGraphOutput {
             let ctx = HandlerContext::builder().with_working_dir(p).build();
-            handle_build_graph(&ctx, BuildGraphInput { directory: None })
-                .await
-                .unwrap()
+            handle_build_graph(
+                &ctx,
+                BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                },
+            )
+            .await
+            .unwrap()
         }
 
         #[tokio::test]
@@ -7380,6 +7851,8 @@ mod tests {
                 .with_working_dir(corpus_dir.to_path_buf())
                 .build();
             let input = GetCallHierarchyInput {
+                limit: None,
+                continuation_token: None,
                 symbol_name: "impact_target".to_string(),
                 direction: CallDirection::Outgoing,
                 depth: 1,
@@ -7485,7 +7958,11 @@ mod tests {
             let ctx = HandlerContext::builder()
                 .with_working_dir(tempdir.path())
                 .build();
-            let mk_input = || BuildGraphInput { directory: None };
+            let mk_input = || BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            };
 
             // First build: fresh.
             let first = handle_build_graph(&ctx, mk_input()).await.unwrap();
@@ -7524,7 +8001,11 @@ mod tests {
             let ctx = HandlerContext::builder()
                 .with_working_dir(tempdir.path())
                 .build();
-            let mk_input = || BuildGraphInput { directory: None };
+            let mk_input = || BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            };
 
             let first = handle_build_graph(&ctx, mk_input()).await.unwrap();
             assert!(first.symbols_found >= 1);
@@ -7555,7 +8036,11 @@ mod tests {
             let ctx = HandlerContext::builder()
                 .with_working_dir(tempdir.path())
                 .build();
-            let mk_input = || BuildGraphInput { directory: None };
+            let mk_input = || BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            };
 
             let first = handle_build_graph(&ctx, mk_input()).await.unwrap();
             assert!(
@@ -7869,7 +8354,11 @@ mod tests {
                 .with_working_dir(workspace.to_path_buf())
                 .with_cache_root(cache.to_path_buf())
                 .build();
-            let input = BuildGraphInput { directory: None };
+            let input = BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            };
             let result = handle_build_graph(&ctx, input).await.unwrap();
             assert!(result.success, "build must succeed: {:?}", result.message);
 
@@ -7969,9 +8458,16 @@ mod tests {
                 .with_working_dir(ws_a.path().to_path_buf())
                 .with_cache_root(cache.path().to_path_buf())
                 .build();
-            let result = handle_build_graph(&ctx_a_new, BuildGraphInput { directory: None })
-                .await
-                .unwrap();
+            let result = handle_build_graph(
+                &ctx_a_new,
+                BuildGraphInput {
+                    limit: None,
+                    continuation_token: None,
+                    directory: None,
+                },
+            )
+            .await
+            .unwrap();
             assert!(result.success, "restarted build in A must succeed");
 
             // A's snapshot must still exist after the restart.
