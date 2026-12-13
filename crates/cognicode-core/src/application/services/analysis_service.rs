@@ -12,6 +12,7 @@
 // actually implies, so the next unfailable assertion in this file becomes a
 // compile error instead of a silent pass.
 
+use crate::application::analysis_basis::Budget;
 use crate::application::dto::{
     AnalysisMetadata, DeadCodeEntry, DeadCodeReason, DeadCodeResult, GraphCoverageMetrics,
     GraphReuse, GraphStatsDto, ModuleDependenciesResult, ModuleDependency, ModuleDependencyGraph,
@@ -322,6 +323,24 @@ impl AnalysisService {
                 .map(|report| &report.status),
             Some(crate::domain::graph_report::BuildStatus::Complete)
         )
+    }
+
+    /// The longest the full build may take, declared by the work itself:
+    /// the walk is proportional to the workspace, so no category window
+    /// covers a platform-scale tree (measured over a minute). The
+    /// dispatch window is derived from this number, so the deadline
+    /// cannot discard a build it was too short to cover. The response
+    /// is bounded separately, by pagination.
+    pub const BUILD_GRAPH_BUDGET: Budget = Budget {
+        max_elapsed: Some(std::time::Duration::from_secs(600)),
+        max_entities: None,
+    };
+
+    /// The longest the full build may take.
+    pub fn build_graph_worst_case() -> std::time::Duration {
+        Self::BUILD_GRAPH_BUDGET
+            .max_elapsed
+            .expect("the build graph budget declares its time bound above")
     }
 
     /// Builds the full project graph explicitly.

@@ -331,17 +331,31 @@ where
 #[test]
 fn build_graph_leaves_the_runtime_free_while_it_builds() {
     a_light_request_is_answered_while_the_build_runs(|ctx| async move {
-        handle_build_graph(&ctx, BuildGraphInput { directory: None })
-            .await
-            .expect("the build answers");
+        handle_build_graph(
+            &ctx,
+            BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            },
+        )
+        .await
+        .expect("the build answers");
     });
 }
 
 #[test]
 fn a_query_tool_leaves_the_runtime_free_while_it_builds_the_graph() {
     a_light_request_is_answered_while_the_build_runs(|ctx| async move {
-        handle_get_entry_points(&ctx, GetEntryPointsInput { compressed: false })
-            .await
-            .expect("the query answers");
+        handle_get_entry_points(
+            &ctx,
+            GetEntryPointsInput {
+                limit: None,
+                continuation_token: None,
+                compressed: false,
+            },
+        )
+        .await
+        .expect("the query answers");
     });
 }

@@ -238,9 +238,16 @@ fn mcp_ctx(
 /// field: a test that names a field that does not exist yet fails to
 /// compile, and a test that fails to compile does not say what is missing.
 async fn published_source(ctx: &HandlerContext) -> String {
-    let output = handle_build_graph(ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("build_graph answers");
+    let output = handle_build_graph(
+        ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("build_graph answers");
     let value = serde_json::to_value(&output).expect("the answer is JSON");
     value["basis"]["graph_source"]
         .as_str()

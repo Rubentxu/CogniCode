@@ -147,7 +147,11 @@ async fn analysed_workspace(
     };
     let build = within_the_deadline(handle_build_graph(
         &ctx,
-        BuildGraphInput { directory: None },
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
     ))
     .await
     .expect("build_graph answers");

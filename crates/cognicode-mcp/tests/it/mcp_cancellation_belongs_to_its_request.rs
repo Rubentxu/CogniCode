@@ -166,16 +166,31 @@ async fn el_manejador_observa_la_cancelacion_de_su_peticion() {
     let (cancelled, flag) = ctx.scoped_for_request();
     flag.store(true, Ordering::SeqCst);
 
-    let error = handle_build_graph(&cancelled, BuildGraphInput { directory: None })
-        .await
-        .expect_err("a cancelled request must not run the handler");
+    let error = handle_build_graph(
+        &cancelled,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect_err("a cancelled request must not run the handler");
     assert!(
         error.to_string().contains("Cancel"),
         "the handler has to say it was cancelled, said: {error}"
     );
 
     let (alive, _alive_flag) = ctx.scoped_for_request();
-    let result = handle_build_graph(&alive, BuildGraphInput { directory: None }).await;
+    let result = handle_build_graph(
+        &alive,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await;
     assert!(
         !result.is_err_and(|e| e.to_string().contains("Cancel")),
         "a request that was not cancelled must not be reported as cancelled"

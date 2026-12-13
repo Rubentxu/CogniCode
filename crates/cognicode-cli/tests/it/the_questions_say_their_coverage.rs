@@ -167,6 +167,8 @@ async fn mcp_hierarchy(ctx: &HandlerContext) -> Value {
     let output = handle_get_call_hierarchy(
         ctx,
         GetCallHierarchyInput {
+            limit: None,
+            continuation_token: None,
             symbol_name: SYMBOL.to_string(),
             direction: CallDirection::Outgoing,
             depth: 2,

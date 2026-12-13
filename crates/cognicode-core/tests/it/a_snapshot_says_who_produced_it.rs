@@ -78,9 +78,16 @@ fn snapshot_path(cache: &Path, workspace: &Path) -> std::path::PathBuf {
 /// Construye el grafo del workspace y devuelve la salida publicada.
 async fn build(workspace: &Path, cache: &Path) -> Value {
     let ctx = ctx_for(workspace, cache);
-    let output = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("build_graph responde");
+    let output = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("build_graph responde");
     serde_json::to_value(output).expect("la salida es JSON")
 }
 

@@ -129,9 +129,16 @@ async fn analysed_workspace(functions: usize) -> (tempfile::TempDir, HandlerCont
     std::fs::write(&path, source_with_functions(functions)).expect("se escribe el fichero");
 
     let ctx = ctx_for(workspace.path());
-    let build = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("build_graph responde");
+    let build = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("build_graph responde");
     assert_eq!(
         build.status, "complete",
         "el grafo tiene que estar completo: si no, el manifiesto no se guarda y \

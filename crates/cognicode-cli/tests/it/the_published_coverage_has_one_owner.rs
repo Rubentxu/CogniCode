@@ -175,6 +175,8 @@ async fn mcp_answer(dir: &Path, cache: &Path) -> Answer {
     let output: BuildGraphOutput = handle_build_graph(
         &ctx,
         BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some(dir.to_string_lossy().into_owned()),
         },
     )

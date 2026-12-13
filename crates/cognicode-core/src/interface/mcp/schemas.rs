@@ -79,6 +79,13 @@ pub struct GetCallHierarchyInput {
     /// Return compressed natural language summary instead of JSON (default: false)
     #[serde(default = "default_compressed")]
     pub compressed: bool,
+
+    /// Page size for the published calls (default: 200, maximum: 1000).
+    #[serde(default)]
+    pub limit: Option<usize>,
+    /// Signed cursor from a previous page's `budget.page`.
+    #[serde(default)]
+    pub continuation_token: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -103,6 +110,10 @@ pub struct GetCallHierarchyOutput {
     /// cover the whole tree, that is not what the tree holds, and a
     /// reader that is not told so reads an empty list as a finding.
     pub coverage: crate::interface::coverage::CoverageInfo,
+    /// What this page left out and the signed cursor that resumes it.
+    pub budget: crate::interface::hateoas::Budget,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_continuation_token: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -595,6 +606,13 @@ pub struct GetEntryPointsInput {
     /// Return compressed natural language summary instead of JSON (default: false)
     #[serde(default = "default_compressed")]
     pub compressed: bool,
+    /// Page size for the published entry points (default: 200, maximum: 1000
+    /// — the agreed bounds `handlers::DEFAULT_PAGE_SIZE`/`MAX_PAGE_SIZE`).
+    #[serde(default)]
+    pub limit: Option<usize>,
+    /// Signed cursor from a previous page's `budget.page`.
+    #[serde(default)]
+    pub continuation_token: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -602,6 +620,10 @@ pub struct GetEntryPointsOutput {
     pub entry_points: Vec<SymbolInfo>,
     pub total: usize,
     pub metadata: AnalysisMetadata,
+    /// What this page left out and the signed cursor that resumes it.
+    pub budget: crate::interface::hateoas::Budget,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_continuation_token: Option<String>,
 }
 
 // ============================================================================

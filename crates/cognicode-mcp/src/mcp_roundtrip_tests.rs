@@ -341,6 +341,8 @@ mod tests {
             std::fs::write(src_dir.join("main.rs"), "fn main() {}\n").unwrap();
 
             let input = BuildGraphInput {
+                limit: None,
+                continuation_token: None,
                 directory: Some(temp_dir.path().to_str().unwrap().to_string()),
             };
 
@@ -384,11 +386,15 @@ mod tests {
 
             // Build graph first
             let build_input = BuildGraphInput {
+                limit: None,
+                continuation_token: None,
                 directory: Some(temp_dir.path().to_str().unwrap().to_string()),
             };
             let _ = handle_build_graph(&ctx, build_input).await;
 
             let input = GetCallHierarchyInput {
+                limit: None,
+                continuation_token: None,
                 symbol_name: "caller".to_string(),
                 direction: CallDirection::Outgoing,
                 depth: 1,
@@ -611,11 +617,17 @@ fn simple_function() {
 
             // Build graph first
             let build_input = BuildGraphInput {
+                limit: None,
+                continuation_token: None,
                 directory: Some(temp_dir.path().to_str().unwrap().to_string()),
             };
             let _ = handle_build_graph(&ctx, build_input).await;
 
-            let input = GetEntryPointsInput { compressed: false };
+            let input = GetEntryPointsInput {
+                limit: None,
+                continuation_token: None,
+                compressed: false,
+            };
 
             // Roundtrip input
             let json = serde_json::to_string(&input).unwrap();
@@ -657,6 +669,8 @@ fn simple_function() {
 
             // Build graph first
             let build_input = BuildGraphInput {
+                limit: None,
+                continuation_token: None,
                 directory: Some(temp_dir.path().to_str().unwrap().to_string()),
             };
             let _ = handle_build_graph(&ctx, build_input).await;
@@ -701,6 +715,8 @@ fn simple_function() {
             std::fs::create_dir_all(&src_dir).unwrap();
             std::fs::write(src_dir.join("lib.rs"), "pub fn present() {}\n").unwrap();
             let build_input = BuildGraphInput {
+                limit: None,
+                continuation_token: None,
                 directory: Some(temp_dir.path().to_str().unwrap().to_string()),
             };
             let _ = handle_build_graph(&ctx, build_input).await;
@@ -725,6 +741,8 @@ fn simple_function() {
             std::fs::create_dir_all(&src_dir).unwrap();
             std::fs::write(src_dir.join("lib.rs"), "pub fn present() {}\n").unwrap();
             let build_input = BuildGraphInput {
+                limit: None,
+                continuation_token: None,
                 directory: Some(temp_dir.path().to_str().unwrap().to_string()),
             };
             let _ = handle_build_graph(&ctx, build_input).await;
@@ -732,6 +750,8 @@ fn simple_function() {
             let result = handle_get_call_hierarchy(
                 &ctx,
                 GetCallHierarchyInput {
+                    limit: None,
+                    continuation_token: None,
                     symbol_name: "never_defined_anywhere".to_string(),
                     direction: CallDirection::Outgoing,
                     depth: 1,

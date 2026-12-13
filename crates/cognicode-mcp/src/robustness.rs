@@ -62,8 +62,11 @@ pub struct ServerLimits {
     /// Per-tool dispatch timeout in milliseconds. The window of a tool
     /// is the one its category declares (graph=60s, navigation=45s,
     /// search=500ms, default=30s) in `timeout_for_category`, raised to
-    /// the window of the graph for a tool that needs the graph; this
-    /// field is the upper bound the window is allowed to choose.
+    /// the window of the graph for a tool that needs the graph, and
+    /// raised past the category window when the tool's own work budget
+    /// declares a longer bound (`build_graph` walks the whole tree:
+    /// 600s declared). This field is the upper bound the window is
+    /// allowed to choose, so it covers the longest derived window.
     pub request_timeout_ms: u64,
     /// Grace period (ms) the server allows a cancelled tool to wind
     /// down cleanly before its worker is forcibly torn down.
@@ -84,8 +87,10 @@ impl Default for ServerLimits {
             max_response_bytes: 4 * 1024 * 1024,
             // Composite tools fan out to <8 children today.
             max_fanout: 16,
-            // Hard ceiling; the windows run from 500ms to the graph's 60s.
-            request_timeout_ms: 60_000,
+            // Hard ceiling; the windows run from 500ms to the graph's 60s,
+            // except the build's own derived window (600s declared budget
+            // plus margin), which is what this ceiling has to cover.
+            request_timeout_ms: 660_000,
             // 2s is enough for a tokio worker to drop its locks and exit.
             cancel_grace_ms: 2_000,
         }
@@ -105,8 +110,10 @@ pub fn default_limits() -> ServerLimits {
 ///
 /// The build is the work of the `graph` category, and the window of
 /// that category is this one: it is twice the thirty seconds that the
-/// build of this repository measures, and it is the ceiling the server
-/// publishes (`request_timeout_ms`).
+/// build of this repository measures. The build tool itself declares a
+/// longer work budget (`build_graph` over a workspace larger than this
+/// repository walks for over a minute), and its window is derived from
+/// that declaration instead.
 pub const GRAPH_WINDOW: Duration = Duration::from_secs(60);
 
 /// M3.2: The dispatch window of a category.

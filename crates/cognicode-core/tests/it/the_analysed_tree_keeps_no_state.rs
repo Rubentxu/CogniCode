@@ -64,9 +64,16 @@ async fn the_analysed_tree_keeps_no_product_state() {
     let cache = tempfile::tempdir().expect("a temporary cache");
 
     let ctx = ctx_for(&workspace, cache.path());
-    handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("build_graph answers");
+    handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("build_graph answers");
 
     let leftovers = product_state_inside(&workspace);
     assert!(
@@ -91,9 +98,16 @@ async fn each_workspace_has_its_own_entry_in_the_cache() {
 
     for workspace in [&workspace_a, &workspace_b] {
         let ctx = ctx_for(workspace, cache.path());
-        handle_build_graph(&ctx, BuildGraphInput { directory: None })
-            .await
-            .expect("build_graph answers");
+        handle_build_graph(
+            &ctx,
+            BuildGraphInput {
+                limit: None,
+                continuation_token: None,
+                directory: None,
+            },
+        )
+        .await
+        .expect("build_graph answers");
     }
 
     let path_a = snapshot_path(cache.path(), &workspace_a);
@@ -118,9 +132,16 @@ async fn a_workspace_without_a_cache_keeps_no_state_anywhere() {
     let ctx = HandlerContext::builder()
         .with_working_dir(workspace.to_path_buf())
         .build();
-    handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("build_graph answers");
+    handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("build_graph answers");
 
     assert!(
         product_state_inside(&workspace).is_empty(),

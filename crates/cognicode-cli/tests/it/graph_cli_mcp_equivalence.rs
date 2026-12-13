@@ -114,6 +114,8 @@ async fn mcp_graph(dir: &Path) -> Arc<CallGraph> {
     handle_build_graph(
         &ctx,
         BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some(dir.to_string_lossy().into_owned()),
         },
     )
@@ -256,6 +258,8 @@ async fn the_cli_and_the_mcp_walk_the_same_traversal() {
     handle_build_graph(
         &ctx,
         BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some(project.to_string_lossy().into_owned()),
         },
     )
@@ -358,6 +362,8 @@ async fn mcp_verdict(dir: &Path) -> (String, usize) {
     let answer = handle_build_graph(
         &ctx,
         BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some(dir.to_string_lossy().into_owned()),
         },
     )
@@ -554,6 +560,8 @@ async fn mcp_coverage(dir: &Path) -> McpCoverage {
     let answer = handle_build_graph(
         &ctx,
         BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some(dir.to_string_lossy().into_owned()),
         },
     )
@@ -932,9 +940,16 @@ async fn mcp_hot_paths(dir: &Path, limit: usize, min_fan_in: usize) -> Value {
 
 async fn mcp_entry_points(dir: &Path) -> Value {
     let ctx = HandlerContext::builder().with_working_dir(dir).build();
-    let out = handle_get_entry_points(&ctx, GetEntryPointsInput { compressed: false })
-        .await
-        .expect("the MCP answers");
+    let out = handle_get_entry_points(
+        &ctx,
+        GetEntryPointsInput {
+            limit: None,
+            continuation_token: None,
+            compressed: false,
+        },
+    )
+    .await
+    .expect("the MCP answers");
     serde_json::to_value(&out).expect("the MCP output serializes")
 }
 
@@ -985,6 +1000,8 @@ async fn mcp_hierarchy(dir: &Path, symbol: &str, depth: u8, direction: CallDirec
     let out = handle_get_call_hierarchy(
         &ctx,
         GetCallHierarchyInput {
+            limit: None,
+            continuation_token: None,
             symbol_name: symbol.to_string(),
             direction,
             depth,

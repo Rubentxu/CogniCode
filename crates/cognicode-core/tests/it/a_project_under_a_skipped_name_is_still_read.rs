@@ -61,9 +61,16 @@ async fn the_mcp_handler_reads_a_project_under_a_skipped_name() {
     let (_tmp, project) = project_under_a_skipped_name();
     let ctx = HandlerContext::builder().with_working_dir(&project).build();
 
-    let answer = handle_build_graph(&ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the handler answers");
+    let answer = handle_build_graph(
+        &ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the handler answers");
 
     assert!(
         answer.symbols_found > 0,

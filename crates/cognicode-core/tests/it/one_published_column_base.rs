@@ -105,15 +105,24 @@ async fn the_mcp_publishes_the_column_the_file_declares() {
     handle_build_graph(
         &ctx,
         BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some(dir.to_string_lossy().into_owned()),
         },
     )
     .await
     .expect("the MCP builds the graph");
 
-    let answer = handle_get_entry_points(&ctx, GetEntryPointsInput { compressed: false })
-        .await
-        .expect("the MCP answers with the entry points");
+    let answer = handle_get_entry_points(
+        &ctx,
+        GetEntryPointsInput {
+            limit: None,
+            continuation_token: None,
+            compressed: false,
+        },
+    )
+    .await
+    .expect("the MCP answers with the entry points");
 
     assert!(
         !answer.entry_points.is_empty(),
@@ -146,6 +155,8 @@ async fn the_graph_tools_publish_the_column_the_file_declares() {
     handle_build_graph(
         &ctx,
         BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some(dir.to_string_lossy().into_owned()),
         },
     )
@@ -178,6 +189,8 @@ async fn the_graph_tools_publish_the_column_the_file_declares() {
     let hierarchy = handle_get_call_hierarchy(
         &ctx,
         GetCallHierarchyInput {
+            limit: None,
+            continuation_token: None,
             symbol_name: "beta".to_string(),
             direction: CallDirection::Incoming,
             depth: 1,
@@ -216,15 +229,24 @@ async fn the_published_column_points_at_the_declaration_it_names() {
     handle_build_graph(
         &ctx,
         BuildGraphInput {
+            limit: None,
+            continuation_token: None,
             directory: Some(dir.to_string_lossy().into_owned()),
         },
     )
     .await
     .expect("the MCP builds the graph");
 
-    let answer = handle_get_entry_points(&ctx, GetEntryPointsInput { compressed: false })
-        .await
-        .expect("the MCP answers with the entry points");
+    let answer = handle_get_entry_points(
+        &ctx,
+        GetEntryPointsInput {
+            limit: None,
+            continuation_token: None,
+            compressed: false,
+        },
+    )
+    .await
+    .expect("the MCP answers with the entry points");
 
     let mut checked = 0;
     for entry in &answer.entry_points {

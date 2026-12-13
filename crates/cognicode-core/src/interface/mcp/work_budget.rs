@@ -49,6 +49,9 @@ pub fn declared_budget(tool_name: &str) -> Option<Budget> {
             max_entities: None,
         }),
         "search_content" => Some(search_content::SEARCH_CONTENT_BUDGET),
+        "build_graph" => Some(
+            crate::application::services::analysis_service::AnalysisService::BUILD_GRAPH_BUDGET,
+        ),
         _ => None,
     }
 }
@@ -93,10 +96,27 @@ mod tests {
 
     /// A tool that carries no bound answers with nothing, so the window
     /// of its category covers its work.
+    /// The graph build declares the longest its work may take: its walk
+    /// is proportional to the workspace, and the category window (60s)
+    /// cut platform-scale builds mid-walk and threw the result away.
+    #[test]
+    fn the_graph_build_declares_the_longest_its_work_may_take() {
+        assert_eq!(
+            for_tool("build_graph"),
+            Some(
+                crate::application::services::analysis_service::AnalysisService::build_graph_worst_case()
+            )
+        );
+        assert_eq!(
+            declared_budget("build_graph"),
+            Some(
+                crate::application::services::analysis_service::AnalysisService::BUILD_GRAPH_BUDGET
+            )
+        );
+    }
+
     #[test]
     fn a_tool_without_work_budget_answers_with_nothing() {
-        assert_eq!(for_tool("build_graph"), None);
-        assert_eq!(declared_budget("build_graph"), None);
         // The name is assembled at runtime: written out, it would be a
         // literal in this file, and the scan that looks for the names the
         // tests mention would find this one too.

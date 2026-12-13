@@ -73,9 +73,16 @@ async fn a_new_session_serves_the_snapshot_instead_of_rebuilding() {
 
     // The first session calculates the graph and leaves the snapshot behind.
     let first = ctx_for(&workspace, &cache);
-    handle_build_graph(&first, BuildGraphInput { directory: None })
-        .await
-        .expect("build_graph answers");
+    handle_build_graph(
+        &first,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("build_graph answers");
 
     // The second session is a new one: its own context, its own empty
     // in-memory graph. What it does NOT have is a reason to calculate the

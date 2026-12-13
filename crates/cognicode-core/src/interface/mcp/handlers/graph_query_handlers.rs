@@ -337,7 +337,7 @@ const GRAPH_QUERY_CURSOR_VERSION: u64 = 1;
 /// here on purpose: the binding a cursor needs is to the traversal's
 /// input, not to a counter, and the content hash works for every store —
 /// including the single-version ones whose checkpoint id is a placeholder.
-fn graph_revision(graph: &CallGraph) -> String {
+pub(crate) fn graph_revision(graph: &CallGraph) -> String {
     let mut acc = String::new();
     for (id, _) in graph.symbol_ids() {
         acc.push_str(id.as_str());

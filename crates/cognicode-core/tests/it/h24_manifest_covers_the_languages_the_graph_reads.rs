@@ -28,9 +28,16 @@ use cognicode_core::interface::mcp::handlers::{
 /// so the only reason to rebuild is that the freshness check saw the
 /// change. A check that cannot see it answers with the previous graph.
 async fn build(ctx: &HandlerContext) {
-    handle_build_graph(ctx, BuildGraphInput { directory: None })
-        .await
-        .expect("the graph builds");
+    handle_build_graph(
+        ctx,
+        BuildGraphInput {
+            limit: None,
+            continuation_token: None,
+            directory: None,
+        },
+    )
+    .await
+    .expect("the graph builds");
 }
 
 fn has_symbol(ctx: &HandlerContext, id: &str) -> bool {
