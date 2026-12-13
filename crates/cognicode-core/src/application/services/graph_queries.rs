@@ -75,7 +75,7 @@ use crate::domain::aggregates::Symbol;
 use crate::domain::aggregates::call_graph::{CallGraph, MermaidOptions, SymbolId};
 use crate::domain::services::resolve_target;
 use crate::domain::value_objects::{
-    DependencyType, TargetResolution, published_column, published_line,
+    DependencyType, SymbolKind, TargetResolution, published_column, published_line,
 };
 
 /// Which way a hierarchy question walks the graph.
@@ -216,12 +216,82 @@ pub fn hot_paths(graph: &CallGraph, limit: usize, min_fan_in: usize) -> Vec<HotP
 /// The symbols nothing calls: the entry points.
 ///
 /// Every one of them. A list that stops at twenty without saying so is
-/// a list that lies about its own length.
+/// a list that lies about its own length. This is the unfiltered set;
+/// the tool surface answers through [`entry_points_filtered`], whose
+/// default keeps only executable roots from production paths.
 pub fn entry_points(graph: &CallGraph) -> Vec<Symbol> {
     graph
         .roots()
         .iter()
         .filter_map(|id| graph.get_symbol(id).cloned())
+        .collect()
+}
+
+/// Whether a path belongs to a tree that is not the product's own code:
+/// a linked worktree copy, or test data/fixtures.
+///
+/// Segment-wise, so `src/fixtures.rs` is production and
+/// `tests/fixtures/sample.rs` is not.
+pub fn is_non_production_path(path: &str) -> bool {
+    path.split(['/', '\\'])
+        .any(|segment| matches!(segment, ".worktrees" | "testdata" | "fixtures"))
+}
+
+/// Which roots an entry-point answer keeps. All filters combine (AND)
+/// and run here, in the service, before any paging: the total a caller
+/// pages over is the filtered set, never the raw root count.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EntryPointFilter {
+    /// Keep only these kinds. `None` keeps every kind the other
+    /// filters admit.
+    pub kinds: Option<Vec<SymbolKind>>,
+    /// Keep only symbols whose name contains this text, case-insensitively.
+    pub name_contains: Option<String>,
+    /// Keep only symbols whose file path contains this text.
+    pub path_contains: Option<String>,
+    /// Keep only callable roots (`SymbolKind::is_callable`).
+    pub executable_only: bool,
+    /// Keep roots under non-production paths (see
+    /// [`is_non_production_path`]) instead of excluding them.
+    pub include_non_production: bool,
+}
+
+impl Default for EntryPointFilter {
+    fn default() -> Self {
+        Self {
+            kinds: None,
+            name_contains: None,
+            path_contains: None,
+            executable_only: true,
+            include_non_production: false,
+        }
+    }
+}
+
+/// The roots that survive `filter`, in canonical root order.
+pub fn entry_points_filtered(graph: &CallGraph, filter: &EntryPointFilter) -> Vec<Symbol> {
+    let needle = filter.name_contains.as_deref().map(str::to_lowercase);
+    graph
+        .roots()
+        .iter()
+        .filter_map(|id| graph.get_symbol(id))
+        .filter(|symbol| {
+            (!filter.executable_only || symbol.kind().is_callable())
+                && filter
+                    .kinds
+                    .as_ref()
+                    .is_none_or(|kinds| kinds.contains(symbol.kind()))
+                && needle
+                    .as_ref()
+                    .is_none_or(|n| symbol.name().to_lowercase().contains(n.as_str()))
+                && filter
+                    .path_contains
+                    .as_ref()
+                    .is_none_or(|p| symbol.location().file().contains(p.as_str()))
+                && (filter.include_non_production
+                    || !is_non_production_path(symbol.location().file()))
+        })
+        .cloned()
         .collect()
 }
 
@@ -904,6 +974,109 @@ mod tests {
             by_name["d"].relation_id,
             CallGraph::relation_id(&ids[2], &ids[3], DependencyType::Calls),
             "la entrada a profundidad lleva el id de la arista c->d que la alcanza"
+        );
+    }
+
+    fn entry_point_fixture() -> CallGraph {
+        let mut graph = CallGraph::new();
+        let at = |graph: &mut CallGraph, name: &str, kind: SymbolKind, file: &str| {
+            graph.add_symbol(Symbol::new(name, kind, Location::new(file, 1, 1)))
+        };
+        let main = at(&mut graph, "main", SymbolKind::Function, "src/main.rs");
+        let helper = at(&mut graph, "helper", SymbolKind::Function, "src/main.rs");
+        at(&mut graph, "counter", SymbolKind::Variable, "src/lib.rs");
+        at(
+            &mut graph,
+            "wt_main",
+            SymbolKind::Function,
+            ".worktrees/wt/src/main.rs",
+        );
+        at(
+            &mut graph,
+            "sample_fn",
+            SymbolKind::Function,
+            "tests/fixtures/sample.rs",
+        );
+        at(&mut graph, "start", SymbolKind::Method, "src/engine.rs");
+        graph
+            .add_dependency(&main, &helper, DependencyType::Calls)
+            .expect("main calls helper");
+        graph
+    }
+
+    fn entry_names(symbols: &[Symbol]) -> Vec<&str> {
+        symbols.iter().map(|s| s.name()).collect()
+    }
+
+    #[test]
+    fn entry_point_filters_run_in_the_service() {
+        let graph = entry_point_fixture();
+
+        let got = entry_points_filtered(&graph, &EntryPointFilter::default());
+        let default: Vec<&str> = entry_names(&got);
+        let mut sorted = default.clone();
+        sorted.sort();
+        assert_eq!(
+            sorted,
+            vec!["main", "start"],
+            "sin filtros: solo raices ejecutables de produccion"
+        );
+
+        let all_roots = EntryPointFilter {
+            executable_only: false,
+            ..Default::default()
+        };
+        let got = entry_points_filtered(&graph, &all_roots);
+        let mut names = entry_names(&got);
+        names.sort();
+        assert_eq!(names, vec!["counter", "main", "start"]);
+
+        let with_non_production = EntryPointFilter {
+            include_non_production: true,
+            ..Default::default()
+        };
+        let got = entry_points_filtered(&graph, &with_non_production);
+        let mut names = entry_names(&got);
+        names.sort();
+        assert_eq!(names, vec!["main", "sample_fn", "start", "wt_main"]);
+
+        let variables = EntryPointFilter {
+            kinds: Some(vec![SymbolKind::Variable]),
+            executable_only: false,
+            ..Default::default()
+        };
+        assert_eq!(
+            entry_names(&entry_points_filtered(&graph, &variables)),
+            vec!["counter"]
+        );
+
+        let by_name = EntryPointFilter {
+            name_contains: Some("MAIN".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(
+            entry_names(&entry_points_filtered(&graph, &by_name)),
+            vec!["main"],
+            "el filtro de nombre no distingue mayusculas"
+        );
+
+        let by_path = EntryPointFilter {
+            path_contains: Some("fixtures".to_string()),
+            include_non_production: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            entry_names(&entry_points_filtered(&graph, &by_path)),
+            vec!["sample_fn"]
+        );
+
+        let by_path_excluded = EntryPointFilter {
+            path_contains: Some("fixtures".to_string()),
+            ..Default::default()
+        };
+        assert!(
+            entry_points_filtered(&graph, &by_path_excluded).is_empty(),
+            "sin incluir no-produccion, la ruta filtrada no devuelve lo excluido"
         );
     }
 

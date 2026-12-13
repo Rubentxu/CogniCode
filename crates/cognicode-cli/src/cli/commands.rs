@@ -960,10 +960,13 @@ impl CommandExecutor {
                 // The graph comes from the same authority the MCP uses.
                 let graph = project_graph_of(&dir)?.graph;
 
-                // The question has one owner: the MCP asks it too. Every
-                // entry point is published — the list used to stop at
-                // twenty without saying so.
-                let entry_points = AnalysisService::entry_points(&graph);
+                // The question has one owner: the MCP asks it too, with
+                // the same default filter (executable production roots).
+                // The list used to stop at twenty without saying so.
+                let entry_points = graph_queries::entry_points_filtered(
+                    &graph,
+                    &graph_queries::EntryPointFilter::default(),
+                );
                 let total = entry_points.len();
                 let entry_refs: Vec<SymbolRef> = entry_points
                     .iter()

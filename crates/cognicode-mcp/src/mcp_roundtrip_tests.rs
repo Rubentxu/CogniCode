@@ -624,6 +624,11 @@ fn simple_function() {
             let _ = handle_build_graph(&ctx, build_input).await;
 
             let input = GetEntryPointsInput {
+                kinds: None,
+                name_contains: None,
+                path_contains: None,
+                executable_only: None,
+                include_non_production: None,
                 limit: None,
                 continuation_token: None,
                 compressed: false,

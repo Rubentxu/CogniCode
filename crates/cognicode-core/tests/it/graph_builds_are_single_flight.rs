@@ -350,6 +350,11 @@ fn a_query_tool_leaves_the_runtime_free_while_it_builds_the_graph() {
         handle_get_entry_points(
             &ctx,
             GetEntryPointsInput {
+                kinds: None,
+                name_contains: None,
+                path_contains: None,
+                executable_only: None,
+                include_non_production: None,
                 limit: None,
                 continuation_token: None,
                 compressed: false,
