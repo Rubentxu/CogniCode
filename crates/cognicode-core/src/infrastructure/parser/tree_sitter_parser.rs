@@ -231,6 +231,118 @@ impl TreeSitterParser {
         Ok(symbols)
     }
 
+    /// The fields and methods a Rust type declares in this tree.
+    ///
+    /// The graph holds no field symbols and no `Contains` edges for a
+    /// Rust struct, so `get_members` had nothing to read and answered
+    /// zero for a struct with real fields (CGH-260.04 AC4). This reads
+    /// the declaration itself: the named fields of the `struct_item` /
+    /// `union_item` with that name, and the `function_item`s of every
+    /// `impl_item` whose type names it. Other languages answer empty:
+    /// their members already travel as graph relations.
+    pub fn rust_members_of(
+        &self,
+        tree: &tree_sitter::Tree,
+        source: &str,
+        class_name: &str,
+    ) -> (Vec<String>, Vec<String>) {
+        if self.language != Language::Rust {
+            return (Vec::new(), Vec::new());
+        }
+        let text = |node: tree_sitter::Node| source.get(node.start_byte()..node.end_byte());
+        let names_type = |node: tree_sitter::Node| -> bool {
+            let mut stack = vec![node];
+            while let Some(current) = stack.pop() {
+                if current.kind() == "type_identifier" && text(current) == Some(class_name) {
+                    return true;
+                }
+                for i in 0..current.child_count() {
+                    if let Some(child) = current.child(i) {
+                        stack.push(child);
+                    }
+                }
+            }
+            false
+        };
+        let mut fields = Vec::new();
+        let mut methods = Vec::new();
+        let mut stack = vec![tree.root_node()];
+        while let Some(current) = stack.pop() {
+            match current.kind() {
+                "struct_item" | "union_item" => {
+                    let is_named = current
+                        .child_by_field_name("name")
+                        .and_then(&text)
+                        .is_some_and(|name| name == class_name);
+                    if is_named {
+                        for i in 0..current.child_count() {
+                            let Some(list) = current.child(i) else {
+                                continue;
+                            };
+                            if list.kind() != "field_declaration_list" {
+                                continue;
+                            }
+                            for j in 0..list.child_count() {
+                                let Some(field) = list.child(j) else {
+                                    continue;
+                                };
+                                if field.kind() != "field_declaration" {
+                                    continue;
+                                }
+                                let mut cursor = field.walk();
+                                for part in field.named_children(&mut cursor) {
+                                    if part.kind() == "field_identifier"
+                                        && let Some(name) = text(part)
+                                    {
+                                        fields.push(name.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "impl_item" => {
+                    let owns = current.child_by_field_name("type").is_some_and(&names_type);
+                    if owns {
+                        for i in 0..current.child_count() {
+                            let Some(list) = current.child(i) else {
+                                continue;
+                            };
+                            if list.kind() != "declaration_list" {
+                                continue;
+                            }
+                            for j in 0..list.child_count() {
+                                let Some(item) = list.child(j) else {
+                                    continue;
+                                };
+                                if item.kind() != "function_item" {
+                                    continue;
+                                }
+                                if let Some(name_node) = item.child_by_field_name("name")
+                                    && let Some(name) = text(name_node)
+                                {
+                                    methods.push(name.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            for i in (0..current.child_count()).rev() {
+                if let Some(child) = current.child(i) {
+                    stack.push(child);
+                }
+            }
+        }
+        let dedup = |mut names: Vec<String>| {
+            let mut seen = std::collections::HashSet::new();
+            names.retain(|name| seen.insert(name.clone()));
+            names
+        };
+        (dedup(fields), dedup(methods))
+    }
+
     /// Whether a node of this kind declares a symbol.
     ///
     /// The rule is the one the symbol index applies, and it lives here so

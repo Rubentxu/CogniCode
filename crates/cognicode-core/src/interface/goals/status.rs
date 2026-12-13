@@ -37,9 +37,10 @@ use std::path::Path;
 use crate::infrastructure::graph::source_files::{inventory, tree_state};
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
-use crate::interface::goals::common::{GoalBasis, coverage_of_inventory, tree_basis};
+use crate::interface::goals::common::{
+    GoalBasis, coverage_of_inventory, languages_and_counts, listed_languages, tree_basis,
+};
 use crate::interface::goals::{GoalInfo, GoalPhase, goal_info, registry};
-use crate::interface::workspace::detect_languages;
 
 // El struct es la declaración de los argumentos: de él sale el
 // `inputSchema` que publica el MCP, y de él salen los argumentos del
@@ -115,6 +116,11 @@ pub struct WorkspaceStatus {
     pub path: String,
     /// Los lenguajes que se han detectado en él.
     pub languages: Vec<String>,
+    /// Los ficheros que la lectura encontró en cada lenguaje detectado.
+    /// Un lenguaje declarado solo por un manifiesto sin fuentes no tiene
+    /// entrada: su conteo no se midió.
+    #[serde(default)]
+    pub language_files: std::collections::BTreeMap<String, usize>,
 }
 
 /// La respuesta del goal `status` para ese workspace.
@@ -127,10 +133,7 @@ pub fn status(input: &StatusInput, workspace: &Path) -> GoalStatus {
     let inventory = inventory(workspace);
     let tree = tree_state(&inventory);
 
-    let languages: Vec<String> = detect_languages(workspace)
-        .iter()
-        .map(|language| language.name().to_string())
-        .collect();
+    let (languages, language_files) = languages_and_counts(workspace, &inventory);
 
     let phases: Vec<PhaseInfo> = GoalPhase::ALL
         .iter()
@@ -165,6 +168,7 @@ cobertura {}.",
         workspace: WorkspaceStatus {
             path: workspace.to_string_lossy().to_string(),
             languages,
+            language_files,
         },
         coverage,
         basis: Some(tree_basis(workspace, &tree.files)),
@@ -212,7 +216,10 @@ pub fn render_text(answer: &GoalStatus) -> String {
     } else {
         text.push_str(&format!(
             "  languages: {}\n",
-            answer.workspace.languages.join(", ")
+            listed_languages(
+                &answer.workspace.languages,
+                &answer.workspace.language_files
+            )
         ));
     }
     text.push_str(&format!(
@@ -259,6 +266,31 @@ mod tests {
         assert_eq!(answer.phases.len(), GoalPhase::ALL.len());
         assert_eq!(answer.goals.len(), registry().len());
         assert!(!answer.summary.is_empty());
+    }
+
+    /// CGH-260.04 (AC1): igual que `context`, `status` lista Rust con su
+    /// conteo aunque la raíz no tenga `Cargo.toml`.
+    #[test]
+    fn rust_is_listed_with_its_count_without_a_root_manifest() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let crate_dir = dir.path().join("crate1/src");
+        std::fs::create_dir_all(&crate_dir).expect("mkdir");
+        std::fs::write(crate_dir.join("lib.rs"), "pub fn a() {}").expect("write");
+        std::fs::write(crate_dir.join("main.rs"), "fn main() {}").expect("write");
+
+        let answer = status(
+            &StatusInput {
+                include_goals: false,
+            },
+            dir.path(),
+        );
+
+        assert!(
+            answer.workspace.languages.contains(&"Rust".to_string()),
+            "Rust se lista sin manifiesto en la raíz: {:?}",
+            answer.workspace.languages
+        );
+        assert_eq!(answer.workspace.language_files.get("Rust"), Some(&2));
     }
 
     #[test]

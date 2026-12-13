@@ -52,6 +52,13 @@ pub fn declared_budget(tool_name: &str) -> Option<Budget> {
         "build_graph" => Some(
             crate::application::services::analysis_service::AnalysisService::BUILD_GRAPH_BUDGET,
         ),
+        // CGH-260.04 (AC3): on a cold service the symbol index first
+        // loads or builds the graph, so its longest work is the build
+        // itself; the 60s category window cut platform-scale calls
+        // mid-build and discarded the result.
+        "query_symbol_index" => Some(
+            crate::application::services::analysis_service::AnalysisService::BUILD_GRAPH_BUDGET,
+        ),
         _ => None,
     }
 }
@@ -111,6 +118,19 @@ mod tests {
             declared_budget("build_graph"),
             Some(
                 crate::application::services::analysis_service::AnalysisService::BUILD_GRAPH_BUDGET
+            )
+        );
+    }
+
+    /// CGH-260.04 (AC3): the symbol index declares the build it may
+    /// have to do first, so the dispatch window covers the cold call
+    /// instead of cutting it.
+    #[test]
+    fn the_symbol_index_declares_the_build_it_may_start_with() {
+        assert_eq!(
+            for_tool("query_symbol_index"),
+            Some(
+                crate::application::services::analysis_service::AnalysisService::build_graph_worst_case()
             )
         );
     }

@@ -147,7 +147,7 @@ fn trace_publishes_what_it_covered() {
     let answer = trace::trace(
         &GoalEnvironment::new(&root, None),
         "helper",
-        "both",
+        trace::TraceDirection::Both,
         1,
         &trace::TraceLimits::default(),
     )

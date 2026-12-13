@@ -59,7 +59,11 @@ pub async fn handle_find_usages(
             symbol_name: input.symbol_name.clone(),
             include_declaration: input.include_declaration,
             context_lines: input.context_lines,
-            first_only_definition: true,
+            // CGH-260.04 (AC5): every declaration occurrence is marked
+            // `is_definition`, not only the first one the walk reaches.
+            // A name search is homonym-blind; the flag tells the truth
+            // about each occurrence instead of about the search order.
+            first_only_definition: false,
             budget: ctx.usage_search_budget,
         },
     )

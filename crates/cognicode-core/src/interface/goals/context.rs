@@ -27,8 +27,9 @@ use std::path::Path;
 use crate::infrastructure::graph::source_files::{inventory, tree_state};
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
-use crate::interface::goals::common::{GoalBasis, coverage_of_inventory, tree_basis};
-use crate::interface::workspace::detect_languages;
+use crate::interface::goals::common::{
+    GoalBasis, coverage_of_inventory, languages_and_counts, listed_languages, tree_basis,
+};
 
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `context` goal
@@ -65,6 +66,11 @@ pub struct GoalContext {
     pub files: usize,
     /// Los lenguajes que se han detectado.
     pub languages: Vec<String>,
+    /// Los ficheros que la lectura encontró en cada lenguaje detectado.
+    /// Un lenguaje declarado solo por un manifiesto sin fuentes no tiene
+    /// entrada: su conteo no se midió.
+    #[serde(default)]
+    pub language_files: std::collections::BTreeMap<String, usize>,
     /// La cobertura de la lectura, cuando se pide.
     pub coverage: Option<CoverageInfo>,
     /// Lo que el árbol que se leyó es, y de dónde salió.
@@ -84,10 +90,7 @@ pub fn context(input: &ContextInput, workspace: &Path) -> GoalContext {
     let inventory = inventory(workspace);
     let tree = tree_state(&inventory);
     let files = inventory.source_files().count();
-    let languages: Vec<String> = detect_languages(workspace)
-        .iter()
-        .map(|language| language.name().to_string())
-        .collect();
+    let (languages, language_files) = languages_and_counts(workspace, &inventory);
     let coverage = if input.include_coverage {
         Some(coverage_of_inventory(&inventory))
     } else {
@@ -107,6 +110,7 @@ pub fn context(input: &ContextInput, workspace: &Path) -> GoalContext {
         path: workspace.to_string_lossy().to_string(),
         files,
         languages,
+        language_files,
         coverage,
         basis: Some(tree_basis(workspace, &tree.files)),
     }
@@ -136,7 +140,7 @@ pub fn render(answer: &Value) -> String {
         if context.languages.is_empty() {
             "(none detected)".to_string()
         } else {
-            context.languages.join(", ")
+            listed_languages(&context.languages, &context.language_files)
         }
     ));
     if let Some(coverage) = &context.coverage {
@@ -167,6 +171,29 @@ mod tests {
             "the markdown file is not a source the product can read"
         );
         assert!(answer.coverage.is_some());
+    }
+
+    /// CGH-260.04 (AC1): sin `Cargo.toml` en la raíz, un workspace cuyos
+    /// `.rs` viven en crates anidados lista Rust con su conteo — lo que
+    /// el índice parsea, no lo que un marcador declara.
+    #[test]
+    fn rust_is_listed_with_its_count_without_a_root_manifest() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let crate_dir = dir.path().join("crate1/src");
+        std::fs::create_dir_all(&crate_dir).expect("mkdir");
+        std::fs::write(crate_dir.join("lib.rs"), "pub fn a() {}").expect("write");
+        std::fs::write(crate_dir.join("main.rs"), "fn main() {}").expect("write");
+        std::fs::write(dir.path().join("tool.py"), "x = 1\n").expect("write");
+
+        let answer = context(&ContextInput::default(), dir.path());
+
+        assert!(
+            answer.languages.contains(&"Rust".to_string()),
+            "Rust se lista aunque la raíz no tenga Cargo.toml: {:?}",
+            answer.languages
+        );
+        assert_eq!(answer.language_files.get("Rust"), Some(&2));
+        assert_eq!(answer.language_files.get("Python"), Some(&1));
     }
 
     #[test]

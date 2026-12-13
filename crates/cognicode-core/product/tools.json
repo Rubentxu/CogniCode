@@ -11596,6 +11596,14 @@
           "direction": {
             "default": "both",
             "description": "Which side to follow: `callers`, `callees`, `both`, `implementors`,\n`contracts` or `dependents`",
+            "enum": [
+              "callers",
+              "callees",
+              "both",
+              "implementors",
+              "contracts",
+              "dependents"
+            ],
             "type": "string"
           },
           "module": {

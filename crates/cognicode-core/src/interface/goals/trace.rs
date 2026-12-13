@@ -27,8 +27,8 @@ pub struct TraceInput {
     pub symbol: String,
     /// Which side to follow: `callers`, `callees`, `both`, `implementors`,
     /// `contracts` or `dependents`
-    #[serde(default = "default_direction")]
-    pub direction: String,
+    #[serde(default)]
+    pub direction: TraceDirection,
     /// How many hops to follow (at least 1)
     #[serde(default = "default_depth")]
     pub depth: u32,
@@ -44,10 +44,6 @@ pub struct TraceInput {
     /// that reaches the ceiling stops and says it is partial.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<u64>,
-}
-
-fn default_direction() -> String {
-    "both".to_string()
 }
 
 fn default_depth() -> u32 {
@@ -109,19 +105,72 @@ pub struct TraceEntry {
     pub direction: String,
 }
 
-/// Las relaciones que se siguen por un lado, con el nombre que el dueño usa.
-fn relations_of(name: &str) -> Result<Vec<Relation>, String> {
-    if name == "both" {
-        return Ok(vec![Relation::Callers, Relation::Callees]);
+/// Which side of the symbol a trace follows.
+///
+/// The published schema carries this type, so the JSON schema names the
+/// real enum instead of a free string whose description hopes the
+/// caller guesses right (CGH-260.04 AC2). An unknown side is refused
+/// at parse time by serde, with the variants it expected.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum TraceDirection {
+    /// Who calls the symbol.
+    Callers,
+    /// What the symbol calls.
+    Callees,
+    /// Both sides (the default).
+    #[default]
+    Both,
+    /// Who implements the symbol (a trait).
+    Implementors,
+    /// The contracts the symbol implements.
+    Contracts,
+    /// What depends on the symbol.
+    Dependents,
+}
+
+impl TraceDirection {
+    /// The name the side has on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Callers => "callers",
+            Self::Callees => "callees",
+            Self::Both => "both",
+            Self::Implementors => "implementors",
+            Self::Contracts => "contracts",
+            Self::Dependents => "dependents",
+        }
     }
-    Relation::parse(name)
-        .map(|relation| vec![relation])
-        .map_err(|_| {
-            format!(
+
+    /// The side a wire name stands for, or the refusal naming every side.
+    pub fn parse(name: &str) -> Result<Self, String> {
+        match name {
+            "callers" => Ok(Self::Callers),
+            "callees" => Ok(Self::Callees),
+            "both" => Ok(Self::Both),
+            "implementors" => Ok(Self::Implementors),
+            "contracts" => Ok(Self::Contracts),
+            "dependents" => Ok(Self::Dependents),
+            _ => Err(format!(
                 "`{name}` is not a side to follow: the sides are `callers`, `callees`, `both`, \
              `implementors`, `contracts` and `dependents`."
-            )
-        })
+            )),
+        }
+    }
+
+    /// The relations that side follows, with the names the owner uses.
+    fn relations(self) -> Vec<Relation> {
+        match self {
+            Self::Both => vec![Relation::Callers, Relation::Callees],
+            Self::Callers => vec![Relation::Callers],
+            Self::Callees => vec![Relation::Callees],
+            Self::Implementors => vec![Relation::Implementors],
+            Self::Contracts => vec![Relation::Contracts],
+            Self::Dependents => vec![Relation::Dependents],
+        }
+    }
 }
 
 /// Los límites de una traza: lo que se lista, cuánto y a qué coste.
@@ -136,11 +185,11 @@ pub struct TraceLimits {
 pub fn trace(
     ctx: &GoalEnvironment,
     symbol: &str,
-    direction: &str,
+    direction: TraceDirection,
     depth: u32,
     limits: &TraceLimits,
 ) -> Result<GoalTrace, String> {
-    let relations = relations_of(direction)?;
+    let relations = direction.relations();
     let graph = ctx.graph()?;
     let built = &graph.graph;
     let mut query = TypedQuery::new(Target::Name(symbol.to_string()), relations);
@@ -158,8 +207,9 @@ pub fn trace(
         neighbours(&built.graph, &query, None).map_err(|error| refusal(symbol, &error))?;
 
     let mut summary = format!(
-        "`{symbol}` has {} neighbour(s) on the `{direction}` side.",
-        entries.len()
+        "`{symbol}` has {} neighbour(s) on the `{}` side.",
+        entries.len(),
+        direction.as_str()
     );
     if explain.matched > explain.listed {
         summary.push_str(&format!(
@@ -183,7 +233,7 @@ pub fn trace(
         schema_version: "cognicode.goal.trace/v1".to_string(),
         goal: "trace".to_string(),
         symbol: symbol.to_string(),
-        direction: direction.to_string(),
+        direction: direction.as_str().to_string(),
         entries: entries
             .into_iter()
             .map(|entry| TraceEntry {
@@ -217,7 +267,7 @@ pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
         top_k: input.top_k,
         budget: input.budget,
     };
-    let answer = trace(ctx, &input.symbol, &input.direction, input.depth, &limits)?;
+    let answer = trace(ctx, &input.symbol, input.direction, input.depth, &limits)?;
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer of the goal `trace` is not serialisable: {error}"))
 }
@@ -268,15 +318,22 @@ mod tests {
 
     #[test]
     fn a_side_that_does_not_exist_is_refused() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let answer = trace(
-            &GoalEnvironment::new(dir.path(), None),
-            "helper",
-            "sideways",
-            1,
-            &TraceLimits::default(),
+        // CGH-260.04 (AC2): the refusal now happens where the side is
+        // read — the enum parse and the input deserialization — naming
+        // every side that does exist.
+        let refusal =
+            TraceDirection::parse("sideways").expect_err("an unknown side is not a quiet answer");
+        assert!(
+            refusal.contains("is not a side to follow"),
+            "the refusal names the sides: {refusal}"
         );
 
-        assert!(answer.is_err(), "an unknown side is not a quiet answer");
+        let by_input: Result<TraceInput, _> = serde_json::from_value(serde_json::json!({
+            "symbol": "helper", "direction": "sideways"
+        }));
+        assert!(
+            by_input.is_err(),
+            "the schema enum refuses a side that does not exist"
+        );
     }
 }

@@ -1816,8 +1816,8 @@ impl CommandExecutor {
             .map_err(|e| format!("find-usages: invalid symbol: {e}"))?;
 
         // 3) Execute: AnalysisService directo. NO MCP subprocess.
-        //    Mismo `first_only_definition=true` que usa el handler MCP
-        //    para mantener equivalencia L1.4.W4.
+        //    Mismo `first_only_definition=false` que usa el handler MCP
+        //    para mantener equivalencia L1.4.W4 (CGH-260.04 AC5).
         let service = AnalysisService::new();
         let search = service
             .find_symbol_usages_with_coverage(UsageSearchParams {
@@ -1825,7 +1825,7 @@ impl CommandExecutor {
                 symbol_name: symbol.to_string(),
                 include_declaration: include,
                 context_lines,
-                first_only_definition: true,
+                first_only_definition: false,
                 budget: cognicode_core::application::services::usage_search::USAGE_SEARCH_BUDGET,
             })
             .map_err(|e| format!("find-usages: backend error: {e}"))?;
