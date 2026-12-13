@@ -1333,8 +1333,9 @@ pub async fn handle_build_graph(
     // AHORA: un hueco no es uno de los ficheros del grafo, así que el
     // manifiesto nunca lo vio, y un árbol con un hueco es `partial` —el
     // mismo veredicto que daría un recorrido en frío. Las referencias y las
-    // relaciones rechazadas son las del grafo servido, que son vacías porque
-    // una instantánea sólo existe para un build completo.
+    // relaciones rechazadas son las del grafo servido: viajan en la
+    // instantánea (CGH-260.05), que existe para todo build, tenga o no
+    // referencias pendientes o ficheros sin leer.
     let coverage = loaded.coverage;
     let facts = coverage.facts();
     let status = coverage.published_state().published_label().to_string();
@@ -3725,7 +3726,7 @@ mod tests {
         let manifest = crate::domain::value_objects::file_manifest::FileManifest::new(
             dir.path().to_path_buf(),
         );
-        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest).unwrap();
+        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest, &[], &[], &[]).unwrap();
         let len = std::fs::metadata(&db).unwrap().len();
 
         assert!(load_durable_snapshot_capped(&db, len).is_some());
@@ -3785,7 +3786,7 @@ mod tests {
         let manifest = crate::domain::value_objects::file_manifest::FileManifest::new(
             dir.path().to_path_buf(),
         );
-        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest).unwrap();
+        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest, &[], &[], &[]).unwrap();
         let loaded = load_durable_snapshot(&db);
         assert!(
             loaded.is_some(),
@@ -3867,8 +3868,16 @@ mod tests {
                     let manifest = crate::domain::value_objects::file_manifest::FileManifest::new(
                         db.parent().unwrap().to_path_buf(),
                     );
-                    save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest)
-                        .unwrap_or_else(|e| panic!("writer {i} failed: {e}"));
+                    save_durable_snapshot(
+                        &db,
+                        &test_snapshot_key(),
+                        &graph,
+                        &manifest,
+                        &[],
+                        &[],
+                        &[],
+                    )
+                    .unwrap_or_else(|e| panic!("writer {i} failed: {e}"));
                 })
             })
             .collect();
@@ -3930,7 +3939,7 @@ mod tests {
         let manifest = crate::domain::value_objects::file_manifest::FileManifest::new(
             dir.path().to_path_buf(),
         );
-        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest).unwrap();
+        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest, &[], &[], &[]).unwrap();
 
         let bytes = std::fs::read(&db).expect("read snapshot");
         assert!(
@@ -3976,7 +3985,15 @@ mod tests {
                     let manifest = crate::domain::value_objects::file_manifest::FileManifest::new(
                         db.parent().unwrap().to_path_buf(),
                     );
-                    let _ = save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest);
+                    let _ = save_durable_snapshot(
+                        &db,
+                        &test_snapshot_key(),
+                        &graph,
+                        &manifest,
+                        &[],
+                        &[],
+                        &[],
+                    );
                 })
             })
             .collect();
@@ -4014,7 +4031,7 @@ mod tests {
         let manifest = crate::domain::value_objects::file_manifest::FileManifest::new(
             dir.path().to_path_buf(),
         );
-        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest)
+        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest, &[], &[], &[])
             .expect("post-crash save must succeed");
 
         // The cache must still be valid after the post-crash save.
@@ -4071,7 +4088,8 @@ mod tests {
         let manifest = crate::domain::value_objects::file_manifest::FileManifest::new(
             dir.path().to_path_buf(),
         );
-        let result = save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest);
+        let result =
+            save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest, &[], &[], &[]);
 
         // Restore perms so TempDir cleanup can rm-rf the dir.
         let mut writable = std::fs::metadata(parent).unwrap().permissions();
@@ -4135,7 +4153,7 @@ mod tests {
         let manifest = crate::domain::value_objects::file_manifest::FileManifest::new(
             dir.path().to_path_buf(),
         );
-        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest).unwrap();
+        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest, &[], &[], &[]).unwrap();
         let original_bytes = std::fs::read(&db).unwrap();
         assert!(
             load_durable_snapshot(&db).is_some(),
@@ -4174,7 +4192,15 @@ mod tests {
                     let manifest = crate::domain::value_objects::file_manifest::FileManifest::new(
                         db.parent().unwrap().to_path_buf(),
                     );
-                    save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest)
+                    save_durable_snapshot(
+                        &db,
+                        &test_snapshot_key(),
+                        &graph,
+                        &manifest,
+                        &[],
+                        &[],
+                        &[],
+                    )
                 })
             })
             .collect();
@@ -4264,13 +4290,13 @@ mod tests {
         // Save and time it.
         let graph = crate::domain::aggregates::call_graph::CallGraph::new();
         let t0 = Instant::now();
-        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest)
+        save_durable_snapshot(&db, &test_snapshot_key(), &graph, &manifest, &[], &[], &[])
             .expect("save must succeed");
         let save_ms = t0.elapsed().as_millis();
 
         // Load and time it.
         let t1 = Instant::now();
-        let (_loaded_key, loaded_graph, loaded_manifest) =
+        let (_loaded_key, loaded_graph, loaded_manifest, _skipped, _pending, _rejected) =
             load_durable_snapshot(&db).expect("load must succeed");
         let load_ms = t1.elapsed().as_millis();
 

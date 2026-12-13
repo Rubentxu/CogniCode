@@ -1340,7 +1340,7 @@ impl MergeCoverage {
     ) -> Self {
         Self::from_verdict(crate::application::services::analyze::coverage_verdict(
             source,
-            Some(report),
+            Some(&report.status),
             &[],
             holds_material,
         ))

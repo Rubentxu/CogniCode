@@ -310,21 +310,6 @@ impl AnalysisService {
             .occurrences_in_file(path, language, identifier)
     }
 
-    /// Whether the last build covered the whole tree.
-    ///
-    /// A build with holes is not a build that can be persisted: a snapshot
-    /// of it would be served later as if it were complete.
-    pub fn last_build_was_complete(&self) -> bool {
-        matches!(
-            self.last_build_report
-                .lock()
-                .unwrap()
-                .as_ref()
-                .map(|report| &report.status),
-            Some(crate::domain::graph_report::BuildStatus::Complete)
-        )
-    }
-
     /// The longest the full build may take, declared by the work itself:
     /// the walk is proportional to the workspace, so no category window
     /// covers a platform-scale tree (measured over a minute). The
@@ -740,7 +725,7 @@ impl AnalysisService {
     ) {
         let coverage = crate::application::services::analyze::coverage_verdict(
             crate::application::analysis_basis::GraphSource::Built,
-            Some(report),
+            Some(&report.status),
             &[],
             crate::application::services::analyze::holds_material(graph.symbol_count()),
         );

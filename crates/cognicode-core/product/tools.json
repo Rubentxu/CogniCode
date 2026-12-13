@@ -244,7 +244,7 @@
     {
       "name": "build_graph",
       "title": "Build the call graph for a project directory",
-      "description": "Build the call graph for a project directory. Must be called before get_call_hierarchy, analyze_impact, or check_architecture.",
+      "description": "Build the call graph for a project directory. Must be called before get_call_hierarchy, analyze_impact, or check_architecture. The graph is persisted as a durable snapshot in the user cache: a later process over an unchanged tree serves it (graph_source=cache) instead of rebuilding, and the served coverage names the holes measured against the tree as it is now. basis.graph_source says which happened.",
       "category": "graph",
       "authority": "read",
       "stability": "stable",

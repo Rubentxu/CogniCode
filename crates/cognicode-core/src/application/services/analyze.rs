@@ -83,9 +83,9 @@ impl CoverageFacts {
         self.skipped.is_empty() && self.pending.is_empty() && self.rejected.is_empty()
     }
 
-    /// The facts a build report states.
-    fn from_report(report: &crate::domain::graph_report::BuildReport) -> Self {
-        match &report.status {
+    /// The facts a build status states.
+    fn from_status(status: &crate::domain::graph_report::BuildStatus) -> Self {
+        match status {
             crate::domain::graph_report::BuildStatus::Complete => Self::default(),
             crate::domain::graph_report::BuildStatus::Partial {
                 skipped,
@@ -149,44 +149,62 @@ impl Coverage {
 /// and the second one goes stale while the first one is kept.
 ///
 /// The inputs are the facts both surfaces have. `source` says where the
-/// answer came from; `report` is the report of the build of THIS call —
-/// `None` when the answer was not built here; `holes` are the holes the
-/// tree has NOW; and `holds_material` says whether the tree holds anything
-/// this product can read.
+/// answer came from; `status` is the status of the build that calculated
+/// THIS graph — the report of this call when it was built here, the
+/// status the snapshot carries when it was served; `holes` are the holes
+/// the tree has NOW; and `holds_material` says whether the tree holds
+/// anything this product can read.
 ///
 /// The rules, in one place:
 ///
 /// - an answer that was not built here is measured by the holes the tree
-///   has now, and a snapshot only exists for a complete build, so its
-///   references and relations are the empty ones;
-/// - an answer built here is measured by its report, and a build that left
-///   nothing open is `Complete`;
+///   has now — a hole is not one of the files the graph was built from,
+///   so the manifest never knew about it — while its references and
+///   relations are the ones its build stated, carried by the snapshot
+///   (CGH-260.05: a snapshot exists for every build, pending
+///   references and unread files included — files are re-measured
+///   against the tree when serving);
+/// - an answer built here is measured by its build's status, and a build
+///   that left nothing open is `Complete`;
 /// - an answer whose coverage nobody measured is `Unmeasured`: measuring
 ///   nothing and finding nothing are not the same thing;
 /// - a tree with nothing to read is `NoMaterial`: the walk ran and there
 ///   was nothing in it.
 pub fn coverage_verdict(
     source: GraphSource,
-    report: Option<&crate::domain::graph_report::BuildReport>,
+    status: Option<&crate::domain::graph_report::BuildStatus>,
     holes: &[crate::domain::graph_report::SkippedFile],
     holds_material: bool,
 ) -> Coverage {
-    let facts = if source != GraphSource::Built {
-        // The answer was not built here, so its report is not ours: what
-        // the tree has NOW is what it is measured against. A hole is not
-        // one of the files the graph was built from, so the manifest never
-        // knew about it — and a tree with a hole is partial, the same
-        // verdict a fresh walk of it would give.
-        CoverageFacts {
-            skipped: holes.to_vec(),
-            pending: Vec::new(),
-            rejected: Vec::new(),
+    let facts = match status {
+        Some(status) => {
+            let mut facts = CoverageFacts::from_status(status);
+            if source != GraphSource::Built {
+                // The files are measured against the tree NOW: a hole
+                // that appeared after the snapshot was taken is partial
+                // here too, the same verdict a fresh walk would give.
+                // The files its own build could not process stay named
+                // too (a file that failed to parse is no hole of the
+                // walk, so the tree alone would not name it): the caller
+                // has already dropped the ones no longer in the tree.
+                let mut skipped = holes.to_vec();
+                for file in &facts.skipped {
+                    if !skipped.iter().any(|hole| hole.path == file.path) {
+                        skipped.push(file.clone());
+                    }
+                }
+                facts.skipped = skipped;
+            }
+            facts
         }
-    } else {
-        match report {
-            Some(report) => CoverageFacts::from_report(report),
-            None => CoverageFacts::default(),
-        }
+        None => CoverageFacts {
+            skipped: if source != GraphSource::Built {
+                holes.to_vec()
+            } else {
+                Vec::new()
+            },
+            ..CoverageFacts::default()
+        },
     };
 
     if !holds_material {
@@ -195,7 +213,7 @@ pub fn coverage_verdict(
 
     // Nobody measured this coverage: the answer does not say "complete" —
     // it says "unknown", and the consumer knows it.
-    if source == GraphSource::Built && report.is_none() {
+    if source == GraphSource::Built && status.is_none() {
         return Coverage::Unmeasured;
     }
 
@@ -460,8 +478,7 @@ impl ServiceAnalyzer {
         // no lo construyó. Sus huecos son los del arbol de AHORA —un
         // hueco no es uno de los ficheros del grafo, asi que el manifiesto
         // no lo ve— y sus referencias y relaciones son las del grafo
-        // servido, que son vacias porque un snapshot solo existe para un
-        // build completo.
+        // servido, que viajan en el snapshot (CGH-260.05).
         let coverage = loaded.coverage;
 
         let stats = self.service.get_graph_stats();

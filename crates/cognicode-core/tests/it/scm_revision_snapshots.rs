@@ -298,7 +298,13 @@ fn the_legacy_cache_is_inspected_and_invalidated_explicitly() {
             cognicode_core::application::graph_snapshot::canonical_workspace(&work),
         );
     cognicode_core::application::graph_snapshot::save_durable_snapshot(
-        &path, &current, &graph, &manifest,
+        &path,
+        &current,
+        &graph,
+        &manifest,
+        &[],
+        &[],
+        &[],
     )
     .expect("the current legacy snapshot is written");
     assert_eq!(inspect_legacy(&cache, &work), LegacyCache::Current);
@@ -308,7 +314,13 @@ fn the_legacy_cache_is_inspected_and_invalidated_explicitly() {
     let mut foreign = current.clone();
     foreign.analyzer.version = "0.0.0-foreign".to_string();
     cognicode_core::application::graph_snapshot::save_durable_snapshot(
-        &path, &foreign, &graph, &manifest,
+        &path,
+        &foreign,
+        &graph,
+        &manifest,
+        &[],
+        &[],
+        &[],
     )
     .expect("the foreign legacy snapshot is written");
     match inspect_legacy(&cache, &work) {
