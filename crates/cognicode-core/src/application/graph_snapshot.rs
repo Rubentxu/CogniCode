@@ -268,7 +268,8 @@ fn decide_the_graph(
             // The session's graph is stale, or nothing says what it read:
             // the tree is read again.
         } else if let Some(path) = snapshot_path.as_ref().filter(|path| path.exists())
-            && let Some((key, graph, manifest, pending, rejected)) = load_durable_snapshot(path)
+            && let Some((key, graph, manifest, skipped, pending, rejected)) =
+                load_durable_snapshot(path)
         {
             let cache_lookup_ms = lookup_started.elapsed().as_millis() as u64;
             // The session holds nothing: the durable snapshot may still
@@ -297,19 +298,27 @@ fn decide_the_graph(
                     // graph hands out this same `Arc`, so whatever is
                     // derived per snapshot is derived once.
                     service.graph_cache().replace(graph);
-                    // The served graph's own holes: the references its
-                    // build could not tie and the relations it refused
-                    // travel in the snapshot, so the served coverage
-                    // names them instead of claiming an empty set.
-                    let stored_status = if pending.is_empty() && rejected.is_empty() {
-                        crate::domain::graph_report::BuildStatus::Complete
-                    } else {
-                        crate::domain::graph_report::BuildStatus::Partial {
-                            skipped: Vec::new(),
-                            pending,
-                            rejected,
-                        }
-                    };
+                    // The served graph's own holes: the files its build
+                    // could not process (only while still in the tree —
+                    // a deleted one names nothing, a fixed one would
+                    // have made the manifest stale), the references it
+                    // could not tie and the relations it refused travel
+                    // in the snapshot, so the served coverage names them
+                    // instead of claiming an empty set.
+                    let still_skipped: Vec<_> = skipped
+                        .into_iter()
+                        .filter(|file| tree.files.iter().any(|f| f.path == file.path))
+                        .collect();
+                    let stored_status =
+                        if still_skipped.is_empty() && pending.is_empty() && rejected.is_empty() {
+                            crate::domain::graph_report::BuildStatus::Complete
+                        } else {
+                            crate::domain::graph_report::BuildStatus::Partial {
+                                skipped: still_skipped,
+                                pending,
+                                rejected,
+                            }
+                        };
                     let served = loaded(
                         service,
                         service.get_project_graph(),
@@ -374,11 +383,13 @@ fn decide_the_graph(
     // build stated travel inside the snapshot and are published from
     // the stored status — never as an empty set.
     let build_report = service.get_last_build_report();
-    let (pending, rejected) = match build_report.as_ref().map(|r| &r.status) {
+    let (skipped, pending, rejected) = match build_report.as_ref().map(|r| &r.status) {
         Some(crate::domain::graph_report::BuildStatus::Partial {
-            pending, rejected, ..
-        }) => (pending.clone(), rejected.clone()),
-        _ => (Vec::new(), Vec::new()),
+            skipped,
+            pending,
+            rejected,
+        }) => (skipped.clone(), pending.clone(), rejected.clone()),
+        _ => (Vec::new(), Vec::new(), Vec::new()),
     };
     // The manifest the caller keeps describes the TREE that was read, not
     // the completeness of the graph: a build that left holes read the tree
@@ -401,7 +412,7 @@ fn decide_the_graph(
             let graph = service.get_project_graph();
             let serialize_started = std::time::Instant::now();
             if let Err(e) =
-                save_durable_snapshot(path, &key, &graph, &manifest, &pending, &rejected)
+                save_durable_snapshot(path, &key, &graph, &manifest, &skipped, &pending, &rejected)
             {
                 tracing::warn!("durable snapshot save failed: {}", e);
             }
@@ -536,12 +547,14 @@ pub fn source_digest(manifest: &FileManifest) -> String {
 /// which shape— next to the graph and the manifest. Without it, a snapshot
 /// is a graph with no author, and any other build would serve it as its own.
 /// What a durable snapshot holds: its producer key, the graph, the
-/// manifest that dates it, and the pending references and rejected
-/// relations its build stated (CGH-260.05).
+/// manifest that dates it, and the files its build skipped, the pending
+/// references it could not tie and the relations it refused
+/// (CGH-260.05).
 pub type DurableSnapshot = (
     SnapshotKey,
     crate::domain::aggregates::call_graph::CallGraph,
     crate::domain::value_objects::file_manifest::FileManifest,
+    Vec<crate::domain::graph_report::SkippedFile>,
     Vec<crate::domain::value_objects::PendingReference>,
     Vec<crate::domain::value_objects::RejectedRelation>,
 );
@@ -551,6 +564,7 @@ pub fn save_durable_snapshot(
     key: &SnapshotKey,
     graph: &crate::domain::aggregates::call_graph::CallGraph,
     manifest: &crate::domain::value_objects::file_manifest::FileManifest,
+    skipped: &[crate::domain::graph_report::SkippedFile],
     pending: &[crate::domain::value_objects::PendingReference],
     rejected: &[crate::domain::value_objects::RejectedRelation],
 ) -> std::io::Result<()> {
@@ -567,7 +581,15 @@ pub fn save_durable_snapshot(
     // it also carries the pending references and rejected relations of
     // its build, so a served answer can name them. A snapshot of an
     // older version is therefore not evidence of anything: it is rebuilt.
-    let snapshot = (SNAPSHOT_SCHEMA, key, graph, manifest, pending, rejected);
+    let snapshot = (
+        SNAPSHOT_SCHEMA,
+        key,
+        graph,
+        manifest,
+        skipped,
+        pending,
+        rejected,
+    );
     let bytes = encode_to_vec(snapshot, standard())
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
 
@@ -635,12 +657,14 @@ pub fn load_durable_snapshot_capped(db_path: &Path, max_bytes: u64) -> Option<Du
     // is still cut at the cap, and a cut snapshot fails to decode.
     let mut bytes = Vec::new();
     file.take(max_bytes).read_to_end(&mut bytes).ok()?;
-    let (snapshot, consumed): ((String, _, _, _, _, _), usize) =
+    let (snapshot, consumed): ((String, _, _, _, _, _, _), usize) =
         decode_from_slice(&bytes, standard()).ok()?;
     if consumed != bytes.len() || snapshot.0 != SNAPSHOT_SCHEMA {
         return None;
     }
-    Some((snapshot.1, snapshot.2, snapshot.3, snapshot.4, snapshot.5))
+    Some((
+        snapshot.1, snapshot.2, snapshot.3, snapshot.4, snapshot.5, snapshot.6,
+    ))
 }
 
 /// El workspace canónico: el mismo string en la clave y en la base.

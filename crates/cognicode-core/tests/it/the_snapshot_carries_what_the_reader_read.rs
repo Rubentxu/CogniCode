@@ -69,10 +69,11 @@ fn the_snapshot_carries_the_distinctive_the_reader_gave() {
         &FileManifest::new(root.path().to_path_buf()),
         &[],
         &[],
+        &[],
     )
     .expect("the snapshot is written");
 
-    let (_key, loaded, _manifest, _pending, _rejected) = load_durable_snapshot(&path)
+    let (_key, loaded, _manifest, _skipped, _pending, _rejected) = load_durable_snapshot(&path)
         .expect("the snapshot decodes: the shape it was written with is the shape it is read with");
 
     let loaded_test = loaded
@@ -98,10 +99,11 @@ fn a_symbol_that_is_not_a_test_comes_back_not_being_one() {
         &FileManifest::new(root.path().to_path_buf()),
         &[],
         &[],
+        &[],
     )
     .expect("the snapshot is written");
 
-    let (_key, loaded, _manifest, _pending, _rejected) = load_durable_snapshot(&path)
+    let (_key, loaded, _manifest, _skipped, _pending, _rejected) = load_durable_snapshot(&path)
         .expect("the snapshot decodes: the shape it was written with is the shape it is read with");
 
     let loaded_helper = loaded

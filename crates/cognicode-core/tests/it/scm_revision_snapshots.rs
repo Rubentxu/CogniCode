@@ -304,6 +304,7 @@ fn the_legacy_cache_is_inspected_and_invalidated_explicitly() {
         &manifest,
         &[],
         &[],
+        &[],
     )
     .expect("the current legacy snapshot is written");
     assert_eq!(inspect_legacy(&cache, &work), LegacyCache::Current);
@@ -317,6 +318,7 @@ fn the_legacy_cache_is_inspected_and_invalidated_explicitly() {
         &foreign,
         &graph,
         &manifest,
+        &[],
         &[],
         &[],
     )

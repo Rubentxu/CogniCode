@@ -50,11 +50,11 @@ use serde::{Deserialize, Serialize};
 /// sus fuentes ([`AnalyzerBuild::source_digest`]): la clave tiene un campo
 /// más, y un snapshot de la v5 no dice qué fuentes lo calcularon.
 ///
-/// La v7 llega porque el snapshot guarda también las referencias
-/// pendientes y las relaciones rechazadas de su build (CGH-260.05): todo
-/// build se persiste, tenga o no huecos, y al servirlo la cobertura nombra
-/// los del build desde el snapshot y los ficheros contra el árbol de
-/// ahora. La v6 no lleva las referencias y no dice si las tuvo.
+/// La v7 llega porque el snapshot guarda también los ficheros que su
+/// build no pudo procesar y las referencias pendientes y relaciones
+/// rechazadas que declaró (CGH-260.05): todo build se persiste, tenga o
+/// no huecos, y al servirlo la cobertura los nombra desde el snapshot y
+/// los ficheros contra el árbol de ahora. La v6 no los lleva.
 pub const SNAPSHOT_SCHEMA: &str = "cognicode.graph.cache/v7";
 
 /// El digest sha256 de las fuentes con las que se construyó el analizador.

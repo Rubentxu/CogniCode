@@ -183,8 +183,17 @@ pub fn coverage_verdict(
                 // The files are measured against the tree NOW: a hole
                 // that appeared after the snapshot was taken is partial
                 // here too, the same verdict a fresh walk would give.
-                // The references and relations stay the served build's.
-                facts.skipped = holes.to_vec();
+                // The files its own build could not process stay named
+                // too (a file that failed to parse is no hole of the
+                // walk, so the tree alone would not name it): the caller
+                // has already dropped the ones no longer in the tree.
+                let mut skipped = holes.to_vec();
+                for file in &facts.skipped {
+                    if !skipped.iter().any(|hole| hole.path == file.path) {
+                        skipped.push(file.clone());
+                    }
+                }
+                facts.skipped = skipped;
             }
             facts
         }

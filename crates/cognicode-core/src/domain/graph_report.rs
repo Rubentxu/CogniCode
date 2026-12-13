@@ -28,7 +28,7 @@ use crate::domain::value_objects::{PendingReference, RejectedRelation};
 /// reason is non-breaking: existing consumers pattern-match the
 /// variants they care about and a default arm treats anything new as
 /// `Other`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SkipReason {
     /// `std::fs::read_to_string` failed (permission denied, broken
     /// symlink, file vanished between walk and read, …).
@@ -111,7 +111,7 @@ impl SkipReason {
 
 /// A single file that the per-file strategy could not include in the
 /// merged graph, together with the reason it was skipped.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SkippedFile {
     pub path: String,
     pub reason: SkipReason,
@@ -123,7 +123,7 @@ pub struct SkippedFile {
 /// manifest are two different failures, and the coverage says which: the
 /// first one is a file that could not be read, the second one is a file that
 /// was read and is not what it says to be.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ManifestHole {
     /// The manifest could not be read.
     Unreadable(String),
