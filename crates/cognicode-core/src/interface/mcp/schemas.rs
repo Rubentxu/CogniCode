@@ -112,6 +112,10 @@ pub struct CallEntry {
     pub line: u32,
     pub column: u32,
     pub confidence: f32,
+    /// The stable identity of the graph edge behind this call, minted
+    /// by `CallGraph::relation_id`: the same id `build_graph` publishes
+    /// for that edge.
+    pub relation_id: String,
 }
 
 // ============================================================================

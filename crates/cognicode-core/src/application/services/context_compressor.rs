@@ -356,6 +356,7 @@ mod tests {
                     line: 58,
                     column: 0,
                     confidence: 1.0,
+                    relation_id: "rel:fixture-validate".to_string(),
                 },
                 CallHierarchyEntry {
                     symbol: "compute_total".to_string(),
@@ -363,6 +364,7 @@ mod tests {
                     line: 72,
                     column: 0,
                     confidence: 1.0,
+                    relation_id: "rel:fixture-compute-total".to_string(),
                 },
             ],
             metadata: AnalysisMetadata {
@@ -612,6 +614,7 @@ mod tests {
                     line: 10,
                     column: 0,
                     confidence: 1.0,
+                    relation_id: "rel:fixture-init".to_string(),
                 },
                 CallHierarchyEntry {
                     symbol: "process".to_string(),
@@ -619,6 +622,7 @@ mod tests {
                     line: 15,
                     column: 0,
                     confidence: 1.0,
+                    relation_id: "rel:fixture-process".to_string(),
                 },
                 // Level 2 callers (from different file)
                 CallHierarchyEntry {
@@ -627,6 +631,7 @@ mod tests {
                     line: 50,
                     column: 0,
                     confidence: 0.95,
+                    relation_id: "rel:fixture-cleanup".to_string(),
                 },
             ],
             metadata: AnalysisMetadata {

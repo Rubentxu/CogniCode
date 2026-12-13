@@ -1034,6 +1034,11 @@ pub struct BuildGraphInput {
 pub struct EdgeInfo {
     pub from: String,
     pub to: String,
+    /// The stable identity of this edge, minted by
+    /// `CallGraph::relation_id` from its ordered endpoint ids and
+    /// dependency type: the same id the call hierarchy publishes for
+    /// the same edge.
+    pub relation_id: String,
 }
 
 /// Output for build_graph
@@ -1244,7 +1249,7 @@ pub async fn handle_build_graph(
     // Collect actual edges with base names for correctness evaluation
     let edges: Vec<EdgeInfo> = graph
         .all_dependencies()
-        .map(|(source_id, target_id, _)| {
+        .map(|(source_id, target_id, dep_type)| {
             let from = graph
                 .get_symbol(source_id)
                 .map(|s| s.name().to_string())
@@ -1253,7 +1258,13 @@ pub async fn handle_build_graph(
                 .get_symbol(target_id)
                 .map(|s| s.name().to_string())
                 .unwrap_or_else(|| target_id.to_string());
-            EdgeInfo { from, to }
+            EdgeInfo {
+                from,
+                to,
+                relation_id: crate::domain::aggregates::CallGraph::relation_id(
+                    source_id, target_id, *dep_type,
+                ),
+            }
         })
         .collect();
     // Canonical edge ordering. The underlying graph iteration
@@ -1353,6 +1364,7 @@ pub async fn handle_get_call_hierarchy(
             line: entry.line,
             column: entry.column,
             confidence: 1.0,
+            relation_id: entry.relation_id,
         })
         .collect();
 
@@ -4668,6 +4680,49 @@ mod tests {
         assert!(output.success);
         assert!(output.message.contains("built"));
         assert_eq!(output.symbols_found, 1); // hello function
+    }
+
+    #[tokio::test]
+    async fn test_handle_build_graph_edges_carry_stable_relation_ids() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let tempdir_path = tempdir.path();
+        std::fs::write(
+            tempdir_path.join("main.rs"),
+            "fn hello() {}\nfn main() { hello(); }\n",
+        )
+        .unwrap();
+
+        let ctx = HandlerContext::builder()
+            .with_working_dir(tempdir_path.to_path_buf())
+            .build();
+        let input = BuildGraphInput { directory: None };
+
+        let first = handle_build_graph(&ctx, input.clone()).await.unwrap();
+        let second = handle_build_graph(&ctx, input).await.unwrap();
+
+        let id_of = |output: &BuildGraphOutput| {
+            output
+                .edges
+                .iter()
+                .find(|e| e.from == "main" && e.to == "hello")
+                .map(|e| e.relation_id.clone())
+                .expect("la arista main->hello esta en el grafo")
+        };
+        let id_first = id_of(&first);
+        assert!(
+            id_first.starts_with("rel:"),
+            "el id nombra su clase: {id_first}"
+        );
+        assert_eq!(
+            id_first,
+            id_of(&second),
+            "el mismo snapshot produce el mismo relation_id"
+        );
+        assert!(
+            first.edges.iter().all(|e| !e.relation_id.is_empty()),
+            "toda arista publicada trae relation_id: {:?}",
+            first.edges
+        );
     }
 
     #[tokio::test]

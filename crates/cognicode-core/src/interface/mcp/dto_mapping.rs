@@ -294,6 +294,7 @@ impl From<CallEntry> for CallHierarchyEntry {
             line: entry.line,
             column: entry.column,
             confidence: entry.confidence,
+            relation_id: entry.relation_id,
         }
     }
 }

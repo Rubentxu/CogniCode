@@ -302,6 +302,10 @@ pub struct Row {
     pub provenance: Provenance,
     /// How much that edge is trusted.
     pub confidence: f64,
+    /// The stable identity of the edge that reached this symbol, minted
+    /// by [`CallGraph::relation_id`] from that edge's ordered endpoints
+    /// and type: the same id `build_graph` publishes for the same edge.
+    pub relation_id: String,
 }
 
 /// How the graph is read to follow an incoming relation.
@@ -754,6 +758,14 @@ fn expand(
                 for hit in hits {
                     if seen.insert(hit.id.clone()) {
                         next.push_back(hit.id.clone());
+                        // The edge is oriented as stored: outgoing from
+                        // this node to the hit, or incoming from the hit
+                        // to this node. Minted here, where the edge that
+                        // carries the row is actually being followed.
+                        let relation_id = match relation.side() {
+                            Side::Outgoing => CallGraph::relation_id(node, &hit.id, hit.via),
+                            Side::Incoming => CallGraph::relation_id(&hit.id, node, hit.via),
+                        };
                         rows.push(Row {
                             id: hit.id,
                             depth,
@@ -761,6 +773,7 @@ fn expand(
                             via: hit.via,
                             provenance: hit.provenance,
                             confidence: hit.confidence,
+                            relation_id,
                         });
                     }
                 }

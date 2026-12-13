@@ -914,6 +914,7 @@ impl WorkspaceSession {
                 line: entry.line,
                 column: entry.column,
                 confidence: 1.0,
+                relation_id: entry.relation_id,
             })
             .collect();
 

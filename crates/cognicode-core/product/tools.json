@@ -435,11 +435,16 @@
               },
               "to": {
                 "type": "string"
+              },
+              "relation_id": {
+                "description": "The stable identity of this edge, minted by `CallGraph::relation_id` from its ordered endpoint ids and dependency type: the same id the call hierarchy publishes for the same edge.",
+                "type": "string"
               }
             },
             "required": [
               "from",
-              "to"
+              "to",
+              "relation_id"
             ],
             "type": "object"
           },

@@ -454,6 +454,7 @@ fn sample_get_call_hierarchy_output() -> GetCallHierarchyOutput {
             line: 20,
             column: 4,
             confidence: 1.0,
+            relation_id: "rel:fixture-bar".to_string(),
         }],
         metadata: AnalysisMetadata {
             total_calls: 1,

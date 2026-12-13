@@ -147,6 +147,8 @@ pub struct CallHierarchyEntry {
     pub line: u32,
     pub column: u32,
     pub confidence: f32,
+    /// The stable identity of the graph edge behind this call.
+    pub relation_id: String,
 }
 
 /// Result of getting call hierarchy
