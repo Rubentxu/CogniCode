@@ -992,33 +992,62 @@ impl RefactorService {
     /// is applied (the editor applies ranges in original
     /// coordinates, descending, so an edit's transformed position
     /// shifts by the net length change of earlier edits).
+    ///
+    /// The ranges are obtained once (CGH-252): the line-start
+    /// table is built in one pass and every original range is
+    /// read from it, then the shifts are accumulated in one
+    /// ordered pass over the edits sorted by original start —
+    /// never a full scan of every edit per edit. Edits sharing a
+    /// start share the shift accumulated before their group, as
+    /// the previous strict-earlier sum did.
     fn rename_sites(&self, source: &str, edits: &[TextEdit]) -> Vec<RenameSite> {
+        let mut lines: Vec<(usize, usize)> = Vec::new();
+        let mut offset = 0usize;
+        for line in source.lines() {
+            lines.push((offset, line.len()));
+            offset += line.len() + 1;
+        }
+        let beyond_last_line = offset;
+        let offset_of = |location: &Location| -> usize {
+            lines
+                .get(location.line() as usize)
+                .map_or(beyond_last_line, |(start, len)| {
+                    start + (location.column() as usize).min(*len)
+                })
+        };
         let original_ranges: Vec<(usize, usize)> = edits
             .iter()
-            .map(|edit| {
-                (
-                    self.line_column_to_offset(source, edit.range.start()) as usize,
-                    self.line_column_to_offset(source, edit.range.end()) as usize,
-                )
-            })
+            .map(|edit| (offset_of(edit.range.start()), offset_of(edit.range.end())))
             .collect();
+        let mut order: Vec<usize> = (0..edits.len()).collect();
+        order.sort_by_key(|&index| original_ranges[index].0);
+        let mut edited_ranges = vec![(0usize, 0usize); edits.len()];
+        let mut shift: i64 = 0;
+        let mut group_start = 0;
+        while group_start < order.len() {
+            let start = original_ranges[order[group_start]].0;
+            let mut group_end = group_start;
+            while group_end < order.len() && original_ranges[order[group_end]].0 == start {
+                let index = order[group_end];
+                let new_start = (start as i64 + shift).try_into().unwrap_or(usize::MAX);
+                edited_ranges[index] = (
+                    new_start,
+                    new_start.saturating_add(edits[index].new_text.len()),
+                );
+                group_end += 1;
+            }
+            for &index in &order[group_start..group_end] {
+                let (orig_start, orig_end) = original_ranges[index];
+                shift += edits[index].new_text.len() as i64 - (orig_end as i64 - orig_start as i64);
+            }
+            group_start = group_end;
+        }
         edits
             .iter()
             .enumerate()
-            .map(|(index, edit)| {
-                let (orig_start, orig_end) = original_ranges[index];
-                let shift: i64 = original_ranges
-                    .iter()
-                    .zip(edits.iter())
-                    .filter(|((start, _), _)| *start < orig_start)
-                    .map(|((start, end), other)| other.new_text.len() as i64 - (end - start) as i64)
-                    .sum();
-                let new_start = (orig_start as i64 + shift).try_into().unwrap_or(usize::MAX);
-                let new_end = new_start.saturating_add(edit.new_text.len());
-                RenameSite {
-                    original: (orig_start, orig_end),
-                    edited: (new_start, new_end),
-                }
+            .map(|(index, _)| RenameSite {
+                original: original_ranges[index],
+                edited: edited_ranges[index],
             })
             .collect()
     }
@@ -1476,11 +1505,16 @@ mod tests {
     /// and `Match`, Python `module` and `Class`, JavaScript `$bar`.
     /// `block`/`module` are internal tree node kinds and the rest are
     /// case or `$` variants the old mixed rules refused.
+    ///
+    /// CGH-252: Rust `tuple` joins them — the grammar holds a
+    /// structural node named `tuple_type`, but that name alone does
+    /// not reserve the identifier `tuple`, which compiles as a name.
     #[test]
     fn generate_rename_edits_unusual_legal_names_are_kept() {
         let cases: Vec<(&str, &str, &str)> = vec![
             ("sample.rs", "fn foo() {}\nfn main() { foo(); }\n", "block"),
             ("sample.rs", "fn foo() {}\nfn main() { foo(); }\n", "Match"),
+            ("sample.rs", "fn foo() {}\nfn main() { foo(); }\n", "tuple"),
             ("sample.py", "def foo():\n    pass\n\nfoo()\n", "module"),
             ("sample.py", "def foo():\n    pass\n\nfoo()\n", "Class"),
             ("sample.js", "function foo() {}\nfoo();\n", "$bar"),
@@ -1522,90 +1556,16 @@ mod tests {
         );
     }
 
-    /// CGH-247 RED: parse cost per validation is bounded per file, not
-    /// per occurrence. A counting wrapper over the real parser counts
-    /// every port call that parses a tree; 1 and 100 occurrences must
-    /// cost the same number of trees.
+    /// CGH-252: parse cost per validation is bounded per file, not
+    /// per occurrence, observed on the real tree counter
+    /// (`trees_built_here`/`reset_trees_built_here` in
+    /// `infrastructure/parser/tree.rs`), not estimated in a mock:
+    /// 1 and 100 occurrences must build the same number of trees,
+    /// and the validated transformation must be byte-exact at both
+    /// sizes (the offsets oracle).
     #[test]
     fn generate_rename_edits_parse_count_is_bounded_per_file() {
-        struct CountingParser {
-            inner: crate::infrastructure::refactor::TreeSitterRefactorParser,
-            trees: Arc<std::sync::atomic::AtomicUsize>,
-        }
-        impl crate::domain::ports::refactor::RefactorParser for CountingParser {
-            fn symbols(
-                &self,
-                language: Language,
-                source: &str,
-                file_path: &str,
-            ) -> Result<Vec<Symbol>, crate::domain::traits::parser::ParseError> {
-                self.trees.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                self.inner.symbols(language, source, file_path)
-            }
-            fn occurrences(
-                &self,
-                language: Language,
-                source: &str,
-                identifier: &str,
-            ) -> Result<Vec<IdentifierOccurrence>, crate::domain::traits::parser::ParseError>
-            {
-                self.trees.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                self.inner.occurrences(language, source, identifier)
-            }
-            fn parses_cleanly(
-                &self,
-                language: Language,
-                source: &str,
-            ) -> Result<bool, crate::domain::traits::parser::ParseError> {
-                self.trees.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                self.inner.parses_cleanly(language, source)
-            }
-            fn is_keyword(
-                &self,
-                language: Language,
-                word: &str,
-            ) -> Result<bool, crate::domain::traits::parser::ParseError> {
-                self.inner.is_keyword(language, word)
-            }
-            fn node_kind_at(
-                &self,
-                language: Language,
-                source: &str,
-                start_byte: usize,
-                end_byte: usize,
-            ) -> Result<Option<String>, crate::domain::traits::parser::ParseError> {
-                self.trees.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                self.inner
-                    .node_kind_at(language, source, start_byte, end_byte)
-            }
-            fn is_reserved_word(
-                &self,
-                language: Language,
-                word: &str,
-            ) -> Result<bool, crate::domain::traits::parser::ParseError> {
-                self.inner.is_reserved_word(language, word)
-            }
-            fn analyze_rename(
-                &self,
-                language: Language,
-                source: &str,
-                modified: &str,
-                sites: &[crate::domain::ports::refactor::RenameSite],
-                new_text: &str,
-            ) -> Result<
-                crate::domain::ports::refactor::RenameAnalysis,
-                crate::domain::traits::parser::ParseError,
-            > {
-                // One analysis parses the original tree, the
-                // transformed tree and the word-sized lexing of the
-                // new name (the folded lexing only fires for a
-                // capitalized spelling, not this test's name).
-                self.trees.fetch_add(3, std::sync::atomic::Ordering::SeqCst);
-                self.inner
-                    .analyze_rename(language, source, modified, sites, new_text)
-            }
-        }
-        fn count_for(occurrences: usize) -> usize {
+        fn count_for(occurrences: usize) -> (usize, String, usize) {
             let dir = TempDir::with_suffix("generate_parse_count").unwrap();
             let file_path = dir.path().join("sample.py");
             let mut source = String::from("def foo():\n    pass\n\n");
@@ -1613,27 +1573,35 @@ mod tests {
                 source.push_str("foo()\n");
             }
             std::fs::write(&file_path, &source).unwrap();
-            let trees = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-            let mut service = RefactorService::new();
-            service.parser = Arc::new(CountingParser {
-                inner: crate::infrastructure::refactor::TreeSitterRefactorParser,
-                trees: trees.clone(),
-            });
-            let edits = service
-                .generate_rename_edits(file_path.to_str().unwrap(), "foo", "barbar")
+            crate::infrastructure::parser::tree::reset_trees_built_here();
+            let validated = RefactorService::new()
+                .generate_validated_rename_edits(file_path.to_str().unwrap(), "foo", "barbar")
                 .unwrap();
-            assert_eq!(edits.len(), occurrences + 1);
-            trees.load(std::sync::atomic::Ordering::SeqCst)
+            let trees = crate::infrastructure::parser::tree::trees_built_here();
+            (trees, validated.modified_source, validated.edits.len())
         }
-        let one = count_for(1);
-        let hundred = count_for(100);
+        let (one, one_modified, one_edits) = count_for(1);
+        let (hundred, hundred_modified, hundred_edits) = count_for(100);
+        assert_eq!(
+            one_edits, 2,
+            "1 occurrence plus the definition: {one_edits}"
+        );
+        assert_eq!(
+            hundred_edits, 101,
+            "100 occurrences plus the definition: {hundred_edits}"
+        );
+        assert_eq!(one_modified, "def barbar():\n    pass\n\nbarbar()\n");
+        assert_eq!(
+            hundred_modified,
+            format!("def barbar():\n    pass\n\n{}", "barbar()\n".repeat(100))
+        );
         assert_eq!(
             one, hundred,
-            "parse trees must be bounded per file: 1 occurrence={one}, 100={hundred}"
+            "real trees must be bounded per file: 1 occurrence={one}, 100={hundred}"
         );
         assert!(
             one <= 4,
-            "one validation parses at most original+transformed (+occurrences): {one}"
+            "one validation parses at most occurrences+original+transformed+lexing: {one}"
         );
     }
 

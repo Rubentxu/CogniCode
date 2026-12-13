@@ -84,9 +84,15 @@ impl TreeSitterRefactorParser {
     /// questions, none of them a node-kind name:
     /// (a) the word alone lexes as a non-identifier token
     /// (`match`, `None` → `none`, C `int` → `primitive_type`);
-    /// (b) a visible token kind of the type/pattern/specifier
-    /// families is headed by the exact word (`void_type`,
-    /// `mut_pattern`), which alone may lex as an identifier;
+    /// (b) a visible kind of the type/pattern/specifier families
+    /// is headed by the exact word (`void_type`, `mut_pattern`),
+    /// but the heading alone never reserves the word (CGH-252):
+    /// a structural kind such as `tuple_type` contains no `tuple`
+    /// token at all, so admission is contextual — the word is
+    /// reserved only if the grammar lexes it as a non-identifier
+    /// token in a binding context (`let {word} x = 1;`, probed
+    /// with the real parsers: Rust `mut` → `mutable_specifier`
+    /// and `ref` → `ref`, while `tuple` stays an identifier);
     /// (c) the capitalized spelling of a named token whose
     /// lowercase spelling lexes as that token (`Self` over `self`).
     /// A capitalized spelling whose lowercase is a keyword token
@@ -125,7 +131,26 @@ impl TreeSitterRefactorParser {
                     || kind.ends_with("_specifier"))
         });
         if word_headed {
-            return Ok(true);
+            // Contextual admission (CGH-252): the headed kind name
+            // alone does not reserve the word — `tuple_type`,
+            // `tuple_pattern` and `tuple_struct_pattern` are
+            // structural kinds whose children are punctuation and
+            // nested types/patterns, never a `tuple` token. Ask
+            // the grammar in a binding context instead: a real
+            // modifier token (`mut`, `ref`) lexes there as itself
+            // in a clean parse; a merely structural head stays an
+            // identifier and the word is not reserved by (b).
+            let probe = format!("let {word} x = 1;\n");
+            let tree = parser.parse_tree(&probe)?;
+            if !tree.root_node().has_error() {
+                let lexed_in_context = Self::deepest_kind_at(&tree, 0, word.len());
+                if lexed_in_context
+                    .as_deref()
+                    .is_some_and(|kind| kind != "ERROR" && !kind.contains("identifier"))
+                {
+                    return Ok(true);
+                }
+            }
         }
         // (c) Capitalized spelling over a named token: `Self`.
         let folded = word.to_lowercase();
