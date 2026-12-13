@@ -874,6 +874,35 @@ pub struct GetMembersOutput {
     pub summary: String,
 }
 
+/// The fields and methods a Rust type declares in the file that declares it.
+///
+/// Only the fill for a graph that has no member relations to read: the
+/// file is read through the parser, and a type that is not Rust, a file
+/// that cannot be read, or a tree that does not parse all answer
+/// `None`, leaving the graph answer — possibly empty — untouched.
+fn declared_rust_members(
+    ctx: &HandlerContext,
+    class_sym: &crate::domain::aggregates::Symbol,
+) -> Option<(Vec<String>, Vec<String>)> {
+    use crate::domain::value_objects::Language;
+    use crate::infrastructure::parser::TreeSitterParser;
+    use std::path::{Path, PathBuf};
+
+    let declared_at = class_sym.location().file();
+    let path: PathBuf = if Path::new(declared_at).is_absolute() {
+        PathBuf::from(declared_at)
+    } else {
+        ctx.working_dir().join(declared_at)
+    };
+    if Language::from_path(&path) != Some(Language::Rust) {
+        return None;
+    }
+    let source = std::fs::read_to_string(&path).ok()?;
+    let parser = TreeSitterParser::new(Language::Rust).ok()?;
+    let tree = parser.parse_tree(&source).ok()?;
+    Some(parser.rust_members_of(&tree, &source, class_sym.name()))
+}
+
 pub async fn handle_get_members(
     ctx: &HandlerContext,
     input: GetMembersInput,
@@ -914,6 +943,21 @@ pub async fn handle_get_members(
                     methods.push(member_sym.name().to_string());
                 }
             }
+        }
+    }
+
+    // CGH-260.04 (AC4): the graph carries no `Contains` edges for a
+    // Rust struct — it holds no field symbols at all — so an empty
+    // list is read from the declaration in its file, the same way
+    // `get_file_symbols` reads a file instead of asking the graph.
+    if (fields.is_empty() || methods.is_empty())
+        && let Some((ast_fields, ast_methods)) = declared_rust_members(ctx, class_sym)
+    {
+        if fields.is_empty() {
+            fields = ast_fields;
+        }
+        if methods.is_empty() {
+            methods = ast_methods;
         }
     }
 
@@ -1615,5 +1659,53 @@ mod cursor_tests {
             props.get("has_more").is_some() && props.get("next_continuation_token").is_some(),
             "the output schema must publish the cut and its cursor: {output:?}"
         );
+    }
+
+    /// CGH-260.04 (AC4): a Rust struct's graph carries no field symbols
+    /// and no `Contains` edges, so `get_members` used to answer zero
+    /// for a struct with real fields. The members are read from the
+    /// declaration, and another type's members in the same file do not
+    /// leak into the answer.
+    #[tokio::test]
+    async fn get_members_reads_the_fields_of_a_rust_struct_the_graph_does_not_carry() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let src_dir = dir.path().join("src");
+        std::fs::create_dir_all(&src_dir).expect("mkdir");
+        let file = src_dir.join("cli.rs");
+        std::fs::write(
+            &file,
+            "#[derive(Parser)]\n\
+             pub struct Cli {\n    pub verbose: bool,\n    pub name: String,\n    count: u32,\n}\n\
+             impl Cli {\n    pub fn run(&self) {}\n    pub fn stop(&self) {}\n}\n\
+             pub struct Other {\n    pub x: u32,\n}\n\
+             impl Other {\n    pub fn go(&self) {}\n}\n",
+        )
+        .expect("write cli.rs");
+
+        // The graph as the builder leaves it for Rust: the class alone,
+        // no member symbols, no Contains edges.
+        let mut graph = CallGraph::new();
+        graph.add_symbol(Symbol::new(
+            "Cli",
+            SymbolKind::Class,
+            Location::new(file.to_string_lossy().into_owned(), 1, 0),
+        ));
+        let store = Arc::new(SwapStore::new(graph));
+        let ctx = HandlerContextBuilder::new()
+            .with_graph_store_arc(store)
+            .with_working_dir(dir.path().to_path_buf())
+            .build();
+
+        let out = handle_get_members(
+            &ctx,
+            GetMembersInput {
+                class_name: "Cli".to_string(),
+            },
+        )
+        .await
+        .expect("the handler answers");
+
+        assert_eq!(out.fields, ["verbose", "name", "count"], "{out:?}");
+        assert_eq!(out.methods, ["run", "stop"], "{out:?}");
     }
 }

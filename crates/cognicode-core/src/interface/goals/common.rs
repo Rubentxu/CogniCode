@@ -30,6 +30,52 @@ use crate::interface::coverage::CoverageInfo;
 use crate::interface::path_authorisation::authorise_workspace_file;
 use crate::interface::project_graph::ProjectGraph;
 
+/// Los lenguajes detectados en un workspace, con los ficheros que la lectura
+/// encontró en cada uno.
+///
+/// La detección por marcadores (`detect_languages`) solo mira la raíz: un
+/// workspace sin `Cargo.toml` en la raíz —como la plataforma, que reúne
+/// varios repos hermanos— perdía Rust aunque el inventario sí lee sus
+/// `.rs`, y declaraba Java/Python por cualquier fichero perdido en el
+/// árbol (CGH-260.04 AC1). Aquí manda el inventario, que es lo que el
+/// índice realmente parsea, y el marcador solo añade lo que el inventario
+/// no llegó a ver (un manifiesto sin fuentes todavía).
+pub(crate) fn languages_and_counts(
+    workspace: &Path,
+    inventory: &SourceInventory,
+) -> (Vec<String>, std::collections::BTreeMap<String, usize>) {
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for file in inventory.source_files() {
+        if let Some(language) = file.language {
+            *counts.entry(language.name().to_string()).or_default() += 1;
+        }
+    }
+    let mut languages: Vec<String> = counts.keys().cloned().collect();
+    for language in crate::interface::workspace::detect_languages(workspace) {
+        let name = language.name().to_string();
+        if !counts.contains_key(&name) {
+            languages.push(name);
+        }
+    }
+    languages.sort();
+    (languages, counts)
+}
+
+/// Los lenguajes listados con su conteo cuando la lectura lo midió.
+pub(crate) fn listed_languages(
+    languages: &[String],
+    counts: &std::collections::BTreeMap<String, usize>,
+) -> String {
+    languages
+        .iter()
+        .map(|language| match counts.get(language) {
+            Some(files) => format!("{language} ({files})"),
+            None => language.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// What a goal that loaded the project's graph says it was built from.
 ///
 /// The envelope reads it as the freshness of the answer: the three fields

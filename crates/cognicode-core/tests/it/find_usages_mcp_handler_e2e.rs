@@ -87,7 +87,7 @@ async fn handler_include_declaration_returns_definition_plus_call_sites() {
     let defs = out.usages.iter().filter(|u| u.is_definition).count();
     assert_eq!(
         defs, 1,
-        "exactamente 1 definición (first_only_definition=true)"
+        "exactamente 1 definición: alpha se declara una sola vez"
     );
 
     // Solo src/lib.rs debe aparecer (target/ está en USAGE_SKIP_DIRS).
@@ -181,4 +181,62 @@ async fn handler_empty_symbol_returns_empty_results() {
         "símbolo vacío debe devolver 0 results (no hay coincidencias para '')"
     );
     assert!(out.usages.is_empty(), "símbolo vacío no debe tener usages");
+}
+
+/// CGH-260.04 (AC5): `is_definition` dice la verdad por ocurrencia.
+/// Dos ficheros declaran `fn main`; ambas declaraciones deben marcarse
+/// `is_definition=true` y la llamada, `false`. Antes el handler pedía
+/// `first_only_definition=true` y solo la primera declaración del
+/// recorrido se marcaba: las demás declaraciones reales mentían.
+#[tokio::test]
+async fn handler_marks_every_declaration_not_only_the_first() {
+    let dir = tempfile::tempdir().expect("create tempdir");
+    std::fs::create_dir_all(dir.path().join("src")).expect("mkdir src");
+    std::fs::write(
+        dir.path().join("src/a.rs"),
+        "fn main() {}\nfn caller() { main(); }\n",
+    )
+    .expect("write a.rs");
+    std::fs::write(dir.path().join("src/b.rs"), "fn main() {}\n").expect("write b.rs");
+
+    let ctx = make_ctx(&dir);
+    let out = handle_find_usages(
+        &ctx,
+        FindUsagesInput {
+            symbol_name: "main".to_string(),
+            include_declaration: true,
+            context_lines: None,
+        },
+    )
+    .await
+    .expect("handler no debe fallar");
+
+    let defs: Vec<&str> = out
+        .usages
+        .iter()
+        .filter(|u| u.is_definition)
+        .map(|u| u.file.as_str())
+        .collect();
+    assert_eq!(
+        defs.len(),
+        2,
+        "las dos declaraciones de main deben marcarse definición: {:?}",
+        out.usages
+    );
+    assert!(
+        defs.iter().any(|f| f.ends_with("a.rs")) && defs.iter().any(|f| f.ends_with("b.rs")),
+        "una definición por fichero declarante: {defs:?}"
+    );
+    let calls: Vec<&_> = out.usages.iter().filter(|u| !u.is_definition).collect();
+    assert_eq!(
+        calls.len(),
+        1,
+        "solo la llamada no es definición: {:?}",
+        out.usages
+    );
+    assert!(
+        calls[0].context.contains("caller"),
+        "la ocurrencia no-definiición es la llamada dentro de caller: {}",
+        calls[0].context
+    );
 }

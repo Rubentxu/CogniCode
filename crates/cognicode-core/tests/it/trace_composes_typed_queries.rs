@@ -7,7 +7,7 @@
 
 use cognicode_core::interface::cursor::CursorContext;
 use cognicode_core::interface::goals::GoalEnvironment;
-use cognicode_core::interface::goals::trace::{self, GoalTrace, TraceLimits};
+use cognicode_core::interface::goals::trace::{self, GoalTrace, TraceDirection, TraceLimits};
 use cognicode_core::interface::hateoas::envelope_for;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -52,7 +52,7 @@ fn run(root: &Path, symbol: &str, direction: &str, depth: u32, limits: &TraceLim
     trace::trace(
         &GoalEnvironment::new(root, None),
         symbol,
-        direction,
+        TraceDirection::parse(direction).expect("a side the tests name is a side"),
         depth,
         limits,
     )
@@ -153,7 +153,7 @@ fn a_homonym_is_refused_with_its_candidates_and_never_picked() {
     let error = trace::trace(
         &GoalEnvironment::new(&root, None),
         "twin",
-        "callers",
+        TraceDirection::Callers,
         1,
         &TraceLimits::default(),
     )
@@ -173,23 +173,26 @@ fn a_query_that_is_not_valid_is_refused_without_running() {
     let depth = trace::trace(
         &GoalEnvironment::new(&root, None),
         "target",
-        "callers",
+        TraceDirection::Callers,
         0,
         &TraceLimits::default(),
     )
     .expect_err("depth zero is not a query");
-    let side = trace::trace(
-        &GoalEnvironment::new(&root, None),
-        "target",
-        "MATCH (n) RETURN n",
-        1,
-        &TraceLimits::default(),
-    )
+    // CGH-260.04 (AC2): the side is a real enum now, so a text that is
+    // not a side is refused when the input is read, naming the variants
+    // it expected — before any query runs.
+    let side = serde_json::from_value::<trace::TraceInput>(serde_json::json!({
+        "symbol": "target", "direction": "MATCH (n) RETURN n"
+    }))
     .expect_err("text is not a side");
+    assert!(
+        side.to_string().contains("unknown variant"),
+        "the refusal names the expected sides: {side}"
+    );
     let top_k = trace::trace(
         &GoalEnvironment::new(&root, None),
         "target",
-        "callers",
+        TraceDirection::Callers,
         1,
         &TraceLimits {
             top_k: Some(0),
@@ -199,7 +202,6 @@ fn a_query_that_is_not_valid_is_refused_without_running() {
     .expect_err("a top-k of zero lists nothing");
 
     assert!(depth.contains("not valid"), "{depth}");
-    assert!(side.contains("is not a side to follow"), "{side}");
     assert!(top_k.contains("not valid"), "{top_k}");
 }
 
@@ -218,6 +220,47 @@ fn the_goal_reads_the_limits_from_its_arguments() {
         top_k: input.top_k,
         budget: input.budget,
     };
-    let answer = run(&root, &input.symbol, &input.direction, input.depth, &limits);
+    let answer = run(
+        &root,
+        &input.symbol,
+        input.direction.as_str(),
+        input.depth,
+        &limits,
+    );
     assert_eq!(names(&answer), ["from_jobs"]);
+}
+
+/// CGH-260.04 (AC2): the published schema of `trace` carries the real
+/// enum for `direction`, the same values the goal accepts — not a free
+/// string whose description lists them in prose.
+#[test]
+fn the_trace_schema_publishes_the_real_direction_enum() {
+    let schema = cognicode_core::interface::schema::schema_of::<trace::TraceInput>();
+    let direction = &schema["properties"]["direction"];
+    // schemars spells a documented enum as `oneOf` of consts and an
+    // undocumented one as `enum`; either way the schema names the set.
+    let values: Vec<&str> = match direction.get("enum").and_then(|v| v.as_array()) {
+        Some(variants) => variants
+            .iter()
+            .map(|v| v.as_str().expect("a variant name"))
+            .collect(),
+        None => direction["oneOf"]
+            .as_array()
+            .unwrap_or_else(|| panic!("direction publishes its variants: {direction}"))
+            .iter()
+            .map(|v| v["const"].as_str().expect("a variant const"))
+            .collect(),
+    };
+    assert_eq!(
+        values,
+        [
+            "callers",
+            "callees",
+            "both",
+            "implementors",
+            "contracts",
+            "dependents"
+        ],
+        "the schema enum is the parser's set: {direction}"
+    );
 }
