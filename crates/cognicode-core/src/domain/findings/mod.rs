@@ -58,7 +58,9 @@ pub use admission::{
 pub use assembler::{AssemblyError, FindingAssembler};
 pub use ast_backend::{AstBackend, AstConstruct, AstInput, AstUnit};
 pub use binding::{EvidenceBinding, EvidenceBindings, GroundingFailure};
-pub use dataflow_input::{DataflowFunction, DataflowInput, DataflowLocation, DataflowStatement};
+pub use dataflow_input::{
+    DataflowCall, DataflowFunction, DataflowInput, DataflowLocation, DataflowStatement,
+};
 pub use detector_ir::{
     AnalysisCapability, DetectorAuthority, DetectorDigests, DetectorExecutionRef,
     DetectorFindingPolicy, DetectorId, DetectorIr, DetectorIrError, DetectorStep, EscalationTier,

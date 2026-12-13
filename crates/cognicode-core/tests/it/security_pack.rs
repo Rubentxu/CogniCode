@@ -120,6 +120,8 @@ fn value(uses: &[&str]) -> CallArg {
 
 fn function(language: SourceLanguage, observations: Vec<Observation>) -> ObservedFunction {
     ObservedFunction {
+        params: Vec::new(),
+        returns: Vec::new(),
         id: "handler".to_string(),
         path: "src/handler".to_string(),
         language,

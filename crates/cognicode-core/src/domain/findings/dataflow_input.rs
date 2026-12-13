@@ -55,11 +55,36 @@ impl DataflowStatement {
     }
 }
 
+/// One resolved call inside a function (CGH-259).
+///
+/// `callee_id` is the **contextual** identity of the callee (for Go:
+/// `<pkgpath>[.<Receiver>].<Name>`, as resolved by `go/types`), never a bare
+/// name: two homonyms in different contexts must not join.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataflowCall {
+    /// Statement that performs the call.
+    pub statement_id: u64,
+    /// Contextual identity of the resolved callee.
+    pub callee_id: String,
+    /// Variables used by each argument, in order (empty for a literal).
+    pub args: Vec<Vec<String>>,
+}
+
 /// One function and its statements.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DataflowFunction {
-    /// Function identity (used as the M5 `function_id`).
+    /// Function identity (used as the M5 `function_id`). For interprocedural
+    /// joins this must be contextual, not a bare name.
     pub id: String,
+    /// Parameter variables, in order; empty when not declared by the producer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub params: Vec<String>,
+    /// Result variables the producer declares for this function.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub returns: Vec<String>,
+    /// Resolved calls made by this function.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calls: Vec<DataflowCall>,
     /// Statements, in program order.
     pub statements: Vec<DataflowStatement>,
 }

@@ -23,8 +23,8 @@ use cognicode_core::domain::findings::semantic_model::{
 };
 use cognicode_core::domain::findings::{
     AdmissionSource, AnalysisCapability, AnalysisInput, AnalysisScope, AstBackend, BackendRegistry,
-    DetectorAdmission, DetectorExecutor, DetectorIr, EvidenceClass, ExecutionError,
-    ExecutionRequest, FindingKind, GraphBackend,
+    DetectorAdmission, DetectorExecutor, DetectorIr, EvidenceClass, ExecutionRequest, FindingKind,
+    GraphBackend,
 };
 use cognicode_core::domain::kernel_ids::{ExecutionId, SnapshotId};
 use cognicode_core::infrastructure::findings::in_memory_evidence::InMemoryEvidenceStore;
@@ -74,6 +74,8 @@ struct Case {
 
 fn function(case: &Case) -> ObservedFunction {
     ObservedFunction {
+        params: Vec::new(),
+        returns: Vec::new(),
         id: case.label.to_string(),
         path: format!("fixtures/{}", case.label),
         language: case.language,
@@ -388,7 +390,11 @@ fn rule_declares_exact_capabilities_per_reach() {
 }
 
 #[test]
-fn interprocedural_rule_is_declared_but_cannot_produce_evidence_without_resolution() {
+fn interprocedural_rule_without_callee_bodies_invents_no_cross_function_evidence() {
+    // Migration (CGH-259): the M5 backend now provides the interprocedural
+    // obligations, so the rule plans — but with a single-function input and
+    // no callee bodies, it may only republish the within-function flow and
+    // must declare the unresolved calls instead of inventing evidence.
     let permit = admit(cwe89_sql_injection(AnalysisReach::Interprocedural));
     let registry = registry();
     let executor = DetectorExecutor::new(&registry);
@@ -400,7 +406,7 @@ fn interprocedural_rule_is_declared_but_cannot_produce_evidence_without_resoluti
         Classification::Modeled(m) => m,
         other => panic!("java must be modeled, got {other:?}"),
     };
-    let err = executor
+    let record = executor
         .execute(
             &permit,
             &AnalysisInput {
@@ -412,16 +418,17 @@ fn interprocedural_rule_is_declared_but_cannot_produce_evidence_without_resoluti
             &mut store,
             request(),
         )
-        .expect_err("no backend provides resolution: no evidence may be admitted");
-    match err {
-        ExecutionError::Plan(plan) => {
-            assert!(
-                plan.missing
-                    .contains(&AnalysisCapability::SemanticResolution)
-            );
-        }
-        other => panic!("expected a planning error, got {other:?}"),
-    }
+        .expect("the interprocedural rule now plans to the M5 backend");
+    assert_eq!(record.findings.len(), 1, "same-function flow only");
+    let codes: Vec<&str> = record.diagnostics.iter().map(|d| d.code.as_str()).collect();
+    assert!(
+        codes.contains(&"interprocedural_model_limits"),
+        "model limits declared: {codes:?}"
+    );
+    assert!(
+        codes.contains(&"unresolved_calls"),
+        "unresolved calls declared, not silently dropped: {codes:?}"
+    );
 }
 
 #[test]
@@ -461,6 +468,8 @@ fn sink_hidden_in_an_unmodeled_helper_is_unknown_not_clean() {
 #[test]
 fn unsupported_language_is_reported_as_unsupported() {
     let python = ObservedFunction {
+        params: Vec::new(),
+        returns: Vec::new(),
         id: "p".to_string(),
         path: "fixtures/p".to_string(),
         language: SourceLanguage::Python,

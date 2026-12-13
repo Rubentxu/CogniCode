@@ -285,6 +285,9 @@ fn dataflow_input(fact: u64) -> AnalysisInput {
         scope: Some(scope(SNAP_A)),
         dataflow: Some(DataflowInput {
             functions: vec![DataflowFunction {
+                params: Vec::new(),
+                returns: Vec::new(),
+                calls: Vec::new(),
                 id: "handler".to_string(),
                 statements: vec![
                     stmt(1, &["security.user_input"], 3, &["a"], &[]),

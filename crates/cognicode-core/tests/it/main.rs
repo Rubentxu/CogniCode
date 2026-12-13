@@ -145,6 +145,7 @@ mod iac_query_speaks_the_domain_vocabulary;
 mod inherits_edges_without_lsp;
 mod inherits_goldens_without_lsp;
 mod intelligence_event_log_e2e;
+mod interprocedural_taint_go_cgh259;
 mod inventory_says_which_is_which;
 mod investigation_candidates_service;
 mod k1_kotlin_symbol_contract;

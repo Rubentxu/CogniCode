@@ -22,9 +22,11 @@
 //! Reachability is **not** recomputed here: whatever M5 returns is what M6
 //! reports. An eliminated (sanitised) path cannot reappear.
 //!
-//! Capabilities: `{Dataflow}` — **not** `{GraphQuery, Dataflow}`: the
-//! capability describes what the backend offers to the Detector IR, not the
-//! techniques it uses internally.
+//! Capabilities: `{Dataflow, SemanticResolution, GraphQuery}` since CGH-259:
+//! the backend now also joins resolved calls by contextual callee identity
+//! (semantic resolution) across the call graph present in the input
+//! (graph query), which is exactly what an `Interprocedural` IR requires.
+//! Inputs without resolved calls keep the per-function intraprocedural path.
 //!
 //! Evidence ceiling: `B` (strong static evidence *within the declared model*:
 //! intra-procedural, statement-level, not variable-precise sanitisation).
@@ -38,9 +40,9 @@ use super::taint_runner::TaintFlowRunner;
 use crate::application::program_analysis::{TaintFlowRequest, TaintFlowStatement};
 use crate::domain::findings::{
     AdmissionSource, AdmittedDetector, AnalysisCapability, AnalysisInput, BackendError,
-    CausalObservation, CausalStepKind, DataflowFunction, DataflowStatement, DetectorBackend,
-    DetectorDiagnostic, DetectorMatch, DetectorOutcome, EvidenceClass, EvidenceKind,
-    ProducedEvidence, SubjectPattern,
+    CausalObservation, CausalStepKind, DataflowCall, DataflowFunction, DataflowInput,
+    DataflowStatement, DetectorBackend, DetectorDiagnostic, DetectorMatch, DetectorOutcome,
+    EvidenceClass, EvidenceKind, FindingKind, GroundingRef, ProducedEvidence, SubjectPattern,
 };
 use crate::domain::plan::limits::PlanLimits;
 
@@ -115,6 +117,191 @@ impl<R: TaintFlowRunner> M5DataflowBackend<R> {
             untaints,
         }
     }
+
+    /// Interprocedural run (CGH-259): merge every function into one M5
+    /// request, namespacing variables per expansion context and stitching
+    /// resolved calls with bind/return statements. Callee identity is the
+    /// full contextual `callee_id` — never a bare name — so homonyms cannot
+    /// fuse. The merged request goes through the same runner and the same
+    /// enforced budget as the intraprocedural path; any exhausted limit
+    /// errors here as inconclusive, with no partial match published.
+    fn run_interprocedural(
+        &self,
+        dataflow: &DataflowInput,
+        flow_source: &SubjectPattern,
+        flow_sink: &SubjectPattern,
+        excludes: &[&SubjectPattern],
+        produce: &FindingKind,
+    ) -> Result<DetectorOutcome, BackendError> {
+        let started = std::time::Instant::now();
+        if let Some(token) = &self.limits.cancellation
+            && token.is_cancelled()
+        {
+            return Err(BackendError::Analysis(
+                "cancelled before interprocedural expansion; result inconclusive".into(),
+            ));
+        }
+
+        let mut by_id: BTreeMap<&str, &DataflowFunction> = BTreeMap::new();
+        for f in &dataflow.functions {
+            by_id.entry(f.id.as_str()).or_insert(f);
+        }
+        let mut builder = MergeBuilder {
+            by_id,
+            statements: Vec::new(),
+            sources: Vec::new(),
+            sinks: Vec::new(),
+            untaints: Vec::new(),
+            details: BTreeMap::new(),
+            groundings: BTreeMap::new(),
+            node_cap: self.limits.max_visited_nodes.unwrap_or(u64::MAX),
+            unresolved_calls: 0,
+            overflow: false,
+        };
+        let mut stack: Vec<String> = Vec::new();
+        for func in &dataflow.functions {
+            let ctx = func.id.clone();
+            builder.expand(func, &ctx, &mut stack, flow_source, flow_sink, excludes);
+            if builder.overflow {
+                break;
+            }
+        }
+        if builder.overflow {
+            return Err(BackendError::Analysis(format!(
+                "interprocedural expansion exceeded the node budget ({}); \
+                 result inconclusive",
+                builder.node_cap
+            )));
+        }
+        if let Some(max_ms) = self.limits.time_ms
+            && started.elapsed().as_millis() as u64 >= max_ms
+        {
+            return Err(BackendError::Analysis(
+                "time budget exhausted during interprocedural expansion; \
+                 result inconclusive"
+                    .into(),
+            ));
+        }
+
+        let mut outcome = DetectorOutcome::empty();
+        outcome.diagnostics.push(DetectorDiagnostic {
+            code: "interprocedural_model_limits".to_string(),
+            message: "flows follow resolved contextual calls present in the \
+                          input; unresolved or recursive calls remain \
+                          statement-level; absence of a path is not proof of \
+                          absence"
+                .into(),
+        });
+        if builder.unresolved_calls > 0 {
+            outcome.diagnostics.push(DetectorDiagnostic {
+                code: "unresolved_calls".to_string(),
+                message: format!(
+                    "{} call(s) resolve to no function body in the input and \
+                     stay statement-level",
+                    builder.unresolved_calls
+                ),
+            });
+        }
+        if builder.sources.is_empty() || builder.sinks.is_empty() {
+            outcome.diagnostics.push(DetectorDiagnostic {
+                code: "insufficient_sites".to_string(),
+                message: format!(
+                    "merged programme has {} source site(s) and {} sink site(s); skipping",
+                    builder.sources.len(),
+                    builder.sinks.len()
+                ),
+            });
+            return Ok(outcome);
+        }
+
+        let dfg_digest = crate::domain::findings::digest::sha256_hex(
+            format!(
+                "{:?}",
+                builder
+                    .statements
+                    .iter()
+                    .map(|s| (s.id, &s.defs, &s.uses))
+                    .collect::<Vec<_>>()
+            )
+            .as_bytes(),
+        );
+        let request = TaintFlowRequest {
+            function_id: format!("interprocedural({} functions)", dataflow.functions.len()),
+            dfg_digest,
+            statements: builder.statements,
+            sources: builder.sources.clone(),
+            sinks: builder.sinks.clone(),
+            untaints: builder.untaints.clone(),
+        };
+        // M5 is the authority on reachability — and on the budget: engine
+        // limit errors stay errors, never a partial path set.
+        let result = self
+            .runner
+            .taint_flow(&request, &self.limits)
+            .map_err(|e| BackendError::Analysis(format!("taint_flow: {e}")))?;
+
+        for path in &result.paths {
+            let ids: Vec<usize> = std::iter::once(path.source)
+                .chain(path.intermediates.iter().copied())
+                .chain(std::iter::once(path.sink))
+                .collect();
+            let start = outcome.produced_evidence.len();
+            let last = ids.len().saturating_sub(1);
+            let mut causal = Vec::with_capacity(ids.len());
+            let mut chain: Vec<String> = Vec::new();
+            for (i, id) in ids.iter().enumerate() {
+                let detail = builder
+                    .details
+                    .get(id)
+                    .cloned()
+                    .unwrap_or_else(|| format!("statement {id}"));
+                if let Some(rest) = detail.strip_prefix("call ") {
+                    let callee = rest.split(" @").next().unwrap_or(rest).to_string();
+                    if chain.last().map(|c| c.as_str()) != Some(callee.as_str()) {
+                        chain.push(callee);
+                    }
+                }
+                let grounding = builder.groundings.get(id).copied().flatten();
+                outcome.produced_evidence.push(ProducedEvidence {
+                    kind: EvidenceKind::DataflowPath,
+                    detail: detail.clone(),
+                    subject: grounding.and_then(|g| g.entity),
+                    grounding,
+                });
+                let kind = if i == 0 {
+                    CausalStepKind::Source
+                } else if i == last {
+                    CausalStepKind::Sink
+                } else {
+                    CausalStepKind::Flow
+                };
+                causal.push(CausalObservation {
+                    kind,
+                    detail,
+                    subject: grounding.and_then(|g| g.entity),
+                    evidence: Some(start + i),
+                });
+            }
+            let via = if chain.is_empty() {
+                "the analysed functions".to_string()
+            } else {
+                chain.join(" -> ")
+            };
+            outcome.matches.push(DetectorMatch {
+                kind: produce.clone(),
+                message: format!(
+                    "possible flow: {flow_source} reached {flow_sink} via {via} \
+                     ({} hop path); possible flow under the analyser model, \
+                     not a demonstrated exploitable vulnerability",
+                    path.intermediates.len() + 1
+                ),
+                evidence: (start..start + ids.len()).collect(),
+                causal,
+            });
+        }
+
+        Ok(outcome)
+    }
 }
 
 /// Ids of statements matching `pred`, in id order.
@@ -146,15 +333,173 @@ fn render(by_id: &BTreeMap<u64, &DataflowStatement>, id: u64) -> String {
     }
 }
 
+/// Variable names in `ctx` (one expansion context) — the namespace that
+/// keeps same-named variables of different functions apart (CGH-259).
+fn prefixed(vars: &[String], ctx: &str) -> Vec<String> {
+    vars.iter().map(|v| format!("{ctx}#{v}")).collect()
+}
+
+fn render_ctx(func: &DataflowFunction, stmt: &DataflowStatement) -> String {
+    let subject = stmt
+        .subjects
+        .iter()
+        .next()
+        .map(|x| x.to_string())
+        .unwrap_or_else(|| "stmt".to_string());
+    format!(
+        "{} @ {}:{} [{}]",
+        subject, stmt.location.path, stmt.location.line, func.id
+    )
+}
+
+/// Merged-request builder for interprocedural runs (CGH-259).
+struct MergeBuilder<'a> {
+    by_id: BTreeMap<&'a str, &'a DataflowFunction>,
+    statements: Vec<TaintFlowStatement>,
+    sources: Vec<usize>,
+    sinks: Vec<usize>,
+    untaints: Vec<usize>,
+    details: BTreeMap<usize, String>,
+    groundings: BTreeMap<usize, Option<GroundingRef>>,
+    node_cap: u64,
+    unresolved_calls: usize,
+    overflow: bool,
+}
+
+impl<'a> MergeBuilder<'a> {
+    fn emit(
+        &mut self,
+        kind: &str,
+        defs: Vec<String>,
+        uses: Vec<String>,
+        detail: String,
+        grounding: Option<GroundingRef>,
+    ) -> usize {
+        let id = self.statements.len();
+        self.statements.push(TaintFlowStatement {
+            id,
+            kind: kind.to_string(),
+            defs,
+            uses,
+        });
+        self.details.insert(id, detail);
+        self.groundings.insert(id, grounding);
+        if self.statements.len() as u64 > self.node_cap {
+            self.overflow = true;
+        }
+        id
+    }
+
+    /// Emit `func` under context `ctx`, expanding resolved calls whose
+    /// callee is present and not already on the expansion stack. An expanded
+    /// call site keeps only its defs in the caller context; taint enters the
+    /// callee through a bind statement (args -> params) and leaves through a
+    /// return statement (returns -> call-site defs).
+    fn expand(
+        &mut self,
+        func: &'a DataflowFunction,
+        ctx: &str,
+        stack: &mut Vec<String>,
+        flow_source: &SubjectPattern,
+        flow_sink: &SubjectPattern,
+        excludes: &[&SubjectPattern],
+    ) {
+        if self.overflow {
+            return;
+        }
+        stack.push(func.id.clone());
+        let call_by_stmt: BTreeMap<u64, &'a DataflowCall> =
+            func.calls.iter().map(|c| (c.statement_id, c)).collect();
+        let mut pending: Vec<(
+            &'a DataflowStatement,
+            &'a DataflowCall,
+            &'a DataflowFunction,
+        )> = Vec::new();
+        for stmt in &func.statements {
+            let call = call_by_stmt.get(&stmt.id).copied();
+            let callee = call
+                .and_then(|c| self.by_id.get(c.callee_id.as_str()).copied())
+                .filter(|cal| !stack.contains(&cal.id));
+            if let Some(c) = call
+                && callee.is_none()
+                && !self.by_id.contains_key(c.callee_id.as_str())
+            {
+                self.unresolved_calls += 1;
+            }
+            let (defs, uses) = match callee {
+                Some(cal) => {
+                    pending.push((stmt, call.expect("call present"), cal));
+                    (prefixed(&stmt.defs, ctx), Vec::new())
+                }
+                None => (prefixed(&stmt.defs, ctx), prefixed(&stmt.uses, ctx)),
+            };
+            let gid = self.emit("stmt", defs, uses, render_ctx(func, stmt), stmt.grounding);
+            if stmt.subjects.contains(flow_source) {
+                self.sources.push(gid);
+            }
+            if stmt.subjects.contains(flow_sink) {
+                self.sinks.push(gid);
+            }
+            if stmt.has_any_subject(excludes) {
+                self.untaints.push(gid);
+            }
+            if self.overflow {
+                break;
+            }
+        }
+        for (stmt, call, callee) in pending {
+            if self.overflow {
+                break;
+            }
+            let callee_ctx = format!("{ctx}>{} @{}", callee.id, stmt.id);
+            let mut bind_uses: Vec<String> =
+                call.args.iter().flat_map(|a| prefixed(a, ctx)).collect();
+            bind_uses.sort();
+            bind_uses.dedup();
+            self.emit(
+                "call-bind",
+                prefixed(&callee.params, &callee_ctx),
+                bind_uses,
+                format!(
+                    "call {} @ {}:{} -> params of {}",
+                    call.callee_id, stmt.location.path, stmt.location.line, callee.id
+                ),
+                stmt.grounding,
+            );
+            self.expand(callee, &callee_ctx, stack, flow_source, flow_sink, excludes);
+            if !callee.returns.is_empty() && !stmt.defs.is_empty() {
+                self.emit(
+                    "call-return",
+                    prefixed(&stmt.defs, ctx),
+                    prefixed(&callee.returns, &callee_ctx),
+                    format!(
+                        "return from {} -> {} @ {}:{}",
+                        callee.id, call.callee_id, stmt.location.path, stmt.location.line
+                    ),
+                    stmt.grounding,
+                );
+            }
+        }
+        stack.pop();
+    }
+}
+
 impl<R: TaintFlowRunner> DetectorBackend for M5DataflowBackend<R> {
     fn name(&self) -> &'static str {
         "m5_dataflow"
     }
 
     fn capabilities(&self) -> BTreeSet<AnalysisCapability> {
-        // What it offers to the Detector IR — not the techniques it uses
-        // internally (it builds a DFG, but that is not a GraphQuery offer).
-        [AnalysisCapability::Dataflow].into_iter().collect()
+        // CGH-259: besides dataflow, the backend joins resolved calls by
+        // contextual identity over the call graph in the input — the exact
+        // obligations of an `Interprocedural` IR.
+        [
+            AnalysisCapability::Dataflow,
+            AnalysisCapability::SemanticResolution,
+            AnalysisCapability::GraphQuery,
+        ]
+        .into_iter()
+        .collect()
     }
 
     fn evidence_ceiling(&self) -> EvidenceClass {
@@ -215,6 +560,12 @@ impl<R: TaintFlowRunner> DetectorBackend for M5DataflowBackend<R> {
         // traversal: doing so could report an unrelated construct as having
         // reached the sink.
         let source_subjects: Vec<&SubjectPattern> = vec![flow_source];
+
+        // CGH-259: when the producer resolved calls, publish flows that
+        // cross function boundaries through one merged M5 request.
+        if dataflow.functions.iter().any(|f| !f.calls.is_empty()) {
+            return self.run_interprocedural(dataflow, flow_source, flow_sink, &excludes, produce);
+        }
 
         let mut outcome = DetectorOutcome::empty();
         for function in &dataflow.functions {
@@ -430,6 +781,9 @@ mod tests {
             graph: None,
             dataflow: Some(DataflowInput {
                 functions: vec![DataflowFunction {
+                    params: Vec::new(),
+                    returns: Vec::new(),
+                    calls: Vec::new(),
                     id: "handler".to_string(),
                     statements,
                 }],
@@ -438,13 +792,21 @@ mod tests {
     }
 
     #[test]
-    fn capabilities_and_ceiling_are_dataflow_only() {
+    fn capabilities_cover_the_interprocedural_obligations() {
+        // Migration (CGH-259): the backend now joins resolved calls by
+        // contextual identity over the call graph, i.e. it offers exactly
+        // what an `Interprocedural` IR requires; previously Dataflow only.
         let backend = M5DataflowBackend::new(CountingRunner::new());
         assert_eq!(backend.name(), "m5_dataflow");
         assert_eq!(
             backend.capabilities(),
-            [AnalysisCapability::Dataflow].into_iter().collect(),
-            "it must NOT advertise GraphQuery"
+            [
+                AnalysisCapability::Dataflow,
+                AnalysisCapability::SemanticResolution,
+                AnalysisCapability::GraphQuery,
+            ]
+            .into_iter()
+            .collect()
         );
         assert_eq!(backend.evidence_ceiling(), EvidenceClass::B);
     }
@@ -712,5 +1074,72 @@ mod tests {
             .run(permit().admitted(), &input_with(two_path_statements()))
             .unwrap();
         assert_eq!(outcome.matches.len(), 2);
+    }
+
+    fn interprocedural_input() -> AnalysisInput {
+        use crate::domain::findings::DataflowCall;
+        AnalysisInput {
+            scope: None,
+            ast: None,
+            graph: None,
+            dataflow: Some(DataflowInput {
+                functions: vec![
+                    DataflowFunction {
+                        id: "example.com/app.Handler".to_string(),
+                        params: vec![],
+                        returns: vec![],
+                        calls: vec![DataflowCall {
+                            statement_id: 2,
+                            callee_id: "example.com/app.Run".to_string(),
+                            args: vec![vec!["a".to_string()]],
+                        }],
+                        statements: vec![
+                            stmt(1, &["security.user_input"], 10, &["a"], &[]),
+                            stmt(2, &[], 11, &["b"], &["a"]),
+                        ],
+                    },
+                    DataflowFunction {
+                        id: "example.com/app.Run".to_string(),
+                        params: vec!["p".to_string()],
+                        returns: vec![],
+                        calls: vec![],
+                        statements: vec![stmt(1, &["security.sql_execution"], 20, &[], &["p"])],
+                    },
+                ],
+            }),
+        }
+    }
+
+    #[test]
+    fn interprocedural_flow_is_published_as_possible_flow() {
+        let backend = M5DataflowBackend::new(ProgramAnalysisService::new());
+        let outcome = backend
+            .run(permit().admitted(), &interprocedural_input())
+            .unwrap();
+        assert_eq!(outcome.matches.len(), 1, "{outcome:?}");
+        assert!(
+            outcome.matches[0].message.contains("possible flow"),
+            "{}",
+            outcome.matches[0].message
+        );
+        assert!(
+            outcome.matches[0].message.contains("example.com/app.Run"),
+            "{}",
+            outcome.matches[0].message
+        );
+    }
+
+    #[test]
+    fn exhausted_interprocedural_budget_is_inconclusive_not_partial() {
+        let mut limits = default_limits();
+        limits.max_visited_nodes = Some(2);
+        let backend = M5DataflowBackend::with_limits(ProgramAnalysisService::new(), limits);
+        let err = backend
+            .run(permit().admitted(), &interprocedural_input())
+            .unwrap_err();
+        assert!(
+            matches!(err, BackendError::Analysis(_)),
+            "an exhausted budget must error inconclusively, got {err:?}"
+        );
     }
 }
