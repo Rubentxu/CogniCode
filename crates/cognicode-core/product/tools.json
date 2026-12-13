@@ -4134,6 +4134,44 @@
               "string",
               "null"
             ]
+          },
+          "kinds": {
+            "description": "Keep only these symbol kinds, by display name (e.g. \"function\", \"variable\"). Unknown names are refused, not ignored.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "name_contains": {
+            "description": "Keep only symbols whose name contains this text (case-insensitive).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path_contains": {
+            "description": "Keep only symbols whose file path contains this text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "executable_only": {
+            "description": "Keep only callable roots (function, method, constructor). Default: true.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "include_non_production": {
+            "description": "Include roots under .worktrees/, testdata/ or fixtures/ paths. Default: false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
         "type": "object"

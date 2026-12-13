@@ -1050,6 +1050,7 @@ fn page_offset(
     graph: &crate::domain::aggregates::CallGraph,
     token: Option<&str>,
     tag: &str,
+    fingerprint: Option<&str>,
 ) -> Result<usize, HandlerError> {
     let Some(token) = token else {
         return Ok(0);
@@ -1060,6 +1061,17 @@ fn page_offset(
         return Err(HandlerError::InvalidInput(format!(
             "{tag} continuation refused: token was minted for another answer"
         )));
+    }
+    if let Some(expected) = fingerprint {
+        let minted = verified
+            .payload
+            .get("f")
+            .and_then(serde_json::Value::as_str);
+        if minted != Some(expected) {
+            return Err(HandlerError::InvalidInput(format!(
+                "{tag} continuation refused: token was minted for another question"
+            )));
+        }
     }
     verified
         .payload
@@ -1082,18 +1094,19 @@ fn paginate<T>(
     items: Vec<T>,
     limit: Option<usize>,
     token: Option<&str>,
+    fingerprint: Option<&str>,
 ) -> Result<(Vec<T>, crate::interface::hateoas::Budget, Option<String>), HandlerError> {
     let total = items.len();
-    let offset = page_offset(ctx, graph, token, tag)?;
+    let offset = page_offset(ctx, graph, token, tag, fingerprint)?;
     let limit = effective_page_limit(limit);
     let page: Vec<T> = items.into_iter().skip(offset).take(limit).collect();
     let next_offset = offset + page.len();
     let next = (next_offset < total).then(|| {
-        cursor::encode_signed(
-            &page_cursor_context(ctx, graph),
-            tag,
-            &serde_json::json!({"v": 1, "o": next_offset}),
-        )
+        let mut payload = serde_json::json!({"v": 1, "o": next_offset});
+        if let Some(f) = fingerprint {
+            payload["f"] = serde_json::Value::String(f.to_string());
+        }
+        cursor::encode_signed(&page_cursor_context(ctx, graph), tag, &payload)
     });
     let budget = crate::interface::hateoas::Budget {
         omitted: Some(total - next_offset),
@@ -1378,6 +1391,7 @@ pub async fn handle_build_graph(
         edges,
         input.limit,
         input.continuation_token.as_deref(),
+        None,
     )?;
 
     let source = graph_source.published_message();
@@ -1485,6 +1499,7 @@ pub async fn handle_get_call_hierarchy(
         all_calls,
         input.limit,
         input.continuation_token.as_deref(),
+        None,
     )?;
 
     Ok(GetCallHierarchyOutput {
@@ -2078,20 +2093,68 @@ pub async fn handle_get_entry_points(
 
     // The question has one owner, and the CLI asks it too: every symbol
     // that starts the graph, and none of them dropped in silence.
-    let mut entry_points: Vec<SymbolInfo> =
-        crate::application::services::analysis_service::AnalysisService::entry_points(&graph)
-            .into_iter()
-            .map(|symbol| SymbolInfo {
-                name: symbol.name().to_string(),
-                kind: (*symbol.kind()).into(),
-                location: SourceLocation {
-                    file: symbol.location().file().to_string(),
-                    line: published_line(symbol.location().line()),
-                    column: published_column(symbol.location().column()),
-                },
-                signature: None,
-            })
-            .collect();
+    use std::str::FromStr as _;
+    let kinds = input
+        .kinds
+        .as_ref()
+        .map(|names| {
+            names
+                .iter()
+                .map(|n| {
+                    crate::domain::value_objects::SymbolKind::from_str(&n.trim().to_lowercase())
+                        .map_err(|e| {
+                            HandlerError::InvalidInput(format!(
+                                "get_entry_points: unknown symbol kind '{n}': {e}"
+                            ))
+                        })
+                })
+                .collect::<Result<Vec<_>, HandlerError>>()
+        })
+        .transpose()?;
+    let filter = crate::application::services::graph_queries::EntryPointFilter {
+        kinds,
+        name_contains: input.name_contains.clone(),
+        path_contains: input.path_contains.clone(),
+        executable_only: input.executable_only.unwrap_or(true),
+        include_non_production: input.include_non_production.unwrap_or(false),
+    };
+    // The cursor is bound to the question as well as the snapshot: a
+    // token minted for one filter set must not page another.
+    let fingerprint = {
+        let mut kind_names: Vec<String> = filter
+            .kinds
+            .as_ref()
+            .map(|ks| ks.iter().map(|k| k.to_string()).collect())
+            .unwrap_or_default();
+        kind_names.sort();
+        format!(
+            "{}|{}|{}|{}|{}",
+            kind_names.join(","),
+            filter.name_contains.as_deref().unwrap_or("").to_lowercase(),
+            filter.path_contains.clone().unwrap_or_default(),
+            filter.executable_only,
+            filter.include_non_production
+        )
+    };
+    let filtered =
+        crate::application::services::graph_queries::entry_points_filtered(&graph, &filter);
+    let mut by_kind: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for symbol in &filtered {
+        *by_kind.entry(symbol.kind().to_string()).or_default() += 1;
+    }
+    let mut entry_points: Vec<SymbolInfo> = filtered
+        .into_iter()
+        .map(|symbol| SymbolInfo {
+            name: symbol.name().to_string(),
+            kind: (*symbol.kind()).into(),
+            location: SourceLocation {
+                file: symbol.location().file().to_string(),
+                line: published_line(symbol.location().line()),
+                column: published_column(symbol.location().column()),
+            },
+            signature: None,
+        })
+        .collect();
 
     // If still empty, return a helpful message
     if entry_points.is_empty() && graph.symbol_count() == 0 {
@@ -2117,6 +2180,30 @@ pub async fn handle_get_entry_points(
             ))
     });
     let total = entry_points.len();
+    if input.compressed {
+        let breakdown: Vec<String> = by_kind
+            .iter()
+            .map(|(kind, count)| format!("{kind}={count}"))
+            .collect();
+        return Ok(GetEntryPointsOutput {
+            entry_points: Vec::new(),
+            summary: Some(format!(
+                "{total} entry point(s) match the filters ({}). List them uncompressed or page with limit/cursor.",
+                breakdown.join(", ")
+            )),
+            budget: crate::interface::hateoas::Budget {
+                omitted: Some(total),
+                page: None,
+                reason: Some("compressed".to_string()),
+            },
+            next_continuation_token: None,
+            total,
+            metadata: AnalysisMetadata {
+                total_calls: total,
+                analysis_time_ms: start.elapsed().as_millis() as u64,
+            },
+        });
+    }
     let (entry_points, budget, next_continuation_token) = paginate(
         ctx,
         &graph,
@@ -2124,10 +2211,12 @@ pub async fn handle_get_entry_points(
         entry_points,
         input.limit,
         input.continuation_token.as_deref(),
+        Some(&fingerprint),
     )?;
 
     Ok(GetEntryPointsOutput {
         entry_points,
+        summary: None,
         budget,
         next_continuation_token,
         total,
@@ -4973,6 +5062,11 @@ mod tests {
             let out = handle_get_entry_points(
                 &ctx,
                 GetEntryPointsInput {
+                    kinds: None,
+                    name_contains: None,
+                    path_contains: None,
+                    executable_only: None,
+                    include_non_production: None,
                     compressed: false,
                     limit: Some(1),
                     continuation_token: token.take(),
@@ -5049,6 +5143,113 @@ mod tests {
         dedup.sort();
         dedup.dedup();
         assert_eq!(dedup.len(), 2, "cada pagina trae una arista distinta");
+    }
+
+    #[tokio::test]
+    async fn test_handle_get_entry_points_filters_in_the_server() {
+        let tempdir = tempfile::tempdir().unwrap();
+        let tempdir_path = tempdir.path();
+        std::fs::write(
+            tempdir_path.join("lib.rs"),
+            "fn alpha() {}\nfn alpine() {}\nstatic COUNTER: i32 = 0;\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(tempdir_path.join("fixtures")).unwrap();
+        std::fs::write(
+            tempdir_path.join("fixtures/sample.rs"),
+            "fn sample_fn() {}\n",
+        )
+        .unwrap();
+        let ctx = HandlerContext::builder()
+            .with_working_dir(tempdir_path.to_path_buf())
+            .build();
+
+        let input = |overrides: &dyn Fn(&mut GetEntryPointsInput)| {
+            let mut input = GetEntryPointsInput {
+                compressed: false,
+                limit: None,
+                continuation_token: None,
+                kinds: None,
+                name_contains: None,
+                path_contains: None,
+                executable_only: None,
+                include_non_production: None,
+            };
+            overrides(&mut input);
+            input
+        };
+
+        let default = handle_get_entry_points(&ctx, input(&|_| {})).await.unwrap();
+        assert_eq!(
+            default.total, 2,
+            "sin filtros: solo raices ejecutables de produccion (ni la variable ni el fixture)"
+        );
+
+        let with_nonprod =
+            handle_get_entry_points(&ctx, input(&|i| i.include_non_production = Some(true)))
+                .await
+                .unwrap();
+        assert_eq!(
+            with_nonprod.total, 3,
+            "incluyendo no-produccion aparece el fixture"
+        );
+
+        let names =
+            handle_get_entry_points(&ctx, input(&|i| i.name_contains = Some("ALP".to_string())))
+                .await
+                .unwrap();
+        assert_eq!(names.total, 2, "el filtro de nombre corre en el servidor");
+
+        let vars = handle_get_entry_points(
+            &ctx,
+            input(&|i| {
+                i.kinds = Some(vec!["variable".to_string(), "constant".to_string()]);
+                i.executable_only = Some(false);
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            vars.total, 1,
+            "el estatico es el unico no-ejecutable pedido"
+        );
+
+        let compressed = handle_get_entry_points(&ctx, input(&|i| i.compressed = true))
+            .await
+            .unwrap();
+        assert!(compressed.entry_points.is_empty());
+        assert!(
+            compressed.summary.is_some(),
+            "compressed resume en vez de listar"
+        );
+        assert_eq!(compressed.total, 2);
+        assert_eq!(compressed.budget.omitted, Some(2));
+
+        let page1 = handle_get_entry_points(
+            &ctx,
+            input(&|i| {
+                i.name_contains = Some("alp".to_string());
+                i.limit = Some(1);
+            }),
+        )
+        .await
+        .unwrap();
+        let token = page1
+            .next_continuation_token
+            .expect("queda una segunda pagina");
+        let wrong = handle_get_entry_points(
+            &ctx,
+            input(&|i| {
+                i.name_contains = Some("beta".to_string());
+                i.limit = Some(1);
+                i.continuation_token = Some(token.clone());
+            }),
+        )
+        .await;
+        assert!(
+            wrong.is_err(),
+            "un cursor no sirve para otra pregunta filtrada: {wrong:?}"
+        );
     }
 
     #[tokio::test]
@@ -5786,6 +5987,11 @@ mod tests {
 
         // Call get_entry_points WITHOUT calling build_graph first
         let input = GetEntryPointsInput {
+            kinds: None,
+            name_contains: None,
+            path_contains: None,
+            executable_only: None,
+            include_non_production: None,
             limit: None,
             continuation_token: None,
             compressed: false,

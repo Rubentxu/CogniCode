@@ -116,6 +116,11 @@ async fn the_mcp_publishes_the_column_the_file_declares() {
     let answer = handle_get_entry_points(
         &ctx,
         GetEntryPointsInput {
+            kinds: None,
+            name_contains: None,
+            path_contains: None,
+            executable_only: None,
+            include_non_production: None,
             limit: None,
             continuation_token: None,
             compressed: false,
@@ -240,6 +245,11 @@ async fn the_published_column_points_at_the_declaration_it_names() {
     let answer = handle_get_entry_points(
         &ctx,
         GetEntryPointsInput {
+            kinds: None,
+            name_contains: None,
+            path_contains: None,
+            executable_only: None,
+            include_non_production: None,
             limit: None,
             continuation_token: None,
             compressed: false,

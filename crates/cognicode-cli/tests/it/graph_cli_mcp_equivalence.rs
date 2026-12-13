@@ -943,6 +943,11 @@ async fn mcp_entry_points(dir: &Path) -> Value {
     let out = handle_get_entry_points(
         &ctx,
         GetEntryPointsInput {
+            kinds: None,
+            name_contains: None,
+            path_contains: None,
+            executable_only: None,
+            include_non_production: None,
             limit: None,
             continuation_token: None,
             compressed: false,

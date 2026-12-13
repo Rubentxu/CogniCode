@@ -603,9 +603,30 @@ pub struct ComplexityMetrics {
 
 #[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct GetEntryPointsInput {
-    /// Return compressed natural language summary instead of JSON (default: false)
+    /// Answer with counts by kind instead of the list (default: false).
+    /// The total still describes the filtered set; the list comes back
+    /// empty and `summary` carries the counts.
     #[serde(default = "default_compressed")]
     pub compressed: bool,
+    /// Keep only these symbol kinds, by display name (e.g. "function",
+    /// "variable"). Unknown names are refused, not ignored.
+    #[serde(default)]
+    pub kinds: Option<Vec<String>>,
+    /// Keep only symbols whose name contains this text (case-insensitive).
+    #[serde(default)]
+    pub name_contains: Option<String>,
+    /// Keep only symbols whose file path contains this text.
+    #[serde(default)]
+    pub path_contains: Option<String>,
+    /// Keep only callable roots (function, method, constructor).
+    /// Default: true, so an unfiltered answer holds executable roots
+    /// only. Pass false for every root, whatever its kind.
+    #[serde(default)]
+    pub executable_only: Option<bool>,
+    /// Include roots under `.worktrees/`, `testdata/` or `fixtures/`
+    /// paths. Default: false — they are excluded unless named.
+    #[serde(default)]
+    pub include_non_production: Option<bool>,
     /// Page size for the published entry points (default: 200, maximum: 1000
     /// — the agreed bounds `handlers::DEFAULT_PAGE_SIZE`/`MAX_PAGE_SIZE`).
     #[serde(default)]
@@ -620,6 +641,10 @@ pub struct GetEntryPointsOutput {
     pub entry_points: Vec<SymbolInfo>,
     pub total: usize,
     pub metadata: AnalysisMetadata,
+    /// One-line counts summary, present when `compressed` was requested
+    /// (the list is then empty and `budget.omitted` is the total).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
     /// What this page left out and the signed cursor that resumes it.
     pub budget: crate::interface::hateoas::Budget,
     #[serde(skip_serializing_if = "Option::is_none")]
