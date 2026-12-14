@@ -820,6 +820,17 @@ impl AnalysisService {
         super::impact_of::impact_of(graph, name)
     }
 
+    /// What depends on the one declaration `id` identifies.
+    ///
+    /// The qualified twin of [`Self::impact_of`]: no name is resolved, so
+    /// a homonym needs no refusal first.
+    pub fn impact_of_id(
+        graph: &CallGraph,
+        id: &crate::domain::aggregates::call_graph::SymbolId,
+    ) -> Result<super::impact_of::ImpactOf, super::graph_queries::GraphQueryError> {
+        super::impact_of::impact_of_id(graph, id)
+    }
+
     /// Calculates the cyclomatic complexity based on decision points
     ///
     /// Returns a complexity report with risk assessment.

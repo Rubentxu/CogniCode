@@ -21,7 +21,7 @@ use crate::application::dto::AffectedTest;
 use crate::application::dto::RiskLevel;
 use crate::application::services::graph_queries::{GraphQueryError, resolve};
 use crate::domain::aggregates::Symbol;
-use crate::domain::aggregates::call_graph::CallGraph;
+use crate::domain::aggregates::call_graph::{CallGraph, SymbolId};
 use crate::domain::services::command_for;
 use crate::domain::value_objects::{Language, published_line};
 
@@ -50,11 +50,30 @@ pub struct ImpactOf {
 /// The impact of changing the symbol `name` means in `graph`.
 pub fn impact_of(graph: &CallGraph, name: &str) -> Result<ImpactOf, GraphQueryError> {
     let target = resolve(graph, name)?;
+    impact_of_resolved(graph, &target)
+}
+
+/// The impact of changing the one declaration `id` identifies in `graph`.
+///
+/// The qualified twin of [`impact_of`]: no name is resolved, so a homonym
+/// needs no refusal first. An id the graph does not hold is
+/// [`GraphQueryError::NotFound`], never an empty impact.
+pub fn impact_of_id(graph: &CallGraph, id: &SymbolId) -> Result<ImpactOf, GraphQueryError> {
+    if graph.get_symbol(id).is_none() {
+        return Err(GraphQueryError::NotFound {
+            name: id.as_str().to_string(),
+        });
+    }
+    impact_of_resolved(graph, id)
+}
+
+/// The impact of changing the already-resolved `target`.
+fn impact_of_resolved(graph: &CallGraph, target: &SymbolId) -> Result<ImpactOf, GraphQueryError> {
 
     let mut symbols = BTreeSet::new();
     let mut files = BTreeSet::new();
     let mut affected_tests: Vec<AffectedTest> = Vec::new();
-    for dependent in graph.find_all_dependents(&target) {
+    for dependent in graph.find_all_dependents(target) {
         if let Some(symbol) = graph.get_symbol(&dependent) {
             symbols.insert(symbol.name().to_string());
             files.insert(symbol.location().file().to_string());

@@ -362,3 +362,40 @@ fn trace_run_refuses_both_targets_and_neither() {
         .expect_err("no target is not a quiet empty answer");
     assert!(neither.contains("needs a target"), "{neither}");
 }
+
+/// CGH-264 (impact slice): the impact goal takes the same qualified
+/// target as `trace`. One twin by its id answers (matched one, its own
+/// dependents); the name still refuses.
+#[test]
+fn impact_by_id_answers_for_one_twin_what_the_name_refuses() {
+    use cognicode_core::interface::goals::find::find;
+    use cognicode_core::interface::goals::impact;
+
+    let (_tmp, root) = tree();
+    let env = GoalEnvironment::new(&root, None);
+
+    let by_name = impact::impact(&env, "twin").expect_err("a homonym has no single impact");
+    assert!(by_name.contains("twin"), "{by_name}");
+
+    let one_id = find(&env, "twin")
+        .expect("the goal answers")
+        .locations
+        .into_iter()
+        .find(|place| place.file.ends_with("one.rs"))
+        .and_then(|place| place.id)
+        .expect("the first twin has an identity");
+    let answer = impact::impact_by_id(&env, &one_id).expect("one qualified twin answers");
+    assert_eq!(answer.symbol, "twin");
+    assert_eq!(answer.matched, 1);
+
+    let both = impact::run(
+        &env,
+        &serde_json::json!({"symbol": "twin", "symbol_id": one_id}),
+    )
+    .expect_err("two targets are not a quiet choice");
+    assert!(both.contains("not both"), "{both}");
+
+    let neither = impact::run(&env, &serde_json::json!({}))
+        .expect_err("no target is not a quiet empty answer");
+    assert!(neither.contains("needs a target"), "{neither}");
+}
