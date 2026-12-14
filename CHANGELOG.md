@@ -10,6 +10,31 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 > tienen entradas aquí; el historial completo puede reconstruirse
 > desde `docs/roadmap/ROADMAP.md` (la autoridad de agenda).
 
+## [v0.110.2] — 2026-12-14
+
+**Patch: los subcomandos `graph` aceptan `symbol_id` cualificado.**
+
+### Added
+
+- **Jerarquía, rutas e impacto por declaración (CGH-267):** `graph
+  hierarchy`, `graph trace-path` y `graph impact` aceptan
+  `--symbol-id` (y `--from-id`/`--to-id` en `trace-path`) además del
+  nombre, para trabajar con una declaración entre homónimos sin pasar
+  por la resolución de nombre. `on-demand` e `impact-composite`
+  documentan su semántica por nombre en `--help`.
+
+### Changed
+
+- **Descripciones de goals bajo presupuesto:** la lista por defecto de
+  tools vuelve a ≤6 KB (CGH-268) adelgazando la prosa de `find`,
+  `trace` e `inspect` en el registro y el catálogo, sin tocar el
+  presupuesto.
+
+### Fixed
+
+- **Fixture de medición de goals (CGH-269):** suministra el símbolo
+  que `trace` e `impact` ya no exigen en su esquema.
+
 ## [v0.110.1] — 2026-12-14
 
 **Patch: el goal `impact` acepta `symbol_id` cualificado; `find-usages`
