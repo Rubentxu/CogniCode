@@ -17,6 +17,7 @@ use clap::Subcommand;
 
 use cognicode_core::application::services::analysis_service::AnalysisService;
 use cognicode_core::application::services::graph_query::{GraphQueryRequest, TraversalFilter};
+use cognicode_core::domain::aggregates::call_graph::{CallGraph, SymbolId};
 
 use crate::cli::mermaid_format;
 use crate::cli::result::GraphResult;
@@ -26,7 +27,12 @@ use crate::cli::result::GraphResult;
 pub enum GraphCommand {
     /// Build on-demand call-path subgraph: call sites only, no inheritance or construction relations
     OnDemand {
-        /// Symbol to build subgraph around
+        /// Symbol to build subgraph around. Resolved by name over the
+        /// strategy's own index, not over the project graph: when
+        /// several declarations carry the name, the first location
+        /// found is the root — homonyms are not refused here. To ask
+        /// about one declaration among homonyms, use
+        /// `graph hierarchy --symbol-id` instead.
         symbol: String,
         /// Traversal depth
         #[arg(short = 'd', long, default_value = "3")]
@@ -83,15 +89,23 @@ pub enum GraphCommand {
     /// Trace execution path between two symbols
     TracePath {
         /// Source symbol name
-        from: String,
+        from: Option<String>,
         /// Target symbol name
-        to: String,
+        to: Option<String>,
+        /// Qualified identity of the source declaration: the id
+        /// `find` publishes for it (`file:name:line`). For a name
+        /// several declarations carry, this is how one is asked about.
+        #[arg(long)]
+        from_id: Option<String>,
+        /// Qualified identity of the target declaration, like
+        /// `--from-id`.
+        #[arg(long)]
+        to_id: Option<String>,
         /// Maximum depth of the path, in the symbols of the path (0 means no limit)
         #[arg(long, default_value = "10")]
         max_depth: usize,
         /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
+        path: Option<String>,
     },
     /// Export graph to Mermaid format
     Mermaid {
@@ -105,7 +119,12 @@ pub enum GraphCommand {
     /// Get call hierarchy for a symbol
     Hierarchy {
         /// Symbol name
-        symbol: String,
+        symbol: Option<String>,
+        /// Qualified identity of one declaration: the id `find`
+        /// publishes for it (`file:name:line`). For a name several
+        /// declarations carry, this is how one is asked about.
+        #[arg(long)]
+        symbol_id: Option<String>,
         /// Maximum depth
         #[arg(short = 'd', long, default_value = "3")]
         depth: u32,
@@ -113,8 +132,7 @@ pub enum GraphCommand {
         #[arg(long, default_value = "out")]
         direction: String,
         /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
+        path: Option<String>,
     },
     /// Get complexity metrics
     Complexity {
@@ -125,10 +143,14 @@ pub enum GraphCommand {
     /// Analyze impact of changing a symbol
     Impact {
         /// Symbol name to analyze
-        symbol: String,
+        symbol: Option<String>,
+        /// Qualified identity of one declaration: the id `find`
+        /// publishes for it (`file:name:line`). For a name several
+        /// declarations carry, this is how one is asked about.
+        #[arg(long)]
+        symbol_id: Option<String>,
         /// Directory to analyze
-        #[arg(default_value = ".")]
-        path: String,
+        path: Option<String>,
     },
     /// B4.W5 — Composite impact query for agents. Aggregates
     /// impact paths + architecture observations + quality findings
@@ -143,7 +165,10 @@ pub enum GraphCommand {
     ImpactComposite {
         /// Symbol qualified name to investigate. Must match a
         /// `ToolDescriptor::name` in the catalog for follow-ups /
-        /// prerequisites to surface.
+        /// prerequisites to surface. This is a catalog name, not a
+        /// project-graph declaration: the composite does not read the
+        /// graph, so it takes no `--symbol-id` — use `graph impact
+        /// --symbol-id` to ask about one declaration among homonyms.
         symbol: String,
         /// Optional depth limit for the impact extractor (B4.W1).
         #[arg(short = 'd', long)]
@@ -172,6 +197,110 @@ pub enum GraphCommand {
         #[arg(default_value = ".")]
         path: String,
     },
+}
+
+/// The name and the directory a one-target subcommand was given.
+///
+/// The symbol is an optional positional and the directory follows it,
+/// so a single bare argument after `--symbol-id <id>` binds to the
+/// symbol slot. That argument is the directory: the name slot is
+/// already filled by the id. With no id, the slots mean what they
+/// always meant.
+pub fn name_and_path<'a>(
+    symbol: Option<&'a str>,
+    path: Option<&'a str>,
+    symbol_id: Option<&str>,
+) -> (Option<&'a str>, &'a str) {
+    match (symbol, path) {
+        (Some(only), None) if symbol_id.is_some() => (None, only),
+        (name, directory) => (name, directory.unwrap_or(".")),
+    }
+}
+
+/// The two names and the directory `trace-path` was given.
+///
+/// Bare arguments fill the still-open slots in order — a name slot
+/// only when its id was not given, then the directory. A leftover
+/// bare argument was meant for a slot an id already fills; it is
+/// handed back as that name so the target refusal names both givens
+/// instead of the handler guessing.
+pub fn trace_path_names<'a>(
+    from: Option<&'a str>,
+    to: Option<&'a str>,
+    path: Option<&'a str>,
+    from_id: Option<&str>,
+    to_id: Option<&str>,
+) -> (Option<&'a str>, Option<&'a str>, &'a str) {
+    let bare: Vec<&'a str> = [from, to, path].into_iter().flatten().collect();
+    let mut index = 0;
+    let mut from_name = None;
+    let mut to_name = None;
+    if from_id.is_none() {
+        from_name = bare.get(index).copied();
+        if from_name.is_some() {
+            index += 1;
+        }
+    }
+    if to_id.is_none() {
+        to_name = bare.get(index).copied();
+        if to_name.is_some() {
+            index += 1;
+        }
+    }
+    let mut directory = ".";
+    if let Some(value) = bare.get(index) {
+        directory = value;
+        index += 1;
+    }
+    if let Some(leftover) = bare.get(index) {
+        if from_id.is_some() && from_name.is_none() {
+            from_name = Some(leftover);
+        } else if to_id.is_some() && to_name.is_none() {
+            to_name = Some(leftover);
+        }
+    }
+    (from_name, to_name, directory)
+}
+
+/// One qualified target: the declaration a name or an id identifies,
+/// and the name the answer publishes for it.
+///
+/// A name several declarations carry is refused by the resolution, with
+/// the candidates named; an id needs no resolution — it is the identity
+/// the graph itself publishes. Both given or neither is refused here
+/// too, in the goals' words: the handler asks about exactly one
+/// declaration, and this helper is where that decision is enforced.
+pub fn qualified_target(
+    graph: &CallGraph,
+    name: Option<&str>,
+    id: Option<&str>,
+    command: &str,
+    name_arg: &str,
+    id_arg: &str,
+) -> Result<(SymbolId, String), Box<dyn std::error::Error>> {
+    match (name, id) {
+        (Some(name), None) => {
+            let resolved = AnalysisService::resolve_symbol(graph, name)
+                .map_err(|e| -> Box<dyn std::error::Error> { Box::new(e) })?;
+            Ok((resolved, name.to_string()))
+        }
+        (None, Some(id)) => {
+            let qualified = SymbolId::new(id);
+            let display = graph
+                .get_symbol(&qualified)
+                .map(|found| found.name().to_string())
+                .unwrap_or_else(|| id.to_string());
+            Ok((qualified, display))
+        }
+        (Some(_), Some(_)) => Err(format!(
+            "the command `{command}` takes one target: give {name_arg} or {id_arg}, not both"
+        )
+        .into()),
+        (None, None) => Err(format!(
+            "the command `{command}` takes one target: give {name_arg} or {id_arg}"
+        )
+        .into()),
+    }
 }
 
 /// The traversal a question walked, published as the CLI's answer.

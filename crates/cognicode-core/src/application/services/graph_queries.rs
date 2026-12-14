@@ -384,6 +384,20 @@ pub fn hierarchy(
     direction: Direction,
 ) -> Result<Vec<HierarchyEntry>, GraphQueryError> {
     let root = resolve(graph, symbol)?;
+    hierarchy_by_id(graph, &root, depth, direction)
+}
+
+/// What the declaration `id` identifies reaches, and what reaches it.
+///
+/// The qualified twin of [`hierarchy`]: no name is resolved, so a
+/// homonym needs no refusal first — the caller already knows which
+/// declaration they mean (the one `find` published).
+pub fn hierarchy_by_id(
+    graph: &CallGraph,
+    id: &SymbolId,
+    depth: u32,
+    direction: Direction,
+) -> Result<Vec<HierarchyEntry>, GraphQueryError> {
     if depth == 0 {
         return Ok(Vec::new());
     }
@@ -392,7 +406,7 @@ pub fn hierarchy(
         Direction::Callees => vec![Relation::Callees],
         Direction::Both => vec![Relation::Callers, Relation::Callees],
     };
-    let query = TypedQuery::new(Target::Id(root), relations).with_depth(depth);
+    let query = TypedQuery::new(Target::Id(id.clone()), relations).with_depth(depth);
     let (neighbours, _) = neighbours(graph, &query, None).map_err(|error| match error {
         QueryError::Graph(error) => error,
         QueryError::Invalid(invalid) => {
@@ -837,6 +851,19 @@ impl AnalysisService {
         self::hierarchy(graph, symbol, depth, direction)
     }
 
+    /// What the declaration `id` identifies reaches, and what reaches it.
+    ///
+    /// The qualified twin of [`Self::call_hierarchy`]: no name is
+    /// resolved, so a homonym needs no refusal first.
+    pub fn call_hierarchy_by_id(
+        graph: &CallGraph,
+        id: &SymbolId,
+        depth: u32,
+        direction: Direction,
+    ) -> Result<Vec<HierarchyEntry>, GraphQueryError> {
+        self::hierarchy_by_id(graph, id, depth, direction)
+    }
+
     /// The project as a Mermaid diagram.
     pub fn mermaid_diagram(graph: &CallGraph, options: &MermaidOptions) -> MermaidDiagram {
         self::mermaid(graph, options)
@@ -1094,6 +1121,52 @@ mod tests {
             entries[0].relation_id,
             CallGraph::relation_id(&ids[0], &ids[1], DependencyType::Calls),
             "mirar la arista desde el destino devuelve el mismo id, orientado"
+        );
+    }
+
+    #[test]
+    fn hierarchy_by_id_walks_one_homonym_without_resolving_the_name() {
+        let mut graph = CallGraph::new();
+        let a_main = graph.add_symbol(sym("main", "src/one.rs"));
+        let a_leaf = graph.add_symbol(sym("leaf_a", "src/one.rs"));
+        let b_main = graph.add_symbol(sym("main", "src/two.rs"));
+        let b_leaf = graph.add_symbol(sym("leaf_b", "src/two.rs"));
+        graph
+            .add_dependency(&a_main, &a_leaf, DependencyType::Calls)
+            .expect("a main calls a leaf");
+        graph
+            .add_dependency(&b_main, &b_leaf, DependencyType::Calls)
+            .expect("b main calls b leaf");
+
+        // By name the homonym is refused, with both candidates named:
+        // the qualified path must not weaken that refusal.
+        let refused = hierarchy(&graph, "main", 1, Direction::Callees)
+            .expect_err("a name two declarations carry is ambiguous");
+        assert!(
+            matches!(refused, GraphQueryError::Ambiguous { .. }),
+            "the refusal is the ambiguity, not another error: {refused:?}"
+        );
+
+        // By id each declaration answers for itself.
+        let entries_b =
+            hierarchy_by_id(&graph, &b_main, 1, Direction::Callees).expect("by id it answers");
+        assert_eq!(
+            entries_b
+                .iter()
+                .map(|e| e.name.as_str())
+                .collect::<Vec<_>>(),
+            ["leaf_b"],
+            "the second main reaches only its own leaf"
+        );
+        let entries_a =
+            hierarchy_by_id(&graph, &a_main, 1, Direction::Callees).expect("by id it answers");
+        assert_eq!(
+            entries_a
+                .iter()
+                .map(|e| e.name.as_str())
+                .collect::<Vec<_>>(),
+            ["leaf_a"],
+            "the first main reaches only its own leaf"
         );
     }
 }
