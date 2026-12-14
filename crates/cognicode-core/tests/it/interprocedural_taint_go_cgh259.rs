@@ -47,7 +47,15 @@ struct Resolved {
 /// Run the `go/types` oracle over the fixture (compiled fresh, stdlib only).
 fn oracle() -> BTreeMap<u64, Resolved> {
     let dir = fixture_dir();
-    let bin = std::env::temp_dir().join(format!("cgh259-oracle-{}", std::process::id()));
+    // One binary per call, never per process: the tests of this file run
+    // in parallel threads of one test binary, and a pid-only name made
+    // concurrent `go build -o` writes and the cleanup remove collide
+    // (CGH-271). The temp file cleans itself up even on panic.
+    let bin_file = tempfile::Builder::new()
+        .prefix("cgh259-oracle-")
+        .tempfile()
+        .expect("oracle temp binary");
+    let bin = bin_file.path().to_path_buf();
     let built = Command::new("go")
         .args(["build", "-o"])
         .arg(&bin)
