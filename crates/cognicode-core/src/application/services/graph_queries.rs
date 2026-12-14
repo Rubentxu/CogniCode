@@ -420,6 +420,9 @@ pub fn hierarchy(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Neighbour {
     pub name: String,
+    /// The graph identity of this symbol: the id a caller can hand back
+    /// as a qualified target instead of guessing among homonyms.
+    pub id: String,
     pub file: String,
     /// The line, as published (counted from one).
     pub line: u32,
@@ -453,6 +456,7 @@ pub fn neighbours(
             let symbol = graph.get_symbol(&row.id)?;
             Some(Neighbour {
                 name: symbol.name().to_string(),
+                id: row.id.as_str().to_string(),
                 file: symbol.location().file().to_string(),
                 line: published_line(symbol.location().line()),
                 column: published_column(symbol.location().column()),

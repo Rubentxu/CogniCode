@@ -16,6 +16,7 @@ use crate::application::services::graph_operators::{
     Completeness, Explain, QueryError, Relation, Target, TypedQuery,
 };
 use crate::application::services::graph_queries::neighbours;
+use crate::domain::aggregates::call_graph::SymbolId;
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, graph_basis};
@@ -23,8 +24,16 @@ use crate::interface::goals::common::{GoalBasis, graph_basis};
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `trace` goal
 pub struct TraceInput {
-    /// The name of the symbol to trace
+    /// The name of the symbol to trace. A name several symbols carry is
+    /// refused as ambiguous; give `symbol_id` instead to trace one
+    /// declaration among homonyms.
+    #[serde(default)]
     pub symbol: String,
+    /// The qualified identity of one declaration to trace instead of a
+    /// name: the id the graph publishes for that symbol. Mutually
+    /// exclusive with `symbol`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol_id: Option<String>,
     /// Which side to follow: `callers`, `callees`, `both`, `implementors`,
     /// `contracts` or `dependents`
     #[serde(default)]
@@ -93,6 +102,12 @@ pub struct GoalTrace {
 pub struct TraceEntry {
     /// El nombre del símbolo.
     pub name: String,
+    /// La identidad en el grafo de este vecino: la misma que el índice
+    /// publica para la declaración, reutilizable como objetivo cualificado.
+    pub id: String,
+    /// La identidad estable de la arista que alcanzó a este vecino: la
+    /// misma que publica `build_graph` para esa arista.
+    pub relation_id: String,
     /// El fichero donde está declarado.
     pub file: String,
     /// La línea (contada desde uno).
@@ -181,9 +196,53 @@ pub struct TraceLimits {
     pub budget: Option<u64>,
 }
 
-/// La respuesta del goal `trace` para ese símbolo.
+/// La respuesta del goal `trace` para ese símbolo, buscado por nombre.
+///
+/// Un nombre que varias declaraciones comparten se rehúsa como ambiguo:
+/// para seguir una de ellas está [`trace_by_id`].
 pub fn trace(
     ctx: &GoalEnvironment,
+    symbol: &str,
+    direction: TraceDirection,
+    depth: u32,
+    limits: &TraceLimits,
+) -> Result<GoalTrace, String> {
+    trace_with_target(
+        ctx,
+        Target::Name(symbol.to_string()),
+        symbol,
+        direction,
+        depth,
+        limits,
+    )
+}
+
+/// La respuesta del goal `trace` para la declaración que `symbol_id`
+/// identifica, sin pasar por la resolución de un nombre.
+///
+/// Es el camino para un homónimo: el llamante ya sabe qué declaración
+/// quiere (la que publicó `find`) y el goal no tiene que elegir entre
+/// las que comparten el nombre.
+pub fn trace_by_id(
+    ctx: &GoalEnvironment,
+    symbol_id: &str,
+    direction: TraceDirection,
+    depth: u32,
+    limits: &TraceLimits,
+) -> Result<GoalTrace, String> {
+    trace_with_target(
+        ctx,
+        Target::Id(SymbolId::new(symbol_id)),
+        symbol_id,
+        direction,
+        depth,
+        limits,
+    )
+}
+
+fn trace_with_target(
+    ctx: &GoalEnvironment,
+    target: Target,
     symbol: &str,
     direction: TraceDirection,
     depth: u32,
@@ -192,7 +251,15 @@ pub fn trace(
     let relations = direction.relations();
     let graph = ctx.graph()?;
     let built = &graph.graph;
-    let mut query = TypedQuery::new(Target::Name(symbol.to_string()), relations);
+    let display = match &target {
+        Target::Name(name) => name.clone(),
+        Target::Id(id) => built
+            .graph
+            .get_symbol(id)
+            .map(|found| found.name().to_string())
+            .unwrap_or_else(|| id.as_str().to_string()),
+    };
+    let mut query = TypedQuery::new(target, relations);
     query = query.with_depth(depth);
     if let Some(module) = &limits.module {
         query = query.in_module(module.clone());
@@ -207,7 +274,7 @@ pub fn trace(
         neighbours(&built.graph, &query, None).map_err(|error| refusal(symbol, &error))?;
 
     let mut summary = format!(
-        "`{symbol}` has {} neighbour(s) on the `{}` side.",
+        "`{display}` has {} neighbour(s) on the `{}` side.",
         entries.len(),
         direction.as_str()
     );
@@ -232,12 +299,14 @@ pub fn trace(
         status,
         schema_version: "cognicode.goal.trace/v1".to_string(),
         goal: "trace".to_string(),
-        symbol: symbol.to_string(),
+        symbol: display,
         direction: direction.as_str().to_string(),
         entries: entries
             .into_iter()
             .map(|entry| TraceEntry {
                 name: entry.name,
+                id: entry.id,
+                relation_id: entry.relation_id,
                 file: entry.file,
                 line: entry.line,
                 column: entry.column,
@@ -267,7 +336,24 @@ pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
         top_k: input.top_k,
         budget: input.budget,
     };
-    let answer = trace(ctx, &input.symbol, input.direction, input.depth, &limits)?;
+    let answer = match (!input.symbol.is_empty(), input.symbol_id.as_deref()) {
+        (true, None) => trace(ctx, &input.symbol, input.direction, input.depth, &limits)?,
+        (false, Some(symbol_id)) => {
+            trace_by_id(ctx, symbol_id, input.direction, input.depth, &limits)?
+        }
+        (false, None) => {
+            return Err(
+                "the goal `trace` needs a target: give `symbol` (a name) or `symbol_id` (one declaration)"
+                    .to_string(),
+            )
+        }
+        (true, Some(_)) => {
+            return Err(
+                "the goal `trace` takes one target: give `symbol` or `symbol_id`, not both"
+                    .to_string(),
+            )
+        }
+    };
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer of the goal `trace` is not serialisable: {error}"))
 }
