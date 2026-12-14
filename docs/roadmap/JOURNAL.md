@@ -40159,3 +40159,12 @@ La versión del workspace pasa de 0.110.0 a 0.110.1 en la rama
 homónimos (CGH-264, resto de superficies), fusionado tras la 0.110.0.
 El tag `v0.110.1` y la publicación quedan para el paso de corte
 siguiente; este bump no los corta.
+
+## Entrada — 2026-12-14 — Bump del workspace a 0.110.2
+
+La versión del workspace pasa de 0.110.1 a 0.110.2 en la rama
+`chore/release-0.110.2` (base `f50888f9`): los subcomandos `graph`
+aceptan `symbol_id` cualificado (CGH-267) y las descripciones de los
+goals vuelven al presupuesto de 6 KB (CGH-268), fusionado tras la
+0.110.1. El tag `v0.110.2` y la publicación quedan para el paso de
+corte siguiente; este bump no los corta.
