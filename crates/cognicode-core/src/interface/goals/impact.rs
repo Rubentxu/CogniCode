@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::application::services::analysis_service::AnalysisService;
+use crate::application::services::graph_operators::Target;
+use crate::domain::aggregates::call_graph::SymbolId;
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, graph_basis};
@@ -22,8 +24,16 @@ use crate::interface::goals::common::{GoalBasis, graph_basis};
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `impact` goal
 pub struct ImpactInput {
-    /// The name of the symbol whose impact is asked for
+    /// The name of the symbol whose impact is asked for. A name several
+    /// symbols carry is refused as ambiguous; give `symbol_id` instead
+    /// to ask for one declaration among homonyms.
+    #[serde(default)]
     pub symbol: String,
+    /// The qualified identity of one declaration whose impact is asked
+    /// for instead of a name: the id the graph publishes for that
+    /// symbol. Mutually exclusive with `symbol`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol_id: Option<String>,
 }
 
 /// La respuesta del goal `impact`.
@@ -62,14 +72,41 @@ pub struct GoalImpact {
     pub basis: Option<GoalBasis>,
 }
 
-/// La respuesta del goal `impact` para ese símbolo.
+/// La respuesta del goal `impact` para ese símbolo, buscado por nombre.
+///
+/// Un nombre que varias declaraciones comparten se rehúsa como ambiguo:
+/// para preguntar por una de ellas está [`impact_by_id`].
 pub fn impact(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalImpact, String> {
+    impact_with_target(ctx, &Target::Name(symbol.to_string()))
+}
+
+/// La respuesta del goal `impact` para la declaración que `symbol_id`
+/// identifica, sin pasar por la resolución de un nombre.
+pub fn impact_by_id(ctx: &GoalEnvironment, symbol_id: &str) -> Result<GoalImpact, String> {
+    impact_with_target(ctx, &Target::Id(SymbolId::new(symbol_id)))
+}
+
+fn impact_with_target(
+    ctx: &GoalEnvironment,
+    target: &Target,
+) -> Result<GoalImpact, String> {
     let graph = ctx.graph()?;
     let built = &graph.graph;
-    // The refusal names the symbol, and for a homonym it names the
+    let display = match target {
+        Target::Name(name) => name.clone(),
+        Target::Id(id) => built
+            .graph
+            .get_symbol(id)
+            .map(|found| found.name().to_string())
+            .unwrap_or_else(|| id.as_str().to_string()),
+    };
+    // The refusal names the symbol, and for a name it names the
     // candidates: the caller writes the identity it means and asks again.
-    let impact =
-        AnalysisService::impact_of(&built.graph, symbol).map_err(|refusal| refusal.to_string())?;
+    let impact = match target {
+        Target::Name(name) => AnalysisService::impact_of(&built.graph, name),
+        Target::Id(id) => AnalysisService::impact_of_id(&built.graph, id),
+    }
+    .map_err(|refusal| refusal.to_string())?;
 
     // El riesgo lo publica el dueño con su propia palabra: el goal no
     // decide qué nivel es «alto».
@@ -79,7 +116,7 @@ pub fn impact(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalImpact, String>
         .unwrap_or_else(|| "unknown".to_string());
 
     let summary = format!(
-        "changing `{symbol}` touches {} symbol(s) in {} file(s) (risk: {risk}).",
+        "changing `{display}` touches {} symbol(s) in {} file(s) (risk: {risk}).",
         impact.symbols.len(),
         impact.files.len()
     );
@@ -88,7 +125,7 @@ pub fn impact(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalImpact, String>
         summary,
         schema_version: "cognicode.goal.impact/v1".to_string(),
         goal: "impact".to_string(),
-        symbol: symbol.to_string(),
+        symbol: display,
         matched: impact.matched,
         symbols: impact.symbols,
         files: impact.files,
@@ -102,7 +139,22 @@ pub fn impact(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalImpact, String>
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
     let input: ImpactInput = serde_json::from_value(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `impact` are not valid: {error}"))?;
-    let answer = impact(ctx, &input.symbol)?;
+    let answer = match (!input.symbol.is_empty(), input.symbol_id.as_deref()) {
+        (true, None) => impact(ctx, &input.symbol)?,
+        (false, Some(symbol_id)) => impact_by_id(ctx, symbol_id)?,
+        (false, None) => {
+            return Err(
+                "the goal `impact` needs a target: give `symbol` (a name) or `symbol_id` (one declaration)"
+                    .to_string(),
+            )
+        }
+        (true, Some(_)) => {
+            return Err(
+                "the goal `impact` takes one target: give `symbol` or `symbol_id`, not both"
+                    .to_string(),
+            )
+        }
+    };
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer of the goal `impact` is not serialisable: {error}"))
 }

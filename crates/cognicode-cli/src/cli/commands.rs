@@ -131,9 +131,15 @@ pub enum CliCommand {
     ///
     /// Calls `AnalysisService::find_symbol_usages` directly — does NOT
     /// subprocess MCP and does NOT duplicate handler logic.
+    ///
+    /// Name-based heuristic search: when several declarations carry the
+    /// same name (homonyms), their hits are returned together — this
+    /// command cannot tell which declaration a hit names. For
+    /// declaration-precise relations use `find` (publishes each
+    /// declaration's id) with `trace --symbol-id`.
     #[command(name = "find-usages")]
     FindUsages {
-        /// Symbol name to find usages for
+        /// Symbol name to find usages for (homonyms aggregate by name)
         symbol: String,
 
         /// Workspace root directory
