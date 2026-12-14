@@ -24,33 +24,30 @@ use crate::interface::goals::common::{GoalBasis, graph_basis};
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `trace` goal
 pub struct TraceInput {
-    /// The name of the symbol to trace. A name several symbols carry is
-    /// refused as ambiguous; give `symbol_id` instead to trace one
-    /// declaration among homonyms.
+    /// Name to trace. Refused as ambiguous if several symbols carry
+    /// it; give `symbol_id` for one declaration.
     #[serde(default)]
     pub symbol: String,
-    /// The qualified identity of one declaration to trace instead of a
-    /// name: the id the graph publishes for that symbol. Mutually
-    /// exclusive with `symbol`.
+    /// Qualified id of one declaration to trace (the id `find`
+    /// publishes). Mutually exclusive with `symbol`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub symbol_id: Option<String>,
-    /// Which side to follow: `callers`, `callees`, `both`, `implementors`,
-    /// `contracts` or `dependents`
+    /// Which side to follow
     #[serde(default)]
     pub direction: TraceDirection,
     /// How many hops to follow (at least 1)
     #[serde(default = "default_depth")]
     pub depth: u32,
-    /// List only the symbols declared in this module (a directory, matched
-    /// by path suffix). It restricts what is listed, not what is followed.
+    /// List only symbols declared in this module (directory, matched
+    /// by path suffix); restricts listing, not following.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
-    /// List only the best `top_k` neighbours: nearest first, then the most
-    /// trusted edge
+    /// List only the best `top_k` neighbours (nearest, then most
+    /// trusted edge)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top_k: Option<usize>,
-    /// Spend at most this many fact visits (one per edge examined). A trace
-    /// that reaches the ceiling stops and says it is partial.
+    /// At most this many fact visits (one per edge examined);
+    /// reaching it stops the trace as partial.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<u64>,
 }

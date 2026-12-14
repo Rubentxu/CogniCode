@@ -24,13 +24,12 @@ use super::revision_support::produce_for_ref;
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `inspect` goal
 pub struct InspectInput {
-    /// The file to inspect, relative to the workspace or absolute. Exactly one of
-    /// `file` and `revision` is required.
+    /// File to inspect (relative or absolute). Exactly one of
+    /// `file`/`revision`.
     #[serde(default)]
     pub file: Option<String>,
-    /// A Git revision to inspect instead: the facts assembled for it, their
-    /// coverage and the files left without facts. Exactly one of `file` and
-    /// `revision` is required.
+    /// A Git revision to inspect instead (assembled facts, coverage,
+    /// files without facts). Exactly one of `file`/`revision`.
     #[serde(default)]
     pub revision: Option<String>,
 }
