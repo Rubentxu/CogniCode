@@ -40135,3 +40135,16 @@ La versión del workspace pasa de 0.108.0 a 0.109.0 en la rama
 0.106.0–0.108.0 (ya etiquetadas, con SDK publicado) y la campaña CQA
 integrada el 2026-12-11 (CGH-223…234). El tag `v0.109.0` y la publicación
 quedan para un paso posterior; este bump no los corta.
+
+---
+
+## Entrada — 2026-12-14 — Bump del workspace a 0.110.0
+
+La versión del workspace pasa de 0.109.0 a 0.110.0 en la rama
+`chore/release-0.110.0` (base `d89c553`): campaña CGH-260 integrada el
+2026-12-13…14 (identidad de aristas en `build_graph`/`get_call_hierarchy`,
+snapshot duradero entre procesos, superficie publicada veraz, entry
+points filtrables en servidor, shims y registro MCP en el host) y paridad
+de identidad en los goals `find`/`trace` con objetivo cualificado
+(CGH-264 en su traza trace, CGH-266). El tag `v0.110.0` y la publicación
+quedan para el paso de corte siguiente; este bump no los corta.
