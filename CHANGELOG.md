@@ -10,6 +10,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 > tienen entradas aquí; el historial completo puede reconstruirse
 > desde `docs/roadmap/ROADMAP.md` (la autoridad de agenda).
 
+## [v0.110.0] — 2026-12-14
+
+**Minor: campaña CGH-260 (identidad de grafo) y paridad de identidad en
+los goals `find`/`trace`.**
+
+### Added
+
+- **Identidad estable de aristas (CGH-260.02):** `build_graph` y
+  `get_call_hierarchy` publican el mismo `relation_id` por arista.
+- **Snapshot duradero (CGH-260.05):** las builds del grafo se persisten y
+  se reutilizan entre procesos; los huecos se re-miden al servir.
+- **Goals con identidad (CGH-264 traza trace, CGH-266):** `find` publica
+  el id de cada declaración; `trace` publica id de vecino y `relation_id`
+  por entrada, y acepta `symbol_id` cualificado para trazar una
+  declaración entre homónimos.
+
+### Changed
+
+- La superficie publicada dice la verdad sobre su orden de ejecución
+  (CGH-260.04) y los entry points se filtran en el servidor
+  (CGH-260.03).
+
 ## [v0.109.0] — 2026-12-12
 
 **Minor: corte acumulativo que reúne 0.106.0–0.108.0 (ya etiquetadas, con
