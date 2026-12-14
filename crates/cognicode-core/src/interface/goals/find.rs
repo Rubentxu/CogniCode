@@ -72,6 +72,12 @@ pub struct FoundSymbol {
     pub name: String,
     /// El tipo del símbolo, con el nombre que le da el dominio.
     pub kind: String,
+    /// La identidad en el grafo de esta declaración, cuando el grafo la
+    /// conoce: la misma que `inspect` publica para el mismo símbolo.
+    /// Ausente si el índice respondió una declaración que el grafo en
+    /// mano no contiene, en vez de una identidad inventada.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     /// El fichero donde está declarado.
     pub file: String,
     /// La línea (contada desde uno).
@@ -84,17 +90,43 @@ pub struct FoundSymbol {
 pub fn find(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
     let graph = ctx.graph()?;
     let built = &graph.graph;
+    // La identidad de una declaracion vive en el grafo, no en el indice:
+    // cada sitio del indice se casa con el simbolo del grafo declarado en
+    // el mismo sitio. Sin pareja en el grafo no se publica identidad.
+    let mut ids_by_place: std::collections::HashMap<(String, u32, String, String), String> =
+        std::collections::HashMap::new();
+    for (id, found) in built.graph.symbol_ids() {
+        let place = found.location();
+        ids_by_place.insert(
+            (
+                place.file().to_string(),
+                place.line(),
+                found.name().to_string(),
+                found.kind().to_string(),
+            ),
+            id.as_str().to_string(),
+        );
+    }
     let locations: Vec<FoundSymbol> = graph
         .service
         .find_symbol(symbol, ctx.workspace)
         .locations
         .into_iter()
-        .map(|location| FoundSymbol {
-            name: location.name.clone(),
-            kind: location.symbol_kind.to_string(),
-            file: location.file.clone(),
-            line: location.line + 1,
-            column: location.column + 1,
+        .map(|location| {
+            let id = ids_by_place.get(&(
+                location.file.clone(),
+                location.line,
+                location.name.clone(),
+                location.symbol_kind.to_string(),
+            ));
+            FoundSymbol {
+                name: location.name.clone(),
+                kind: location.symbol_kind.to_string(),
+                id: id.cloned(),
+                file: location.file.clone(),
+                line: location.line + 1,
+                column: location.column + 1,
+            }
         })
         .collect();
 

@@ -264,3 +264,101 @@ fn the_trace_schema_publishes_the_real_direction_enum() {
         "the schema enum is the parser's set: {direction}"
     );
 }
+
+/// CGH-266: every place `find` publishes carries the graph identity of
+/// the declaration, so a caller never has to re-derive it from a file
+/// and a line.
+#[test]
+fn find_publishes_the_graph_identity_of_each_twin() {
+    use cognicode_core::interface::goals::find::find;
+
+    let (_tmp, root) = tree();
+    let answer = find(&GoalEnvironment::new(&root, None), "twin").expect("the goal answers");
+
+    assert_eq!(answer.locations.len(), 2);
+    let mut ids: Vec<&str> = answer
+        .locations
+        .iter()
+        .map(|place| place.id.as_deref().expect("the graph knows this declaration"))
+        .collect();
+    ids.sort();
+    assert!(ids[0].contains("one.rs:twin:0"), "{}", ids[0]);
+    assert!(ids[1].contains("two.rs:twin:0"), "{}", ids[1]);
+}
+
+/// CGH-264 + trace parity: a homonym traced by its qualified identity
+/// answers what the name refuses, and every entry carries the stable
+/// identity of both the neighbour and the edge that reached it.
+#[test]
+fn a_twin_traced_by_its_id_answers_and_entries_carry_edge_identities() {
+    use cognicode_core::domain::aggregates::call_graph::{CallGraph, SymbolId};
+    use cognicode_core::domain::value_objects::DependencyType;
+    use cognicode_core::interface::goals::find::find;
+
+    let (_tmp, root) = tree();
+    let env = GoalEnvironment::new(&root, None);
+
+    let twins = find(&env, "twin").expect("the goal answers");
+    let one_id = twins
+        .locations
+        .iter()
+        .find(|place| place.file.ends_with("one.rs"))
+        .and_then(|place| place.id.clone())
+        .expect("the first twin has an identity");
+    let by_id = trace::trace_by_id(
+        &env,
+        &one_id,
+        TraceDirection::Both,
+        1,
+        &TraceLimits::default(),
+    )
+    .expect("one qualified twin can be traced");
+    assert_eq!(by_id.symbol, "twin");
+
+    let target_id = find(&env, "target")
+        .expect("the goal answers")
+        .locations[0]
+        .id
+        .clone()
+        .expect("target has an identity");
+    let callers = trace::trace_by_id(
+        &env,
+        &target_id,
+        TraceDirection::Callers,
+        1,
+        &TraceLimits::default(),
+    )
+    .expect("target by id answers");
+    assert_eq!(names(&callers), ["also_from_api", "from_api", "from_jobs"]);
+    for entry in &callers.entries {
+        let expected_edge = CallGraph::relation_id(
+            &SymbolId::new(entry.id.clone()),
+            &SymbolId::new(target_id.clone()),
+            DependencyType::Calls,
+        );
+        assert_eq!(
+            entry.relation_id, expected_edge,
+            "the published edge identity is the graph's for {}",
+            entry.name
+        );
+    }
+}
+
+/// The goal takes exactly one target: a name or an identity, never both
+/// and never neither.
+#[test]
+fn trace_run_refuses_both_targets_and_neither() {
+    let (_tmp, root) = tree();
+    let env = GoalEnvironment::new(&root, None);
+
+    let both = trace::run(
+        &env,
+        &serde_json::json!({"symbol": "twin", "symbol_id": "somewhere:twin:0"}),
+    )
+    .expect_err("two targets are not a quiet choice");
+    assert!(both.contains("not both"), "{both}");
+
+    let neither = trace::run(&env, &serde_json::json!({}))
+        .expect_err("no target is not a quiet empty answer");
+    assert!(neither.contains("needs a target"), "{neither}");
+}
