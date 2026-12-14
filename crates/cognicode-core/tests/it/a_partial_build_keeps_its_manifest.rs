@@ -21,10 +21,11 @@
 //!
 //! ## Lo que tiene que seguir siendo verdad
 //!
-//! Una construcción parcial no deja un snapshot durable detrás: un grafo
-//! parcial servido más tarde por otra sesión publicaría la cobertura de un
-//! grafo que no leyó el árbol entero. Y fechar la respuesta no la completa:
-//! el estado sigue siendo `partial` y la cobertura sigue nombrando el hueco.
+//! Un snapshot parcial se sirve como parcial (CGH-260.05): persiste con
+//! los huecos que su construcción declaró, y otra sesión lo sirve
+//! nombrándolos —nunca como un grafo completo—, con la frescura remediada
+//! contra el árbol actual. Y fechar la respuesta no la completa: el estado
+//! sigue siendo `partial` y la cobertura sigue nombrando el hueco.
 
 use cognicode_core::application::graph_cache;
 use cognicode_core::application::graph_snapshot::load_or_build_graph;
@@ -134,25 +135,53 @@ fn a_dated_partial_answer_is_still_partial() {
     );
 }
 
-/// Una construcción parcial no deja un snapshot detrás.
+/// Una construcción parcial persiste su snapshot, y se sirve como parcial.
 ///
-/// El snapshot durable es lo que otra sesión sirve como el grafo del árbol, y
-/// un grafo parcial servido por otra sesión publicaría la cobertura de un
-/// grafo que no leyó el árbol entero: el snapshot es la evidencia de una
-/// lectura completa, y una lectura que no fue completa no deja esa evidencia.
+/// Desde CGH-260.05 todo build persiste snapshot: exigir un build completo
+/// lo hacía inalcanzable en cualquier árbol real (un homónimo deja una
+/// referencia suelta) y cada proceso pagaba la construcción entera. La
+/// honestidad no está en no persistir, sino en lo que se sirve: el
+/// snapshot viaja con los huecos declarados por su construcción, y otra
+/// sesión lo sirve nombrándolos — `partial`, con la referencia suelta —
+/// nunca como el grafo completo de un árbol que no se leyó entero.
 #[test]
-fn a_partial_build_leaves_no_snapshot_behind() {
+fn a_partial_build_snapshot_is_served_as_partial() {
+    use cognicode_core::application::analysis_basis::GraphSource;
+    use cognicode_core::application::services::analyze::Coverage;
+
     let (tmp, root) = tree_with_an_ambiguous_call();
     let cache = tmp.path().join("cache");
-    let service = AnalysisService::new();
 
-    load_or_build_graph(&service, &root, Some(&cache), None, false).expect("the graph is built");
+    let first = AnalysisService::new();
+    load_or_build_graph(&first, &root, Some(&cache), None, false).expect("the graph is built");
 
     let snapshot = graph_cache::snapshot_path(&cache, &root);
     assert!(
-        !snapshot.exists(),
-        "una construcción parcial no deja un snapshot que otra sesión sirva como completo: {}",
+        snapshot.exists(),
+        "la construcción parcial persiste su snapshot: {}",
         snapshot.display()
+    );
+
+    // Otra sesión, que no calculó nada: el grafo viene del snapshot
+    // durable, y su cobertura nombra el hueco en vez de ocultarlo.
+    let second = AnalysisService::new();
+    let served = load_or_build_graph(&second, &root, Some(&cache), None, false)
+        .expect("the graph is served");
+
+    assert_eq!(
+        served.source,
+        GraphSource::Cache,
+        "el grafo se sirvió del snapshot durable, no se reconstruyó"
+    );
+    assert!(
+        matches!(served.coverage, Coverage::Partial(_)),
+        "el snapshot parcial se sirve como parcial, nunca como completo: {:?}",
+        served.coverage
+    );
+    assert!(
+        !served.coverage.facts().pending.is_empty(),
+        "la cobertura servida nombra la referencia que quedó suelta: {:?}",
+        served.coverage.facts()
     );
 }
 
