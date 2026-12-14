@@ -11659,7 +11659,7 @@
         "symbol"
       ],
       "limitations": [
-        "El goal se monta sobre el dueño que ya calcula esto: su respuesta no añade un cálculo nuevo.",
+        "Go dispatch through function values is not linked: a handler registered in a table and invoked through a function-typed field, map element or variable (`c.run(args)`) has no edge from the dispatcher and no caller from the registration, so `trace` lists only the direct calls the dispatcher writes. Interface calls are tied by bare name, not by the receiver's type. Precision is `ast-heuristic`: direct calls link; the values a call flows through do not.",
         "El goal trabaja sobre el grafo del workspace: necesita que `build_graph` lo tenga construido y al día."
       ]
     },

@@ -107,6 +107,7 @@ mod findings_dataflow_e2e;
 mod findings_graph_e2e;
 mod git_hooks;
 mod git_scm_adapter;
+mod go_dispatch_cgh278;
 mod goals_and_hateoas_do_not_import_mcp;
 mod goals_and_mcp_do_not_import_cli;
 mod graph_builds_are_single_flight;

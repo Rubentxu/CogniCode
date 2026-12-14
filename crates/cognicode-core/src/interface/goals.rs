@@ -959,6 +959,11 @@ fn limitations(goal: &GoalSpec) -> Vec<String> {
             "The navigation counts the direct edges the graph records and the envelope links the first symbol only; the stop advice is about the delivered page, not a certificate of coverage, and the community and overview levels are inferences of the graph, not facts of the code."
                 .to_string(),
         ]
+    } else if goal.name == "trace" {
+        vec![
+            "Go dispatch through function values is not linked: a handler registered in a table and invoked through a function-typed field, map element or variable (`c.run(args)`) has no edge from the dispatcher and no caller from the registration, so `trace` lists only the direct calls the dispatcher writes. Interface calls are tied by bare name, not by the receiver's type. Precision is `ast-heuristic`: direct calls link; the values a call flows through do not."
+                .to_string(),
+        ]
     } else {
         vec![
             "El goal se monta sobre el dueño que ya calcula esto: su respuesta no \
