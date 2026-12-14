@@ -128,6 +128,13 @@ fn arguments_of(goal: &GoalSpec) -> Vec<String> {
         arguments.push("--intent".to_string());
         arguments.push("alpha".to_string());
     }
+    if goal.name == "trace" || goal.name == "impact" {
+        // `trace` and `impact` take a name or a qualified id, so the
+        // schema requires neither; the fixture asks about its symbol
+        // by name.
+        arguments.push("--symbol".to_string());
+        arguments.push("alpha".to_string());
+    }
     for name in goals::required_names(&schema) {
         let value = match name {
             "symbol" => "alpha",
