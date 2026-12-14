@@ -3,13 +3,49 @@ use crate::infrastructure::lsp::json_rpc::JsonRpcTransport;
 use crate::infrastructure::parser::Language;
 use lsp_types::{InitializeParams, ServerCapabilities};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tokio::process::{Child, Command};
 use tokio::time::{Duration, timeout};
 use tracing::{debug, error, info, warn};
 
 const REQUEST_TIMEOUT_SECS: u64 = 30;
+
+/// `path` made absolute against the current directory when it is relative.
+/// Language servers only accept absolute `file://` URIs: a relative path
+/// formatted as `file://src/lib.rs` names host `src`, which the server
+/// rejects ("url is not a file", observed with rust-analyzer on a relative
+/// navigate position — CGH-261).
+fn absolutize_path(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(path))
+            .unwrap_or_else(|_| path.to_path_buf())
+    }
+}
+
+/// Absolute `file://` URI for `path`, percent-encoded via `Url`.
+pub(crate) fn file_uri(path: &Path) -> String {
+    let absolute = absolutize_path(path);
+    lsp_types::Url::from_file_path(&absolute)
+        .map(|url| url.to_string())
+        .unwrap_or_else(|_| format!("file://{}", absolute.display()))
+}
+
+/// Absolute `file://` URL for `path`, as the typed value `initialize` needs.
+fn file_url(path: &Path) -> Result<lsp_types::Url, LspProcessError> {
+    let absolute = absolutize_path(path);
+    lsp_types::Url::from_file_path(&absolute).map_err(|_| {
+        LspProcessError::Transport(
+            crate::infrastructure::lsp::json_rpc::JsonRpcTransportError::Io(format!(
+                "not an absolute path: {}",
+                absolute.display()
+            )),
+        )
+    })
+}
 
 pub struct LspProcess {
     child: Child,
@@ -86,11 +122,12 @@ impl LspProcess {
             return Ok(self.capabilities.clone().unwrap_or_default());
         }
 
-        let root_uri = format!("file://{}", workspace_root.display());
+        let root_url = file_url(workspace_root)?;
+        let root_uri = root_url.to_string();
 
         let mut params = InitializeParams {
             process_id: Some(std::process::id()),
-            root_uri: Some(lsp_types::Url::parse(&root_uri).unwrap()),
+            root_uri: Some(root_url),
             #[allow(deprecated)]
             root_path: None,
             initialization_options: None,
@@ -224,7 +261,7 @@ impl LspProcess {
         };
         let params = serde_json::json!({
             "textDocument": {
-                "uri": format!("file://{}", file_path),
+                "uri": file_uri(Path::new(file_path)),
                 "languageId": language_id,
                 "version": 1,
                 "text": content
@@ -391,5 +428,32 @@ mod tests {
     #[test]
     fn test_request_timeout_constant() {
         assert_eq!(REQUEST_TIMEOUT_SECS, 30);
+    }
+
+    /// A relative path must become an absolute file URI: `file://src/lib.rs`
+    /// names host `src` and rust-analyzer rejects it with "url is not a
+    /// file" (CGH-261).
+    #[test]
+    fn file_uri_absolutizes_a_relative_path() {
+        let uri = file_uri(Path::new("src/lib.rs"));
+        assert!(uri.starts_with("file:///"), "{uri}");
+        assert!(uri.ends_with("/src/lib.rs"), "{uri}");
+        let parsed = lsp_types::Url::parse(&uri).expect("uri must parse");
+        assert!(parsed.to_file_path().is_ok(), "{uri}");
+    }
+
+    #[test]
+    fn file_uri_percent_encodes_spaces() {
+        let uri = file_uri(Path::new("/tmp/a dir/b.rs"));
+        assert!(uri.contains("%20"), "{uri}");
+        assert!(!uri.contains(' '), "{uri}");
+    }
+
+    #[test]
+    fn absolutize_path_keeps_an_absolute_path() {
+        assert_eq!(
+            absolutize_path(Path::new("/w/a.rs")),
+            PathBuf::from("/w/a.rs")
+        );
     }
 }
