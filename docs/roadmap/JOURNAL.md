@@ -40148,3 +40148,14 @@ points filtrables en servidor, shims y registro MCP en el host) y paridad
 de identidad en los goals `find`/`trace` con objetivo cualificado
 (CGH-264 en su traza trace, CGH-266). El tag `v0.110.0` y la publicación
 quedan para el paso de corte siguiente; este bump no los corta.
+
+---
+
+## Entrada — 2026-12-14 — Bump del workspace a 0.110.1
+
+La versión del workspace pasa de 0.110.0 a 0.110.1 en la rama
+`chore/release-0.110.1` (base `acfdc99`): el goal `impact` acepta
+`symbol_id` cualificado y `find-usages` documenta su semántica de
+homónimos (CGH-264, resto de superficies), fusionado tras la 0.110.0.
+El tag `v0.110.1` y la publicación quedan para el paso de corte
+siguiente; este bump no los corta.
