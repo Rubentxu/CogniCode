@@ -1026,7 +1026,9 @@ impl CommandExecutor {
             }
             GraphCommand::TracePath {
                 from,
+                from_id,
                 to,
+                to_id,
                 max_depth,
                 path,
             } => {
@@ -1034,9 +1036,21 @@ impl CommandExecutor {
                 // Progress line: the presenter can't reproduce it (the
                 // variant doesn't carry the project path), so the
                 // function that calculates it writes it.
+                let (from_name, to_name, path) = crate::cli::graph_cmd::trace_path_names(
+                    from.as_deref(),
+                    to.as_deref(),
+                    path.as_deref(),
+                    from_id.as_deref(),
+                    to_id.as_deref(),
+                );
                 progress_line(
                     output_format,
-                    &format!("Tracing path from '{}' to '{}' in: {}", from, to, path),
+                    &format!(
+                        "Tracing path from '{}' to '{}' in: {}",
+                        from_name.or(from_id.as_deref()).unwrap_or(""),
+                        to_name.or(to_id.as_deref()).unwrap_or(""),
+                        path
+                    ),
                 );
 
                 let dir = PathBuf::from(path);
@@ -1046,33 +1060,53 @@ impl CommandExecutor {
                 // The question has one owner: the MCP asks it too. A name
                 // means the symbol that carries it — the trace used to
                 // demand a fully qualified name and answered "not found"
-                // for the simple name the MCP answers.
-                let path_result =
-                    match AnalysisService::trace_path_by_name(&graph, from, to, *max_depth) {
-                        Ok(Some(symbols)) => {
-                            let mut hops: Vec<PathHop> = Vec::new();
-                            for (i, sym) in symbols.iter().enumerate() {
-                                hops.push(PathHop {
-                                    position: (i + 1) as u32,
-                                    name: sym.name().to_string(),
-                                    file: sym.location().file().to_string(),
-                                    line: published_line(sym.location().line()),
-                                });
-                            }
-                            GR::TracePathFound {
-                                from: from.clone(),
-                                to: to.clone(),
-                                hops,
-                                elapsed_ms: 0, // filled in below
-                            }
+                // for the simple name the MCP answers. A qualified id
+                // names the declaration directly, for homonyms.
+                let (from_qualified, from_display) = crate::cli::graph_cmd::qualified_target(
+                    &graph,
+                    from_name,
+                    from_id.as_deref(),
+                    "graph trace-path",
+                    "FROM",
+                    "--from-id",
+                )?;
+                let (to_qualified, to_display) = crate::cli::graph_cmd::qualified_target(
+                    &graph,
+                    to_name,
+                    to_id.as_deref(),
+                    "graph trace-path",
+                    "TO",
+                    "--to-id",
+                )?;
+                let path_result = match AnalysisService::trace_path_between(
+                    &graph,
+                    &from_qualified,
+                    &to_qualified,
+                    *max_depth,
+                ) {
+                    Some(symbols) => {
+                        let mut hops: Vec<PathHop> = Vec::new();
+                        for (i, sym) in symbols.iter().enumerate() {
+                            hops.push(PathHop {
+                                position: (i + 1) as u32,
+                                name: sym.name().to_string(),
+                                file: sym.location().file().to_string(),
+                                line: published_line(sym.location().line()),
+                            });
                         }
-                        Ok(None) => GR::TracePathNotFound {
-                            from: from.clone(),
-                            to: to.clone(),
+                        GR::TracePathFound {
+                            from: from_display,
+                            to: to_display,
+                            hops,
                             elapsed_ms: 0, // filled in below
-                        },
-                        Err(error) => return Err(Box::new(error)),
-                    };
+                        }
+                    }
+                    None => GR::TracePathNotFound {
+                        from: from_display,
+                        to: to_display,
+                        elapsed_ms: 0, // filled in below
+                    },
+                };
                 let elapsed = start.elapsed().as_millis();
                 // T1-5.4b: fill elapsed_ms in the result we just built.
                 let final_result = match path_result {
@@ -1151,6 +1185,7 @@ impl CommandExecutor {
             }
             GraphCommand::Hierarchy {
                 symbol,
+                symbol_id,
                 depth,
                 direction,
                 path,
@@ -1158,11 +1193,19 @@ impl CommandExecutor {
                 let start = Instant::now();
                 // Progress line: the presenter can't reproduce it (the
                 // variant doesn't carry the project path).
+                let (symbol_name, path) = crate::cli::graph_cmd::name_and_path(
+                    symbol.as_deref(),
+                    path.as_deref(),
+                    symbol_id.as_deref(),
+                );
                 progress_line(
                     output_format,
                     &format!(
                         "Getting call hierarchy for '{}' (depth={}, direction={}) in: {}",
-                        symbol, depth, direction, path
+                        symbol_name.or(symbol_id.as_deref()).unwrap_or(""),
+                        depth,
+                        direction,
+                        path
                     ),
                 );
 
@@ -1177,17 +1220,26 @@ impl CommandExecutor {
                     _ => graph_queries::Direction::Both,
                 };
 
-                // The question has one owner: the MCP asks it too.
-                let entries = AnalysisService::call_hierarchy(&graph, symbol, *depth, dir_enum)
-                    .map_err(|e| -> Box<dyn std::error::Error> { Box::new(e) })?;
+                // The question has one owner: the MCP asks it too. A
+                // qualified id names the declaration directly; a name
+                // goes through the same resolution the MCP uses.
+                let (root_id, display) = crate::cli::graph_cmd::qualified_target(
+                    &graph,
+                    symbol_name,
+                    symbol_id.as_deref(),
+                    "graph hierarchy",
+                    "SYMBOL",
+                    "--symbol-id",
+                )?;
+                let entries =
+                    AnalysisService::call_hierarchy_by_id(&graph, &root_id, *depth, dir_enum)
+                        .map_err(|e| -> Box<dyn std::error::Error> { Box::new(e) })?;
 
-                let root_id = AnalysisService::resolve_symbol(&graph, symbol)
-                    .map_err(|e| -> Box<dyn std::error::Error> { Box::new(e) })?;
                 let root =
                     graph
                         .get_symbol(&root_id)
                         .ok_or_else(|| -> Box<dyn std::error::Error> {
-                            format!("Symbol '{symbol}' is not in the project graph").into()
+                            format!("Symbol '{display}' is not in the project graph").into()
                         })?;
 
                 let elapsed = start.elapsed().as_millis();
@@ -1218,7 +1270,7 @@ impl CommandExecutor {
                     }
                 }
                 let final_result = GR::Hierarchy {
-                    symbol: symbol.clone(),
+                    symbol: display,
                     depth: *depth,
                     direction: direction.clone(),
                     root_file: root.location().file().to_string(),
@@ -1264,13 +1316,26 @@ impl CommandExecutor {
                 // T1-5.4f: text formatting is in the presenter.
                 Ok(result)
             }
-            GraphCommand::Impact { symbol, path } => {
+            GraphCommand::Impact {
+                symbol,
+                symbol_id,
+                path,
+            } => {
                 let start = Instant::now();
                 // Progress line: the presenter can't reproduce it (the
                 // variant doesn't carry the project path).
+                let (symbol_name, path) = crate::cli::graph_cmd::name_and_path(
+                    symbol.as_deref(),
+                    path.as_deref(),
+                    symbol_id.as_deref(),
+                );
                 progress_line(
                     output_format,
-                    &format!("Analyzing impact of changing '{}' in: {}", symbol, path),
+                    &format!(
+                        "Analyzing impact of changing '{}' in: {}",
+                        symbol_name.or(symbol_id.as_deref()).unwrap_or(""),
+                        path
+                    ),
                 );
 
                 let dir = PathBuf::from(path);
@@ -1279,13 +1344,32 @@ impl CommandExecutor {
                 let graph = built.graph;
 
                 // The same question, answered by the same function the MCP and
-                // the workspace session call.
-                let impact = AnalysisService::impact_of(&graph, symbol)
+                // the workspace session call. A qualified id names the
+                // declaration directly, for homonyms.
+                let (qualified, display) = crate::cli::graph_cmd::qualified_target(
+                    &graph,
+                    symbol_name,
+                    symbol_id.as_deref(),
+                    "graph impact",
+                    "SYMBOL",
+                    "--symbol-id",
+                )
+                .map_err(|e| -> Box<dyn std::error::Error> {
+                    // This command has always published the graph
+                    // error's sentence, not its debug form.
+                    match e.downcast_ref::<
+                        cognicode_core::application::services::graph_queries::GraphQueryError,
+                    >() {
+                        Some(graph_error) => graph_error.to_string().into(),
+                        None => e,
+                    }
+                })?;
+                let impact = AnalysisService::impact_of_id(&graph, &qualified)
                     .map_err(|e| -> Box<dyn std::error::Error> { e.to_string().into() })?;
 
                 let elapsed = start.elapsed().as_millis();
 
-                let result = GR::impact_of(impact, symbol.clone(), &built.coverage, elapsed);
+                let result = GR::impact_of(impact, display, &built.coverage, elapsed);
                 // T1-5.4l: text formatting is in the
                 // presenter.
                 Ok(result)
