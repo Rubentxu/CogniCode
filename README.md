@@ -38,7 +38,7 @@ languages out of the box — 20 with full acceptance evidence, 11 experimental.
 curl -fsSL https://raw.githubusercontent.com/Rubentxu/CogniCode/main/install.sh | sh
 ```
 
-Installs only the `cogh` executable to `~/.cognicode/bin` (checksum-verified against the official GitHub release). On Linux x86_64 it installs the **standalone** build — statically linked against musl, so it carries no glibc dependency and runs on any Linux x86_64 whatever glibc the host has (2.39 on Ubuntu 24.04, 2.44 on Fedora 42). Pin a version with `COGNICODE_VERSION=v0.110.0`. Then run `cogh init && cogh install mcp-server --profile reviewer --ide opencode` to install the CLI, MCP daemon and portable skills. See [Distribution and installation](docs/distribution/INSTALL.md) for upgrade, rollback, uninstall, platform support and recovery.
+Installs only the `cogh` executable to `~/.cognicode/bin` (checksum-verified against the official GitHub release). On Linux x86_64 it installs the **standalone** build — statically linked against musl, so it carries no glibc dependency and runs on any Linux x86_64 whatever glibc the host has (2.39 on Ubuntu 24.04, 2.44 on Fedora 42). Pin a version with `COGNICODE_VERSION=v0.110.1`. Then run `cogh init && cogh install mcp-server --profile reviewer --ide opencode` to install the CLI, MCP daemon and portable skills. See [Distribution and installation](docs/distribution/INSTALL.md) for upgrade, rollback, uninstall, platform support and recovery.
 
 ### mise
 
@@ -46,7 +46,7 @@ Installs only the `cogh` executable to `~/.cognicode/bin` (checksum-verified aga
 mise install "github:Rubentxu/CogniCode[matching=cogh-]"
 ```
 
-Pin a version with `@v0.110.0`. Both channels install the same published release asset — the digest identity proof is no longer versioned in this tree (known limitation). Ownership contract: when installed via mise, mise owns the Layer-0 `cogh` binary (upgrade with `mise upgrade`); `cogh` itself owns only the Layer-1 runtime (`~/.cognicode`).
+Pin a version with `@v0.110.1`. Both channels install the same published release asset — the digest identity proof is no longer versioned in this tree (known limitation). Ownership contract: when installed via mise, mise owns the Layer-0 `cogh` binary (upgrade with `mise upgrade`); `cogh` itself owns only the Layer-1 runtime (`~/.cognicode`).
 
 A release publishes two Linux x86_64 lanes, so name the one you want: with mise, `asset_pattern = "cogh-*-x86_64-unknown-linux-musl.tar.gz"` selects the standalone build (statically linked, no glibc dependency) and `asset_pattern = "cogh-*-x86_64-unknown-linux-gnu.tar.gz"` selects the native one.
 
@@ -72,9 +72,9 @@ cd CogniCode
 cargo build --release -p cognicode-cli --features cognicode-core/evidence-kernel
 # MCP daemon
 cargo build --release -p cognicode-mcp
-./target/release/cogh --version         # expect: cogh 0.110.0
-./target/release/cognicode --version    # expect: cognicode 0.110.0
-./target/release/cognicode-mcp --version # expect: cognicode-mcp 0.110.0
+./target/release/cogh --version         # expect: cogh 0.110.1
+./target/release/cognicode --version    # expect: cognicode 0.110.1
+./target/release/cognicode-mcp --version # expect: cognicode-mcp 0.110.1
 ```
 
 > **Note:** the published binaries also include the binaries for the cross-toolchain
@@ -502,7 +502,7 @@ safe rename refactoring, complexity audits, execution path tracing**, and more.
 
 ## Versioning
 
-- **Current release:** `v0.110.0` — cut from this tree; the tag and the
+- **Current release:** `v0.110.1` — cut from this tree; the tag and the
   crates.io publication are pending (this bump prepares the cut; the tag and
   the release are a later step). A minor release that gathers 0.106.0–0.108.0
   (already tagged, with the SDK published) and the CQA campaign integrated on
@@ -519,8 +519,8 @@ safe rename refactoring, complexity audits, execution path tracing**, and more.
   publication, and a tag that was never published does not move. The
   release ships without a provenance attestation (an open key-custody
   decision, unchanged since v0.103.0).
-- **Binaries report:** `0.110.0` (`cogh`, `cognicode`, `cognicode-mcp`).
-- **Tag:** `v0.110.0`, not cut yet: cutting it comes after this bump. The
+- **Binaries report:** `0.110.1` (`cogh`, `cognicode`, `cognicode-mcp`).
+- **Tag:** `v0.110.1`, not cut yet: cutting it comes after this bump. The
   previous tag, `v0.108.0`, is on `origin`; there is no GitHub release for
   it yet.
 - **Tags without a release:** `v0.99.2`, `v0.100.0`, `v0.101.6`, `v0.101.7`,

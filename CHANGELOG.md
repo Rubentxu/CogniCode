@@ -10,6 +10,25 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 > tienen entradas aquí; el historial completo puede reconstruirse
 > desde `docs/roadmap/ROADMAP.md` (la autoridad de agenda).
 
+## [v0.110.1] — 2026-12-14
+
+**Patch: el goal `impact` acepta `symbol_id` cualificado; `find-usages`
+documenta su semántica de homónimos.**
+
+### Added
+
+- **Impacto por declaración (CGH-264):** el goal `impact` acepta
+  `symbol_id` (CLI `--symbol-id`) para preguntar por una declaración
+  entre homónimos, compartiendo la única regla de impacto con la ruta
+  por nombre.
+
+### Changed
+
+- **`find-usages` documenta sus homónimos:** la ayuda declara que la
+  búsqueda por nombre AST agrega los sitios de todas las declaraciones
+  homónimas y remite a `find` + `trace --symbol-id` para precisión por
+  declaración (fijado por test).
+
 ## [v0.110.0] — 2026-12-14
 
 **Minor: campaña CGH-260 (identidad de grafo) y paridad de identidad en
