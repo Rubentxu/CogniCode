@@ -10,6 +10,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 > tienen entradas aquí; el historial completo puede reconstruirse
 > desde `docs/roadmap/ROADMAP.md` (la autoridad de agenda).
 
+## [v0.110.3] — 2026-12-14
+
+**Patch: cobertura del grafo accionable y limitación de despacho declarada.**
+
+### Added
+
+- **Desglose de referencias pendientes (CGH-276):** la cobertura de los
+  goals con grafo incluye `pending_breakdown` (total, por kind, por
+  reason, por kind+reason y objetivos más frecuentes), calculado en una
+  pasada desde la misma lista publicada y reconciliado con el total.
+
+### Changed
+
+- **Traits externos conocidos en Rust (CGH-277):** las referencias
+  `inherits` a traits de std/serde conocidos dejan de contarse como
+  pendientes sin resolver; un trait local homónimo sigue resolviéndose
+  o quedando pendiente/ambiguo, nunca clasificado en silencio.
+- **Precisión del goal `trace` en Go (CGH-278):** las descripciones
+  declaran que el despacho a través de valores-función (tabla de
+  handlers invocada por un campo de tipo función) no genera aristas;
+  la precisión es `ast-heuristic`.
+
 ## [v0.110.2] — 2026-12-14
 
 **Patch: los subcomandos `graph` aceptan `symbol_id` cualificado.**

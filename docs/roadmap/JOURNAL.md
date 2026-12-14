@@ -40168,3 +40168,13 @@ aceptan `symbol_id` cualificado (CGH-267) y las descripciones de los
 goals vuelven al presupuesto de 6 KB (CGH-268), fusionado tras la
 0.110.1. El tag `v0.110.2` y la publicación quedan para el paso de
 corte siguiente; este bump no los corta.
+
+## Entrada — 2026-12-14 — Bump del workspace a 0.110.3
+
+La versión del workspace pasa de 0.110.2 a 0.110.3 en la rama
+`chore/release-0.110.3` (base `0d68df38`): el desglose de pendientes en
+la cobertura (CGH-276), la clasificación de traits `inherits` conocidos
+en Rust (CGH-277) y la limitación de despacho en Go declarada en la
+precisión de `trace` (CGH-278), fusionados tras la 0.110.2. El tag
+`v0.110.3` y la publicación quedan para el paso de corte siguiente;
+este bump no los corta.
