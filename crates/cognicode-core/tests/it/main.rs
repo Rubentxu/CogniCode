@@ -246,6 +246,7 @@ mod the_observed_layer_crosses_declared_and_resolved;
 mod the_content_search_is_bounded;
 mod the_parser_and_the_repository_see_the_relations_of_a_real_file;
 mod the_partial_warning_is_a_summary;
+mod the_pending_breakdown_reconciles_with_the_total;
 mod the_product_observes_one_set_of_files;
 mod the_product_publishes_the_name_a_symbol_carries;
 mod the_provider_identities_are_the_port_vocabulary;

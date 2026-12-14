@@ -412,10 +412,12 @@ fn the_coverage_is_a_bounded_sample_with_exact_totals() {
             candidates: None,
         })
         .collect();
+    let breakdown = crate::interface::coverage::PendingBreakdown::of(&pending);
     let coverage = PackCoverage::bounded(CoverageInfo {
         status: "partial".to_string(),
         skipped_files: vec![],
         pending_references: pending,
+        pending_breakdown: breakdown,
         rejected_relations: vec![],
     });
 
@@ -424,6 +426,33 @@ fn the_coverage_is_a_bounded_sample_with_exact_totals() {
     assert_eq!(
         coverage.pending_references[0].target, "t0",
         "the first ones"
+    );
+    assert_eq!(
+        coverage.pending_breakdown.total, coverage.pending_references_total,
+        "the breakdown counts the full list, not the sample: {:?}",
+        coverage.pending_breakdown
+    );
+    assert_eq!(
+        coverage
+            .pending_breakdown
+            .by_kind
+            .iter()
+            .map(|entry| entry.count)
+            .sum::<usize>(),
+        coverage.pending_references_total,
+        "per kind adds up to the reported total: {:?}",
+        coverage.pending_breakdown
+    );
+    assert_eq!(
+        coverage
+            .pending_breakdown
+            .by_kind_and_reason
+            .iter()
+            .map(|entry| entry.count)
+            .sum::<usize>(),
+        coverage.pending_references_total,
+        "per (kind, reason) adds up to the reported total: {:?}",
+        coverage.pending_breakdown
     );
     assert_eq!(coverage.skipped_files_total, 0);
     assert_eq!(coverage.status, "partial");
