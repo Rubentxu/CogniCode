@@ -275,6 +275,12 @@ impl IndexResult {
 /// Analyze) que ya emitieron su output internamente vía `println!`
 /// y no necesitan presenter.
 #[derive(Debug)]
+// The `Graph` variant embeds the coverage of a graph answer, pending
+// breakdown included, which makes this dispatch enum large. It is copied
+// once per command on its way to the presenter, so the size costs nothing
+// measurable; boxing the variant would churn every pattern that
+// destructures it for no gain.
+#[allow(clippy::large_enum_variant)]
 pub enum CommandOutput {
     /// `cogh index <subcommand>` — ver `IndexResult` para variantes.
     Index(IndexResult),

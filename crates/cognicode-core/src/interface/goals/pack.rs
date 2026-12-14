@@ -65,7 +65,7 @@ use crate::domain::value_objects::snapshot_key::ANALYZER_SOURCE_DIGEST;
 use crate::infrastructure::graph::analytics::ranking_stats::RankingStatsCache;
 use crate::infrastructure::semantic::TreeSitterDeclarations;
 use crate::interface::coverage::{
-    CoverageInfo, PendingReferenceInfo, RejectedRelationInfo, SkippedFileInfo,
+    CoverageInfo, PendingBreakdown, PendingReferenceInfo, RejectedRelationInfo, SkippedFileInfo,
 };
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, graph_basis};
@@ -258,6 +258,13 @@ pub struct PackCoverage {
     pub pending_references: Vec<PendingReferenceInfo>,
     /// How many references the graph could not tie to a declaration.
     pub pending_references_total: usize,
+    /// The composition of all pending references, counted from the full
+    /// list before the sample above was cut: per kind, per reason and per
+    /// pair its counts add up to `pending_references_total`, and
+    /// `top_targets` names the most frequent ones. The sample alone cannot
+    /// say what the rest is; this can.
+    #[serde(default)]
+    pub pending_breakdown: PendingBreakdown,
     /// A sample of the relations the repository refused.
     pub rejected_relations: Vec<RejectedRelationInfo>,
     /// How many relations the repository refused.
@@ -266,7 +273,12 @@ pub struct PackCoverage {
 
 impl PackCoverage {
     /// The first entries of each list of `coverage`, and the exact totals.
+    ///
+    /// The breakdown is counted from the full pending list, before the
+    /// sample is cut, so its parts add up to `pending_references_total`
+    /// even when the sample shows ten entries of sixty thousand.
     fn bounded(coverage: CoverageInfo) -> Self {
+        let pending_breakdown = PendingBreakdown::of(&coverage.pending_references);
         Self {
             skipped_files_total: coverage.skipped_files.len(),
             pending_references_total: coverage.pending_references.len(),
@@ -281,6 +293,7 @@ impl PackCoverage {
                 .into_iter()
                 .take(COVERAGE_LISTED)
                 .collect(),
+            pending_breakdown,
             rejected_relations: coverage
                 .rejected_relations
                 .into_iter()

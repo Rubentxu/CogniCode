@@ -2641,6 +2641,7 @@ mod f0_1_find_usages_tests {
                 )
                 .collect(),
             pending_references: Vec::new(),
+            pending_breakdown: cognicode_core::interface::coverage::PendingBreakdown::default(),
             rejected_relations: Vec::new(),
         }
     }
