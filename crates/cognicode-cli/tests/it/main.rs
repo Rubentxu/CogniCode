@@ -59,6 +59,7 @@ mod the_cli_says_what_comes_next;
 mod the_cli_serves_the_snapshot_the_mcp_wrote;
 mod the_complexity_sample_does_not_depend_on_the_directory_order;
 mod the_dependencies_goal_is_one_answer_on_both_surfaces;
+mod the_first_query_after_an_upgrade_says_it_is_rebuilding;
 mod the_goals_and_the_profiles;
 mod the_intent_command_survives_arbitrary_input;
 mod the_levels_of_a_pack_are_followed_on_the_terminal;

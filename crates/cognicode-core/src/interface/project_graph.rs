@@ -53,6 +53,11 @@ pub struct ProjectGraph {
     /// Where the graph came from: built now, served from the snapshot, or
     /// served from the snapshot with a live daemon vouching for it.
     pub source: GraphSource,
+    /// Why the graph was rebuilt instead of served, when a durable
+    /// snapshot was there to reject (CGH-284): the snapshot was produced
+    /// by another analyzer, or it could not be read. `None` on every
+    /// other route —see `LoadedGraph::rebuild_reason`.
+    pub rebuild_reason: Option<crate::application::graph_snapshot::SnapshotRebuildReason>,
 }
 
 /// Builds the project's graph with the service the MCP uses.
@@ -88,11 +93,19 @@ pub fn service_with_graph(
     // The daemon's word, when there is a daemon to ask: a daemon that
     // watches the tree can say that the index is still fresh without the
     // product reading the content of every file again.
+    // The rebuild observer is named here, at the entry point a command
+    // owns: a snapshot rejected because another analyzer produced it
+    // (the first query after a version bump, CGH-284) is announced on
+    // standard error before the tree is read again, instead of stalling
+    // in silence. Standard error is the observability channel: the
+    // answer keeps the standard output to itself.
+    let service = AnalysisService::new()
+        .with_graph_rebuild_observer(std::sync::Arc::new(StderrGraphRebuildObserver));
     let service = match cache_root {
-        Some(root) => AnalysisService::new().with_freshness_oracle(Some(std::sync::Arc::new(
+        Some(root) => service.with_freshness_oracle(Some(std::sync::Arc::new(
             crate::interface::daemon::DaemonOracle::for_workspace(root, dir),
         ))),
-        None => AnalysisService::new(),
+        None => service,
     };
     let loaded = decide_the_graph(&service, dir, cache_root, None)?;
     Ok((service, ProjectGraph::of(loaded, None)))
@@ -138,6 +151,7 @@ impl ProjectGraph {
             coverage: loaded.coverage,
             manifest: loaded.manifest.or(session_manifest),
             source: loaded.source,
+            rebuild_reason: loaded.rebuild_reason,
         }
     }
 }
@@ -319,6 +333,22 @@ pub const MAX_WARNING_BYTES: usize = 4 * 1024;
 pub fn warn_incomplete(built: &ProjectGraph) {
     for warning in incomplete_warnings(&built.coverage.facts()) {
         eprintln!("{warning}");
+    }
+}
+
+/// Announces a rebuild on standard error, before it starts (CGH-284).
+///
+/// The same channel [`warn_incomplete`] writes to: standard error is the
+/// observability channel, and the answer keeps the standard output to
+/// itself. The line is the notice's own [`GraphRebuildNotice::progress_line`]
+/// —the decision owns its words, this only carries them to the terminal.
+///
+/// [`GraphRebuildNotice::progress_line`]: crate::application::graph_snapshot::GraphRebuildNotice::progress_line
+pub struct StderrGraphRebuildObserver;
+
+impl crate::application::graph_snapshot::GraphRebuildObserver for StderrGraphRebuildObserver {
+    fn graph_is_rebuilding(&self, notice: &crate::application::graph_snapshot::GraphRebuildNotice) {
+        eprintln!("{}", notice.progress_line());
     }
 }
 

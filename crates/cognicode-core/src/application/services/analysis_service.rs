@@ -152,6 +152,15 @@ pub struct AnalysisService {
     /// to ask: a service two sessions share has to answer the same way to
     /// both.
     freshness_oracle: std::sync::OnceLock<Arc<dyn crate::application::freshness::FreshnessOracle>>,
+    /// Who is told that a graph is about to be rebuilt instead of served
+    /// from the durable snapshot (CGH-284).
+    ///
+    /// Empty when nobody named one: the rebuild then carries its reason
+    /// only on the returned `LoadedGraph`. The observer is a port, like
+    /// the freshness oracle: the service hands it the notice and never
+    /// learns where the notice went. Set once, by whoever names it first.
+    graph_rebuild_observer:
+        std::sync::OnceLock<Arc<dyn crate::application::graph_snapshot::GraphRebuildObserver>>,
     /// The graph builds in progress, by tree: concurrent callers share one.
     graph_builds: SingleFlight<PathBuf, LoadedGraph, AppError>,
     /// The capability that finds the communities of a graph.
@@ -199,6 +208,7 @@ impl AnalysisService {
             reparse_costs: Mutex::new(Default::default()),
             reuse_metrics: Mutex::new(None),
             freshness_oracle: std::sync::OnceLock::new(),
+            graph_rebuild_observer: std::sync::OnceLock::new(),
             graph_builds: SingleFlight::new(),
         }
     }
@@ -262,6 +272,51 @@ impl AnalysisService {
         &self,
     ) -> Option<&Arc<dyn crate::application::freshness::FreshnessOracle>> {
         self.freshness_oracle.get()
+    }
+
+    /// The service that tells `observer` when a graph is about to be
+    /// rebuilt instead of served from the durable snapshot (CGH-284).
+    pub fn with_graph_rebuild_observer(
+        self,
+        observer: Arc<dyn crate::application::graph_snapshot::GraphRebuildObserver>,
+    ) -> Self {
+        let _ = self.graph_rebuild_observer.set(observer);
+        self
+    }
+
+    /// Names the rebuild observer of a service that is already shared.
+    ///
+    /// The first observer named is the one that stays, for the same
+    /// reason as the freshness oracle's: a service two sessions share
+    /// answers the same way to both.
+    pub fn set_graph_rebuild_observer(
+        &self,
+        observer: Arc<dyn crate::application::graph_snapshot::GraphRebuildObserver>,
+    ) {
+        let _ = self.graph_rebuild_observer.set(observer);
+    }
+
+    /// The observer a rebuild is announced to, if somebody named one.
+    pub fn graph_rebuild_observer(
+        &self,
+    ) -> Option<&Arc<dyn crate::application::graph_snapshot::GraphRebuildObserver>> {
+        self.graph_rebuild_observer.get()
+    }
+
+    /// Announces that the graph of `notice.workspace` is about to be
+    /// rebuilt instead of served.
+    ///
+    /// Called by the snapshot decision before the tree is read again, so
+    /// a surface can print its progress line before the wait starts
+    /// (CGH-284). With no observer named, the notice goes nowhere and
+    /// the reason still travels on the returned graph.
+    pub fn notify_graph_rebuilding(
+        &self,
+        notice: &crate::application::graph_snapshot::GraphRebuildNotice,
+    ) {
+        if let Some(observer) = self.graph_rebuild_observer.get() {
+            observer.graph_is_rebuilding(notice);
+        }
     }
 
     /// Returns the graph cache for accessing the project graph.
