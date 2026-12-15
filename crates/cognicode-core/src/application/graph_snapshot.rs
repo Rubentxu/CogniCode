@@ -20,6 +20,27 @@
 //! the one standing here— and calculates the graph when it cannot. A
 //! snapshot that cannot be served is not evidence of anything: it is
 //! rebuilt, and the reason is in the log.
+//!
+//! ## A rebuild the user can see (CGH-284)
+//!
+//! Every release bump changes the producer key even when the snapshot
+//! schema and the analyzer's logic are unchanged: the version string, the
+//! release commit and the source digest all move, and the digest hashes
+//! `Cargo.toml`/`Cargo.lock` themselves. So the first graph query after an
+//! upgrade always rejects the snapshot it finds and pays a full rebuild —
+//! on the Fabric lab that is tens of seconds, against a second warm. The
+//! rejection was also invisible: it was a `tracing::warn!`, and the goal
+//! commands never install a subscriber, so the first query after an
+//! upgrade stalled in silence.
+//!
+//! The decision does not change: a snapshot from another analyzer is still
+//! not served as this analyzer's (see `SnapshotKey`), because serving it
+//! under this build's identity would fabricate provenance and freeze the
+//! fixes the upgrade carries. What changes is that the rebuild is
+//! announced before it starts: the reason travels on the returned
+//! [`LoadedGraph`] and is handed to a [`GraphRebuildObserver`] when one is
+//! named, so a surface with a terminal prints one progress line on its
+//! observability channel instead of stalling without a word.
 
 use crate::application::analysis_basis::GraphSource;
 use crate::application::error::AppResult;
@@ -103,6 +124,123 @@ pub struct LoadedGraph {
     /// The stages that did not run are not measured: their fields are
     /// absent, which is "not measured on this route", never zero.
     pub timings: crate::application::graph_timings::GraphPhaseTimings,
+    /// Why this graph was rebuilt instead of served, when a durable
+    /// snapshot was there to reject (CGH-284).
+    ///
+    /// `Some` only on the built route that found a snapshot it could not
+    /// serve: a first-ever build (nothing to reject), a forced rebuild
+    /// (the caller asked for the tree to be read again) and a served
+    /// snapshot all carry `None`. A consumer can therefore tell "built
+    /// because this is the first query after an upgrade" from "built
+    /// because there was no cache" without guessing from timings.
+    pub rebuild_reason: Option<SnapshotRebuildReason>,
+}
+
+/// Why a graph was rebuilt instead of served from the durable snapshot.
+///
+/// The two ways a snapshot that is present on disk can fail to be served
+/// before the tree is even compared. A snapshot whose manifest no longer
+/// describes the tree is a third way, and it is not named here: that
+/// rejection is the ordinary freshness decision, not a cache the upgrade
+/// stranded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SnapshotRebuildReason {
+    /// The snapshot was produced by another analyzer: another version,
+    /// another source digest or another commit, under the same snapshot
+    /// schema. This is the first query after a version bump (CGH-284).
+    ProducerMismatch {
+        /// The version the snapshot declares.
+        snapshot_version: String,
+        /// The source digest the snapshot declares.
+        snapshot_source_digest: String,
+        /// The version of the analyzer standing here.
+        current_version: String,
+        /// The source digest of the analyzer standing here.
+        current_source_digest: String,
+    },
+    /// A snapshot file is present but cannot be read as a current
+    /// snapshot: corrupt, truncated, or written under another schema.
+    UnreadableSnapshot,
+}
+
+impl SnapshotRebuildReason {
+    /// The word this reason is published with.
+    pub fn published_label(&self) -> &'static str {
+        match self {
+            Self::ProducerMismatch { .. } => "producer-mismatch",
+            Self::UnreadableSnapshot => "unreadable-snapshot",
+        }
+    }
+}
+
+/// A rebuild about to happen, announced before the tree is read.
+///
+/// Carries the workspace whose graph is being rebuilt and why. The
+/// decision has already been taken when this exists: it is a progress
+/// signal, not a veto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GraphRebuildNotice {
+    /// The workspace whose graph is being rebuilt.
+    pub workspace: PathBuf,
+    /// Why the snapshot on disk was not served.
+    pub reason: SnapshotRebuildReason,
+}
+
+impl GraphRebuildNotice {
+    /// The one progress line a surface with a terminal prints for this
+    /// notice, on its observability channel.
+    ///
+    /// The line names both analyzers when the producer changed —the
+    /// snapshot's and this build's—, because "rebuilding" alone does not
+    /// tell the person whether the wait is the upgrade's one-off cost or
+    /// a cache that never works. It never claims the rebuilt graph is
+    /// ready or the snapshot was served: the rebuild is about to start.
+    pub fn progress_line(&self) -> String {
+        let workspace = self.workspace.to_string_lossy();
+        match &self.reason {
+            SnapshotRebuildReason::ProducerMismatch {
+                snapshot_version,
+                snapshot_source_digest,
+                current_version,
+                current_source_digest,
+            } => format!(
+                "Rebuilding the graph of {workspace}: the cached snapshot was produced by \
+                 analyzer {snapshot_version} (source {}), this build is {current_version} \
+                 (source {}), so the snapshot is not served. The first query after an \
+                 upgrade rebuilds the whole graph and can take as long as a cold build.",
+                short_digest(snapshot_source_digest),
+                short_digest(current_source_digest),
+            ),
+            SnapshotRebuildReason::UnreadableSnapshot => format!(
+                "Rebuilding the graph of {workspace}: the cached snapshot could not be read \
+                 as a current snapshot, so it is not served. This query rebuilds the whole \
+                 graph."
+            ),
+        }
+    }
+}
+
+/// The first characters of a source digest, for a progress line.
+///
+/// A digest identifies a build out loud when it is read whole; a progress
+/// line only has to tell two builds apart, so it shows a prefix and says
+/// so with an ellipsis instead of printing sixty-four hex digits.
+fn short_digest(digest: &str) -> String {
+    match digest.char_indices().nth(12) {
+        Some((byte, _)) => format!("{}…", &digest[..byte]),
+        None => digest.to_string(),
+    }
+}
+
+/// Who is told that a graph is about to be rebuilt instead of served.
+///
+/// A port, like the freshness oracle: the decision names the notice, and
+/// the surface decides where it goes —the CLI's standard error, a server's
+/// log, a test's recording. Nobody naming an observer changes nothing on
+/// the wire: the reason still travels on [`LoadedGraph`].
+pub trait GraphRebuildObserver: Send + Sync {
+    /// A snapshot was rejected and the tree is about to be read again.
+    fn graph_is_rebuilding(&self, notice: &GraphRebuildNotice);
 }
 
 /// The answer, with the coverage it was measured with.
@@ -113,6 +251,10 @@ pub struct LoadedGraph {
 /// held, and that graph was measured when it was loaded.
 ///
 /// [`coverage_verdict`]: crate::application::services::analyze::coverage_verdict
+// Eight arguments because this is the one constructor of `LoadedGraph`:
+// every route of the decision assembles the same answer from the same
+// parts, and a builder would only move the list somewhere else.
+#[allow(clippy::too_many_arguments)]
 fn loaded(
     service: &AnalysisService,
     graph: Arc<CallGraph>,
@@ -121,6 +263,7 @@ fn loaded(
     tree: TreeState,
     timings: crate::application::graph_timings::GraphPhaseTimings,
     status: Option<&crate::domain::graph_report::BuildStatus>,
+    rebuild_reason: Option<SnapshotRebuildReason>,
 ) -> LoadedGraph {
     // The build that calculated THIS graph: the snapshot's stored status
     // when one is handed in (the graph was served from disk, so this
@@ -141,6 +284,7 @@ fn loaded(
         tree,
         coverage,
         timings,
+        rebuild_reason,
     }
 }
 
@@ -218,6 +362,10 @@ fn decide_the_graph(
     // it costs to serve a snapshot is the deserialization plus the walk
     // that decided it could be served, and the two are the cache route.
     let lookup_started = std::time::Instant::now();
+    // Why the built route below is rebuilding instead of serving, when a
+    // snapshot was on disk to reject (CGH-284). Stays `None` on every
+    // other route: no snapshot, a forced rebuild, a stale manifest.
+    let mut rebuild_reason: Option<SnapshotRebuildReason> = None;
 
     if !force_rebuild {
         // The session holds a graph already: it is the answer, as long as
@@ -248,6 +396,7 @@ fn decide_the_graph(
                         // holds: no stage ran now, so none is measured.
                         crate::application::graph_timings::GraphPhaseTimings::default(),
                         None,
+                        None,
                     );
                     // The report of the build that produced this graph is
                     // the session's own, so what that build measured is
@@ -267,50 +416,62 @@ fn decide_the_graph(
             }
             // The session's graph is stale, or nothing says what it read:
             // the tree is read again.
-        } else if let Some(path) = snapshot_path.as_ref().filter(|path| path.exists())
-            && let Some((key, graph, manifest, skipped, pending, rejected)) =
-                load_durable_snapshot(path)
-        {
-            let cache_lookup_ms = lookup_started.elapsed().as_millis() as u64;
-            // The session holds nothing: the durable snapshot may still
-            // hold what another session calculated over the same tree.
-            //
-            // The first question is about the producer, and it costs
-            // nothing: it is answered without reading the tree. A
-            // snapshot written by another analyzer —another version,
-            // another source, another capability set— describes a graph
-            // this analyzer did not calculate, so it is not evidence of
-            // anything here.
-            let current_key = SnapshotKey::new(
-                canonical_workspace(project_dir),
-                AnalyzerBuild::current(),
-                SNAPSHOT_SCHEMA,
-            );
-            if key.same_producer_as(&current_key) {
-                // Scan source files and compare hashes. The walk that
-                // decides the freshness also says what holes the tree
-                // has now, so it is done once.
-                let tree = service.tree_state(project_dir);
-                let vouched = vouched_for(service, &manifest, project_dir, &tree);
-                if vouched || !is_manifest_stale(&manifest, project_dir, &tree.files) {
-                    // The graph served is the one just published, not a
-                    // copy of it: the next call that serves the session's
-                    // graph hands out this same `Arc`, so whatever is
-                    // derived per snapshot is derived once.
-                    service.graph_cache().replace(graph);
-                    // The served graph's own holes: the files its build
-                    // could not process (only while still in the tree —
-                    // a deleted one names nothing, a fixed one would
-                    // have made the manifest stale), the references it
-                    // could not tie and the relations it refused travel
-                    // in the snapshot, so the served coverage names them
-                    // instead of claiming an empty set.
-                    let still_skipped: Vec<_> = skipped
-                        .into_iter()
-                        .filter(|file| tree.files.iter().any(|f| f.path == file.path))
-                        .collect();
-                    let stored_status =
-                        if still_skipped.is_empty() && pending.is_empty() && rejected.is_empty() {
+        } else if let Some(path) = snapshot_path.as_ref().filter(|path| path.exists()) {
+            let durable_snapshot = load_durable_snapshot(path);
+            if durable_snapshot.is_none() {
+                // A snapshot file is there but cannot be read as a
+                // current snapshot. Announce the rebuild before paying
+                // it (CGH-284): before this, the rejection was a log line
+                // the goal commands never printed.
+                rebuild_reason = Some(SnapshotRebuildReason::UnreadableSnapshot);
+                service.notify_graph_rebuilding(&GraphRebuildNotice {
+                    workspace: project_dir.to_path_buf(),
+                    reason: SnapshotRebuildReason::UnreadableSnapshot,
+                });
+            }
+            if let Some((key, graph, manifest, skipped, pending, rejected)) = durable_snapshot {
+                let cache_lookup_ms = lookup_started.elapsed().as_millis() as u64;
+                // The session holds nothing: the durable snapshot may still
+                // hold what another session calculated over the same tree.
+                //
+                // The first question is about the producer, and it costs
+                // nothing: it is answered without reading the tree. A
+                // snapshot written by another analyzer —another version,
+                // another source, another capability set— describes a graph
+                // this analyzer did not calculate, so it is not evidence of
+                // anything here.
+                let current_key = SnapshotKey::new(
+                    canonical_workspace(project_dir),
+                    AnalyzerBuild::current(),
+                    SNAPSHOT_SCHEMA,
+                );
+                if key.same_producer_as(&current_key) {
+                    // Scan source files and compare hashes. The walk that
+                    // decides the freshness also says what holes the tree
+                    // has now, so it is done once.
+                    let tree = service.tree_state(project_dir);
+                    let vouched = vouched_for(service, &manifest, project_dir, &tree);
+                    if vouched || !is_manifest_stale(&manifest, project_dir, &tree.files) {
+                        // The graph served is the one just published, not a
+                        // copy of it: the next call that serves the session's
+                        // graph hands out this same `Arc`, so whatever is
+                        // derived per snapshot is derived once.
+                        service.graph_cache().replace(graph);
+                        // The served graph's own holes: the files its build
+                        // could not process (only while still in the tree —
+                        // a deleted one names nothing, a fixed one would
+                        // have made the manifest stale), the references it
+                        // could not tie and the relations it refused travel
+                        // in the snapshot, so the served coverage names them
+                        // instead of claiming an empty set.
+                        let still_skipped: Vec<_> = skipped
+                            .into_iter()
+                            .filter(|file| tree.files.iter().any(|f| f.path == file.path))
+                            .collect();
+                        let stored_status = if still_skipped.is_empty()
+                            && pending.is_empty()
+                            && rejected.is_empty()
+                        {
                             crate::domain::graph_report::BuildStatus::Complete
                         } else {
                             crate::domain::graph_report::BuildStatus::Partial {
@@ -319,36 +480,56 @@ fn decide_the_graph(
                                 rejected,
                             }
                         };
-                    let served = loaded(
-                        service,
-                        service.get_project_graph(),
-                        Some(manifest),
-                        if vouched {
-                            GraphSource::Daemon
-                        } else {
-                            GraphSource::Cache
-                        },
-                        tree,
-                        crate::application::graph_timings::GraphPhaseTimings {
-                            cache_lookup_ms: Some(cache_lookup_ms),
-                            ..Default::default()
-                        },
-                        Some(&stored_status),
-                    );
-                    remember_the_measure(service, project_dir, &served, None);
-                    return Ok(served);
-                }
-            } else {
-                tracing::warn!(
-                    "the durable snapshot was produced by another analyzer \
+                        let served = loaded(
+                            service,
+                            service.get_project_graph(),
+                            Some(manifest),
+                            if vouched {
+                                GraphSource::Daemon
+                            } else {
+                                GraphSource::Cache
+                            },
+                            tree,
+                            crate::application::graph_timings::GraphPhaseTimings {
+                                cache_lookup_ms: Some(cache_lookup_ms),
+                                ..Default::default()
+                            },
+                            Some(&stored_status),
+                            None,
+                        );
+                        remember_the_measure(service, project_dir, &served, None);
+                        return Ok(served);
+                    }
+                } else {
+                    tracing::warn!(
+                        "the durable snapshot was produced by another analyzer \
                      (version {}, source {}, commit {:?}); this one is \
                      version {}, source {}; it is rebuilt",
-                    key.analyzer.version,
-                    key.analyzer.source_digest,
-                    key.analyzer.commit,
-                    current_key.analyzer.version,
-                    current_key.analyzer.source_digest
-                );
+                        key.analyzer.version,
+                        key.analyzer.source_digest,
+                        key.analyzer.commit,
+                        current_key.analyzer.version,
+                        current_key.analyzer.source_digest
+                    );
+                    // Announce the rebuild before paying it (CGH-284). The
+                    // first query after a version bump always lands here —
+                    // the bump moves the version, the commit and the source
+                    // digest (which hashes the manifests the bump edits) —
+                    // and on a large tree it costs a full cold build. The
+                    // snapshot is still not served as this analyzer's: the
+                    // notice says so, and the reason travels on the answer.
+                    let reason = SnapshotRebuildReason::ProducerMismatch {
+                        snapshot_version: key.analyzer.version.clone(),
+                        snapshot_source_digest: key.analyzer.source_digest.clone(),
+                        current_version: current_key.analyzer.version.clone(),
+                        current_source_digest: current_key.analyzer.source_digest.clone(),
+                    };
+                    rebuild_reason = Some(reason.clone());
+                    service.notify_graph_rebuilding(&GraphRebuildNotice {
+                        workspace: project_dir.to_path_buf(),
+                        reason,
+                    });
+                }
             }
         }
     }
@@ -436,6 +617,7 @@ fn decide_the_graph(
         tree,
         timings,
         None,
+        rebuild_reason,
     );
     remember_the_measure(service, project_dir, &built, None);
     Ok(built)
@@ -1044,6 +1226,203 @@ mod tests {
         assert!(
             after.graph.symbol_count() > 1,
             "the tree was read again, and the new symbol is in the graph"
+        );
+    }
+
+    /// Records every rebuild notice it is handed, in order.
+    #[derive(Default)]
+    struct RecordingObserver {
+        notices: std::sync::Mutex<Vec<GraphRebuildNotice>>,
+    }
+
+    impl GraphRebuildObserver for RecordingObserver {
+        fn graph_is_rebuilding(&self, notice: &GraphRebuildNotice) {
+            self.notices
+                .lock()
+                .expect("the lock is not poisoned")
+                .push(notice.clone());
+        }
+    }
+
+    fn service_with_recorder() -> (AnalysisService, Arc<RecordingObserver>) {
+        let recorder = Arc::new(RecordingObserver::default());
+        let service = AnalysisService::new()
+            .with_graph_rebuild_observer(recorder.clone() as Arc<dyn GraphRebuildObserver>);
+        (service, recorder)
+    }
+
+    /// Rewrites the analyzer version the snapshot declares, digit by
+    /// digit at the same length —another build, legible file— and
+    /// returns the version it now declares. The same simulation
+    /// `a_snapshot_says_who_produced_it` uses for a version bump.
+    fn declare_another_version(cache: &Path, workspace: &Path) -> String {
+        let snapshot = graph_cache::snapshot_path(cache, workspace);
+        let original = std::fs::read(&snapshot).expect("the snapshot is written");
+        let version = env!("CARGO_PKG_VERSION");
+        let other: String = version
+            .chars()
+            .map(|c| if c.is_ascii_digit() { '9' } else { c })
+            .collect();
+        assert_ne!(other, version, "the simulated version has to be another");
+        assert_eq!(
+            other.len(),
+            version.len(),
+            "same length or the file stops legible"
+        );
+        let position = original
+            .windows(version.len())
+            .position(|window| window == version.as_bytes())
+            .expect("the snapshot declares its producer's version");
+        let mut tampered = original;
+        tampered[position..position + version.len()].copy_from_slice(other.as_bytes());
+        std::fs::write(&snapshot, tampered).expect("the snapshot is marked");
+        other
+    }
+
+    /// CGH-284: the first query after a version bump finds a snapshot
+    /// another analyzer produced, so it rebuilds — and says so before
+    /// paying for it. The decision is unchanged (the other analyzer's
+    /// snapshot is still not served as this one's); what is new is the
+    /// notice, and the reason travels on the answer. The next query
+    /// serves the rebuilt snapshot and announces nothing.
+    #[test]
+    fn a_snapshot_from_another_build_is_rebuilt_with_a_notice() {
+        let (_root, workspace, cache) = workspace_with_root();
+
+        let first = load_or_build_graph(
+            &AnalysisService::new(),
+            &workspace,
+            Some(&cache),
+            None,
+            false,
+        )
+        .expect("the first call answers");
+        assert_eq!(first.source, GraphSource::Built);
+        assert_eq!(
+            first.rebuild_reason, None,
+            "a first-ever build had no snapshot to reject"
+        );
+
+        let other_version = declare_another_version(&cache, &workspace);
+
+        let (service, recorder) = service_with_recorder();
+        let rebuilt = load_or_build_graph(&service, &workspace, Some(&cache), None, false)
+            .expect("the call answers");
+        assert_eq!(
+            rebuilt.source,
+            GraphSource::Built,
+            "another analyzer's snapshot is not served as this one's"
+        );
+        assert_eq!(
+            rebuilt.graph.symbol_count(),
+            first.graph.symbol_count(),
+            "the rebuilt graph describes the same unchanged tree"
+        );
+
+        let notices = recorder.notices.lock().expect("the lock is not poisoned");
+        assert_eq!(notices.len(), 1, "one rebuild notice: {notices:?}");
+        let notice = &notices[0];
+        assert_eq!(notice.workspace, workspace);
+        assert_eq!(
+            notice.reason,
+            SnapshotRebuildReason::ProducerMismatch {
+                snapshot_version: other_version.clone(),
+                snapshot_source_digest: AnalyzerBuild::current().source_digest,
+                current_version: env!("CARGO_PKG_VERSION").to_string(),
+                current_source_digest: AnalyzerBuild::current().source_digest.clone(),
+            },
+            "the notice names both analyzers: the snapshot's and this build's"
+        );
+        assert_eq!(
+            notice.reason.published_label(),
+            "producer-mismatch",
+            "the reason publishes with one word"
+        );
+        let line = notice.progress_line();
+        assert!(
+            line.starts_with("Rebuilding the graph of "),
+            "the progress line says a rebuild is starting: {line}"
+        );
+        assert!(
+            line.contains(&other_version) && line.contains(env!("CARGO_PKG_VERSION")),
+            "the progress line names the snapshot's analyzer and this build's: {line}"
+        );
+        assert!(
+            line.contains("is not served"),
+            "the progress line never claims the snapshot was served: {line}"
+        );
+        drop(notices);
+        assert_eq!(
+            rebuilt.rebuild_reason.as_ref(),
+            Some(&notice_reason(&recorder)),
+            "the reason travels on the answer"
+        );
+
+        // The rebuilt snapshot names this analyzer now: the next query
+        // serves it and announces nothing.
+        let (third_service, third_recorder) = service_with_recorder();
+        let served = load_or_build_graph(&third_service, &workspace, Some(&cache), None, false)
+            .expect("the third call answers");
+        assert_eq!(served.source, GraphSource::Cache);
+        assert_eq!(served.rebuild_reason, None);
+        assert!(
+            third_recorder
+                .notices
+                .lock()
+                .expect("the lock is not poisoned")
+                .is_empty(),
+            "a served snapshot announces no rebuild"
+        );
+    }
+
+    fn notice_reason(recorder: &Arc<RecordingObserver>) -> SnapshotRebuildReason {
+        recorder
+            .notices
+            .lock()
+            .expect("the lock is not poisoned")
+            .first()
+            .expect("one notice was recorded")
+            .reason
+            .clone()
+    }
+
+    /// CGH-284: a snapshot file that cannot be read as a current
+    /// snapshot is rebuilt with a notice too — before this, the
+    /// undecodable file fell through to a silent rebuild exactly like
+    /// the producer mismatch did.
+    #[test]
+    fn an_unreadable_snapshot_is_rebuilt_with_a_notice() {
+        let (_root, workspace, cache) = workspace_with_root();
+
+        load_or_build_graph(
+            &AnalysisService::new(),
+            &workspace,
+            Some(&cache),
+            None,
+            false,
+        )
+        .expect("the first call answers");
+
+        let snapshot = graph_cache::snapshot_path(&cache, &workspace);
+        let mut bytes = std::fs::read(&snapshot).expect("the snapshot is written");
+        bytes.push(0xff);
+        std::fs::write(&snapshot, bytes).expect("the snapshot is corrupted");
+
+        let (service, recorder) = service_with_recorder();
+        let rebuilt = load_or_build_graph(&service, &workspace, Some(&cache), None, false)
+            .expect("the call answers");
+        assert_eq!(rebuilt.source, GraphSource::Built);
+        assert_eq!(
+            rebuilt.rebuild_reason,
+            Some(SnapshotRebuildReason::UnreadableSnapshot)
+        );
+        let notices = recorder.notices.lock().expect("the lock is not poisoned");
+        assert_eq!(notices.len(), 1, "one rebuild notice: {notices:?}");
+        assert_eq!(notices[0].reason, SnapshotRebuildReason::UnreadableSnapshot);
+        assert!(
+            notices[0].progress_line().contains("could not be read"),
+            "the progress line says the snapshot could not be read: {}",
+            notices[0].progress_line()
         );
     }
 
