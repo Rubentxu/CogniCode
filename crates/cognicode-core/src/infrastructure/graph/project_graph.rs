@@ -668,11 +668,18 @@ impl GraphBuild for ProjectGraphBuilder {
 
         // Convert index entries to a minimal CallGraph (symbols, no call edges)
         let mut store = (self.repository_factory)();
-        for (name, locations) in index.entries() {
+        for (_bucket, locations) in index.entries() {
             for loc in locations {
                 let sym_kind = loc.symbol_kind;
                 let location = Location::new(loc.file.clone(), loc.line, loc.column);
-                let symbol = Symbol::new(name.clone(), sym_kind, location);
+                // The declaration as its reader spelled and named it:
+                // the bucket is the folded name, and rebuilding the
+                // symbol from it would rename every declaration and
+                // lose the identity a reader of its own minted.
+                let mut symbol = Symbol::new(loc.name.clone(), sym_kind, location);
+                if !loc.id.is_empty() {
+                    symbol.set_fqn_override(&loc.id);
+                }
                 let id = SymbolId::new(symbol.fully_qualified_name());
                 store
                     .add_symbol(&id, &symbol)
@@ -801,7 +808,7 @@ impl GraphBuild for ProjectGraphBuilder {
             if !Path::new(file).starts_with(directory) {
                 continue;
             }
-            let location = SymbolLocation::of(symbol.name(), symbol.location(), *symbol.kind());
+            let location = SymbolLocation::of_symbol(symbol);
             index.insert(location);
         }
         Arc::new(index)

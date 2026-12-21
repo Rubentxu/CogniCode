@@ -14,6 +14,8 @@
 //! the name it already had, so the consumers that already spelled it keep
 //! compiling unchanged.
 
+use crate::domain::aggregates::Symbol;
+use crate::domain::evidence_kernel::SymbolFqn;
 use crate::domain::value_objects::{Language, Location, SymbolKind};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -37,6 +39,19 @@ pub struct SymbolLocation {
     pub column: u32,
     /// Kind of symbol (function, class, variable, etc.)
     pub symbol_kind: SymbolKind,
+    /// The identity the declaration's reader gave it.
+    ///
+    /// A location that only says where a declaration is cannot tell two
+    /// homonyms apart from one another, nor carry the identity a reader
+    /// of its own gave the declaration — a Terraform block is known to
+    /// the product by the identity its reader minted, not by the
+    /// `file:name:line` grammar the generic reader mints. The identity
+    /// travels with the location so that an answer built without a
+    /// graph names the same declaration the graph names. Locations
+    /// written before this field existed decode with an empty identity:
+    /// they were never asked to carry one.
+    #[serde(default)]
+    pub id: String,
 }
 
 impl SymbolLocation {
@@ -48,24 +63,48 @@ impl SymbolLocation {
         column: u32,
         symbol_kind: SymbolKind,
     ) -> Self {
+        let name = name.into();
+        let file = file.into();
+        let id = SymbolFqn::from_legacy_side(file.as_str(), name.as_str(), line).assemble();
         Self {
-            name: name.into(),
-            file: file.into(),
+            name,
+            file,
             line,
             column,
             symbol_kind,
+            id,
         }
     }
 
     /// Creates a SymbolLocation from the name a declaration was written
     /// with, a Location and a SymbolKind
     pub fn of(name: &str, location: &Location, symbol_kind: SymbolKind) -> Self {
+        Self::new(
+            name,
+            location.file().to_string(),
+            location.line(),
+            location.column(),
+            symbol_kind,
+        )
+    }
+
+    /// Creates a SymbolLocation from the declaration itself.
+    ///
+    /// The identity is the symbol's own: the reader's when the reader
+    /// minted one, the canonical grammar's otherwise.
+    /// [`of`](Self::of) cannot say that, because it is never handed the
+    /// symbol — and a location that rebuilds the identity from the
+    /// position names a Terraform block with an identity no reader
+    /// ever gave it.
+    pub fn of_symbol(symbol: &Symbol) -> Self {
+        let location = symbol.location();
         Self {
-            name: name.to_string(),
+            name: symbol.name().to_string(),
             file: location.file().to_string(),
             line: location.line(),
             column: location.column(),
-            symbol_kind,
+            symbol_kind: *symbol.kind(),
+            id: symbol.fully_qualified_name().to_string(),
         }
     }
 

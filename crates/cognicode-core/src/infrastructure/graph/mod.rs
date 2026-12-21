@@ -92,7 +92,9 @@ pub use checkpoint::{CheckpointId, VersionedGraphCache};
 #[cfg(feature = "evidence-kernel")]
 pub use generic_graph_projection::FactGenericGraphProjection;
 pub use graph_cache::{DEFAULT_RETENTION, GraphCache};
-pub use lightweight_index::{LightweightIndex, SymbolLocation};
+pub use lightweight_index::{
+    DeclarationSearch, LightweightIndex, SymbolLocation, find_declarations,
+};
 pub use on_demand_graph::{CallHierarchyResult, HierarchyEntry, OnDemandGraphBuilder};
 pub use per_file_graph::PerFileGraphCache;
 pub use pet_graph_store::PetGraphStore;
