@@ -60,6 +60,7 @@ fn consumer_profile_and_budget_do_not_change_the_durable_graph() {
         .with_budget(Budget {
             max_elapsed: None,
             max_entities: Some(1),
+            ..Budget::UNLIMITED
         });
 
     let (human_graph, human_state, human_source) = graph_for(&human);

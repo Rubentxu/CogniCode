@@ -51,20 +51,26 @@ fn ids_named(answer: &Value, name: &str) -> Vec<String> {
 }
 
 #[test]
-fn cancellation_keeps_the_anchors_selected_before_expansion_stopped() {
+fn cancellation_before_the_graph_is_a_cut_not_a_partial_pack() {
+    // The withdrawal is already standing when the goal starts: no
+    // batch is scheduled, and the answer is the cut with its phase
+    // and cause — not a partial result over a graph that was never
+    // built. A withdrawal that lands during the expansion itself,
+    // with the graph loaded, still keeps the anchors selected
+    // before it: that path is pinned by the adaptive walk's own
+    // cancelled-stop tests.
     let dir = rust_project();
     let cancellation = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
     let environment = GoalEnvironment::new(dir.path(), None).with_cancellation(&cancellation);
 
-    let answer = run(
+    let error = run(
         &environment,
         &json!({"symbols": ["run"], "mode": "diagnose", "expansion": "always"}),
     )
-    .unwrap();
+    .expect_err("a withdrawn caller does not get a pack");
 
-    assert_eq!(answer["adaptive"]["expansion"]["status"], "cancelled");
-    assert_eq!(answer["items"].as_array().unwrap().len(), 1, "{answer}");
-    assert!(answer["items"][0]["id"].as_str().unwrap().contains("run"));
+    assert!(error.contains("cause=cancelled"), "{error}");
+    assert!(error.contains("phase=inventory"), "{error}");
 }
 
 #[test]

@@ -61,6 +61,14 @@ pub enum AppError {
     #[error("Inspection error: {0}")]
     InspectionError(String),
 
+    /// The work budget cut the operation: the caller withdrew, or a
+    /// bound of entries, bytes, files, batches, candidates or time was
+    /// reached. The message is the cut's own diagnostic line —phase,
+    /// cause and work used— so the consumer sees where it stopped
+    /// without the answer claiming a complete result.
+    #[error("work budget cut: {0}")]
+    BudgetCut(String),
+
     // Repository errors
     #[error("Repository error: {0}")]
     RepositoryError(String),
@@ -104,6 +112,7 @@ impl AppError {
             AppError::SafetyCheckFailed(_) => "SafetyCheckFailed",
             AppError::SearchError(_) => "SearchError",
             AppError::InspectionError(_) => "InspectionError",
+            AppError::BudgetCut(_) => "BudgetCut",
             AppError::RepositoryError(_) => "RepositoryError",
             AppError::InvalidParameter(_) => "InvalidParameter",
             AppError::InternalError(_) => "InternalError",

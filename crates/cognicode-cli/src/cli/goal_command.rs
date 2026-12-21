@@ -126,21 +126,21 @@ impl CommandExecutor {
         format: Format,
     ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
         let values = crate::cli::goals_clap::arguments_from_matches(goal, arguments);
-        let answer = if goal.name == "pack" && values.get("mode").is_some() {
-            run_cancellable_goal(
-                goal.run,
-                values.clone(),
-                workspace,
-                cache_root,
-                tokio::signal::ctrl_c(),
-            )
-            .await?
-        } else {
-            let context =
-                cognicode_core::interface::goals::GoalEnvironment::new(workspace, cache_root);
-            (goal.run)(&context, &values)
-                .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?
-        };
+        // Every goal runs cancellable, not only the ones that used to
+        // poll the flag themselves: the signal travels in the goal's
+        // environment to the graph producer and to the goal's own
+        // interrupt checks, under the same rules as the MCP surface.
+        // The work runs on a blocking task either way —a goal that
+        // never polls it still answers the signal with its result
+        // discarded, exactly as the MCP dispatch does.
+        let answer = run_cancellable_goal(
+            goal.run,
+            values.clone(),
+            workspace,
+            cache_root,
+            tokio::signal::ctrl_c(),
+        )
+        .await?;
 
         let text = match format {
             // El mismo sobre que el MCP publica: el dueño del sobre es el
@@ -233,40 +233,35 @@ mod tests {
             "expansion": "always"
         });
 
-        let cli_answer =
+        // The signal is already standing when the goal starts: on
+        // both surfaces the graph producer is never scheduled, and
+        // both answers are the same cut —the terminal's signal and
+        // the wire's token are the same flag under the same rules.
+        let cli_failure =
             run_cancellable_goal(goal.run, request.clone(), workspace.path(), None, async {
                 Ok(())
             })
             .await
-            .expect("CLI goal response");
+            .expect_err("a withdrawn CLI caller does not get a pack");
         let cancellation = Arc::new(AtomicBool::new(true));
         let mcp_context = cognicode_core::interface::mcp::handlers::HandlerContext::builder()
             .with_working_dir(workspace.path())
             .with_cancellation_token(cancellation)
             .build();
-        let mcp_answer = cognicode_core::interface::mcp::handlers::goal::handle_goal(
+        let mcp_failure = cognicode_core::interface::mcp::handlers::goal::handle_goal(
             &mcp_context,
             goal,
             request,
         )
         .await
-        .expect("MCP goal response");
+        .expect_err("a withdrawn MCP caller does not get a pack");
 
-        assert_eq!(
-            cli_answer["adaptive"]["expansion"]["status"],
-            mcp_answer["adaptive"]["expansion"]["status"]
-        );
-        let selected_ids = |answer: &serde_json::Value| {
-            answer["items"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|item| item["id"].as_str().unwrap().to_string())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(selected_ids(&cli_answer), selected_ids(&mcp_answer));
-        assert_eq!(cli_answer["adaptive"]["expansion"]["status"], "cancelled");
-        assert_eq!(cli_answer["items"].as_array().unwrap().len(), 1);
+        let cli_message = cli_failure.to_string();
+        let mcp_message = mcp_failure.to_string();
+        assert!(cli_message.contains("cause=cancelled"), "{cli_message}");
+        assert!(mcp_message.contains("cause=cancelled"), "{mcp_message}");
+        assert!(cli_message.contains("phase=inventory"), "{cli_message}");
+        assert!(mcp_message.contains("phase=inventory"), "{mcp_message}");
     }
 
     #[tokio::test]

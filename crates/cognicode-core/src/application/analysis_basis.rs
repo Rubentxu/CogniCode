@@ -146,8 +146,15 @@ pub enum ConsumerProfile {
 /// puede fijar `max_elapsed` o `max_entities` para evitar que
 /// una operacion bloquee al consumer. Lo consulta la busqueda de usos
 /// (`AnalysisService::find_symbol_usages_with_coverage`), que para
-/// entre ficheros y publica el corte; el resto de los servicios pueden
-/// ignorarlo — el budget se pinea por el test, no por fuerza.
+/// entre ficheros y publica el corte.
+///
+/// The graph producer enforces the rest of the shape as well
+/// (`application::work_budget::GraphWorkBudget`): entries seen by the
+/// inventory, total and per-file source bytes, files handed to the
+/// producer in one scheduled batch, relation candidates considered
+/// during resolution, and elapsed time. These are estimates of work
+/// done —counts of what was read and scheduled—, not a physical
+/// memory limit: nothing here measures or caps RSS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Budget {
     pub max_elapsed: Option<Duration>,
@@ -155,6 +162,55 @@ pub struct Budget {
     /// belongs to the operation: for the usage search it is the files it
     /// reads.
     pub max_entities: Option<usize>,
+    /// Inventory entries the graph producer may see before it stops.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_entries: Option<usize>,
+    /// Total source bytes the graph producer may read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<u64>,
+    /// Bytes of one individual source file the producer may read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_file_bytes: Option<u64>,
+    /// Files handed to one producer batch: the most work scheduled
+    /// ahead of the point where cancellation is next consulted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_batch_files: Option<usize>,
+    /// Relation candidates the resolution stage may consider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_candidates: Option<usize>,
+}
+
+impl Budget {
+    /// No bound at all: every field stands open.
+    pub const UNLIMITED: Budget = Budget {
+        max_elapsed: None,
+        max_entities: None,
+        max_entries: None,
+        max_bytes: None,
+        max_file_bytes: None,
+        max_batch_files: None,
+        max_candidates: None,
+    };
+
+    /// The one effective budget of the graph producer, shared by the
+    /// CLI, the MCP handlers and background builds: the same counters,
+    /// the same cuts, whichever surface asked.
+    ///
+    /// The numbers bound work, not memory. The elapsed bound is the
+    /// one the build has always declared (`BUILD_GRAPH_BUDGET`): the
+    /// walk is proportional to the workspace, so no shorter window
+    /// covers a platform-scale tree.
+    pub const fn graph_producer_default() -> Budget {
+        Budget {
+            max_elapsed: Some(Duration::from_secs(600)),
+            max_entities: None,
+            max_entries: Some(1_000_000),
+            max_bytes: Some(4 * 1024 * 1024 * 1024),
+            max_file_bytes: Some(64 * 1024 * 1024),
+            max_batch_files: Some(64),
+            max_candidates: Some(10_000_000),
+        }
+    }
 }
 
 /// Estado del resultado. Replica el vocabulario de

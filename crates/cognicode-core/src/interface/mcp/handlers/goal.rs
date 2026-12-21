@@ -63,7 +63,7 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     #[tokio::test]
-    async fn cancelled_mcp_pack_keeps_items_selected_before_expansion() {
+    async fn cancelled_mcp_pack_is_cut_before_building_the_graph() {
         let workspace = tempfile::tempdir().expect("workspace");
         std::fs::create_dir_all(workspace.path().join("src")).expect("src");
         std::fs::write(
@@ -78,7 +78,14 @@ mod tests {
             .build();
         let goal = crate::interface::goals::find("pack").expect("pack goal");
 
-        let answer = handle_goal(
+        // The withdrawal is already standing when the goal starts:
+        // the graph producer is never scheduled, and the answer is
+        // the cut —phase, cause, work used— not a partial pack built
+        // on a graph nobody was left to receive. A withdrawal that
+        // lands during the expansion, with the graph already loaded,
+        // still keeps the anchors selected before it (the pack's own
+        // cancelled expansion).
+        let failure = handle_goal(
             &ctx,
             goal,
             serde_json::json!({
@@ -88,9 +95,10 @@ mod tests {
             }),
         )
         .await
-        .expect("goal response");
+        .expect_err("a withdrawn caller does not get a pack");
 
-        assert_eq!(answer["adaptive"]["expansion"]["status"], "cancelled");
-        assert_eq!(answer["items"].as_array().unwrap().len(), 1, "{answer}");
+        let message = failure.to_string();
+        assert!(message.contains("cause=cancelled"), "{message}");
+        assert!(message.contains("phase=inventory"), "{message}");
     }
 }

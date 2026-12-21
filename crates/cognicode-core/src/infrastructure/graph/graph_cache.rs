@@ -39,6 +39,17 @@ impl SharedGraph for GraphCache {
         GraphCache::set(self, graph);
     }
 
+    fn restore(&self, graph: Arc<CallGraph>) {
+        {
+            let guard = self.cache.load();
+            let mut cache = guard
+                .lock()
+                .unwrap_or_else(|_| panic!("graph cache poisoned"));
+            cache.insert(graph);
+        }
+        let _ = self.event_sender.send(GraphEvent::GraphReplaced);
+    }
+
     fn current_id(&self) -> Option<CheckpointId> {
         GraphCache::current_id(self)
     }
