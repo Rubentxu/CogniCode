@@ -109,6 +109,20 @@ pub struct GlobalSymbolIndex {
     packages: Mutex<package::Manifests>,
 }
 
+/// Retain an identity for a unique match without copying every homonym.
+#[derive(Default)]
+struct NameMatches<'a> {
+    count: usize,
+    first: Option<&'a SymbolId>,
+}
+
+impl<'a> NameMatches<'a> {
+    fn record(&mut self, id: &'a SymbolId) {
+        self.count += 1;
+        self.first.get_or_insert(id);
+    }
+}
+
 impl Default for GlobalSymbolIndex {
     fn default() -> Self {
         Self::new()
@@ -138,19 +152,17 @@ impl GlobalSymbolIndex {
     /// `Describe` from `describe` only ever considers the declaration
     /// spelled the way the name was spelled. A language that folds keeps
     /// the whole bucket, which is what it has always answered.
-    fn candidates_spelled_as(&self, name: &str, folds_case: bool) -> Vec<SymbolId> {
-        let Some(bucket) = self.by_name.get(&name.to_lowercase()) else {
-            return Vec::new();
-        };
-        bucket
+    fn candidates_spelled_as<'a>(
+        &'a self,
+        name: &'a str,
+        folds_case: bool,
+    ) -> impl Iterator<Item = (&'a SymbolId, &'a Path)> {
+        self.candidates(&name.to_lowercase())
             .iter()
-            .filter(|id| {
-                self.by_id.get(*id).is_some_and(|(_, declared)| {
-                    Language::answers_to_in(declared, name, folds_case)
-                })
+            .filter_map(move |id| {
+                let (file, declared) = self.by_id.get(id)?;
+                Language::answers_to_in(declared, name, folds_case).then_some((id, file.as_path()))
             })
-            .cloned()
-            .collect()
     }
 
     /// The candidates of a name that the module of `directory` can see.
@@ -173,14 +185,8 @@ impl GlobalSymbolIndex {
         folds_case: bool,
     ) -> Vec<SymbolId> {
         self.candidates_spelled_as(name, folds_case)
-            .iter()
-            .filter(|id| {
-                self.by_id
-                    .get(*id)
-                    .and_then(|(file, _)| file.parent())
-                    .is_some_and(|parent| parent == directory)
-            })
-            .cloned()
+            .filter(|(_, file)| file.parent() == Some(directory))
+            .map(|(id, _)| id.clone())
             .collect()
     }
 
@@ -198,64 +204,52 @@ impl GlobalSymbolIndex {
     /// about why, and that difference is what lets a consumer report a
     /// gap instead of silently shrinking the graph.
     pub fn resolve(&self, name: &str, caller_file: Option<&Path>) -> TargetResolution {
-        let candidates = self.candidates_spelled_as(name, Language::folds_case_in(caller_file));
-        if candidates.is_empty() {
-            return TargetResolution::Unresolved(name.to_string());
+        match self.resolve_outcome(name, caller_file) {
+            Ok(id) => TargetResolution::Resolved(id),
+            Err(PendingClass::Unresolved) => TargetResolution::Unresolved(name.to_string()),
+            Err(PendingClass::Ambiguous { .. }) => TargetResolution::Ambiguous {
+                name: name.to_string(),
+                candidates: self
+                    .candidates_spelled_as(name, Language::folds_case_in(caller_file))
+                    .map(|(id, _)| id.clone())
+                    .collect(),
+            },
         }
-        if candidates.len() == 1 {
-            return TargetResolution::Resolved(candidates[0].clone());
-        }
+    }
 
-        // Multiple homonyms. Every refusal below is the SAME fact —
-        // "the name exists, the target cannot be proven" — so they all
-        // return the one construction that says it.
-        let ambiguous = TargetResolution::Ambiguous {
-            name: name.to_string(),
-            candidates: candidates.clone(),
+    /// The graph retains only a target or the reason for refusal. Count
+    /// matches in one pass and leave the full list to diagnostic callers.
+    fn resolve_outcome(
+        &self,
+        name: &str,
+        caller_file: Option<&Path>,
+    ) -> Result<SymbolId, PendingClass> {
+        let mut all = NameMatches::default();
+        let mut local = NameMatches::default();
+        let mut shared = NameMatches::default();
+        let first = caller_file.and_then(|path| path.components().next());
+        let folds_case = Language::folds_case_in(caller_file);
+        for (id, file) in self.candidates_spelled_as(name, folds_case) {
+            all.record(id);
+            if Some(file) == caller_file {
+                local.record(id);
+            }
+            // The previous rule required any nonempty common prefix.
+            // Comparing the first component preserves that exact test.
+            if first.is_some() && file.components().next() == first {
+                shared.record(id);
+            }
+        }
+        let target = match (all.count, local.count, shared.count) {
+            (0, _, _) => return Err(PendingClass::Unresolved),
+            (1, _, _) => all.first,
+            (_, 1, _) => local.first,
+            (_, 0, 1) => shared.first,
+            _ => None,
         };
-
-        // Multiple homonyms. Try to disambiguate by caller-file proximity.
-        let Some(caller) = caller_file else {
-            // No caller context → nothing to disambiguate with.
-            return ambiguous;
-        };
-
-        // Rule 1: exact same file path.
-        let same_file: Vec<&SymbolId> = candidates
-            .iter()
-            .filter(|sid| {
-                self.by_id
-                    .get(*sid)
-                    .map(|(p, _)| p == caller)
-                    .unwrap_or(false)
-            })
-            .collect();
-        if same_file.len() == 1 {
-            return TargetResolution::Resolved(same_file[0].clone());
-        }
-        if same_file.len() > 1 {
-            // Genuine intra-file duplicate (e.g. two `same_name` in
-            // `dup.rs` — one top, one inside `inner`). Without module
-            // context we cannot pick the right one.
-            return ambiguous;
-        }
-
-        // Rule 2: shared crate root (first N path components match).
-        let in_same_crate: Vec<&SymbolId> = candidates
-            .iter()
-            .filter(|sid| {
-                self.by_id
-                    .get(*sid)
-                    .map(|(p, _)| shared_crate_root(p, caller).is_some())
-                    .unwrap_or(false)
-            })
-            .collect();
-        if in_same_crate.len() == 1 {
-            return TargetResolution::Resolved(in_same_crate[0].clone());
-        }
-        // Multiple symbols across files in the same crate, no
-        // further rule applies.
-        ambiguous
+        target.cloned().ok_or(PendingClass::Ambiguous {
+            candidates: all.count,
+        })
     }
 
     /// Whether the project declares a symbol spelled exactly `name`.
@@ -265,7 +259,9 @@ impl GlobalSymbolIndex {
     /// language that wrote the name folds its case, and then the name is
     /// one name whatever it is spelled.
     pub fn declares(&self, name: &str, folds_case: bool) -> bool {
-        !self.candidates_spelled_as(name, folds_case).is_empty()
+        self.candidates_spelled_as(name, folds_case)
+            .next()
+            .is_some()
     }
 
     /// Whether a call is the project's to begin with.
@@ -364,6 +360,22 @@ impl GlobalSymbolIndex {
             .resolution
     }
 
+    /// The project graph needs the same ownership and resolution rules
+    /// as the detailed API, but only the number of ambiguous candidates.
+    pub(crate) fn resolve_call_outcome(
+        &self,
+        name: &str,
+        type_qualifier: Option<&str>,
+        path_head: Option<&str>,
+        caller_file: Option<&Path>,
+        receiver: Option<&Receiver>,
+    ) -> Result<SymbolId, PendingClass> {
+        if !self.owns_call(type_qualifier, path_head, caller_file, receiver) {
+            return Err(PendingClass::Unresolved);
+        }
+        self.resolve_outcome(name, caller_file)
+    }
+
     /// The judgment of the project about a call.
     ///
     /// The judgment carries the resolution AND the motive of the refusal:
@@ -386,10 +398,8 @@ impl GlobalSymbolIndex {
         // The project's answer about the name the call names. It is asked
         // only when the call names no declaration: a call the project tied
         // to one of its declarations needs no answer.
-        let declares_name = match resolution.outcome() {
-            Ok(_) => true,
-            Err(_) => self.declares(name, Language::folds_case_in(caller_file)),
-        };
+        let declares_name = !matches!(resolution, TargetResolution::Unresolved(_))
+            || self.declares(name, Language::folds_case_in(caller_file));
         CallJudgment {
             resolution,
             verdict,
@@ -511,23 +521,6 @@ where
         }
     }
     idx
-}
-
-/// Shared crate root = the longest common path prefix between two files
-/// (or `None` when they share no path components, which is the case for
-/// files in completely different trees).
-fn shared_crate_root(a: &Path, b: &Path) -> Option<PathBuf> {
-    let a: Vec<_> = a.components().collect();
-    let b: Vec<_> = b.components().collect();
-    let mut common = 0usize;
-    while common < a.len() && common < b.len() && a[common] == b[common] {
-        common += 1;
-    }
-    if common == 0 {
-        None
-    } else {
-        Some(a[..common].iter().collect())
-    }
 }
 
 /// Cache entry for per-file graphs
@@ -2303,6 +2296,42 @@ mod global_index_tests {
 
     fn sid(fqn: &str) -> SymbolId {
         SymbolId::new(fqn)
+    }
+
+    #[test]
+    fn graph_and_diagnostics_agree_on_many_homonyms() {
+        for total in [2usize, 82, 1_024] {
+            let mut idx = GlobalSymbolIndex::new();
+            for n in 0..total {
+                let path = format!("/project/copy-{n}/journey.go");
+                idx.insert(sid(&format!("{path}:Journey:1")), path.into(), "Journey");
+            }
+            let caller = Some(Path::new("/project/main.go"));
+            let compact = idx.resolve_call_outcome("Journey", None, None, caller, None);
+            assert_eq!(
+                compact,
+                Err(PendingClass::Ambiguous { candidates: total }),
+                "{total} homonyms must keep the exact count on the compact path"
+            );
+            let detailed = idx.resolve_call("Journey", None, None, caller, None);
+            assert_eq!(detailed.outcome(), compact);
+            assert!(matches!(
+                detailed,
+                TargetResolution::Ambiguous { candidates, .. }
+                    if candidates == idx.candidates("journey")
+            ));
+
+            let last = format!("/project/copy-{}/journey.go", total - 1);
+            let local = Some(Path::new(&last));
+            assert_eq!(
+                idx.resolve_call_outcome("Journey", None, None, local, None),
+                Ok(sid(&format!("{last}:Journey:1")))
+            );
+            assert_eq!(
+                idx.resolve_call_outcome("Journey", None, None, caller, Some(&Receiver::Unbound)),
+                Err(PendingClass::Unresolved)
+            );
+        }
     }
 
     /// Rule: 1 candidate → resolver returns it directly.

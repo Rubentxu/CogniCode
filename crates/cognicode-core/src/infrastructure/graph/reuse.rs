@@ -476,16 +476,13 @@ pub fn resolve(
 fn look_up(index: &GlobalSymbolIndex, question: &Question) -> Answer {
     let (caller_file, name, type_qualifier, path_head, receiver) = question;
     let caller_path = std::path::Path::new(caller_file);
-    match index
-        .resolve_call(
-            name,
-            type_qualifier.as_deref(),
-            path_head.as_deref(),
-            Some(caller_path),
-            receiver.as_ref(),
-        )
-        .outcome()
-    {
+    match index.resolve_call_outcome(
+        name,
+        type_qualifier.as_deref(),
+        path_head.as_deref(),
+        Some(caller_path),
+        receiver.as_ref(),
+    ) {
         Ok(target) => Answer::Found(target),
         Err(class) => Answer::Refused(class),
     }
