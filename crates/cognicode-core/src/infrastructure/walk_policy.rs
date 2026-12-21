@@ -96,6 +96,16 @@ pub fn contained_ignore_walk(root: impl AsRef<Path>) -> WalkBuilder {
     walk
 }
 
+/// The workspace boundary policy lives in the domain
+/// (`domain::value_objects::workspace_boundary`): the application layer's
+/// scan obeys it too, and application may not depend on infrastructure.
+/// Re-exported here so the walkers below keep spelling one law in one
+/// place.
+pub use crate::domain::value_objects::workspace_boundary::{
+    BoundaryExclusions, new_boundary_exclusions, prunes_as_nested_repository, repository_marker,
+    take_boundary_exclusions,
+};
+
 /// Whether an `ignore` entry is a real file.
 ///
 /// Same lstat semantics as [`is_real_file`]: `ignore::DirEntry`

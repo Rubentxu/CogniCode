@@ -2,13 +2,13 @@
 //! Refuse an ambiguous scope before the graph loader can read a manifest,
 //! resolve calls or publish a snapshot. Do not silently drop a nested tree.
 
-use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::domain::value_objects::Language;
-use crate::infrastructure::graph::source_files::walk;
+use crate::domain::value_objects::{Language, take_boundary_exclusions};
+use crate::infrastructure::graph::source_files::walk_with_boundary;
+use crate::infrastructure::walk_policy::repository_marker;
 
 // These limits protect accidental parent-directory searches only. They are
 // neither an RSS limit nor a deadline for the graph build itself.
@@ -16,13 +16,11 @@ pub(super) const ENTRY_LIMIT: usize = 20_000;
 pub(super) const SOURCE_BYTES: u64 = 128 * 1024 * 1024;
 const PREFLIGHT_LIMIT: Duration = Duration::from_secs(5);
 
+/// The shared marker check ([`repository_marker`]): the boundary policy
+/// lives in `walk_policy`, where every walk obeys it — find's admission
+/// only adds its own prefix to the shared verdicts.
 fn has_marker(dir: &Path) -> Result<bool, String> {
-    match dir.join(".git").symlink_metadata() {
-        Ok(meta) if meta.is_file() || meta.is_dir() => Ok(true),
-        Ok(_) => Err("find: unexpected .git entry; select a repository root".into()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(format!("find: cannot check repository boundary: {error}")),
-    }
+    repository_marker(dir).map_err(|error| format!("find: {error}"))
 }
 
 fn checkpoint(start: Instant, cancelled: Option<&AtomicBool>) -> Result<(), String> {
@@ -47,7 +45,12 @@ pub(super) fn admit(root: &Path, cancelled: Option<&AtomicBool>) -> Result<(), S
 
     let mut bytes = 0_u64;
     let mut visited = 0_usize;
-    for item in walk(root) {
+    // The shared walk prunes nested repositories at the boundary
+    // (CGH-316) instead of yielding them: the marker check below can
+    // no longer see one, so the refusal reads the boundary recorder
+    // the same pass filled. One walk, both verdicts.
+    let (walk, excluded) = walk_with_boundary(root);
+    for item in walk {
         checkpoint(start, cancelled)?;
         let entry = item.map_err(|err| format!("find: cannot establish scope: {err}"))?;
         if entry.depth() == 0 {
@@ -81,6 +84,11 @@ pub(super) fn admit(root: &Path, cancelled: Option<&AtomicBool>) -> Result<(), S
                 ));
             }
         }
+    }
+    if !take_boundary_exclusions(&excluded).is_empty() {
+        return Err(String::from(
+            "find: nested repository under an unmarked root; run from the intended repository or worktree, or use inspect --file for one file",
+        ));
     }
     checkpoint(start, cancelled)
 }

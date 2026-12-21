@@ -57,6 +57,28 @@
 //! of the corpus stops telling the consumer which answers to distrust. The
 //! README states the limitation where consumers read it.
 //!
+//! ## The workspace boundary
+//!
+//! The selected root is the boundary of what this walk will read
+//! (CGH-316, extending the admission FSQ-01 applied to find): a
+//! directory below the root that carries its own `.git` marker —
+//! a file or a directory — is another repository: a neighbouring
+//! checkout, a submodule, a worktree of some other root. The walk does
+//! not descend into it, before any inventory is materialised, and no
+//! second pass pays to discover where the boundary was. The name of
+//! the directory decides nothing: `wt` without a marker is read like
+//! any other directory, and `packages` with one is pruned like any
+//! other.
+//!
+//! A pruned repository is an *exclusion*, recorded on
+//! [`SourceInventory::excluded_repositories`]. It is not a hole in the
+//! coverage — nothing behind the boundary was ever declared inside the
+//! scope, so its absence is predicated of nothing — and it is not a
+//! deletion: a file that disappears from the inventory because its
+//! repository left the scope was not deleted by anybody. What the
+//! boundary left out is visible as what it is, and the coverage of the
+//! declared scope stays readable on its own.
+//!
 //! ## What the walk could not do
 //!
 //! A walk is not infallible: a directory the process cannot read, an
@@ -82,7 +104,10 @@ use crate::infrastructure::graph::per_file_graph::{
     SkipReason, SkippedFile, WalkClassification, classify_declined_ignore_entry,
     classify_walk_extension, ignore_walk_error, walk_error,
 };
-use crate::infrastructure::walk_policy::{contained_ignore_walk, ignore_is_real_file};
+use crate::infrastructure::walk_policy::{
+    BoundaryExclusions, contained_ignore_walk, ignore_is_real_file, new_boundary_exclusions,
+    prunes_as_nested_repository, take_boundary_exclusions,
+};
 
 /// One file the walk found.
 pub struct SourceFile {
@@ -154,9 +179,24 @@ pub struct SourceInventory {
     pub declined: Vec<SkippedFile>,
     /// The errors the traversal produced, with the reason.
     pub errors: Vec<SkippedFile>,
+    /// The nested repositories the workspace boundary pruned, sorted.
+    ///
+    /// Each one is a directory below [`SourceInventory::root`] carrying
+    /// its own `.git` marker: another repository the walk deliberately
+    /// did not enter. An exclusion, not a hole and not a deletion — see
+    /// the module documentation. The cache identity carries this list,
+    /// so a boundary that moved is a scope that changed, even when no
+    /// file inside the declared scope did.
+    pub excluded_repositories: Vec<PathBuf>,
 }
 
 impl SourceInventory {
+    /// The tree this inventory describes: the root every exclusion and
+    /// every file in it is relative to.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// The files the graph can read: those the registry recognises.
     ///
     /// A file whose extension no language claims is not part of the
@@ -284,8 +324,10 @@ fn extension_of(path: &Path) -> String {
 ///
 /// This is the only place that says which entries of a project tree a
 /// route may look at: it honours `.gitignore`, it skips hidden entries,
-/// it never follows a symlink, and it does not descend into the names
-/// [`WalkFilter`] declares (`target`, `node_modules`, the secrets, ...).
+/// it never follows a symlink, it does not descend into the names
+/// [`WalkFilter`] declares (`target`, `node_modules`, the secrets, ...),
+/// and it stops at the workspace boundary — a nested repository below
+/// the selected root is never entered (see the module documentation).
 ///
 /// The pruning happens BEFORE the descent. A directory the filter
 /// excludes is not read, so a failure inside it is not a hole in the
@@ -299,9 +341,26 @@ fn extension_of(path: &Path) -> String {
 /// own, and two routes that decide it on their own drift: the same
 /// question then gets two answers, and neither says it is partial.
 pub fn walk(project_dir: &Path) -> ignore::Walk {
+    walk_with_boundary(project_dir).0
+}
+
+/// [`walk`], recording the nested repositories it pruned at the
+/// workspace boundary.
+///
+/// The pruning happens in the same pass that yields the entries —
+/// BEFORE the descent into a pruned directory, so nothing behind the
+/// boundary is ever read to decide that it is behind it — and the
+/// recorder is filled as the iterator advances. A caller that needs
+/// the exclusions ([`inventory`]) consumes the walk it was handed;
+/// one that only reads files ([`real_files`]) discards the recorder
+/// and keeps the boundary. The find admission is the other consumer:
+/// it refuses an unmarked root precisely when this recorder fills.
+pub(crate) fn walk_with_boundary(project_dir: &Path) -> (ignore::Walk, BoundaryExclusions) {
     let filter = WalkFilter::default();
     let root = project_dir.to_path_buf();
-    contained_ignore_walk(project_dir)
+    let excluded = new_boundary_exclusions();
+    let recorder = excluded.clone();
+    let walk = contained_ignore_walk(project_dir)
         .hidden(true)
         .git_ignore(true)
         .git_exclude(true)
@@ -310,8 +369,28 @@ pub fn walk(project_dir: &Path) -> ignore::Walk {
         // order, so whatever a route keeps "first" is the same thing
         // everywhere.
         .sort_by_file_name(|a, b| a.cmp(b))
-        .filter_entry(move |entry| !filter.matches_any_component(entry.path(), &root))
-        .build()
+        .filter_entry(move |entry| {
+            if filter.matches_any_component(entry.path(), &root) {
+                return false;
+            }
+            let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
+            !prunes_as_nested_repository(entry.path(), entry.depth(), is_dir, &recorder)
+        })
+        .build();
+    (walk, excluded)
+}
+
+/// The nested repositories a walk of `project_dir` prunes at the
+/// workspace boundary, without measuring any file.
+///
+/// The boundary is decided while walking the names only: the caller
+/// that holds a snapshot key to compare ([`crate::application::graph_snapshot`])
+/// learns the current scope without paying for a second inventory.
+/// Consuming the walk is what fills the recorder.
+pub fn boundary_exclusions(project_dir: &Path) -> Vec<PathBuf> {
+    let (walk, excluded) = walk_with_boundary(project_dir);
+    for _entry in walk {}
+    take_boundary_exclusions(&excluded)
 }
 
 /// The real files [`walk`] yields, for a route that only needs to look at
@@ -349,7 +428,8 @@ pub fn inventory(project_dir: &Path) -> SourceInventory {
     let mut declined = Vec::new();
     let mut errors = Vec::new();
 
-    for entry in walk(project_dir) {
+    let (walk, excluded) = walk_with_boundary(project_dir);
+    for entry in walk {
         // An error of the walk is not a file it left out: it is a
         // failure of the traversal, and it leaves a hole. It is kept
         // apart from the decisions so that the caller can count it.
@@ -392,6 +472,7 @@ pub fn inventory(project_dir: &Path) -> SourceInventory {
         files,
         declined,
         errors,
+        excluded_repositories: take_boundary_exclusions(&excluded),
     }
 }
 
@@ -450,6 +531,7 @@ pub fn tree_state(
             })
             .collect(),
         holes: inventory.coverage_holes(),
+        excluded_repositories: inventory.excluded_repositories.clone(),
     }
 }
 
