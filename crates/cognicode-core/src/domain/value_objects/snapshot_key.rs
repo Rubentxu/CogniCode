@@ -17,7 +17,9 @@
 //! - **qué se miró**: el workspace canónico;
 //! - **quién lo miró**: el analizador —su versión, el digest de sus
 //!   fuentes, su commit cuando es un build de release y sus capacidades—;
-//! - **con qué forma se escribió**: el esquema del snapshot.
+//! - **con qué forma se escribió**: el esquema del snapshot;
+//! - **sobre qué ámbito**: la raíz declarada, la política de frontera y
+//!   los repositorios anidados excluidos ([`ScopeFingerprint`], CGH-316).
 //!
 //! ## Qué NO es la clave, y por qué
 //!
@@ -55,7 +57,94 @@ use serde::{Deserialize, Serialize};
 /// rechazadas que declaró (CGH-260.05): todo build se persiste, tenga o
 /// no huecos, y al servirlo la cobertura los nombra desde el snapshot y
 /// los ficheros contra el árbol de ahora. La v6 no los lleva.
-pub const SNAPSHOT_SCHEMA: &str = "cognicode.graph.cache/v7";
+///
+/// La v8 llega porque la clave distingue también el ámbito (CGH-316):
+/// [`SnapshotKey`] lleva [`ScopeFingerprint`] —la raíz declarada, la
+/// política de frontera y los repositorios anidados que el recorrido
+/// excluyó—. Un snapshot escrito sin esa distinción no dice qué ámbito
+/// leyó su build: pudo recorrer el checkout vecino entero y servirlo
+/// como si fuera el proyecto preguntado. No se decodifica como un v8;
+/// se reconstruye con aviso, que es lo que hace un snapshot de otra
+/// forma.
+pub const SNAPSHOT_SCHEMA: &str = "cognicode.graph.cache/v8";
+
+/// La política de ámbito que esta clave declara.
+///
+/// Nombra la regla con la que el recorrido decidió su frontera: un
+/// directorio bajo la raíz elegida que lleva su propio marcador `.git`
+/// es otro repositorio y no se recorre (CGH-316). Cambiar la regla
+/// cambia esta cadena, y con ella la clave: una entrada calculada con
+/// la política anterior no se sirve como si tuviera la nueva.
+pub const BOUNDARY_POLICY: &str = "nested-repository-boundary/v1";
+
+/// El ámbito declarado de un análisis: qué raíces, con qué frontera y
+/// qué quedó fuera por ella.
+///
+/// Es la respuesta comparable a «¿sobre qué alcance se calculó esto?»,
+/// y viaja en la clave porque el manifiesto no puede decirla: el
+/// manifiesto enumera los ficheros leídos, y un repositorio anidado que
+/// apareció —o desapareció— tras el build no cambia ningún fichero del
+/// ámbito declarado, pero cambia el ámbito. Sin este campo, esa
+/// snapshot seguiría sirviéndose como si describiera el árbol de ahora.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScopeFingerprint {
+    /// Las raíces declaradas, canónicas, en el orden elegido.
+    ///
+    /// Una selección multirraíz intencional conserva las identidades
+    /// separadas: cada raíz es una entrada de esta lista, y dos
+    /// selecciones distintas son dos ámbitos distintos.
+    pub roots: Vec<String>,
+    /// La política de frontera aplicada ([`BOUNDARY_POLICY`]).
+    pub policy: String,
+    /// Los repositorios anidados que el recorrido excluyó, ordenados.
+    ///
+    /// El estado local de la frontera en el momento del build: si un
+    /// checkout vecino llega después, esta lista es lo que cambia, y la
+    /// clave deja de servir la respuesta de un ámbito que ya no es el
+    /// declarado.
+    pub excluded_repositories: Vec<String>,
+}
+
+impl ScopeFingerprint {
+    /// El ámbito de unas raíces con unas exclusiones ya decididas.
+    ///
+    /// Función pura sobre datos ya observados: quien recorre la
+    /// frontera es el que trae la lista, y la lista ordenada y sin
+    /// duplicados es lo que hace la clave comparable entre dos
+    /// recorridos del mismo árbol.
+    pub fn new(
+        roots: impl IntoIterator<Item = String>,
+        excluded_repositories: impl IntoIterator<Item = String>,
+    ) -> Self {
+        let mut roots: Vec<String> = roots.into_iter().collect();
+        roots.sort();
+        roots.dedup();
+        let mut excluded_repositories: Vec<String> = excluded_repositories.into_iter().collect();
+        excluded_repositories.sort();
+        excluded_repositories.dedup();
+        Self {
+            roots,
+            policy: BOUNDARY_POLICY.to_string(),
+            excluded_repositories,
+        }
+    }
+}
+
+impl Default for ScopeFingerprint {
+    /// El ámbito vacío: sin raíces declaradas y sin exclusiones.
+    ///
+    /// Solo para leer claves anteriores a la v8 desde un formato
+    /// autodescriptivo, donde un campo ausente se lee como este valor.
+    /// Ninguna clave vigente se construye con él: una clave sin ámbito
+    /// declarado no describe ningún análisis.
+    fn default() -> Self {
+        Self {
+            roots: Vec::new(),
+            policy: BOUNDARY_POLICY.to_string(),
+            excluded_repositories: Vec::new(),
+        }
+    }
+}
 
 /// El digest sha256 de las fuentes con las que se construyó el analizador.
 ///
@@ -167,6 +256,13 @@ pub struct SnapshotKey {
     pub analyzer: AnalyzerBuild,
     /// El esquema del snapshot: con qué forma se escribió.
     pub schema: String,
+    /// El ámbito declarado: sobre qué alcance se calculó (CGH-316).
+    ///
+    /// `#[serde(default)]` solo para que una clave anterior a la v8
+    /// siga leyéndose en un formato autodescriptivo; el snapshot
+    /// binario no lo usa —su esquema lo rechaza antes de decodificar—.
+    #[serde(default)]
+    pub scope: ScopeFingerprint,
 }
 
 impl SnapshotKey {
@@ -181,11 +277,29 @@ impl SnapshotKey {
         analyzer: AnalyzerBuild,
         schema: impl Into<String>,
     ) -> Self {
+        let workspace: String = workspace.into();
+        let scope = ScopeFingerprint::new(
+            std::iter::once(workspace.clone()),
+            std::iter::empty::<String>(),
+        );
         Self {
-            workspace: workspace.into(),
+            workspace,
             analyzer,
             schema: schema.into(),
+            scope,
         }
+    }
+
+    /// Esta clave, sobre el ámbito observado en el árbol.
+    ///
+    /// El ámbito por defecto de [`SnapshotKey::new`] declara la raíz y
+    /// ninguna exclusión: es la clave de quien no recorrió la frontera.
+    /// Quien sí la recorrió —el que guarda y el que compare— pone aquí
+    /// el ámbito que el recorrido decidió, y desde ese momento dos
+    /// ámbitos distintos son dos claves distintas.
+    pub fn with_scope(mut self, scope: ScopeFingerprint) -> Self {
+        self.scope = scope;
+        self
     }
 
     /// La clave del análisis que produce el analizador de ahora, sobre el
@@ -195,13 +309,30 @@ impl SnapshotKey {
     }
 
     /// ¿El otro análisis lo produjo el mismo analizador, sobre el mismo
-    /// workspace y con el mismo esquema?
+    /// workspace, con el mismo esquema y sobre el mismo ámbito?
     ///
-    /// Es la pregunta que se puede responder sin leer el árbol, y la que
-    /// decide si un snapshot puede servir **antes** de comprobar sus
-    /// fuentes. El contenido no se compara aquí: lo compara el manifiesto,
-    /// que ya está en el snapshot y que se revisa fichero a fichero.
+    /// Es la pregunta que decide si un snapshot puede servir **antes**
+    /// de comprobar sus fuentes. El contenido no se compara aquí: lo
+    /// compara el manifiesto, que ya está en el snapshot y que se revisa
+    /// fichero a fichero. El ámbito sí se compara aquí: una entrada
+    /// calculada recorriendo el checkout vecino no describe el árbol
+    /// acotado de ahora, aunque cada fichero de ambas listas coincida.
     pub fn same_producer_as(&self, other: &SnapshotKey) -> bool {
+        self.same_analyzer_as(other) && self.scope == other.scope
+    }
+
+    /// ¿Lo produjo el mismo analizador, sobre el mismo workspace y con
+    /// el mismo esquema —sin preguntar por el ámbito—?
+    ///
+    /// Es la pregunta de la caché legada ([`inspect_legacy`]): lo que
+    /// distingue un fichero anterior a la clave de uno escrito por este
+    /// analizador es el productor, no el alcance que leyó. Servir esa
+    /// entrada es otra pregunta, y la responde
+    /// [`SnapshotKey::same_producer_as`] —con el ámbito—, que es la que
+    /// guarda el snapshot.
+    ///
+    /// [`inspect_legacy`]: crate::application::revision_snapshots::inspect_legacy
+    pub fn same_analyzer_as(&self, other: &SnapshotKey) -> bool {
         self.workspace == other.workspace
             && self.analyzer == other.analyzer
             && self.schema == other.schema
@@ -279,6 +410,56 @@ mod tests {
         let a = SnapshotKey::new("/ws", analyzer("1.0.0"), "schema-a");
         let b = SnapshotKey::new("/ws", analyzer("1.0.0"), "schema-b");
         assert!(!a.same_producer_as(&b));
+    }
+
+    #[test]
+    fn a_changed_boundary_is_another_key() {
+        let a = SnapshotKey::new("/ws", analyzer("1.0.0"), "schema");
+        let b = a.clone().with_scope(ScopeFingerprint::new(
+            ["/ws".to_string()],
+            ["/ws/wt/neighbour".to_string()],
+        ));
+        assert_ne!(a, b);
+        assert!(
+            !a.same_producer_as(&b),
+            "un ámbito que excluye un checkout vecino no es el mismo análisis que el que lo recorrió"
+        );
+    }
+
+    #[test]
+    fn a_changed_scope_policy_is_another_key() {
+        let a = SnapshotKey::new("/ws", analyzer("1.0.0"), "schema");
+        let mut scope = a.scope.clone();
+        scope.policy = "nested-repository-boundary/v2".to_string();
+        let b = a.clone().with_scope(scope);
+        assert!(
+            !a.same_producer_as(&b),
+            "cambiar la política de ámbito invalida las entradas afectadas"
+        );
+    }
+
+    #[test]
+    fn the_default_scope_declares_the_workspace_and_no_exclusions() {
+        let a = SnapshotKey::new("/ws", analyzer("1.0.0"), "schema");
+        let b = a.clone().with_scope(ScopeFingerprint::new(
+            ["/ws".to_string()],
+            std::iter::empty::<String>(),
+        ));
+        assert_eq!(a, b);
+        assert!(a.same_producer_as(&b));
+    }
+
+    #[test]
+    fn another_declared_root_is_another_scope() {
+        let parent = SnapshotKey::new("/ws", analyzer("1.0.0"), "schema");
+        let multi = parent.clone().with_scope(ScopeFingerprint::new(
+            ["/ws".to_string(), "/ws/wt/neighbour".to_string()],
+            std::iter::empty::<String>(),
+        ));
+        assert!(
+            !parent.same_producer_as(&multi),
+            "una selección multirraíz intencional no comparte identidad con la de una sola raíz"
+        );
     }
 
     #[test]

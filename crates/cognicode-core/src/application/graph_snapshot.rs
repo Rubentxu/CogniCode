@@ -51,7 +51,9 @@ use crate::application::work_budget::{BudgetCut, GraphWorkBudget, WorkPhase};
 use crate::domain::aggregates::call_graph::CallGraph;
 use crate::domain::findings::digest::{DigestStream, sha256_hex};
 use crate::domain::value_objects::file_manifest::FileManifest;
-use crate::domain::value_objects::{AnalyzerBuild, Language, SNAPSHOT_SCHEMA, SnapshotKey};
+use crate::domain::value_objects::{
+    AnalyzerBuild, Language, SNAPSHOT_SCHEMA, ScopeFingerprint, SnapshotKey,
+};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -162,6 +164,17 @@ pub enum SnapshotRebuildReason {
     /// A snapshot file is present but cannot be read as a current
     /// snapshot: corrupt, truncated, or written under another schema.
     UnreadableSnapshot,
+    /// The same analyzer, over the same workspace, under the same
+    /// schema — but a different declared scope (CGH-316): the boundary
+    /// the walk sees now excludes repositories the snapshot's build
+    /// walked, or the reverse. The snapshot describes another scope's
+    /// tree, so it is rebuilt and the notice says why.
+    BoundaryChanged {
+        /// The nested repositories the snapshot's scope excluded.
+        snapshot_excluded_repositories: Vec<String>,
+        /// The nested repositories the current scope excludes.
+        current_excluded_repositories: Vec<String>,
+    },
 }
 
 impl SnapshotRebuildReason {
@@ -170,6 +183,7 @@ impl SnapshotRebuildReason {
         match self {
             Self::ProducerMismatch { .. } => "producer-mismatch",
             Self::UnreadableSnapshot => "unreadable-snapshot",
+            Self::BoundaryChanged { .. } => "boundary-changed",
         }
     }
 }
@@ -216,6 +230,15 @@ impl GraphRebuildNotice {
                 "Rebuilding the graph of {workspace}: the cached snapshot could not be read \
                  as a current snapshot, so it is not served. This query rebuilds the whole \
                  graph."
+            ),
+            SnapshotRebuildReason::BoundaryChanged {
+                snapshot_excluded_repositories,
+                current_excluded_repositories,
+            } => format!(
+                "Rebuilding the graph of {workspace}: the cached snapshot was calculated \
+                 over a different workspace boundary (it excluded {snapshot_excluded_repositories:?}; \
+                 the current scope excludes {current_excluded_repositories:?}), so the snapshot \
+                 is not served. This query rebuilds the whole graph."
             ),
         }
     }
@@ -519,22 +542,28 @@ fn decide_the_graph(
                 // The session holds nothing: the durable snapshot may still
                 // hold what another session calculated over the same tree.
                 //
-                // The first question is about the producer, and it costs
-                // nothing: it is answered without reading the tree. A
-                // snapshot written by another analyzer —another version,
-                // another source, another capability set— describes a graph
-                // this analyzer did not calculate, so it is not evidence of
-                // anything here.
-                let current_key = SnapshotKey::new(
-                    canonical_workspace(project_dir),
-                    AnalyzerBuild::current(),
-                    SNAPSHOT_SCHEMA,
-                );
+                // The first question is about the producer and the
+                // declared scope. A snapshot written by another
+                // analyzer —another version, another source, another
+                // capability set— describes a graph this analyzer did
+                // not calculate, so it is not evidence of anything
+                // here. A snapshot calculated over another scope —the
+                // boundary moved since it was written: a neighbouring
+                // checkout arrived or left— describes another tree than
+                // the one now declared, even by this same analyzer.
+                //
+                // The scope is read from the tree now, by the same walk
+                // that decides freshness below: one walk says both, and
+                // the common case still pays it once. What changed is
+                // only the order of the questions — the producer
+                // question used to cost nothing because the key did not
+                // yet name a scope that only the tree knows.
+                let tree = service.tree_state(project_dir);
+                let current_key = snapshot_key_for(project_dir, &tree.excluded_repositories);
                 if key.same_producer_as(&current_key) {
                     // Scan source files and compare hashes. The walk that
                     // decides the freshness also says what holes the tree
                     // has now, so it is done once.
-                    let tree = service.tree_state(project_dir);
                     budget
                         .charge_entries(tree.files.len() as u64, WorkPhase::Inventory)
                         .map_err(budget_cut)?;
@@ -598,6 +627,34 @@ fn decide_the_graph(
                         remember_the_measure(service, project_dir, &served, None);
                         return Ok(served);
                     }
+                } else if key.workspace == current_key.workspace
+                    && key.analyzer == current_key.analyzer
+                    && key.schema == current_key.schema
+                {
+                    // Same producer, same workspace, same schema — another
+                    // scope. The snapshot was calculated over a boundary
+                    // the tree no longer declares (or the reverse), so
+                    // serving it would publish one scope's graph as
+                    // another's. Announce the rebuild and name the move.
+                    tracing::warn!(
+                        "the durable snapshot was calculated over a different workspace \
+                         boundary (it excluded {:?}; the current scope excludes {:?}); \
+                         it is rebuilt",
+                        key.scope.excluded_repositories,
+                        current_key.scope.excluded_repositories
+                    );
+                    let reason = SnapshotRebuildReason::BoundaryChanged {
+                        snapshot_excluded_repositories: key.scope.excluded_repositories.clone(),
+                        current_excluded_repositories: current_key
+                            .scope
+                            .excluded_repositories
+                            .clone(),
+                    };
+                    rebuild_reason = Some(reason.clone());
+                    service.notify_graph_rebuilding(&GraphRebuildNotice {
+                        workspace: project_dir.to_path_buf(),
+                        reason,
+                    });
                 } else {
                     tracing::warn!(
                         "the durable snapshot was produced by another analyzer \
@@ -690,15 +747,13 @@ fn decide_the_graph(
     let manifest_to_keep = match snapshot_path.as_ref() {
         Some(path) => {
             // The snapshot is written with the key of the analyzer
-            // that just calculated it. A snapshot that does not name
-            // its producer cannot be told apart from one written by
-            // another build. Saving replaces any older snapshot
-            // atomically, so a stale one never survives this build.
-            let key = SnapshotKey::new(
-                canonical_workspace(project_dir),
-                AnalyzerBuild::current(),
-                SNAPSHOT_SCHEMA,
-            );
+            // that just calculated it, over the scope the tree read
+            // before the build declared. A snapshot that does not name
+            // its producer —or its scope— cannot be told apart from one
+            // written by another build over another boundary. Saving
+            // replaces any older snapshot atomically, so a stale one
+            // never survives this build.
+            let key = snapshot_key_for(project_dir, &tree.excluded_repositories);
             let graph = service.get_project_graph();
             let serialize_started = std::time::Instant::now();
             if let Err(e) =
@@ -956,6 +1011,26 @@ pub fn load_durable_snapshot_capped(db_path: &Path, max_bytes: u64) -> Option<Du
     Some((
         snapshot.1, snapshot.2, snapshot.3, snapshot.4, snapshot.5, snapshot.6,
     ))
+}
+
+/// La clave del análisis de `project_dir` sobre el ámbito que el
+/// recorrido observó en ese árbol (CGH-316).
+///
+/// Un solo sitio la construye —el que guarda y el que compara—, para
+/// que el ámbito declarado no pueda separarse entre la escritura y la
+/// lectura: las raíces son la raíz canónica elegida y las exclusiones
+/// son las que el mismo recorrido que decidió el inventario apartó.
+/// Quien llama ya caminó el árbol una vez; esta clave no camina nada.
+pub fn snapshot_key_for(project_dir: &Path, excluded_repositories: &[PathBuf]) -> SnapshotKey {
+    let workspace = canonical_workspace(project_dir);
+    SnapshotKey::new(workspace.clone(), AnalyzerBuild::current(), SNAPSHOT_SCHEMA).with_scope(
+        ScopeFingerprint::new(
+            std::iter::once(workspace),
+            excluded_repositories
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned()),
+        ),
+    )
 }
 
 /// El workspace canónico: el mismo string en la clave y en la base.

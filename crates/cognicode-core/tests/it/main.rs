@@ -244,6 +244,7 @@ mod the_native_comparison_adds_features_and_git_sources;
 mod the_npm_inventory_matches_native_resolution;
 mod the_observed_layer_crosses_declared_and_resolved;
 
+mod the_boundary_governs_inventory_and_cache;
 mod the_content_search_is_bounded;
 mod the_parser_and_the_repository_see_the_relations_of_a_real_file;
 mod the_partial_warning_is_a_summary;

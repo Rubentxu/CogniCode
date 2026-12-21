@@ -34,6 +34,7 @@ pub mod symbol_search;
 pub mod target_resolution;
 pub mod traversal_direction;
 pub mod walk_filter;
+pub mod workspace_boundary;
 pub mod workspace_id;
 pub mod workspace_trust;
 
@@ -61,7 +62,8 @@ pub use refactor_analysis::{ExtractableBlock, FunctionDefinition, RefactorCallSi
 pub use rejected_relation::RejectedRelation;
 pub use revision_id::{ParseRevisionIdError, RevisionId};
 pub use snapshot_key::{
-    ANALYZER_COMMIT, ANALYZER_SOURCE_DIGEST, AnalyzerBuild, SNAPSHOT_SCHEMA, SnapshotKey,
+    ANALYZER_COMMIT, ANALYZER_SOURCE_DIGEST, AnalyzerBuild, BOUNDARY_POLICY, SNAPSHOT_SCHEMA,
+    ScopeFingerprint, SnapshotKey,
 };
 pub use source_range::SourceRange;
 pub use symbol_delta::{SymbolCount, SymbolDelta, symbol_delta};
@@ -71,5 +73,9 @@ pub use symbol_search::SymbolSearchQuery;
 pub use target_resolution::TargetResolution;
 pub use traversal_direction::TraversalDirection;
 pub use walk_filter::{WalkDecision, WalkFilter};
+pub use workspace_boundary::{
+    BoundaryExclusions, new_boundary_exclusions, prunes_as_nested_repository, repository_marker,
+    take_boundary_exclusions,
+};
 pub use workspace_id::{WorkspaceId, WorkspaceIdError};
 pub use workspace_trust::WorkspaceTrust;

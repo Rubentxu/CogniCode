@@ -50,6 +50,13 @@ pub struct TreeState {
     /// The type is the domain's: what the walk could not cover is a fact
     /// about the coverage, not about the walker.
     pub holes: Vec<crate::domain::graph_report::SkippedFile>,
+    /// The nested repositories the workspace boundary excluded.
+    ///
+    /// Not holes: nothing behind the boundary was ever declared inside
+    /// the scope. They travel with the tree because the snapshot key is
+    /// derived from this same walk — a boundary that moved changes the
+    /// scope even when no file inside it did (CGH-316).
+    pub excluded_repositories: Vec<PathBuf>,
 }
 
 /// How a build obtains the repository that holds the relations, and how

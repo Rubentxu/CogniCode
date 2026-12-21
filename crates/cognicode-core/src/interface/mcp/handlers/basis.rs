@@ -117,7 +117,9 @@ pub(super) fn compute_basis(
     };
 
     // The key of the analysis: who produced it, over what, and with which
-    // shape. It is the same key the snapshot is written with.
+    // shape. The DTO below publishes its producer and shape fields; the
+    // scope the snapshot key also carries is decided by the graph walk,
+    // not by this basis, and is not named here.
     let key = SnapshotKey::new(workspace.clone(), AnalyzerBuild::current(), SNAPSHOT_SCHEMA);
 
     BasisDto {
