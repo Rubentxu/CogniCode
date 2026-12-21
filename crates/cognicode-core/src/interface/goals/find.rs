@@ -9,6 +9,8 @@
 //! De la índices del servicio: el goal no cuenta los símbolos por su cuenta,
 //! pregunta al dueño y publica lo que dijo.
 
+mod scope;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
@@ -88,6 +90,7 @@ pub struct FoundSymbol {
 
 /// La respuesta del goal `find` para ese símbolo.
 pub fn find(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
+    scope::admit(ctx.workspace, ctx.cancellation.map(|flag| flag.as_ref()))?;
     let graph = ctx.graph()?;
     let built = &graph.graph;
     // La identidad de una declaracion vive en el grafo, no en el indice:
@@ -206,6 +209,87 @@ pub fn render(answer: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn find_refuses_ambiguous_parent_before_loading_a_graph() {
+        for directory_marker in [false, true] {
+            let dir = tempfile::tempdir().expect("root");
+            let child = dir.path().join("visible").join("checkout");
+            std::fs::create_dir_all(&child).expect("checkout");
+            let marker = child.join(".git");
+            if directory_marker {
+                std::fs::create_dir(&marker).expect("repository");
+            } else {
+                std::fs::write(&marker, "gitdir: ../git/worktrees/detached\n").expect("worktree");
+            }
+            std::fs::write(child.join("lib.rs"), "pub struct Journey;").expect("source");
+            let cache = tempfile::tempdir().expect("cache");
+            let parent = GoalEnvironment::new(dir.path(), Some(cache.path()));
+            let error = find(&parent, "Journey").expect_err("ambiguous root");
+            assert!(error.contains("nested repository"));
+            assert!(
+                std::fs::read_dir(cache.path())
+                    .expect("cache")
+                    .next()
+                    .is_none()
+            );
+            let answer = find(&GoalEnvironment::new(&child, None), "Journey").expect("root");
+            assert_eq!(answer.locations.len(), 1);
+        }
+    }
+
+    #[test]
+    fn find_uses_the_same_ignores_as_the_graph_and_preserves_a_directory_named_wt() {
+        let dir = tempfile::tempdir().expect("root");
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("ignored/.git")).expect("ignored");
+        std::fs::create_dir_all(root.join(".muse/checkout/.git")).expect("hidden");
+        std::fs::create_dir_all(root.join("wt")).expect("ordinary sources");
+        std::fs::write(root.join(".gitignore"), "/ignored/\n").expect("ignore");
+        std::fs::write(root.join("wt/lib.rs"), "pub struct Journey;").expect("source");
+        let answer = find(&GoalEnvironment::new(root, None), "Journey").expect("loose tree");
+        assert_eq!(answer.locations.len(), 1);
+    }
+
+    #[test]
+    fn find_scope_limits_admit_the_exact_boundary_and_reject_one_more() {
+        let dir = tempfile::tempdir().expect("root");
+        let root = dir.path();
+        for index in 0..scope::ENTRY_LIMIT {
+            std::fs::write(root.join(format!("entry-{index:05}.txt")), "").expect("entry");
+        }
+        scope::admit(root, None).expect("exactly at the entry limit");
+        std::fs::write(root.join("entry-overflow.txt"), "").expect("entry");
+        let error =
+            find(&GoalEnvironment::new(root, None), "Journey").expect_err("over the entry limit");
+        assert!(error.contains("entries"), "{error}");
+
+        let dir = tempfile::tempdir().expect("root");
+        let source = dir.path().join("big.rs");
+        let file = std::fs::File::create(&source).expect("source");
+        file.set_len(scope::SOURCE_BYTES).expect("sparse size");
+        drop(file);
+        scope::admit(dir.path(), None).expect("exactly at the byte limit");
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&source)
+            .expect("source");
+        file.set_len(scope::SOURCE_BYTES + 1).expect("sparse size");
+        drop(file);
+        let error = find(&GoalEnvironment::new(dir.path(), None), "Journey")
+            .expect_err("over the byte limit");
+        assert!(error.contains("source bytes"), "{error}");
+    }
+
+    #[test]
+    fn find_checks_cancellation_before_accessing_a_marked_workspace() {
+        let root = tempfile::tempdir().expect("root");
+        std::fs::create_dir(root.path().join(".git")).expect("repository");
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let ctx = GoalEnvironment::new(root.path(), None).with_cancellation(&flag);
+        let error = find(&ctx, "Journey").expect_err("already cancelled");
+        assert!(error.contains("cancelled"));
+    }
 
     #[test]
     fn a_symbol_that_is_not_there_says_so() {
