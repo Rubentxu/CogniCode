@@ -30,6 +30,10 @@ use crate::application::ingest::types::{
 };
 use crate::domain::value_objects::Language;
 use crate::domain::value_objects::file_time::measured_millis;
+use crate::domain::value_objects::{
+    BoundaryExclusions, new_boundary_exclusions, prunes_as_nested_repository,
+    take_boundary_exclusions,
+};
 
 /// One place the walk could not observe.
 ///
@@ -59,6 +63,14 @@ pub struct FileInventory {
     pub files: Vec<PathBuf>,
     /// Every place the walk could not observe, sorted by path.
     pub omissions: Vec<WalkOmission>,
+    /// The nested repositories the workspace boundary excluded, sorted.
+    ///
+    /// Deliberately out of scope — not places the walk could not observe.
+    /// A file behind one of these was not deleted and was not
+    /// unobservable-by-failure: it was never declared inside the scope,
+    /// so the deletion decision ignores it exactly as it ignores an
+    /// omission, but the answer names it for what it is (CGH-316).
+    pub excluded: Vec<PathBuf>,
 }
 
 /// Walk a directory and return the full inventory: files and omissions.
@@ -71,7 +83,8 @@ pub struct FileInventory {
 /// deleted.
 pub fn walk_inventory(root: &Path) -> FileInventory {
     let mut inventory = FileInventory::default();
-    for entry in workspace_rules(root).build() {
+    let recorder = new_boundary_exclusions();
+    for entry in rules_with_boundary(root, &recorder).build() {
         match entry {
             Ok(entry) => {
                 if entry.file_type().map(|ft| ft.is_file()).unwrap_or(false) {
@@ -104,6 +117,7 @@ pub fn walk_inventory(root: &Path) -> FileInventory {
     }
     inventory.files.sort();
     inventory.omissions.sort_by(|a, b| a.path.cmp(&b.path));
+    inventory.excluded = take_boundary_exclusions(&recorder);
     inventory
 }
 
@@ -126,6 +140,19 @@ pub fn walk_files(root: &Path) -> Vec<PathBuf> {
 /// reports, or the other way round, and the difference would only show up as
 /// a rebuild nobody asked for.
 pub(crate) fn workspace_rules(root: &Path) -> WalkBuilder {
+    rules_with_boundary(root, &new_boundary_exclusions())
+}
+
+/// [`workspace_rules`] with a boundary recorder the caller keeps.
+///
+/// The workspace boundary is part of the rules, not a caller option:
+/// a nested repository below the selected root is pruned here exactly
+/// as the graph inventory prunes it, in the same pass, before any
+/// descent into it. The watcher builds matchers from these rules and
+/// never walks them, so its recorder is discarded; the inventory's
+/// walk keeps it and publishes the exclusions.
+fn rules_with_boundary(root: &Path, recorder: &BoundaryExclusions) -> WalkBuilder {
+    let recorder = recorder.clone();
     let mut builder = WalkBuilder::new(root);
     builder
         .hidden(false) // don't skip dotfiles
@@ -133,15 +160,18 @@ pub(crate) fn workspace_rules(root: &Path) -> WalkBuilder {
         .git_global(true) // respect global .gitignore
         .git_exclude(true) // respect .git/info/exclude
         .require_git(false) // work even if not a git repo
-        .filter_entry(|entry| {
+        .filter_entry(move |entry| {
+            let is_dir = entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
             // Skip noise directories
-            if entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false) {
+            if is_dir {
                 let name = entry.file_name().to_string_lossy();
                 if is_noise_dir(&name) {
                     return false;
                 }
             }
-            true
+            // The workspace boundary: a nested repository is another
+            // scope, whichever name it has (CGH-316).
+            !prunes_as_nested_repository(entry.path(), entry.depth(), is_dir, &recorder)
         });
     builder
 }
@@ -321,13 +351,25 @@ pub fn scan_for_changes_with_coverage(
     // what nobody inspected is not what anybody deleted: publishing a
     // `Deleted` there is how an unreadable directory used to erase its
     // contents from the index without anybody touching the disk.
-    let omission_rels: Vec<String> = inventory
+    //
+    // The same guard covers the workspace boundary (CGH-316): a file
+    // behind an excluded nested repository left the *scope*, not the
+    // disk. Publishing its `Deleted` would confuse an exclusion with a
+    // deletion — the file may be alive and well in the checkout that
+    // owns it, and the index of that checkout must not hear otherwise.
+    let mut unobservable_rels: Vec<String> = inventory
         .omissions
         .iter()
         .map(|omission| relative_to(root, &omission.path))
         .collect();
+    unobservable_rels.extend(
+        inventory
+            .excluded
+            .iter()
+            .map(|excluded| relative_to(root, excluded)),
+    );
     for (rel, prev) in previous {
-        if current_paths.contains(rel) || is_unobservable(rel, &omission_rels) {
+        if current_paths.contains(rel) || is_unobservable(rel, &unobservable_rels) {
             continue;
         }
         changes.push(FileChange {
