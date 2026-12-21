@@ -182,11 +182,71 @@ fn the_change_goal_answers_the_same_with_a_session_and_without_one() {
     });
 }
 
+/// CGH-314 (FSQ-05): `find` no longer loads the graph by default, so
+/// the session differential of the graph goals does not apply to it.
+/// It answers the same with a session and without one, and the store
+/// counts prove why: the session was never asked for a manifest and
+/// never published one — the search read the sources itself.
 #[test]
-fn the_find_goal_answers_the_same_with_a_session_and_without_one() {
-    differential("find", |environment| {
-        find::run(environment, &json!({"symbol": "parse"}))
-    });
+fn the_find_goal_answers_from_declarations_and_leaves_the_session_untouched() {
+    let project = project();
+    let one_shot = find::run(
+        &GoalEnvironment::new(project.path(), None),
+        &json!({"symbol": "parse"}),
+    )
+    .expect("the goal answers without a session");
+
+    let (session, store) = counting_session();
+    let environment = GoalEnvironment::new(project.path(), None).with_session(&session);
+    let with_session = find::run(&environment, &json!({"symbol": "parse"}))
+        .expect("the goal answers with a session");
+    find::run(&environment, &json!({"symbol": "parse"})).expect("the goal answers again");
+
+    assert_eq!(
+        with_session, one_shot,
+        "the find goal answers the same with a session and without one"
+    );
+    assert_eq!(
+        store.reads(),
+        0,
+        "find did not read the graph through the session"
+    );
+    assert_eq!(
+        store.saves(),
+        0,
+        "find built and published no graph through the session"
+    );
+}
+
+/// CGH-314 (AC4): a relation query after a `find` in the same session
+/// offers the same result as in a clean process. The comparison is
+/// over the answer minus its `basis`: where the graph came from is a
+/// property of the route, the relations are the result.
+#[test]
+fn a_trace_after_a_find_in_the_same_session_matches_a_clean_trace() {
+    let project = project();
+    let arguments = json!({"symbol": "parse", "direction": "both", "depth": 1});
+
+    let (session, _store) = counting_session();
+    let environment = GoalEnvironment::new(project.path(), None).with_session(&session);
+    find::run(&environment, &json!({"symbol": "parse"})).expect("find answers first");
+    let after_find = trace::run(&environment, &arguments).expect("trace answers");
+
+    let clean = trace::run(&GoalEnvironment::new(project.path(), None), &arguments)
+        .expect("trace answers clean");
+
+    let without_basis = |mut answer: Value| {
+        answer
+            .as_object_mut()
+            .expect("the trace answer is an object")
+            .remove("basis");
+        answer
+    };
+    assert_eq!(
+        without_basis(after_find),
+        without_basis(clean),
+        "a find before the trace does not change the relations it publishes"
+    );
 }
 
 #[test]
