@@ -316,9 +316,13 @@ pub fn inspect_legacy(cache_root: &Path, workspace: &Path) -> LegacyCache {
     if !path.exists() {
         return LegacyCache::Absent;
     }
+    // The legacy question is about the producer only (see
+    // `SnapshotKey::same_analyzer_as`): whether the scope the snapshot
+    // was calculated over still matches is the serving decision's
+    // question, not this classification's.
     let current = SnapshotKey::for_current_analyzer(canonical_workspace(workspace));
     match load_durable_snapshot(&path) {
-        Some((key, _, _, _, _, _)) if key.same_producer_as(&current) => LegacyCache::Current,
+        Some((key, _, _, _, _, _)) if key.same_analyzer_as(&current) => LegacyCache::Current,
         _ => LegacyCache::Stale(path),
     }
 }
