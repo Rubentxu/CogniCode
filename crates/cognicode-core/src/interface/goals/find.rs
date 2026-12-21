@@ -4,10 +4,25 @@
 //! homónimo: el mismo nombre puede estar en dos ficheros, y un goal que
 //! devolviera sólo uno publicaría media verdad.
 //!
-//! ## De quién es la respuesta
+//! ## Dos contratos, un goal (CGH-314, FSQ-05)
 //!
-//! De la índices del servicio: el goal no cuenta los símbolos por su cuenta,
-//! pregunta al dueño y publica lo que dijo.
+//! La invocación ordinaria responde desde la **búsqueda de declaraciones**
+//! sobre las fuentes (`find_declarations`): lee el árbol una vez, conserva
+//! sólo las coincidencias y no construye grafo, no escribe snapshot y no
+//! toca la sesión. Publica el contrato v2: el alcance de declaraciones
+//! examinado, los huecos de esa búsqueda como cobertura de declaraciones y
+//! la identidad del árbol leído (el mismo digest que publica la ruta de
+//! grafo) con `graph_source` ausente, porque no hay grafo que nombrar. Los
+//! hechos de grafo (referencias sin declarar, relaciones rechazadas) no se
+//! evalúan en esta ruta y así se declara (`graph_coverage_evaluated`):
+//! jamás como un cero medido.
+//!
+//! Quien exige la cobertura de grafo del contrato anterior pide
+//! `include_graph_coverage: true` y recibe exactamente la respuesta v1:
+//! el grafo construido o servido, su cobertura medida y su origen. Es la
+//! vía compatible documentada para los consumidores del formato anterior;
+//! el consumidor nuevo lee v2 y distingue «no declarado en lo leído» de
+//! «declarado en ninguna parte» por la cobertura publicada.
 
 mod scope;
 
@@ -15,17 +30,23 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
 
+use crate::application::services::analyze::{Coverage, CoverageFacts};
 use crate::domain::value_objects::NameComparison;
+use crate::infrastructure::graph::lightweight_index::find_declarations;
 use crate::infrastructure::graph::source_files::inventory;
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
-use crate::interface::goals::common::{GoalBasis, coverage_line, graph_basis};
+use crate::interface::goals::common::{GoalBasis, coverage_line, graph_basis, tree_basis};
 
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `find` goal
 pub struct FindInput {
     /// The name of the symbol to find
     pub symbol: String,
+    /// Graph-coverage contract (v1) with measured coverage and origin.
+    /// Default (false): declaration search, no graph (v2).
+    #[serde(default)]
+    pub include_graph_coverage: bool,
 }
 
 /// La respuesta del goal `find`.
@@ -54,13 +75,48 @@ pub struct GoalFind {
     /// grafía. Sin ella, un recuento de declaraciones se lee como el
     /// recuento del nombre buscado, y no lo es.
     pub comparison: NameComparison,
-    /// What the graph this answer was computed over covers. An empty list
-    /// over a tree with unread files is not the same answer as an empty
-    /// list over a tree that was read whole.
+    /// What this answer was computed over. In the default contract (v2)
+    /// it is the coverage of the declaration search: the files it could
+    /// not read, with their reasons. In the graph contract (v1, opt-in)
+    /// it is the coverage the graph build measured.
     pub coverage: CoverageInfo,
-    /// What the graph was built from, when the load kept it.
+    /// What the graph was built from, when the load kept it. In v2 it
+    /// dates the tree that was read and names no graph
+    /// (`graph_source` absent): there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub basis: Option<GoalBasis>,
+    /// The declaration scope the answer was searched over: how many
+    /// sources the search actually examined and their bytes. Present
+    /// only in v2; the graph route examines no sources itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declarations: Option<DeclarationScope>,
+    /// Whether the graph facts behind `coverage` (references without a
+    /// declaration, relations the repository refused) were evaluated
+    /// for this answer. `false` in v2: those counts were not measured,
+    /// and an empty list there is "not evaluated", never a proven zero.
+    /// A v1 payload, which predates the field, reads as `true`.
+    #[serde(default = "default_true")]
+    pub graph_coverage_evaluated: bool,
+    /// Whether matches were left out by a budget. The declaration
+    /// search applies no cap in this contract, so every pertinent
+    /// match is published and this is `false`; a future budget that
+    /// truncates must set it and say what was omitted rather than
+    /// publish a partial list as whole.
+    #[serde(default)]
+    pub truncated: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// How much of the tree the declaration search examined for this answer.
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DeclarationScope {
+    /// How many selected sources were read for this answer.
+    pub files_examined: usize,
+    /// How many bytes those sources held.
+    pub bytes_examined: u64,
 }
 
 /// Un sitio donde el nombre está declarado.
@@ -88,8 +144,91 @@ pub struct FoundSymbol {
     pub column: u32,
 }
 
-/// La respuesta del goal `find` para ese símbolo.
+/// La respuesta del goal `find` para ese símbolo, por defecto.
+///
+/// Busca las declaraciones desde las fuentes, sin construir el grafo:
+/// ni snapshot se escribe ni la sesión se toca, así que una consulta de
+/// relaciones posterior en la misma sesión ve el mismo grafo que en un
+/// proceso limpio. Los huecos de la búsqueda son la cobertura publicada;
+/// un vacío con huecos es «no está en lo leído» y uno sin huecos es una
+/// ausencia medida, y el resumen lo dice en cada caso.
 pub fn find(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
+    scope::admit(ctx.workspace, ctx.cancellation.map(|flag| flag.as_ref()))?;
+    let search = find_declarations(ctx.workspace, symbol).map_err(|error| {
+        format!(
+            "find: cannot search declarations in `{}`: {error}",
+            ctx.workspace.display()
+        )
+    })?;
+
+    let locations: Vec<FoundSymbol> = search
+        .locations
+        .iter()
+        .map(|location| FoundSymbol {
+            name: location.name.clone(),
+            kind: location.symbol_kind.to_string(),
+            id: (!location.id.is_empty()).then(|| location.id.clone()),
+            file: location.file.clone(),
+            line: location.line + 1,
+            column: location.column + 1,
+        })
+        .collect();
+
+    let comparison = NameComparison::of(symbol, locations.iter().map(|l| l.name.as_str()));
+
+    let facts = CoverageFacts {
+        skipped: search.holes.clone(),
+        pending: Vec::new(),
+        rejected: Vec::new(),
+    };
+    let partial = !facts.is_complete();
+    let coverage = if partial {
+        CoverageInfo::of(&Coverage::Partial(facts))
+    } else {
+        CoverageInfo::of(&Coverage::Complete)
+    };
+
+    let summary = if locations.is_empty() {
+        let mut text = if partial {
+            format!(
+                "`{symbol}` is not in the part of the tree that was read; the search is \
+                 partial ({} file(s) unreadable).",
+                search.holes.len()
+            )
+        } else {
+            format!("`{symbol}` is not in the project's symbols.")
+        };
+        text.push_str(&unindexed_note(ctx.workspace));
+        text
+    } else {
+        format!("`{symbol}` is declared in {} place(s).", locations.len())
+    };
+
+    Ok(GoalFind {
+        summary,
+        schema_version: "cognicode.goal.find/v2".to_string(),
+        goal: "find".to_string(),
+        symbol: symbol.to_string(),
+        locations,
+        comparison,
+        coverage,
+        basis: Some(tree_basis(ctx.workspace, &search.tree_files)),
+        declarations: Some(DeclarationScope {
+            files_examined: search.files_examined,
+            bytes_examined: search.bytes_examined,
+        }),
+        graph_coverage_evaluated: false,
+        truncated: false,
+    })
+}
+
+/// La respuesta v1 del goal `find`: la cobertura medida del grafo.
+///
+/// Es la vía compatible para quien exige los hechos de grafo del contrato
+/// anterior (`include_graph_coverage: true`). Construye o sirve el grafo
+/// del workspace como siempre y publica su cobertura y su origen; no
+/// cambia la caché ni la sesión respecto del camino histórico.
+fn find_with_graph_coverage(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
     scope::admit(ctx.workspace, ctx.cancellation.map(|flag| flag.as_ref()))?;
     let graph = ctx.graph()?;
     let built = &graph.graph;
@@ -152,6 +291,9 @@ pub fn find(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
         comparison,
         coverage: CoverageInfo::of(&built.coverage),
         basis: graph_basis(ctx.workspace, built),
+        declarations: None,
+        graph_coverage_evaluated: true,
+        truncated: false,
     })
 }
 
@@ -183,7 +325,11 @@ fn unindexed_note(workspace: &Path) -> String {
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
     let input: FindInput = serde_json::from_value(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `find` are not valid: {error}"))?;
-    let answer = find(ctx, &input.symbol)?;
+    let answer = if input.include_graph_coverage {
+        find_with_graph_coverage(ctx, &input.symbol)?
+    } else {
+        find(ctx, &input.symbol)?
+    };
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer of the goal `find` is not serialisable: {error}"))
 }
@@ -201,6 +347,15 @@ pub fn render(answer: &Value) -> String {
             "  {}:{}:{} {} ({})\n",
             location.file, location.line, location.column, location.name, location.kind
         ));
+    }
+    if let Some(scope) = &found.declarations {
+        text.push_str(&format!(
+            "  declarations: {} file(s) examined, {} byte(s)\n",
+            scope.files_examined, scope.bytes_examined
+        ));
+    }
+    if !found.graph_coverage_evaluated {
+        text.push_str("  graph coverage: not evaluated\n");
     }
     text.push_str(&coverage_line(&found.coverage));
     text
@@ -372,6 +527,152 @@ mod tests {
             "{error}"
         );
         drop(guard);
+    }
+
+    /// CGH-314 (FSQ-05): the ordinary invocation answers from a
+    /// declaration search. No graph is built (the cache stays empty),
+    /// no `graph_source` is fabricated, and the graph facts this
+    /// answer never evaluated are not presented as a measured zero.
+    #[test]
+    fn ordinary_find_answers_from_declarations_without_building_a_graph() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("main.rs"), "fn helper() {}\nfn main() {}").expect("write");
+        let cache = tempfile::tempdir().expect("cache");
+        let environment = GoalEnvironment::new(dir.path(), Some(cache.path()));
+
+        let answer = run(&environment, &serde_json::json!({ "symbol": "helper" }))
+            .expect("the goal answers");
+
+        assert_eq!(answer["schema_version"], "cognicode.goal.find/v2");
+        assert_eq!(
+            answer["basis"]["graph_source"],
+            serde_json::Value::Null,
+            "no graph was built, so none is named: {answer}"
+        );
+        assert_eq!(answer["graph_coverage_evaluated"], false);
+        assert!(
+            answer["declarations"]["files_examined"]
+                .as_u64()
+                .is_some_and(|count| count >= 1),
+            "the declaration scope is published: {answer}"
+        );
+        assert!(
+            answer["locations"][0]["id"]
+                .as_str()
+                .is_some_and(|id| !id.is_empty()),
+            "the location carries the declaration identity (CGH-266): {answer}"
+        );
+        assert!(
+            std::fs::read_dir(cache.path())
+                .expect("cache")
+                .next()
+                .is_none(),
+            "the ordinary find built no graph and wrote no snapshot"
+        );
+    }
+
+    /// CGH-314 (AC3): an ambiguity publishes every pertinent match —
+    /// the search applies no cap, so nothing is silently truncated —
+    /// and every location keeps the name and identity a previous
+    /// consumer could link by.
+    #[test]
+    fn every_homonym_is_published_with_its_identity() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for name in ["a.rs", "b.rs", "c.rs"] {
+            std::fs::write(dir.path().join(name), "pub struct Journey;\n").expect("write");
+        }
+
+        let answer =
+            find(&GoalEnvironment::new(dir.path(), None), "Journey").expect("the goal answers");
+
+        assert_eq!(answer.locations.len(), 3, "{answer:?}");
+        assert!(!answer.truncated, "no match was left out: {answer:?}");
+        assert!(
+            answer
+                .locations
+                .iter()
+                .all(|location| location.name == "Journey"
+                    && location.id.as_deref().is_some_and(|id| !id.is_empty())),
+            "every homonym carries its name and identity: {answer:?}"
+        );
+        let files: Vec<&str> = answer
+            .locations
+            .iter()
+            .map(|location| location.file.as_str())
+            .collect();
+        let mut sorted = files.clone();
+        sorted.sort();
+        assert_eq!(files, sorted, "the matches arrive in path order");
+    }
+
+    /// CGH-314 (AC3): a zero over a tree that was only partially read
+    /// says so, and reads differently from a measured absence over a
+    /// tree that was read whole.
+    #[test]
+    fn a_partial_zero_differs_from_a_measured_absence() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("main.rs"), "fn main() {}\n").expect("write");
+
+        let measured =
+            find(&GoalEnvironment::new(dir.path(), None), "nowhere").expect("the goal answers");
+        assert!(measured.locations.is_empty());
+        assert_eq!(measured.coverage.status, "complete");
+        assert!(
+            measured.summary.contains("not in the project's symbols"),
+            "a measured absence keeps its phrasing: {}",
+            measured.summary
+        );
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/nowhere", dir.path().join("link.rs")).expect("symlink");
+            let partial =
+                find(&GoalEnvironment::new(dir.path(), None), "nowhere").expect("the goal answers");
+            assert!(partial.locations.is_empty());
+            assert_eq!(partial.coverage.status, "partial");
+            assert_eq!(partial.coverage.skipped_files.len(), 1);
+            assert!(
+                partial
+                    .summary
+                    .contains("not in the part of the tree that was read")
+                    && partial.summary.contains("partial"),
+                "a partial zero does not read as an absence: {}",
+                partial.summary
+            );
+            assert!(
+                !partial.summary.contains("not in the project's symbols"),
+                "an absence is only claimed over what was read: {}",
+                partial.summary
+            );
+        }
+    }
+
+    /// CGH-314 (AC2): who requires graph coverage asks for it and
+    /// receives the previous contract — the measured graph coverage,
+    /// its origin and the v1 schema — over the same locations.
+    #[test]
+    fn opt_in_graph_coverage_answers_the_previous_contract() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("main.rs"), "fn helper() {}\nfn main() {}").expect("write");
+        let environment = GoalEnvironment::new(dir.path(), None);
+
+        let answer = run(
+            &environment,
+            &serde_json::json!({ "symbol": "helper", "include_graph_coverage": true }),
+        )
+        .expect("the goal answers");
+
+        assert_eq!(answer["schema_version"], "cognicode.goal.find/v1");
+        assert_eq!(answer["graph_coverage_evaluated"], true);
+        assert!(
+            matches!(
+                answer["basis"]["graph_source"].as_str(),
+                Some("built" | "cache" | "daemon")
+            ),
+            "the graph route names where its graph came from: {answer}"
+        );
+        assert_eq!(answer["locations"].as_array().expect("locations").len(), 1);
+        assert_eq!(answer["locations"][0]["name"], "helper");
     }
 
     #[test]

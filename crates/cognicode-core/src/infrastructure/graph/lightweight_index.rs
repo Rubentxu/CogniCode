@@ -369,6 +369,11 @@ pub struct DeclarationSearch {
     /// How many bytes those sources held: the temporal base of the
     /// answer, tied to the bytes actually examined.
     pub bytes_examined: u64,
+    /// The selected sources of the single inventory this search read,
+    /// in the shape the manifest is built from: the answer can date
+    /// itself with the same digest the graph route publishes, over
+    /// exactly the files it examined, without a second walk.
+    pub tree_files: Vec<crate::application::graph_snapshot::TreeFile>,
 }
 
 /// Finds the declarations of `name` in a cold tree, from the sources.
@@ -396,12 +401,18 @@ pub fn find_declarations<P: AsRef<Path>>(
     let mut locations = Vec::new();
     let mut files_examined = 0usize;
     let mut bytes_examined = 0u64;
+    let mut tree_files = Vec::new();
 
     for file in inventory.source_files() {
         let path = file.path.as_path();
         let Some(language) = file.language else {
             continue;
         };
+        tree_files.push(crate::application::graph_snapshot::TreeFile {
+            path: file.path.clone(),
+            language,
+            mtime_millis: file.mtime_millis,
+        });
         let source = match std::fs::read_to_string(path) {
             Ok(s) => s,
             Err(err) => {
@@ -437,6 +448,7 @@ pub fn find_declarations<P: AsRef<Path>>(
         holes,
         files_examined,
         bytes_examined,
+        tree_files,
     })
 }
 
