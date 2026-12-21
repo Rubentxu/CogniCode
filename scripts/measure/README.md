@@ -410,3 +410,18 @@ python3 scripts/measure/bounded_content_search.py \
 
 Con `--capture` escribe el `tools/list` real a un fichero: es el modo con el que se
 refresca la procedencia del catálogo publicado cuando el runtime publica algo nuevo.
+
+## Carga de worktrees con el binario real (FSQ-09)
+
+`fsq09_worktree_load.py` reproduce la topología del incidente (padre sin
+marcador con 0/1/8/81 copias marcadas, árbol legítimo de >20.000 entradas) y
+mide el binario real por CLI y por MCP —admisión, búsqueda ordinaria sin
+grafo, caché fría/caliente/cambio de versión, búsqueda sin resultados y
+recuperación tras cancelar— con umbrales fijados antes del ensayo. La corrida
+registrada, con sus veredictos y límites de atribución, vive en
+[`fsq09-results.md`](fsq09-results.md).
+
+```sh
+bounded cargo build --locked --release -p cognicode-cli -p cognicode-mcp
+python3 scripts/measure/fsq09_worktree_load.py --reps 7 --out /tmp/fsq09.json
+```
