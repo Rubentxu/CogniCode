@@ -292,6 +292,89 @@ mod tests {
     }
 
     #[test]
+    fn find_answers_each_repository_root_with_only_its_own_symbols() {
+        let dir = tempfile::tempdir().expect("root");
+        let main = dir.path().join("main");
+        let copy = dir.path().join("copy");
+        std::fs::create_dir_all(main.join(".git")).expect("main repository");
+        std::fs::create_dir_all(&copy).expect("copy");
+        std::fs::write(copy.join(".git"), "gitdir: ../git/worktrees/copy\n").expect("worktree");
+        std::fs::write(main.join("lib.rs"), "pub struct Alpha;").expect("source");
+        std::fs::write(copy.join("lib.rs"), "pub struct Beta;").expect("source");
+
+        let in_main = find(&GoalEnvironment::new(&main, None), "Alpha").expect("main root");
+        assert_eq!(in_main.locations.len(), 1);
+        assert_eq!(in_main.locations[0].name, "Alpha");
+        let foreign_in_main = find(&GoalEnvironment::new(&main, None), "Beta").expect("main root");
+        assert!(foreign_in_main.locations.is_empty());
+
+        let in_copy = find(&GoalEnvironment::new(&copy, None), "Beta").expect("copy root");
+        assert_eq!(in_copy.locations.len(), 1);
+        assert_eq!(in_copy.locations[0].name, "Beta");
+        let foreign_in_copy = find(&GoalEnvironment::new(&copy, None), "Alpha").expect("copy root");
+        assert!(foreign_in_copy.locations.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn find_does_not_follow_a_symlinked_repository_in_an_unmarked_tree() {
+        let dir = tempfile::tempdir().expect("root");
+        let root = dir.path().join("loose");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&root).expect("loose root");
+        std::fs::create_dir_all(outside.join(".git")).expect("linked repository");
+        std::fs::write(outside.join("lib.rs"), "pub struct Journey;").expect("linked source");
+        std::fs::write(root.join("lib.rs"), "pub struct Helper;").expect("source");
+        std::os::unix::fs::symlink(&outside, root.join("linked")).expect("symlink");
+
+        let journeys = find(&GoalEnvironment::new(&root, None), "Journey").expect("loose tree");
+        assert!(journeys.locations.is_empty());
+        let helpers = find(&GoalEnvironment::new(&root, None), "Helper").expect("loose tree");
+        assert_eq!(helpers.locations.len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn find_refuses_an_unmarked_tree_it_cannot_read_fully() {
+        use std::os::unix::fs::PermissionsExt;
+
+        struct RestorePermissions(std::path::PathBuf, std::fs::Permissions);
+        impl Drop for RestorePermissions {
+            fn drop(&mut self) {
+                let _ = std::fs::set_permissions(&self.0, self.1.clone());
+            }
+        }
+
+        let dir = tempfile::tempdir().expect("root");
+        let root = dir.path();
+        let sealed = root.join("sealed");
+        std::fs::create_dir_all(&sealed).expect("sealed directory");
+        std::fs::write(sealed.join("lib.rs"), "pub struct Journey;").expect("source");
+        let guard = RestorePermissions(
+            sealed.clone(),
+            std::fs::metadata(&sealed).expect("metadata").permissions(),
+        );
+        std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o000))
+            .expect("seal directory");
+        // The probe must fail here: a caller that can still read the sealed
+        // directory (root) would make this test pass vacuously.
+        assert_eq!(
+            std::fs::read_dir(&sealed)
+                .expect_err("sealed directory must not read")
+                .kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+
+        let error =
+            find(&GoalEnvironment::new(root, None), "Journey").expect_err("unreadable tree");
+        assert!(
+            error.contains("cannot check repository boundary"),
+            "{error}"
+        );
+        drop(guard);
+    }
+
+    #[test]
     fn a_symbol_that_is_not_there_says_so() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join("main.rs"), "fn main() {}").expect("write");

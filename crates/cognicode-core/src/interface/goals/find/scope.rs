@@ -84,3 +84,18 @@ pub(super) fn admit(root: &Path, cancelled: Option<&AtomicBool>) -> Result<(), S
     }
     checkpoint(start, cancelled)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checkpoint_rejects_an_expired_preflight_budget_and_admits_a_fresh_one() {
+        let expired = Instant::now()
+            .checked_sub(Duration::from_secs(6))
+            .expect("an instant six seconds ago");
+        let error = checkpoint(expired, None).expect_err("expired budget");
+        assert!(error.contains("exceeded 5s"), "{error}");
+        assert!(checkpoint(Instant::now(), None).is_ok());
+    }
+}
