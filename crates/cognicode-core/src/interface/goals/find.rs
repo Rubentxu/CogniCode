@@ -31,7 +31,8 @@ use serde_json::Value;
 use std::path::Path;
 
 use crate::application::services::analyze::{Coverage, CoverageFacts};
-use crate::domain::value_objects::NameComparison;
+use crate::domain::aggregates::{Symbol, SymbolId};
+use crate::domain::value_objects::{NameComparison, SymbolKind, SymbolLocation};
 use crate::infrastructure::graph::lightweight_index::find_declarations;
 use crate::infrastructure::graph::source_files::inventory;
 use crate::interface::coverage::CoverageInfo;
@@ -222,6 +223,62 @@ pub fn find(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
     })
 }
 
+/// The place a declaration identity joins on: file, line, column,
+/// declared name and kind. The column is part of the place: two
+/// declarations of one name on one line are two places.
+type PlaceKey<'a> = (&'a str, u32, u32, &'a str, SymbolKind);
+
+fn hit_key(location: &SymbolLocation) -> PlaceKey<'_> {
+    (
+        &location.file,
+        location.line,
+        location.column,
+        &location.name,
+        location.symbol_kind,
+    )
+}
+
+fn graph_key(found: &Symbol) -> PlaceKey<'_> {
+    let at = found.location();
+    (
+        at.file(),
+        at.line(),
+        at.column(),
+        found.name(),
+        *found.kind(),
+    )
+}
+
+/// Joins each hit to the identity of the graph symbol declared at
+/// its place, when the graph has one there; a hit without a graph
+/// symbol at its place keeps an absent identity.
+///
+/// CGH-312 (FSQ-03): the join map is sized by the hits and its keys
+/// borrow the hits' strings, so a declaration the query did not
+/// match allocates no key, clones no string and lends no identity.
+/// With no hits the graph identities are not walked at all. With
+/// hits the walk still visits every graph symbol once: what is
+/// bounded here is the allocation of the join, not the traversal
+/// of the graph the v1 contract already built.
+fn ids_for_hits<'a>(
+    hits: &'a [SymbolLocation],
+    symbols: impl Iterator<Item = (&'a SymbolId, &'a Symbol)>,
+) -> std::collections::HashMap<PlaceKey<'a>, Option<&'a str>> {
+    let mut ids_by_place: std::collections::HashMap<_, Option<&'a str>> = hits
+        .iter()
+        .map(|location| (hit_key(location), None))
+        .collect();
+    if ids_by_place.is_empty() {
+        return ids_by_place;
+    }
+    for (id, found) in symbols {
+        if let Some(slot) = ids_by_place.get_mut(&graph_key(found)) {
+            *slot = Some(id.as_str());
+        }
+    }
+    ids_by_place
+}
+
 /// La respuesta v1 del goal `find`: la cobertura medida del grafo.
 ///
 /// Es la vía compatible para quien exige los hechos de grafo del contrato
@@ -235,40 +292,21 @@ fn find_with_graph_coverage(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalF
     // La identidad de una declaracion vive en el grafo, no en el indice:
     // cada sitio del indice se casa con el simbolo del grafo declarado en
     // el mismo sitio. Sin pareja en el grafo no se publica identidad.
-    let mut ids_by_place: std::collections::HashMap<(String, u32, String, String), String> =
-        std::collections::HashMap::new();
-    for (id, found) in built.graph.symbol_ids() {
-        let place = found.location();
-        ids_by_place.insert(
-            (
-                place.file().to_string(),
-                place.line(),
-                found.name().to_string(),
-                found.kind().to_string(),
-            ),
-            id.as_str().to_string(),
-        );
-    }
-    let locations: Vec<FoundSymbol> = graph
-        .service
-        .find_symbol(symbol, ctx.workspace)
-        .locations
-        .into_iter()
-        .map(|location| {
-            let id = ids_by_place.get(&(
-                location.file.clone(),
-                location.line,
-                location.name.clone(),
-                location.symbol_kind.to_string(),
-            ));
-            FoundSymbol {
-                name: location.name.clone(),
-                kind: location.symbol_kind.to_string(),
-                id: id.cloned(),
-                file: location.file.clone(),
-                line: location.line + 1,
-                column: location.column + 1,
-            }
+    let hits = graph.service.find_symbol(symbol, ctx.workspace).locations;
+    let ids_by_place = ids_for_hits(&hits, built.graph.symbol_ids());
+    let locations: Vec<FoundSymbol> = hits
+        .iter()
+        .map(|location| FoundSymbol {
+            name: location.name.clone(),
+            kind: location.symbol_kind.to_string(),
+            id: ids_by_place
+                .get(&hit_key(location))
+                .copied()
+                .flatten()
+                .map(str::to_owned),
+            file: location.file.clone(),
+            line: location.line + 1,
+            column: location.column + 1,
         })
         .collect();
 
@@ -777,5 +815,90 @@ mod tests {
                 "a search over a tree it could not read whole says so: {partial}"
             );
         }
+    }
+
+    /// CGH-312 (FSQ-03, AC1): the association key carries the column.
+    /// Two declarations with the same file, name, kind and line but
+    /// different columns, each with its own reader identity, must
+    /// join to their own identities — a key without the column would
+    /// hand both hits whichever symbol the walk inserted last. A hit
+    /// with no graph symbol at its place keeps an absent identity.
+    #[test]
+    fn the_identity_join_includes_the_column() {
+        use crate::domain::aggregates::{Symbol, SymbolId};
+        use crate::domain::value_objects::{Location, SymbolKind, SymbolLocation};
+
+        let reader_symbol = |name: &str, line: u32, column: u32, id: &str| {
+            let mut symbol = Symbol::new(
+                name,
+                SymbolKind::Function,
+                Location::new("file.go", line, column),
+            );
+            symbol.set_fqn_override(id);
+            (SymbolId::new(id), symbol)
+        };
+        let (id_one, at_three) = reader_symbol("Journey", 2, 3, "override-one");
+        let (id_two, at_eleven) = reader_symbol("Journey", 2, 11, "override-two");
+        let (id_foreign, foreign) = reader_symbol("Other", 9, 0, "foreign-id");
+        let graph: Vec<(&SymbolId, &Symbol)> = vec![
+            (&id_foreign, &foreign),
+            (&id_one, &at_three),
+            (&id_two, &at_eleven),
+        ];
+
+        let hit = |column: u32| {
+            SymbolLocation::new("Journey", "file.go", 2, column, SymbolKind::Function)
+        };
+        let hits = [hit(3), hit(11), hit(50)];
+
+        let joined = ids_for_hits(&hits, graph.into_iter());
+
+        // The map is sized by the hits, not by the graph: the foreign
+        // declaration allocated no entry and lent its identity to none.
+        assert_eq!(joined.len(), hits.len());
+        assert_eq!(
+            joined.get(&hit_key(&hits[0])).copied().flatten(),
+            Some("override-one"),
+            "the declaration at column 3 carries its own reader identity"
+        );
+        assert_eq!(
+            joined.get(&hit_key(&hits[1])).copied().flatten(),
+            Some("override-two"),
+            "the declaration at column 11 does not borrow the identity of column 3"
+        );
+        assert_eq!(
+            joined.get(&hit_key(&hits[2])).copied().flatten(),
+            None,
+            "no graph symbol at column 50: the identity stays absent"
+        );
+    }
+
+    /// CGH-312 (FSQ-03, AC2): a query with no hits does not walk the
+    /// graph identities to make a join nobody will read.
+    #[test]
+    fn a_query_without_hits_does_not_walk_the_graph_identities() {
+        use crate::domain::aggregates::{Symbol, SymbolId};
+        use crate::domain::value_objects::{Location, SymbolKind};
+
+        let mut symbol = Symbol::new(
+            "Journey",
+            SymbolKind::Function,
+            Location::new("file.go", 2, 3),
+        );
+        symbol.set_fqn_override("override-one");
+        let id = SymbolId::new("override-one");
+        let pulls = std::cell::Cell::new(0usize);
+        let graph = [(&id, &symbol)]
+            .into_iter()
+            .inspect(|_| pulls.set(pulls.get() + 1));
+
+        let joined = ids_for_hits(&[], graph);
+
+        assert!(joined.is_empty());
+        assert_eq!(
+            pulls.get(),
+            0,
+            "an empty answer iterated no graph identity for the join"
+        );
     }
 }
