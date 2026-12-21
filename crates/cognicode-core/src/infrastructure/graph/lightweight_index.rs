@@ -4,10 +4,12 @@
 //! to their locations without storing graph edges. It's optimized for quick
 //! lookups like "find all definitions of symbol X" or "find all symbols in file Y".
 
+use crate::domain::graph_report::SkipReason;
 use crate::infrastructure::graph::per_file_graph::SkippedFile;
+use crate::infrastructure::graph::semantic_layer::read_file_declarations;
 use crate::infrastructure::graph::source_files;
-use crate::infrastructure::parser::{Language, TreeSitterParser};
-use std::collections::{HashMap, HashSet};
+use crate::infrastructure::parser::Language;
+use std::collections::HashMap;
 use std::path::Path;
 
 /// Where a declaration of the project is.
@@ -43,15 +45,17 @@ impl LightweightIndex {
         }
     }
 
-    /// What the last [`build_index`](Self::build_index) did not cover.
+    /// What the last build did not cover.
     ///
     /// An index over a tree is only as complete as the tree it could read:
     /// a symlink the walk declined, a directory it could not open, a file
-    /// it found and could not read, a source in a language that is not
-    /// supported yet. An empty list is the claim "nothing was left out";
-    /// an index built from sources in memory
+    /// it found and could not read, a file whose grammar is missing or
+    /// whose tree did not parse, a source in a language that is not
+    /// supported yet. An empty list is the claim "nothing was left out".
+    /// An index built from sources in memory
     /// ([`build_from_sources`](Self::build_from_sources)) never walked a
-    /// tree, so it has nothing to report.
+    /// tree, so it has no walk to report — but a source it could not
+    /// read is a hole there too.
     pub fn holes(&self) -> &[SkippedFile] {
         &self.holes
     }
@@ -61,9 +65,6 @@ impl LightweightIndex {
     /// Walks the directory recursively, parses each supported source file,
     /// and extracts symbol definitions.
     pub fn build_index<P: AsRef<Path>>(&mut self, project_dir: P) -> std::io::Result<()> {
-        let mut parser_cache: HashMap<Language, TreeSitterParser> = HashMap::new();
-        let mut file_name_set: HashSet<String> = HashSet::new();
-
         let project_dir = project_dir.as_ref();
 
         // The root must exist before the walk is meaningful. The walk
@@ -107,27 +108,32 @@ impl LightweightIndex {
 
             self.file_index.entry(file_path.clone()).or_default();
 
-            let ts_parser = parser_cache.entry(language).or_insert_with(|| {
-                match TreeSitterParser::new(language) {
-                    Ok(p) => p,
-                    Err(_) => TreeSitterParser::new(Language::Rust).unwrap(),
-                }
-            });
+            // The declarations are read the way the product reads the
+            // file — its own reader where it has one, the generic
+            // reader otherwise — so the names, identities and positions
+            // this index answers with are the graph's. A grammar that
+            // cannot be loaded and a tree that did not parse are holes
+            // with their reason, never a silent absence and never
+            // another language's grammar standing in for this one.
+            match read_file_declarations(language, &source, &file_path) {
+                Ok(symbols) => {
+                    for symbol in &symbols {
+                        let name_lower = symbol.name().to_lowercase();
+                        let location = SymbolLocation::of_symbol(symbol);
 
-            if let Ok(symbols) = ts_parser.find_all_symbols_with_path(&source, &file_path) {
-                for symbol in symbols {
-                    let name_lower = symbol.name().to_lowercase();
-                    let location =
-                        SymbolLocation::of(symbol.name(), symbol.location(), *symbol.kind());
+                        if let Some(file_names) = self.file_index.get_mut(&file_path)
+                            && !file_names.contains(&name_lower)
+                        {
+                            file_names.push(name_lower.clone());
+                        }
 
-                    if let Some(file_names) = self.file_index.get_mut(&file_path)
-                        && file_name_set.insert(name_lower.clone())
-                    {
-                        file_names.push(name_lower.clone());
+                        self.index.entry(name_lower).or_default().push(location);
                     }
-
-                    self.index.entry(name_lower).or_default().push(location);
                 }
+                Err(error) => holes.push(SkippedFile {
+                    path: file_path,
+                    reason: SkipReason::Parse(error.to_string()),
+                }),
             }
         }
 
@@ -144,37 +150,49 @@ impl LightweightIndex {
     where
         I: IntoIterator<Item = (&'a str, &'a str)>, // (file_path, source)
     {
-        let mut parser_cache: HashMap<Language, TreeSitterParser> = HashMap::new();
-
         for (file_path, source) in sources {
             let language = match Language::from_extension(Path::new(file_path).extension()) {
                 Some(lang) => lang,
-                None => continue,
+                None => {
+                    self.holes.push(SkippedFile {
+                        path: file_path.to_string(),
+                        reason: SkipReason::UnsupportedExtension(
+                            Path::new(file_path)
+                                .extension()
+                                .and_then(|e| e.to_str())
+                                .unwrap_or_default()
+                                .to_string(),
+                        ),
+                    });
+                    continue;
+                }
             };
 
             self.file_index.entry(file_path.to_string()).or_default();
 
-            let ts_parser = parser_cache.entry(language).or_insert_with(|| {
-                match TreeSitterParser::new(language) {
-                    Ok(p) => p,
-                    Err(_) => TreeSitterParser::new(Language::Rust).unwrap(),
-                }
-            });
+            // The same reader, and the same holes, as `build_index`:
+            // in-memory sources are read the way the product reads
+            // files, so the two builds cannot disagree about what a
+            // source declares.
+            match read_file_declarations(language, source, file_path) {
+                Ok(symbols) => {
+                    for symbol in &symbols {
+                        let name_lower = symbol.name().to_lowercase();
+                        let location = SymbolLocation::of_symbol(symbol);
 
-            if let Ok(symbols) = ts_parser.find_all_symbols_with_path(source, file_path) {
-                for symbol in symbols {
-                    let name_lower = symbol.name().to_lowercase();
-                    let location =
-                        SymbolLocation::of(symbol.name(), symbol.location(), *symbol.kind());
+                        if let Some(file_names) = self.file_index.get_mut(file_path)
+                            && !file_names.contains(&name_lower)
+                        {
+                            file_names.push(name_lower.clone());
+                        }
 
-                    if let Some(file_names) = self.file_index.get_mut(file_path)
-                        && !file_names.contains(&name_lower)
-                    {
-                        file_names.push(name_lower.clone());
+                        self.index.entry(name_lower).or_default().push(location);
                     }
-
-                    self.index.entry(name_lower).or_default().push(location);
                 }
+                Err(error) => self.holes.push(SkippedFile {
+                    path: file_path.to_string(),
+                    reason: SkipReason::Parse(error.to_string()),
+                }),
             }
         }
 
@@ -325,6 +343,103 @@ impl Default for LightweightIndex {
     }
 }
 
+/// What a source-backed declaration search found, and what it could
+/// not see.
+///
+/// The matches are the only declarations retained: the search reads
+/// each selected source, keeps the declarations that answer to the
+/// name, and drops the source before reading the next — no file body
+/// outlives its file, and no graph is built to answer. What the
+/// search could not cover travels as holes with their reasons, and
+/// the examined counts tie the answer to the bytes actually read:
+/// an empty `locations` over a tree with holes is "not found in what
+/// was read", never "does not exist".
+#[derive(Debug, Clone)]
+pub struct DeclarationSearch {
+    /// The declarations that answer to the searched name, in path
+    /// order — the same answer on every disk.
+    pub locations: Vec<SymbolLocation>,
+    /// What the search did not cover, with the reason each hole
+    /// carries: a declined symlink, a directory it could not open, a
+    /// source it could not read, a grammar that is missing, a tree
+    /// that did not parse.
+    pub holes: Vec<SkippedFile>,
+    /// How many selected sources were read for this answer.
+    pub files_examined: usize,
+    /// How many bytes those sources held: the temporal base of the
+    /// answer, tied to the bytes actually examined.
+    pub bytes_examined: u64,
+}
+
+/// Finds the declarations of `name` in a cold tree, from the sources.
+///
+/// One inventory of the tree, one read per selected source, and the
+/// declarations read the way the product reads them — no call graph
+/// is constructed, no call is resolved, and no snapshot is written.
+/// A name nobody declares answers empty with the examined counts
+/// still standing, and that negative answer comes from the same
+/// single pass: the inventory is not repeated to say "nothing".
+pub fn find_declarations<P: AsRef<Path>>(
+    project_dir: P,
+    name: &str,
+) -> std::io::Result<DeclarationSearch> {
+    let project_dir = project_dir.as_ref();
+    if !project_dir.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("Directory does not exist: {}", project_dir.display()),
+        ));
+    }
+
+    let inventory = source_files::inventory(project_dir);
+    let mut holes = inventory.coverage_holes();
+    let mut locations = Vec::new();
+    let mut files_examined = 0usize;
+    let mut bytes_examined = 0u64;
+
+    for file in inventory.source_files() {
+        let path = file.path.as_path();
+        let Some(language) = file.language else {
+            continue;
+        };
+        let source = match std::fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(err) => {
+                holes.push(source_files::unreadable(path, &err));
+                continue;
+            }
+        };
+        files_examined += 1;
+        bytes_examined += source.len() as u64;
+
+        let file_path = path.to_string_lossy().to_string();
+        match read_file_declarations(language, &source, &file_path) {
+            Ok(symbols) => {
+                for symbol in &symbols {
+                    let location = SymbolLocation::of_symbol(symbol);
+                    if location.answers_to(name) {
+                        locations.push(location);
+                    }
+                }
+            }
+            Err(error) => holes.push(SkippedFile {
+                path: file_path,
+                reason: SkipReason::Parse(error.to_string()),
+            }),
+        }
+        // `source` drops here, at the end of its file's turn: the
+        // search retains matches and bounded coverage, not bodies.
+    }
+
+    locations.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
+    Ok(DeclarationSearch {
+        locations,
+        holes,
+        files_examined,
+        bytes_examined,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -466,5 +581,154 @@ mod tests {
             !results.is_empty(),
             "find_symbol('build_project_graph') should return ≥1 location"
         );
+    }
+
+    /// FSQ-04 (CGH-313): a file the reader cannot parse leaves a precise
+    /// hole in the index, not silence. The declarations of the files that
+    /// did parse are still indexed, and the broken file is named with the
+    /// parse reason — never read as a file that declares nothing.
+    #[test]
+    fn a_file_that_does_not_parse_leaves_a_precise_hole_in_the_index() {
+        use crate::domain::graph_report::SkipReason;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("good.rs"), "fn wanted() {}\n").expect("good.rs");
+        std::fs::write(dir.path().join("broken.rs"), "fn broken( {\n").expect("broken.rs");
+
+        let mut index = LightweightIndex::new();
+        index.build_index(dir.path()).expect("build_index");
+
+        assert!(
+            !index.find_symbol("wanted").is_empty(),
+            "the file that parsed still contributes its declarations"
+        );
+        let hole = index
+            .holes()
+            .iter()
+            .find(|hole| hole.path.ends_with("broken.rs"))
+            .expect("the unparseable file is a named hole, not a silent absence");
+        assert!(
+            matches!(hole.reason, SkipReason::Parse(_)),
+            "the hole carries the parse reason: {:?}",
+            hole.reason
+        );
+    }
+
+    /// FSQ-04 (CGH-313): a cold tree answers a declaration lookup from
+    /// the sources — one inventory, the declarations read the way the
+    /// product reads them, and nothing retained but the matches and
+    /// the coverage counts. No graph is built to answer where a
+    /// declaration is, and a negative answer is empty over the counts
+    /// of what was examined, not over silence about the tree.
+    #[test]
+    fn a_cold_tree_answers_a_declaration_lookup_from_the_sources() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("journey.go"),
+            "package director\n\ntype Journey struct{}\n",
+        )
+        .expect("journey.go");
+        std::fs::write(
+            dir.path().join("noise.go"),
+            "package director\n\nfunc unrelated() { helper(); helper() }\nfunc helper() {}\n",
+        )
+        .expect("noise.go");
+
+        let found = find_declarations(dir.path(), "Journey").expect("lookup");
+        assert_eq!(
+            found.locations.len(),
+            1,
+            "one Journey is declared: {found:?}"
+        );
+        assert!(found.locations[0].file.ends_with("journey.go"));
+        assert_eq!(found.locations[0].name, "Journey");
+        assert_eq!(found.locations[0].line, 2);
+        assert!(
+            !found.locations[0].id.is_empty(),
+            "the match carries the identity its reader gave it"
+        );
+        assert_eq!(found.files_examined, 2, "both sources were examined");
+        assert!(found.bytes_examined > 0, "the answer is tied to bytes read");
+        assert!(
+            found.holes.is_empty(),
+            "nothing was left out: {:?}",
+            found.holes
+        );
+
+        // Go tells `Journey` from `journey`: the negative answer is
+        // empty, with the same examined base — read once, not twice.
+        let absent = find_declarations(dir.path(), "journey").expect("lookup");
+        assert!(absent.locations.is_empty());
+        assert_eq!(absent.files_examined, 2);
+        assert!(absent.holes.is_empty());
+    }
+
+    /// FSQ-04 (CGH-313): a declaration is named with the identity its
+    /// product reader minted. A Terraform block read generically
+    /// would carry a name and identity no tool that asks about
+    /// Terraform ever minted; read through the semantic layer, the
+    /// source-backed answer and the graph's answer are the same
+    /// declaration.
+    #[test]
+    fn a_terraform_declaration_carries_the_identity_its_reader_minted() {
+        use crate::infrastructure::graph::semantic_layer::read_file_facts;
+        use crate::infrastructure::parser::Language;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = "resource \"aws_s3_bucket\" \"app_bucket\" {\n}\n";
+        std::fs::write(dir.path().join("main.tf"), source).expect("main.tf");
+
+        let graph_facts = read_file_facts(
+            Language::Hcl,
+            source,
+            &dir.path().join("main.tf").to_string_lossy(),
+        )
+        .expect("the product reader reads the file");
+        let minted = graph_facts
+            .symbols
+            .iter()
+            .find(|s| s.kind() == &crate::domain::value_objects::SymbolKind::Declaration)
+            .expect("the reader minted a declaration");
+
+        let found = find_declarations(dir.path(), minted.name()).expect("lookup");
+        assert_eq!(found.locations.len(), 1, "the block is found: {found:?}");
+        assert_eq!(found.locations[0].name, minted.name());
+        assert_eq!(
+            found.locations[0].id,
+            minted.fully_qualified_name(),
+            "the source-backed identity is the reader's, not a rebuilt one"
+        );
+        assert_eq!(found.locations[0].line, minted.location().line());
+    }
+
+    /// FSQ-04 (CGH-313): homonyms in different files are all retained,
+    /// in path order, and an index that is already built answers a
+    /// negative lookup from memory — no second walk, no second read.
+    #[test]
+    fn homonyms_are_all_retained_and_a_built_index_answers_without_rereading() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("b.rs"), "fn duplicated() {}\n").expect("b.rs");
+        std::fs::write(dir.path().join("a.rs"), "fn duplicated() {}\n").expect("a.rs");
+
+        let found = find_declarations(dir.path(), "duplicated").expect("lookup");
+        assert_eq!(found.locations.len(), 2, "both homonyms: {found:?}");
+        assert!(
+            found.locations[0].file.ends_with("a.rs"),
+            "path order, not arrival order"
+        );
+        assert!(found.locations[1].file.ends_with("b.rs"));
+        assert_ne!(
+            found.locations[0].id, found.locations[1].id,
+            "homonyms carry distinct identities"
+        );
+
+        let mut index = LightweightIndex::new();
+        index.build_index(dir.path()).expect("build_index");
+        assert_eq!(index.find_symbol("duplicated").len(), 2);
+        assert!(
+            index.find_symbol("never_declared").is_empty(),
+            "a built index answers the negative from what it holds"
+        );
+        assert!(index.holes().is_empty());
     }
 }

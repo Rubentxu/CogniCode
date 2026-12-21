@@ -365,20 +365,9 @@ pub fn read_file_facts_with(
             return Err(ParseError::InvalidSource(format!("{file_path}: {cause}")));
         }
     }
-    let parser = TreeSitterParser::with_cache(config.language)?;
     // The tree is parsed once and read twice: the symbols and the calls
     // come out of the very tree the soundness check looks at.
-    let tree = parser.parse_tree(source)?;
-    // A tree with error nodes is a file the reader did not understand.
-    // Publishing what a broken tree happens to hold would be a partial
-    // answer dressed as a whole one, so the file is reported as not
-    // read — the same thing the per-file route does with it.
-    if TreeSitterParser::has_error_nodes(&tree) {
-        return Err(ParseError::InvalidSource(format!(
-            "Syntax errors in {file_path}"
-        )));
-    }
-    let symbols = parser.find_all_symbols_in_tree(&tree, source, file_path)?;
+    let (parser, tree, symbols) = generic_parse(config, source, file_path)?;
     let calls = parser.find_call_sites_in_tree(&tree, source, file_path)?;
     // The parents the declarations of the file name. The walker of the
     // language owns what a parent is; the relations are what the file
@@ -391,6 +380,69 @@ pub fn read_file_facts_with(
         calls,
         pending,
     })
+}
+
+/// What one file declares, without what it calls.
+///
+/// The declarations are the ones [`read_file_facts_with`] publishes —
+/// the language's own reader when it has one, the generic reader
+/// otherwise, and a file whose tree has error nodes is not read at
+/// all — but nothing else is read out of the file: no call sites, no
+/// relations, and nothing that needs the rest of the project. A
+/// consumer that only has to answer "where is this declared?" pays
+/// for the declarations and never for a graph.
+pub fn read_file_declarations_with(
+    config: &LanguageConfig,
+    source: &str,
+    file_path: &str,
+) -> Result<Vec<Symbol>, ParseError> {
+    match semantic_facts_of(config, source, file_path) {
+        SemanticOutcome::Handled(facts) => Ok(facts.symbols),
+        SemanticOutcome::NotApplicable => Ok(generic_parse(config, source, file_path)?.2),
+        SemanticOutcome::Failed(cause) => {
+            Err(ParseError::InvalidSource(format!("{file_path}: {cause}")))
+        }
+    }
+}
+
+/// What one file declares, without what it calls.
+///
+/// See [`read_file_declarations_with`]: the reader is the one the
+/// product reads the file with, so the names, spellings, identities
+/// and positions this answers with are the graph's, not a second
+/// reader's.
+pub fn read_file_declarations(
+    language: Language,
+    source: &str,
+    file_path: &str,
+) -> Result<Vec<Symbol>, ParseError> {
+    let config = LanguageConfig::for_language(language);
+    read_file_declarations_with(config, source, file_path)
+}
+
+/// The generic reader's parse of one file: the tree, sound or refused,
+/// and the declarations it holds.
+///
+/// A tree with error nodes is a file the reader did not understand.
+/// Publishing what a broken tree happens to hold would be a partial
+/// answer dressed as a whole one, so the file is reported as not read
+/// — the same thing the per-file route does with it. A grammar that
+/// cannot be loaded is the same kind of fact: an error, never a
+/// substitute grammar.
+fn generic_parse(
+    config: &LanguageConfig,
+    source: &str,
+    file_path: &str,
+) -> Result<(TreeSitterParser, tree_sitter::Tree, Vec<Symbol>), ParseError> {
+    let parser = TreeSitterParser::with_cache(config.language)?;
+    let tree = parser.parse_tree(source)?;
+    if TreeSitterParser::has_error_nodes(&tree) {
+        return Err(ParseError::InvalidSource(format!(
+            "Syntax errors in {file_path}"
+        )));
+    }
+    let symbols = parser.find_all_symbols_in_tree(&tree, source, file_path)?;
+    Ok((parser, tree, symbols))
 }
 
 /// The parents the declarations of a file name, as the relations they are.
