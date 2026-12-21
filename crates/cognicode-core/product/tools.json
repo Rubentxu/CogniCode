@@ -3416,13 +3416,18 @@
     {
       "name": "find",
       "title": "Dónde está un símbolo",
-      "description": "Resuelve un nombre a los sitios donde está declarado, con fichero y línea (y su `id` en `locations`). El nombre se compara como lo lee cada lenguaje: donde distingue mayúsculas, `Ok` y `ok` son dos nombres; donde las pliega (PHP, PowerShell, Fortran), uno. La respuesta dice la comparación usada: `exact` o `case-insensitive`. Es la pregunta del homónimo: un nombre puede estar en dos ficheros. Ejemplos: `cognicode find --symbol helper`, `cognicode find --symbol helper --format json`.",
+      "description": "Dónde está declarado un nombre, con fichero, línea e `id`. Por defecto, sin grafo: busca en las fuentes (v2) y publica alcance, huecos e identidad del árbol, con la cobertura de grafo no evaluada; exígela con `include_graph_coverage: true` (v1). Dice cómo comparó el nombre (`exact`/`case-insensitive`), como lo lee cada lenguaje. Ejemplos: `cognicode find --symbol helper`, `cognicode find --symbol helper --format json`.",
       "category": "goal",
       "authority": "read",
       "stability": "stable",
       "input_schema": {
         "description": "Input for the `find` goal",
         "properties": {
+          "include_graph_coverage": {
+            "default": false,
+            "description": "Graph-coverage contract (v1) with measured coverage and origin. Default (false): declaration search, no graph (v2).",
+            "type": "boolean"
+          },
           "symbol": {
             "description": "The name of the symbol to find",
             "type": "string"
@@ -3436,7 +3441,7 @@
       "output_schema": null,
       "requirements": {
         "cache": null,
-        "graph": true,
+        "graph": false,
         "network": null,
         "persistence": false
       },
@@ -3451,7 +3456,7 @@
         "category": "goal",
         "estimated_latency_ms": 30,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
         "tool_version": "0.107.0"
@@ -3461,8 +3466,7 @@
         "symbol"
       ],
       "limitations": [
-        "El goal se monta sobre el dueño que ya calcula esto: su respuesta no añade un cálculo nuevo.",
-        "El goal trabaja sobre el grafo del workspace: necesita que `build_graph` lo tenga construido y al día."
+        "El goal se monta sobre el dueño que ya calcula esto: su respuesta no añade un cálculo nuevo."
       ]
     },
     {

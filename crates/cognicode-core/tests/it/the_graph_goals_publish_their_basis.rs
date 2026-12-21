@@ -19,6 +19,18 @@
 //! the channel is not simply always `complete`, and an edited file must change
 //! the digest, so the freshness is not a constant.
 //!
+//! ## Lo que cambió (CGH-314, FSQ-05)
+//!
+//! `find` dejó de cargar el grafo por defecto: responde por búsqueda de
+//! declaraciones (contrato v2) y su frescura fecha el árbol leído sin
+//! nombrar grafo alguno (`graph_source` nulo en el sobre). Su cobertura
+//! es la de esa búsqueda: los huecos son los ficheros no leídos, y los
+//! hechos de grafo no evaluados se declaran en el resultado
+//! (`graph_coverage_evaluated: false`), nunca como un cero medido.
+//! `audit` sigue publicando la cobertura y el origen de su grafo, y
+//! `find --include-graph-coverage` conserva el contrato v1 de grafo
+//! para quien lo exige.
+//!
 //! ## Lo que cambió (TASK-293)
 //!
 //! Antes, una construcción parcial no conservaba su manifiesto y la respuesta
@@ -49,7 +61,9 @@ fn envelope_of(goal: &GoalSpec, workspace: &Path, arguments: &Value) -> Value {
         .expect("the envelope is serialisable")
 }
 
-/// The two goals that load the project's graph, with the arguments they need.
+/// The goal that still loads the project's graph (`audit`) and the goal
+/// that answered over it until CGH-314 (`find`, now over declarations),
+/// with the arguments they need.
 fn graph_goals() -> Vec<(&'static GoalSpec, Value)> {
     vec![(&AUDIT, json!({})), (&FIND, json!({ "symbol": "alpha" }))]
 }
@@ -104,13 +118,34 @@ fn a_readable_tree_is_published_complete_with_its_coverage_and_freshness() {
                 .is_some_and(|digest| !digest.is_empty()),
             "`{name}` publishes the digest of the sources it read: {envelope}"
         );
-        assert!(
-            matches!(
-                freshness["graph_source"].as_str(),
-                Some("built" | "cache" | "daemon")
-            ),
-            "`{name}` says where the graph came from: {envelope}"
-        );
+        if name == "find" {
+            // CGH-314: no graph was built, so none is named; the answer
+            // dates the tree it read and declares its graph facts
+            // unevaluated instead of publishing them as a measured zero.
+            assert_eq!(
+                freshness["graph_source"],
+                Value::Null,
+                "`find` fabricates no graph origin: {envelope}"
+            );
+            assert_eq!(
+                envelope["result"]["graph_coverage_evaluated"], false,
+                "`find` declares its graph facts unevaluated: {envelope}"
+            );
+            assert!(
+                envelope["result"]["declarations"]["files_examined"]
+                    .as_u64()
+                    .is_some_and(|count| count >= 1),
+                "`find` publishes the declaration scope it searched: {envelope}"
+            );
+        } else {
+            assert!(
+                matches!(
+                    freshness["graph_source"].as_str(),
+                    Some("built" | "cache" | "daemon")
+                ),
+                "`{name}` says where the graph came from: {envelope}"
+            );
+        }
     }
 }
 

@@ -306,21 +306,18 @@ json`.",
 pub const FIND: GoalSpec = GoalSpec {
     name: "find",
     title: "Dónde está un símbolo",
-    description: "Resuelve un nombre a los sitios donde está declarado, con fichero y \
-línea (y su `id` en `locations`). El nombre se compara como lo lee cada lenguaje: \
-donde distingue mayúsculas, `Ok` y `ok` son dos nombres; donde las pliega (PHP, \
-PowerShell, Fortran), uno. La respuesta dice la comparación usada: `exact` o \
-`case-insensitive`. Es la pregunta del homónimo: un nombre puede estar en dos \
-ficheros. Ejemplos: `cognicode find --symbol helper`, `cognicode find --symbol \
-helper --format json`.",
+    description: "Dónde está declarado un nombre, con fichero, línea e `id`. Por defecto, sin grafo: busca en las fuentes (v2) y publica alcance, huecos e identidad del árbol, con la cobertura de grafo no evaluada; exígela con `include_graph_coverage: true` (v1). Dice cómo comparó el nombre (`exact`/`case-insensitive`), como lo lee cada lenguaje. Ejemplos: `cognicode find --symbol helper`, `cognicode find --symbol helper --format json`.",
     examples: &[
         "cognicode find --symbol helper",
         "cognicode find --symbol helper --format json",
     ],
     authority: GoalAuthority::Read,
-    minimum_phase: GoalPhase::Index,
+    // La búsqueda de declaraciones lee las fuentes y conserva las
+    // coincidencias: responde en cuanto los ficheros y los símbolos que
+    // declaran son visibles, sin índice previo ni grafo.
+    minimum_phase: GoalPhase::Discover,
     owner: "interface::goals::find",
-    requires_graph: true,
+    requires_graph: false,
     replaces: &["query_symbol_index", "find_references"],
     run: find::run,
     render: find::render,
