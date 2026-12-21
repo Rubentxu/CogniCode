@@ -47,6 +47,7 @@ pub fn declared_budget(tool_name: &str) -> Option<Budget> {
         "retrieve_and_verify" => Some(Budget {
             max_elapsed: Some(verification::worst_case()),
             max_entities: None,
+            ..Budget::UNLIMITED
         }),
         "search_content" => Some(search_content::SEARCH_CONTENT_BUDGET),
         "build_graph" => Some(

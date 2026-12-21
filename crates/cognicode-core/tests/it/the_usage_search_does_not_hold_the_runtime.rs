@@ -126,6 +126,7 @@ async fn a_search_that_ran_out_of_budget_answers_partial_with_its_reason() {
         .with_usage_search_budget(Budget {
             max_elapsed: None,
             max_entities: Some(1),
+            ..Budget::UNLIMITED
         })
         .build();
 

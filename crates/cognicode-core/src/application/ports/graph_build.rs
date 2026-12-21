@@ -44,6 +44,7 @@ use crate::application::graph_timings::GraphPhaseTimings;
 use crate::application::ingest::types::FileFacts;
 use crate::application::services::analysis_service::TreeState;
 use crate::application::services::usage_search::FileOccurrences;
+use crate::application::work_budget::GraphWorkBudget;
 use crate::domain::aggregates::{CallGraph, Symbol};
 use crate::domain::graph_report::{BuildReport, SkippedFile};
 use crate::domain::traits::{DependencyRepository, ParseError};
@@ -111,6 +112,27 @@ pub trait GraphBuild: Send + Sync {
     /// them is not part of the graph. An empty list includes nothing,
     /// which is not the same as including everything.
     fn build(&self, project_dir: &Path, include_dirs: &[&Path]) -> AppResult<GraphBuildOutcome>;
+
+    /// [`Self::build`] within a work budget: the caller's withdrawal
+    /// and bounds travel to the producer, which consults them before
+    /// the inventory, before each scheduled batch of files, before
+    /// resolution — and stops scheduling its own work when cut,
+    /// publishing nothing.
+    ///
+    /// The default is the historical answer for an implementer that
+    /// has no producer of its own to bound: it builds as [`Self::build`]
+    /// does and does not consult the budget. The product's builder
+    /// overrides it; a build through this method is therefore never
+    /// *less* bounded than the pipeline behind it.
+    fn build_within(
+        &self,
+        project_dir: &Path,
+        include_dirs: &[&Path],
+        budget: &GraphWorkBudget,
+    ) -> AppResult<GraphBuildOutcome> {
+        let _ = budget;
+        self.build(project_dir, include_dirs)
+    }
 
     /// The per-file graph of the tree, and what the build could not cover.
     ///

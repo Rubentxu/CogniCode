@@ -26,6 +26,7 @@ use crate::application::ports::SharedGraph;
 use crate::application::ports::graph_build::{GraphBuild, SymbolLookup};
 use crate::application::services::usage_search::FileOccurrences;
 use crate::application::single_flight::SingleFlight;
+use crate::application::work_budget::{GraphWorkBudget, WorkPhase};
 use crate::domain::aggregates::CallGraph;
 use crate::domain::aggregates::call_graph::SymbolId;
 use crate::domain::ports::community_detection::CommunityDetectionPort;
@@ -371,10 +372,7 @@ impl AnalysisService {
     /// dispatch window is derived from this number, so the deadline
     /// cannot discard a build it was too short to cover. The response
     /// is bounded separately, by pagination.
-    pub const BUILD_GRAPH_BUDGET: Budget = Budget {
-        max_elapsed: Some(std::time::Duration::from_secs(600)),
-        max_entities: None,
-    };
+    pub const BUILD_GRAPH_BUDGET: Budget = Budget::graph_producer_default();
 
     /// The longest the full build may take.
     pub fn build_graph_worst_case() -> std::time::Duration {
@@ -484,15 +482,49 @@ impl AnalysisService {
     }
 
     pub fn build_project_graph(&self, project_dir: &Path) -> AppResult<()> {
+        self.build_project_graph_within(
+            project_dir,
+            &GraphWorkBudget::new(
+                Budget::graph_producer_default(),
+                crate::application::work_budget::never_cancelled(),
+            ),
+        )
+    }
+
+    /// Builds the whole-project graph within `budget` and publishes it
+    /// only if the budget still stands at publication.
+    ///
+    /// The budget is consulted before the graph replaces the one the
+    /// service holds, and again after: a withdrawal that lands while
+    /// the replacement itself is in flight —the publication held
+    /// open— restores the graph that was valid before, and the build
+    /// answers with the cut instead of a published graph. The report
+    /// and the measure are recorded only on the published route, so a
+    /// cut build leaves no trace that later queries could mistake for
+    /// a build that happened.
+    pub fn build_project_graph_within(
+        &self,
+        project_dir: &Path,
+        budget: &GraphWorkBudget,
+    ) -> AppResult<()> {
         info!("Building project graph for directory: {:?}", project_dir);
 
         // The whole project is the filtered route over the root as its only
         // included directory: one pipeline decides what a source is, what a
         // hole is and what the graph holds. What this entry point adds is
         // the state the service keeps for later queries.
-        let report = self.build_project_graph_filtered(project_dir, &[project_dir])?;
-        *self.last_build_report.lock().unwrap() = Some(report.clone());
+        let report =
+            self.build_project_graph_filtered_within(project_dir, &[project_dir], budget)?;
+        let previous = self.graph_cache.get();
+        budget
+            .check(WorkPhase::Publication)
+            .map_err(|cut| cut.to_app_error())?;
         self.graph_cache.replace(report.graph.clone());
+        if let Err(cut) = budget.check(WorkPhase::Publication) {
+            self.graph_cache.restore(previous);
+            return Err(cut.to_app_error());
+        }
+        *self.last_build_report.lock().unwrap() = Some(report.clone());
         self.record_build_measure(project_dir, &self.get_project_graph(), &report);
         Ok(())
     }
@@ -600,7 +632,29 @@ impl AnalysisService {
         project_dir: &Path,
         include_dirs: &[&Path],
     ) -> AppResult<crate::domain::graph_report::BuildReport> {
-        let outcome = self.graph_build.build(project_dir, include_dirs)?;
+        self.build_project_graph_filtered_within(
+            project_dir,
+            include_dirs,
+            &GraphWorkBudget::new(
+                Budget::graph_producer_default(),
+                crate::application::work_budget::never_cancelled(),
+            ),
+        )
+    }
+
+    /// [`Self::build_project_graph_filtered`] within `budget`: the
+    /// producer consults it at every stage and publishes nothing when
+    /// cut. The bookkeeping this route records (coverage, timings,
+    /// reuse) is recorded only for a build that returned.
+    pub fn build_project_graph_filtered_within(
+        &self,
+        project_dir: &Path,
+        include_dirs: &[&Path],
+        budget: &GraphWorkBudget,
+    ) -> AppResult<crate::domain::graph_report::BuildReport> {
+        let outcome = self
+            .graph_build
+            .build_within(project_dir, include_dirs, budget)?;
         if let Some(coverage) = outcome.coverage {
             *self.coverage_metrics.lock().unwrap() = Some(coverage);
         }
@@ -625,6 +679,27 @@ impl AnalysisService {
     /// # Returns
     /// * `AppResult<()>` - Success or error
     pub async fn build_project_graph_async(&self, dir: &Path) -> AppResult<()> {
+        self.build_project_graph_async_within(
+            dir,
+            &GraphWorkBudget::new(
+                Budget::graph_producer_default(),
+                crate::application::work_budget::never_cancelled(),
+            ),
+        )
+        .await
+    }
+
+    /// [`Self::build_project_graph_async`] within `budget`: the same
+    /// pipeline and the same publication guard as the synchronous
+    /// route, on a blocking thread. The budget's counters are shared
+    /// with the blocking task; its flag is polled by the producer
+    /// between batches, so a caller that stops waiting still stops
+    /// the work it no longer wants.
+    pub async fn build_project_graph_async_within(
+        &self,
+        dir: &Path,
+        budget: &GraphWorkBudget,
+    ) -> AppResult<()> {
         // A root that does not exist is not a project with zero files: it
         // is a project that was never there. The whole-project route says
         // so, and two routes answering the same question differently is
@@ -642,17 +717,20 @@ impl AnalysisService {
         // synchronous route asks, and the same pipeline answers both.
         let graph_build = self.graph_build.clone();
         let dir_path = dir.to_path_buf();
+        let task_budget = budget.clone();
 
         // The heavy work runs on a blocking thread pool, so the async
         // runtime stays responsive. What comes back is what the build
         // proved: the graph, the coverage and the holes.
         let outcome = tokio::task::spawn_blocking(move || {
             let root = dir_path.as_path();
-            graph_build.build(root, &[root])
+            graph_build.build_within(root, &[root], &task_budget)
         })
         .await
         .map_err(|e| AppError::AnalysisError(format!("Task join error: {}", e)))?
-        .map_err(|e| AppError::AnalysisError(format!("Build error: {}", e)))?;
+        // A producer failure travels as itself —budget cut included—
+        // instead of flattened into a build-error string.
+        ?;
 
         if let Some(coverage) = outcome.coverage {
             *self.coverage_metrics.lock().unwrap() = Some(coverage);
@@ -674,8 +752,19 @@ impl AnalysisService {
         // no puede decir "complete" sobre una cobertura de relaciones que no
         // midió.
         let report = outcome.report;
-        *self.last_build_report.lock().unwrap() = Some(report.clone());
+        // The same publication guard as the synchronous route: a
+        // withdrawal that lands while the replacement is in flight
+        // restores the graph that was valid before.
+        let previous = self.graph_cache.get();
+        budget
+            .check(WorkPhase::Publication)
+            .map_err(|cut| cut.to_app_error())?;
         self.graph_cache.replace(report.graph.clone());
+        if let Err(cut) = budget.check(WorkPhase::Publication) {
+            self.graph_cache.restore(previous);
+            return Err(cut.to_app_error());
+        }
+        *self.last_build_report.lock().unwrap() = Some(report.clone());
         self.record_build_measure(dir, &self.get_project_graph(), &report);
 
         Ok(())

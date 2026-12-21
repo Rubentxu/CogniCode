@@ -232,6 +232,9 @@ impl From<crate::application::error::AppError> for InterfaceError {
             crate::application::error::AppError::NotImplemented(s) => {
                 InterfaceError::Internal(format!("not implemented: {}", s))
             }
+            crate::application::error::AppError::BudgetCut(s) => {
+                InterfaceError::InvalidInput(format!("work budget cut: {}", s))
+            }
         }
     }
 }

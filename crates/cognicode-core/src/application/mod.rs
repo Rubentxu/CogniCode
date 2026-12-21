@@ -102,6 +102,10 @@ pub mod text_boundary;
 // package and advisory. It reads no lockfile of its own and decides
 // nothing.
 pub mod vex;
+// The effective budget of a graph build —entries, bytes, files,
+// scheduled batches, candidates, time— carried to the producer with
+// the caller's cancellation, and the diagnostic a cut leaves behind.
+pub mod work_budget;
 
 // Re-export error types for convenience
 pub use error::{AppError, AppResult};

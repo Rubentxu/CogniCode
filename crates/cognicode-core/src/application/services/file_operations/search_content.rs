@@ -32,6 +32,7 @@ use std::time::Duration;
 pub const SEARCH_CONTENT_BUDGET: Budget = Budget {
     max_elapsed: Some(Duration::from_secs(10)),
     max_entities: Some(50_000),
+    ..Budget::UNLIMITED
 };
 
 /// The longest the search's work may take.

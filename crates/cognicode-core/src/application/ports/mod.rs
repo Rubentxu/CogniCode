@@ -123,6 +123,18 @@ pub trait SharedGraph: Send + Sync {
     /// would also have shadowed each other at every concrete call site.
     fn replace(&self, graph: crate::domain::aggregates::CallGraph);
 
+    /// Publishes an already-shared graph again, as the head.
+    ///
+    /// This is the undo of a publication that should not have stood:
+    /// the graph goes back as the very `Arc` it was taken as —same
+    /// allocation, same identity— instead of as a copy under a new
+    /// one. The default says it with a clone for implementers that
+    /// hold no shared heads of their own; the graph cache overrides
+    /// it to reinsert the shared graph itself.
+    fn restore(&self, graph: std::sync::Arc<crate::domain::aggregates::CallGraph>) {
+        self.replace((*graph).clone());
+    }
+
     /// Revision of the current head, if there is one.
     fn current_id(&self) -> Option<crate::domain::value_objects::CheckpointId>;
 

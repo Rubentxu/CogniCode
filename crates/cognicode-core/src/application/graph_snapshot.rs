@@ -43,10 +43,11 @@
 //! observability channel instead of stalling without a word.
 
 use crate::application::analysis_basis::GraphSource;
-use crate::application::error::AppResult;
+use crate::application::error::{AppError, AppResult};
 use crate::application::graph_cache;
 use crate::application::graph_measure::GraphMeasure;
 use crate::application::services::analysis_service::{AnalysisService, TreeState};
+use crate::application::work_budget::{BudgetCut, GraphWorkBudget, WorkPhase};
 use crate::domain::aggregates::call_graph::CallGraph;
 use crate::domain::findings::digest::{DigestStream, sha256_hex};
 use crate::domain::value_objects::file_manifest::FileManifest;
@@ -340,12 +341,73 @@ pub fn load_or_build_graph(
     session_manifest: Option<&FileManifest>,
     force_rebuild: bool,
 ) -> AppResult<LoadedGraph> {
+    load_or_build_graph_with_budget(
+        service,
+        project_dir,
+        cache_root,
+        session_manifest,
+        force_rebuild,
+        &GraphWorkBudget::producer_default(crate::application::work_budget::never_cancelled()),
+    )
+}
+
+/// [`load_or_build_graph`] within the caller's work budget.
+///
+/// The budget travels with the caller: its cancellation flag is the
+/// caller's interest in the shared build, and its limits bound every
+/// stage of the decision —inventory, durable-snapshot load, hashing,
+/// the producer's batches and resolution, and publication. A caller
+/// that withdraws stops waiting without cancelling the build for
+/// whoever remains; the producer is stopped only when every attached
+/// caller has withdrawn, and an interrupted decision replaces neither
+/// the graph the service holds nor the durable snapshot on disk.
+pub fn load_or_build_graph_with_budget(
+    service: &AnalysisService,
+    project_dir: &Path,
+    cache_root: Option<&Path>,
+    session_manifest: Option<&FileManifest>,
+    force_rebuild: bool,
+    budget: &GraphWorkBudget,
+) -> AppResult<LoadedGraph> {
     if force_rebuild {
-        return decide_the_graph(service, project_dir, cache_root, session_manifest, true);
+        return decide_the_graph(
+            service,
+            project_dir,
+            cache_root,
+            session_manifest,
+            true,
+            budget,
+        );
     }
-    service.graph_builds().run(project_dir.to_path_buf(), || {
-        decide_the_graph(service, project_dir, cache_root, session_manifest, false)
-    })
+    let flag = budget
+        .caller_flag()
+        .unwrap_or_else(crate::application::work_budget::never_cancelled);
+    service.graph_builds().run_cancellable(
+        project_dir.to_path_buf(),
+        &flag,
+        || budget.withdrawal_error(),
+        |signal| {
+            let signal = signal.clone();
+            let producer_budget =
+                budget.with_withdrawal_check(std::sync::Arc::new(move || signal.is_set()));
+            decide_the_graph(
+                service,
+                project_dir,
+                cache_root,
+                session_manifest,
+                false,
+                &producer_budget,
+            )
+        },
+    )
+}
+
+/// A cut the decision reports: logged where a server's logs live —
+/// standard error, never the answer's channel— and carried as the
+/// error itself, diagnostic line and all.
+fn budget_cut(cut: BudgetCut) -> AppError {
+    tracing::warn!("{cut}");
+    cut.to_app_error()
 }
 
 /// The decision itself, once: what `load_or_build_graph` runs for the caller
@@ -356,7 +418,12 @@ fn decide_the_graph(
     cache_root: Option<&Path>,
     session_manifest: Option<&FileManifest>,
     force_rebuild: bool,
+    budget: &GraphWorkBudget,
 ) -> AppResult<LoadedGraph> {
+    // Before anything is inventoried, loaded or hashed: a caller
+    // that has already withdrawn, or a deadline already spent, does
+    // no work at all.
+    budget.check(WorkPhase::Inventory).map_err(budget_cut)?;
     let snapshot_path = cache_root.map(|root| graph_cache::snapshot_path(root, project_dir));
     // The cache lookup is timed from the moment the decision starts: what
     // it costs to serve a snapshot is the deserialization plus the walk
@@ -377,8 +444,20 @@ fn decide_the_graph(
         if session_holds_a_graph {
             if let Some(manifest) = session_manifest {
                 let tree = service.tree_state(project_dir);
+                budget
+                    .charge_entries(tree.files.len() as u64, WorkPhase::Inventory)
+                    .map_err(budget_cut)?;
                 let vouched = vouched_for(service, manifest, project_dir, &tree);
-                if vouched || !is_manifest_stale(manifest, project_dir, &tree.files) {
+                // The staleness check reads file contents to hash
+                // them: the budget is consulted before that reading,
+                // and only when the cheaper word does not vouch.
+                let stale = if vouched {
+                    false
+                } else {
+                    budget.check(WorkPhase::Hashing).map_err(budget_cut)?;
+                    is_manifest_stale(manifest, project_dir, &tree.files)
+                };
+                if vouched || !stale {
                     let revision = service.current_graph_revision();
                     let graph = service.get_project_graph();
                     let held_still = revision == service.current_graph_revision();
@@ -417,7 +496,13 @@ fn decide_the_graph(
             // The session's graph is stale, or nothing says what it read:
             // the tree is read again.
         } else if let Some(path) = snapshot_path.as_ref().filter(|path| path.exists()) {
-            let durable_snapshot = load_durable_snapshot(path);
+            // Before the snapshot is deserialized: the load is one
+            // indivisible read, capped in bytes by whichever bound
+            // is tighter, the snapshot format's own or this budget's.
+            budget.check(WorkPhase::CacheLoad).map_err(budget_cut)?;
+            let snapshot_cap =
+                MAX_SNAPSHOT_BYTES.min(budget.limits().max_bytes.unwrap_or(MAX_SNAPSHOT_BYTES));
+            let durable_snapshot = load_durable_snapshot_capped(path, snapshot_cap);
             if durable_snapshot.is_none() {
                 // A snapshot file is there but cannot be read as a
                 // current snapshot. Announce the rebuild before paying
@@ -450,8 +535,21 @@ fn decide_the_graph(
                     // decides the freshness also says what holes the tree
                     // has now, so it is done once.
                     let tree = service.tree_state(project_dir);
+                    budget
+                        .charge_entries(tree.files.len() as u64, WorkPhase::Inventory)
+                        .map_err(budget_cut)?;
                     let vouched = vouched_for(service, &manifest, project_dir, &tree);
-                    if vouched || !is_manifest_stale(&manifest, project_dir, &tree.files) {
+                    let stale = if vouched {
+                        false
+                    } else {
+                        budget.check(WorkPhase::Hashing).map_err(budget_cut)?;
+                        is_manifest_stale(&manifest, project_dir, &tree.files)
+                    };
+                    if vouched || !stale {
+                        // Before publishing the served graph: a
+                        // withdrawal that landed while the snapshot
+                        // loaded leaves the session's graph untouched.
+                        budget.check(WorkPhase::Publication).map_err(budget_cut)?;
                         // The graph served is the one just published, not a
                         // copy of it: the next call that serves the session's
                         // graph hands out this same `Arc`, so whatever is
@@ -542,8 +640,15 @@ fn decide_the_graph(
     // manifest is always at or before the graph, so anything that changes
     // in between invalidates it.
     let tree = service.tree_state(project_dir);
+    budget
+        .charge_entries(tree.files.len() as u64, WorkPhase::Inventory)
+        .map_err(budget_cut)?;
+    // The manifest hashes every file's content: consulted before
+    // that reading, so an entries cut or a withdrawal stops the
+    // decision before the tree is read a second time.
+    budget.check(WorkPhase::Hashing).map_err(budget_cut)?;
     let manifest = build_manifest(project_dir, &tree.files);
-    service.build_project_graph(project_dir)?;
+    service.build_project_graph_within(project_dir, budget)?;
     // The stages of THIS build, taken so that the next reading cannot be
     // attributed to it. A route that did not record stages leaves the
     // timings absent, which is what an unmeasured stage means.
@@ -578,6 +683,10 @@ fn decide_the_graph(
     // that cannot be dated cannot be compared with another one, and the
     // answer that most needs a date is the one with holes: the consumer
     // has to know whether it is from before or after the change.
+    // Before the durable snapshot is replaced: an interruption here
+    // leaves the snapshot that was valid standing, and answers with
+    // the cut instead of a built graph.
+    budget.check(WorkPhase::Publication).map_err(budget_cut)?;
     let manifest_to_keep = match snapshot_path.as_ref() {
         Some(path) => {
             // The snapshot is written with the key of the analyzer

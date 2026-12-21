@@ -188,7 +188,22 @@ impl<'a> GoalEnvironment<'a> {
     /// llamada (la terminal, las recetas) sigue siendo la de siempre:
     /// el grafo se construye para esta llamada y se acaba con ella.
     pub fn graph(&self) -> Result<GoalGraph, String> {
-        crate::interface::project_graph::goal_graph(self.workspace, self.cache_root, self.session)
+        // The request's own withdrawal travels with the graph
+        // decision, under the same producer limits every surface
+        // shares: a goal whose caller withdrew does not build —and
+        // a goal on a shared session registers its interest without
+        // cancelling the build for the other goals behind it.
+        let budget = crate::application::work_budget::GraphWorkBudget::producer_default(
+            self.cancellation
+                .cloned()
+                .unwrap_or_else(crate::application::work_budget::never_cancelled),
+        );
+        crate::interface::project_graph::goal_graph_within(
+            self.workspace,
+            self.cache_root,
+            self.session,
+            &budget,
+        )
     }
 }
 

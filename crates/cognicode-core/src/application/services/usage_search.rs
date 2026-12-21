@@ -33,6 +33,7 @@ use std::time::Instant;
 pub const USAGE_SEARCH_BUDGET: Budget = Budget {
     max_elapsed: Some(std::time::Duration::from_secs(10)),
     max_entities: Some(50_000),
+    ..Budget::UNLIMITED
 };
 
 /// Why the search has to stop, if it has to.

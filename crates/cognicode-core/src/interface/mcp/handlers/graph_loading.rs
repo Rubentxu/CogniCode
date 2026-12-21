@@ -17,7 +17,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::application::graph_snapshot::{LoadedGraph, load_or_build_graph};
+use crate::application::graph_snapshot::{LoadedGraph, load_or_build_graph_with_budget};
+use crate::application::work_budget::GraphWorkBudget;
 
 use super::{HandlerContext, HandlerError, HandlerResult};
 
@@ -29,13 +30,18 @@ pub(super) async fn load_graph_off_the_runtime(
     let service = ctx.analysis_service.clone();
     let cache_root = ctx.cache_root().map(Path::to_path_buf);
     let session_manifest = ctx.get_graph_store().load_manifest().ok().flatten();
+    // This request's cancellation token, under the shared producer
+    // limits: a client that withdraws stops waiting now, and stops
+    // the shared producer only when it was the last one standing.
+    let budget = GraphWorkBudget::producer_default(ctx.cancellation_token().clone());
     tokio::task::spawn_blocking(move || {
-        load_or_build_graph(
+        load_or_build_graph_with_budget(
             &service,
             &directory,
             cache_root.as_deref(),
             session_manifest.as_ref(),
             false,
+            &budget,
         )
     })
     .await

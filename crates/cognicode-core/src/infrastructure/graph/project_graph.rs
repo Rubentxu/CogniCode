@@ -36,6 +36,7 @@ use crate::application::ports::graph_build::{
 use crate::application::services::analysis_service::TreeState;
 use crate::application::services::file_facts_cache::FileFactsCache;
 use crate::application::services::usage_search::FileOccurrences;
+use crate::application::work_budget::{GraphWorkBudget, WorkPhase};
 use crate::domain::aggregates::call_graph::SymbolId;
 use crate::domain::aggregates::{CallGraph, Symbol};
 use crate::domain::graph_report::{BuildReport, BuildStatus, SkipReason, SkippedFile};
@@ -174,7 +175,29 @@ impl ReuseState {
 impl GraphBuild for ProjectGraphBuilder {
     /// The graph of the tree, restricted to the directories that are
     /// named, and what the build could not cover.
+    ///
+    /// Unbounded: no caller's withdrawal travels with it. A surface
+    /// that has one asks [`GraphBuild::build_within`] instead — the
+    /// same pipeline, consulted at every stage.
     fn build(&self, project_dir: &Path, include_dirs: &[&Path]) -> AppResult<GraphBuildOutcome> {
+        self.build_within(project_dir, include_dirs, &GraphWorkBudget::unbounded())
+    }
+
+    /// The graph of the tree within `budget`.
+    ///
+    /// The budget is consulted before the inventory, charged with the
+    /// entries the walk saw, and consulted again before every batch
+    /// of files handed to the parallel reader (at most
+    /// `max_batch_files` at a time), before each file is read, and
+    /// before resolution. A cut stops the scheduling of further
+    /// batches and publishes nothing: the graph this build was going
+    /// to return exists only in this call's store, which is dropped.
+    fn build_within(
+        &self,
+        project_dir: &Path,
+        include_dirs: &[&Path],
+        budget: &GraphWorkBudget,
+    ) -> AppResult<GraphBuildOutcome> {
         use rayon::prelude::*;
 
         // A root that does not exist is not a project with zero files: it
@@ -190,6 +213,12 @@ impl GraphBuild for ProjectGraphBuilder {
                 project_dir.display()
             )));
         }
+
+        // Before the inventory: a caller that has already withdrawn,
+        // or a deadline already spent, does not walk the tree at all.
+        budget
+            .check(WorkPhase::Inventory)
+            .map_err(|cut| cut.to_app_error())?;
 
         let build_started = std::time::Instant::now();
         let mut store = (self.repository_factory)();
@@ -211,6 +240,12 @@ impl GraphBuild for ProjectGraphBuilder {
         // both are holes in the coverage, and both travel with the
         // report.
         let inventory = source_files::inventory(project_dir);
+        // The entries the walk saw are charged before anything is
+        // read: a tree bigger than the budget stops here, having read
+        // no file content yet.
+        budget
+            .charge_entries(inventory.files.len() as u64, WorkPhase::Inventory)
+            .map_err(|cut| cut.to_app_error())?;
         let included = |path: &Path| include_dirs.iter().any(|dir| path.starts_with(dir));
 
         let mut skipped: Vec<SkippedFile> = Vec::new();
@@ -262,71 +297,109 @@ impl GraphBuild for ProjectGraphBuilder {
         // behind a lock.
         let skipped: Arc<Mutex<Vec<SkippedFile>>> = Arc::new(Mutex::new(skipped));
 
-        let results: Vec<_> = files
-            .into_par_iter()
-            .filter_map(|(path, language, file_path, mtime, size)| {
-                let language = language.unwrap();
-                let path_for_skip = file_path.clone();
-                let skipped = skipped.clone();
+        // The files are handed to the parallel reader in batches, and
+        // the budget is consulted before each batch is scheduled: a
+        // withdrawal therefore stops the scheduling of the producer's
+        // own work, with at most one batch —the one in flight— read
+        // ahead of the cut. Inside a batch each file is charged
+        // before it is read, and a worker that finds the budget spent
+        // skips its file without reading it.
+        let mut results: Vec<_> = Vec::new();
+        let mut batch_start = 0;
+        while batch_start < files.len() {
+            budget
+                .check(WorkPhase::Parsing)
+                .map_err(|cut| cut.to_app_error())?;
+            let batch_len = budget.begin_batch(files.len() - batch_start);
+            let batch = &files[batch_start..batch_start + batch_len];
+            batch_start += batch_len;
 
-                {
-                    // A file that cannot be read is a hole in the
-                    // coverage, and it is named in the report. It is
-                    // never counted as if it had been read.
-                    let source = match std::fs::read_to_string(&path) {
-                        Ok(s) => s,
-                        Err(e) => {
-                            skipped.lock().unwrap().push(SkippedFile {
-                                path: path_for_skip.clone(),
-                                reason: crate::domain::graph_report::classify_io_error(&e),
-                            });
-                            return None;
-                        }
-                    };
-                    let content_hash = compute_content_hash(&source);
+            let mut batch_results: Vec<_> = batch
+                .par_iter()
+                .filter_map(|(path, language, file_path, mtime, size)| {
+                    let language = language.unwrap();
+                    let path_for_skip = file_path.clone();
+                    let skipped = skipped.clone();
+                    let (mtime, size) = (*mtime, *size);
+                    let file_path = file_path.clone();
 
-                    if let Some(remembered) =
-                        self.file_cache
-                            .lookup(&file_path, mtime, size, content_hash)
+                    if budget.is_cut() {
+                        return None;
+                    }
+                    if budget
+                        .charge_file(size, &file_path, WorkPhase::Parsing)
+                        .is_err()
                     {
-                        return Some((
+                        return None;
+                    }
+
+                    {
+                        // A file that cannot be read is a hole in the
+                        // coverage, and it is named in the report. It is
+                        // never counted as if it had been read.
+                        let source = match std::fs::read_to_string(path) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                skipped.lock().unwrap().push(SkippedFile {
+                                    path: path_for_skip.clone(),
+                                    reason: crate::domain::graph_report::classify_io_error(&e),
+                                });
+                                return None;
+                            }
+                        };
+                        let content_hash = compute_content_hash(&source);
+
+                        if let Some(remembered) =
+                            self.file_cache
+                                .lookup(&file_path, mtime, size, content_hash)
+                        {
+                            return Some((
+                                file_path,
+                                mtime,
+                                size,
+                                content_hash,
+                                remembered.facts,
+                                // Read ahead of this build and not yet counted by
+                                // any: this build interprets it, as far as the
+                                // coverage is concerned.
+                                remembered.unfolded,
+                            ));
+                        }
+
+                        // A file whose reader fails is excluded from parsed
+                        // coverage and reported, never silently counted as
+                        // parsed with empty results.
+                        let facts = match (self.facts_reader)(language, &source, &file_path) {
+                            Ok(facts) => facts,
+                            Err(e) => {
+                                skipped.lock().unwrap().push(SkippedFile {
+                                    path: file_path.clone(),
+                                    reason: crate::domain::graph_report::classify_parse_error(&e),
+                                });
+                                return None;
+                            }
+                        };
+
+                        Some((
                             file_path,
                             mtime,
                             size,
                             content_hash,
-                            remembered.facts,
-                            // Read ahead of this build and not yet counted by
-                            // any: this build interprets it, as far as the
-                            // coverage is concerned.
-                            remembered.unfolded,
-                        ));
+                            Arc::new(facts),
+                            true, // from_cache = false (parsed)
+                        ))
                     }
+                })
+                .collect();
 
-                    // A file whose reader fails is excluded from parsed
-                    // coverage and reported, never silently counted as
-                    // parsed with empty results.
-                    let facts = match (self.facts_reader)(language, &source, &file_path) {
-                        Ok(facts) => facts,
-                        Err(e) => {
-                            skipped.lock().unwrap().push(SkippedFile {
-                                path: file_path.clone(),
-                                reason: crate::domain::graph_report::classify_parse_error(&e),
-                            });
-                            return None;
-                        }
-                    };
-
-                    Some((
-                        file_path,
-                        mtime,
-                        size,
-                        content_hash,
-                        Arc::new(facts),
-                        true, // from_cache = false (parsed)
-                    ))
-                }
-            })
-            .collect();
+            results.append(&mut batch_results);
+            // A cut recorded inside the batch —withdrawal, deadline,
+            // a bound passed— stops the build here, before any
+            // further batch is scheduled.
+            budget
+                .check(WorkPhase::Parsing)
+                .map_err(|cut| cut.to_app_error())?;
+        }
 
         // The order in which the files are folded is the order in which
         // the index receives their symbols, and the index reports the
@@ -334,7 +407,6 @@ impl GraphBuild for ProjectGraphBuilder {
         // directory listing is the machine's order, not the project's,
         // so the files are folded in path order: what the graph reports
         // must not depend on where the tree happens to live.
-        let mut results = results;
         results.sort_by(|a, b| a.0.cmp(&b.0));
 
         // Stage: parse — what the pass read, and what it took from the
@@ -458,6 +530,17 @@ impl GraphBuild for ProjectGraphBuilder {
         // index: the declaration they name may live in another file of
         // the project. What the lookup proves becomes a relation; what
         // it cannot prove stays pending and travels with the report.
+        // Resolution is consulted before it runs, and charged with
+        // the candidates it is about to consider: the references the
+        // files stated plus the calls the resolver looks up by name.
+        // A cut here publishes nothing either —the graph is still
+        // only this call's store—.
+        budget
+            .charge_candidates(
+                (pending_references.len() + all_calls.len()) as u64,
+                WorkPhase::Resolution,
+            )
+            .map_err(|cut| cut.to_app_error())?;
         let pending_count = pending_references.len();
         let pending_resolution = crate::infrastructure::graph::pending::resolve_pending_references(
             pending_references,
@@ -568,6 +651,13 @@ impl GraphBuild for ProjectGraphBuilder {
             cache_lookup_ms: None,
             snapshot_serialize_ms: None,
         };
+
+        // One last consultation before the outcome leaves the
+        // producer: a withdrawal that landed during resolution is a
+        // cut here, not a graph handed to be published.
+        budget
+            .check(WorkPhase::Resolution)
+            .map_err(|cut| cut.to_app_error())?;
 
         Ok(GraphBuildOutcome {
             report: BuildReport {

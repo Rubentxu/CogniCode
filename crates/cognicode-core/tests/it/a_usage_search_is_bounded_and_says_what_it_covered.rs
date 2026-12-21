@@ -80,6 +80,7 @@ fn a_search_that_exhausts_its_budget_answers_partial_and_says_why() {
         Budget {
             max_elapsed: None,
             max_entities: Some(1),
+            ..Budget::UNLIMITED
         },
     );
 
@@ -118,6 +119,7 @@ fn the_truncated_search_reaches_the_wire() {
         Budget {
             max_elapsed: None,
             max_entities: Some(1),
+            ..Budget::UNLIMITED
         },
     );
     let out = cognicode_core::interface::mcp::schemas::FindUsagesOutput::of_search(

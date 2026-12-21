@@ -26,6 +26,7 @@ use crate::application::analysis_basis::GraphSource;
 use crate::application::graph_snapshot::LoadedGraph;
 use crate::application::services::analysis_service::AnalysisService;
 use crate::application::services::analyze::{Coverage, CoverageFacts};
+use crate::application::work_budget::GraphWorkBudget;
 use crate::domain::aggregates::call_graph::CallGraph;
 use crate::domain::traits::graph_store::GraphStore;
 use crate::domain::value_objects::file_manifest::FileManifest;
@@ -78,6 +79,13 @@ pub fn project_graph(dir: &Path) -> Result<ProjectGraph, String> {
     service_with_graph(dir, cache_root.as_deref()).map(|(_, project)| project)
 }
 
+/// [`project_graph`] within a caller's work budget: the caller's
+/// withdrawal and the shared producer limits travel to the build.
+pub fn project_graph_within(dir: &Path, budget: &GraphWorkBudget) -> Result<ProjectGraph, String> {
+    let cache_root = crate::application::graph_cache::default_cache_root();
+    service_with_graph_within(dir, cache_root.as_deref(), budget).map(|(_, project)| project)
+}
+
 /// El servicio con el grafo del workspace, y el grafo.
 ///
 /// El servicio se queda con el grafo en su caché, así que las respuestas
@@ -89,6 +97,19 @@ pub fn project_graph(dir: &Path) -> Result<ProjectGraph, String> {
 pub fn service_with_graph(
     dir: &Path,
     cache_root: Option<&Path>,
+) -> Result<(AnalysisService, ProjectGraph), String> {
+    service_with_graph_within(
+        dir,
+        cache_root,
+        &GraphWorkBudget::producer_default(crate::application::work_budget::never_cancelled()),
+    )
+}
+
+/// [`service_with_graph`] within a caller's work budget.
+pub fn service_with_graph_within(
+    dir: &Path,
+    cache_root: Option<&Path>,
+    budget: &GraphWorkBudget,
 ) -> Result<(AnalysisService, ProjectGraph), String> {
     // The daemon's word, when there is a daemon to ask: a daemon that
     // watches the tree can say that the index is still fresh without the
@@ -107,7 +128,7 @@ pub fn service_with_graph(
         ))),
         None => service,
     };
-    let loaded = decide_the_graph(&service, dir, cache_root, None)?;
+    let loaded = decide_the_graph(&service, dir, cache_root, None, budget)?;
     Ok((service, ProjectGraph::of(loaded, None)))
 }
 
@@ -117,13 +138,15 @@ fn decide_the_graph(
     dir: &Path,
     cache_root: Option<&Path>,
     session_manifest: Option<&FileManifest>,
+    budget: &GraphWorkBudget,
 ) -> Result<LoadedGraph, String> {
-    crate::application::graph_snapshot::load_or_build_graph(
+    crate::application::graph_snapshot::load_or_build_graph_with_budget(
         service,
         dir,
         cache_root,
         session_manifest,
         false,
+        budget,
     )
     .map_err(|e| {
         format!(
@@ -212,16 +235,33 @@ pub fn goal_graph(
     cache_root: Option<&Path>,
     session: Option<&GraphSession>,
 ) -> Result<GoalGraph, String> {
+    goal_graph_within(
+        workspace,
+        cache_root,
+        session,
+        &GraphWorkBudget::producer_default(crate::application::work_budget::never_cancelled()),
+    )
+}
+
+/// [`goal_graph`] within a caller's work budget: the budget the
+/// environment carries —its own cancellation, the shared producer
+/// limits— bounds the graph decision on both routes.
+pub fn goal_graph_within(
+    workspace: &Path,
+    cache_root: Option<&Path>,
+    session: Option<&GraphSession>,
+    budget: &GraphWorkBudget,
+) -> Result<GoalGraph, String> {
     match session {
         Some(session) => {
-            let graph = session.project_graph(workspace, cache_root)?;
+            let graph = session.project_graph_within(workspace, cache_root, budget)?;
             Ok(GoalGraph {
                 service: session.analysis().clone(),
                 graph,
             })
         }
         None => {
-            let (service, graph) = service_with_graph(workspace, cache_root)?;
+            let (service, graph) = service_with_graph_within(workspace, cache_root, budget)?;
             Ok(GoalGraph {
                 service: Arc::new(service),
                 graph,
@@ -294,8 +334,28 @@ impl GraphSession {
         dir: &Path,
         cache_root: Option<&Path>,
     ) -> Result<ProjectGraph, String> {
+        self.project_graph_within(
+            dir,
+            cache_root,
+            &GraphWorkBudget::producer_default(crate::application::work_budget::never_cancelled()),
+        )
+    }
+
+    /// [`Self::project_graph`] within a caller's work budget.
+    pub fn project_graph_within(
+        &self,
+        dir: &Path,
+        cache_root: Option<&Path>,
+        budget: &GraphWorkBudget,
+    ) -> Result<ProjectGraph, String> {
         let session_manifest = self.store.load_manifest().ok().flatten();
-        let loaded = decide_the_graph(&self.analysis, dir, cache_root, session_manifest.as_ref())?;
+        let loaded = decide_the_graph(
+            &self.analysis,
+            dir,
+            cache_root,
+            session_manifest.as_ref(),
+            budget,
+        )?;
         if let Some(manifest) = loaded.manifest.as_ref() {
             // A failed save only means the next call proves freshness
             // again, which is the safe direction.
