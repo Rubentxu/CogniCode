@@ -2334,6 +2334,183 @@ mod global_index_tests {
         }
     }
 
+    /// The reuse route and a rebuilt (cold) graph agree on the same
+    /// ambiguous corpus: destinations, refusal count and pending
+    /// motives. The warm build keeps the first build's answers through
+    /// the ledger; the rebuilt build starts from a fresh index and a
+    /// fresh ledger and resolves everything again.
+    #[test]
+    fn reuse_and_rebuilt_graph_agree_on_ambiguous_homonyms() {
+        use crate::domain::value_objects::call_site::CallSite;
+        use crate::infrastructure::graph::reuse::{DeclaredFile, ReuseLedger};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        fn index_with_journeys() -> GlobalSymbolIndex {
+            let mut idx = GlobalSymbolIndex::new();
+            for n in 0..82 {
+                let path = format!("/project/copy-{n}/journey.go");
+                idx.insert(sid(&format!("{path}:Journey:1")), path.into(), "Journey");
+            }
+            idx
+        }
+
+        fn declared_journeys() -> Vec<DeclaredFile> {
+            (0..82)
+                .map(|n| {
+                    let path = format!("/project/copy-{n}/journey.go");
+                    DeclaredFile {
+                        path: path.clone(),
+                        hash: [0_u8; 32],
+                        declarations: BTreeMap::from([(
+                            "Journey".to_string(),
+                            BTreeSet::from([sid(&format!("{path}:Journey:1"))]),
+                        )]),
+                    }
+                })
+                .collect()
+        }
+
+        fn call(
+            source: &str,
+            file: &str,
+            line: u32,
+            target: &str,
+            receiver: Option<Receiver>,
+        ) -> CallSite {
+            CallSite {
+                source: sid(source),
+                origin_file: file.to_string(),
+                line,
+                target: target.to_string(),
+                type_qualifier: None,
+                qualifier_path: None,
+                path_head: None,
+                receiver,
+                extraction_context: ExtractionContext::DirectExtraction,
+            }
+        }
+
+        let calls = vec![
+            // Ambiguous: 82 homonyms, no rule proves one.
+            call(
+                "/project/main.go:main:1",
+                "/project/main.go",
+                10,
+                "Journey",
+                None,
+            ),
+            // Local: the caller's own copy is the only same-file match.
+            call(
+                "/project/copy-81/journey.go:run:2",
+                "/project/copy-81/journey.go",
+                3,
+                "Journey",
+                None,
+            ),
+            // Nonexistent: no declaration carries the name.
+            call(
+                "/project/main.go:main:1",
+                "/project/main.go",
+                11,
+                "Missing",
+                None,
+            ),
+            // Out of scope: an unbound receiver's call is not the
+            // project's, so it must not wire to a homonym.
+            call(
+                "/project/main.go:main:1",
+                "/project/main.go",
+                12,
+                "Journey",
+                Some(Receiver::Unbound),
+            ),
+        ];
+
+        // Rebuilt graph: fresh index, fresh ledger, cold resolution.
+        let rebuilt_index = index_with_journeys();
+        let mut rebuilt_ledger = ReuseLedger::new();
+        let rebuilt_changes = rebuilt_ledger.changes(&declared_journeys());
+        let rebuilt = crate::infrastructure::graph::reuse::resolve(
+            &calls,
+            &rebuilt_index,
+            &rebuilt_ledger,
+            &rebuilt_changes,
+        );
+
+        // Reuse route: a first build populates the ledger; the second
+        // build over the unchanged corpus keeps its answers.
+        let index = index_with_journeys();
+        let mut ledger = ReuseLedger::new();
+        let declared = declared_journeys();
+        let first_changes = ledger.changes(&declared);
+        let mut first =
+            crate::infrastructure::graph::reuse::resolve(&calls, &index, &ledger, &first_changes);
+        ledger.remember(declared.clone(), &mut first);
+        let warm_changes = ledger.changes(&declared);
+        let warm =
+            crate::infrastructure::graph::reuse::resolve(&calls, &index, &ledger, &warm_changes);
+
+        assert!(
+            warm.reused > 0,
+            "the warm build must actually keep answers: {}",
+            warm.reused
+        );
+        assert_eq!(rebuilt.reused, 0);
+        assert_eq!(warm.edges, rebuilt.edges, "destinations must agree");
+        assert_eq!(
+            warm.unresolved, rebuilt.unresolved,
+            "refusal counts must agree"
+        );
+        assert_eq!(warm.pending, rebuilt.pending, "pending motives must agree");
+
+        // Absolute expectations, so agreement cannot hide a shared
+        // drift: one destination (the local copy), one pending (the
+        // ambiguous call, 82 candidates), and three counted refusals
+        // of which only the ambiguous one is a hole — the nonexistent
+        // and out-of-scope refusals leave no pending reference.
+        let destinations: Vec<SymbolId> = rebuilt
+            .edges
+            .iter()
+            .map(|(_, target, _)| target.clone())
+            .collect();
+        assert_eq!(
+            destinations,
+            vec![sid("/project/copy-81/journey.go:Journey:1")]
+        );
+        assert_eq!(rebuilt.unresolved, 3);
+        assert_eq!(rebuilt.pending.len(), 1);
+        let pending = &rebuilt.pending[0];
+        assert_eq!(pending.class, PendingClass::Ambiguous { candidates: 82 });
+        assert_eq!(pending.origin_file, "/project/main.go");
+        assert_eq!(pending.origin_line, Some(10));
+        assert_eq!(pending.target, "Journey");
+
+        // The compact outcome names the motive on both routes:
+        // ambiguous is not unresolved, and neither a nonexistent name
+        // nor an out-of-scope call resolves to a homonym.
+        let caller = Some(Path::new("/project/main.go"));
+        for outcome_index in [&index, &rebuilt_index] {
+            assert_eq!(
+                outcome_index.resolve_call_outcome("Journey", None, None, caller, None),
+                Err(PendingClass::Ambiguous { candidates: 82 })
+            );
+            assert_eq!(
+                outcome_index.resolve_call_outcome("Missing", None, None, caller, None),
+                Err(PendingClass::Unresolved)
+            );
+            assert_eq!(
+                outcome_index.resolve_call_outcome(
+                    "Journey",
+                    None,
+                    None,
+                    caller,
+                    Some(&Receiver::Unbound)
+                ),
+                Err(PendingClass::Unresolved)
+            );
+        }
+    }
+
     /// Rule: 1 candidate → resolver returns it directly.
     #[test]
     fn w5_resolve_single_candidate_returns_it() {
