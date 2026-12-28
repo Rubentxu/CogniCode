@@ -935,83 +935,148 @@ components:
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
+    /// Build an offline staging directory holding one release for `version`.
+    fn write_staging_release(dir: &Path, version: &str) -> std::path::PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let asset = format!("bundle-{version}-x86_64-unknown-linux-gnu.yaml");
+        let json = format!(
+            r#"{{
+  "tag_name": "v{version}",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+    {{ "name": "{asset}", "browser_download_url": "https://example.invalid/{asset}" }}
+  ]
+}}"#
+        );
+        std::fs::write(dir.join("releases.json"), json).unwrap();
+        dir.to_path_buf()
+    }
+
+    /// `cogh update` must honor `.cognicode.lock` pins.
+    ///
+    /// The old version of this test accepted any error as success, so it
+    /// passed even when the pin was ignored and the network path was tried.
+    /// This version pins the behaviour with an offline staging fixture:
+    /// - without a pin, the preview keeps announcing the staging release;
+    /// - with `mcp-server = 0.94.0` and only 0.95.0 staged, the preview fails
+    ///   naming the pinned version and announces nothing;
+    /// - the install path consumes the same resolution and pins no version.
     #[test]
     #[serial]
     fn test_cogh_update_respects_lockfile() {
-        let tmp = std::env::temp_dir().join(format!("cogh-lc-update-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp).unwrap();
+        let tmp = tempfile::tempdir().expect("temp home");
+        let staging = write_staging_release(&tmp.path().join("staging"), "0.95.0");
+        let staging_arg = staging.to_str().unwrap();
 
-        // Create a .cognicode.lock file
-        let lock_content = r#"{
-  "version": "0.94.0",
-  "plugins": {
-    "mcp-server": "0.94.0"
-  }
-}"#;
-        std::fs::write(tmp.join(".cognicode.lock"), lock_content).unwrap();
-
-        // Override HOME and COGNICODE_HOME to use temp directory.
-        // U03/G6 (JOURNAL §42): the resolver MUST NOT reach api.github.com
-        // from tests (no-network rule). Pin the API base URL to a dead
-        // loopback port so the run is deterministic and offline; the
-        // update path then either succeeds via staging or fails cleanly,
-        // which the assertion below already accepts.
-        let prev_home = std::env::var("HOME").ok();
-        let prev_cognicode_home = std::env::var("COGNICODE_HOME").ok();
-        let prev_api = std::env::var("COGNICODE_API_BASE_URL").ok();
-        unsafe {
-            std::env::set_var("HOME", &tmp);
-            std::env::set_var("COGNICODE_HOME", tmp.join(".cognicode"));
-            std::env::set_var("COGNICODE_API_BASE_URL", "http://127.0.0.1:1");
-        }
-
-        // Initialize home
-        let home = CognicodeHome {
-            root: tmp.join(".cognicode"),
-        };
-        cmd_init(&home).unwrap();
-
-        // Run update (offline by construction: API base pinned to dead loopback)
-        let out = run_cogh(&tmp, &["update"]).unwrap();
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        // Accepted outcomes (all honest, none network-dependent):
-        //   success, "not yet implemented", or a clean network error
-        // caused by the deliberately dead API endpoint.
-        let clean_offline_failure = stderr.contains("error")
-            || stderr.contains("Error")
-            || stdout.contains("not yet implemented");
+        // Control: no pin -> current valid selection is preserved.
+        let unlocked = run_cogh(
+            tmp.path(),
+            &[
+                "update",
+                "mcp-server",
+                "--staging",
+                staging_arg,
+                "--dry-run",
+            ],
+        )
+        .unwrap();
         assert!(
-            out.status.success() || clean_offline_failure,
-            "update must succeed or fail cleanly offline; stdout={stdout:?} stderr={stderr:?}"
+            unlocked.status.success(),
+            "unpinned update preview must succeed; stderr: {}",
+            String::from_utf8_lossy(&unlocked.stderr)
+        );
+        let unlocked_stdout = String::from_utf8_lossy(&unlocked.stdout);
+        assert!(
+            unlocked_stdout.contains("would install 0.95.0"),
+            "unpinned preview must announce the staging release; got: {unlocked_stdout}"
         );
 
-        // Restore env
-        if let Some(home) = prev_home {
-            unsafe {
-                std::env::set_var("HOME", home);
-            }
-        } else {
-            unsafe {
-                std::env::remove_var("HOME");
-            }
-        }
-        if let Some(home) = prev_cognicode_home {
-            unsafe {
-                std::env::set_var("COGNICODE_HOME", home);
-            }
-        } else {
-            unsafe {
-                std::env::remove_var("COGNICODE_HOME");
-            }
-        }
-        match prev_api {
-            Some(v) => unsafe { std::env::set_var("COGNICODE_API_BASE_URL", v) },
-            None => unsafe { std::env::remove_var("COGNICODE_API_BASE_URL") },
-        }
+        // Pin 0.94.0 while only 0.95.0 is published: the pin governs and the
+        // preview fails with an actionable message naming the pin.
+        std::fs::write(
+            tmp.path().join(".cognicode.lock"),
+            r#"{"plugins":{"mcp-server":"0.94.0"}}"#,
+        )
+        .unwrap();
+        let locked = run_cogh(
+            tmp.path(),
+            &[
+                "update",
+                "mcp-server",
+                "--staging",
+                staging_arg,
+                "--dry-run",
+            ],
+        )
+        .unwrap();
+        let locked_stdout = String::from_utf8_lossy(&locked.stdout);
+        let locked_stderr = String::from_utf8_lossy(&locked.stderr);
+        assert!(
+            !locked.status.success(),
+            "a pin to an unavailable version must be rejected; stdout: {locked_stdout}"
+        );
+        assert!(
+            locked_stderr.contains("0.94.0"),
+            "error must name the pinned version; stderr: {locked_stderr}"
+        );
+        assert!(
+            !locked_stdout.contains("would install"),
+            "rejected preview must not announce an installation; stdout: {locked_stdout}"
+        );
+        assert!(
+            !locked_stdout.contains("0.95.0"),
+            "rejected preview must not announce the wrong version; stdout: {locked_stdout}"
+        );
 
-        let _ = std::fs::remove_dir_all(&tmp);
+        // The install path consumes the same resolution: still rejected, and
+        // no version is pinned in the home.
+        let locked_install = run_cogh(
+            tmp.path(),
+            &["update", "mcp-server", "--staging", staging_arg],
+        )
+        .unwrap();
+        assert!(
+            !locked_install.status.success(),
+            "locked install must fail too; stdout: {}",
+            String::from_utf8_lossy(&locked_install.stdout)
+        );
+        assert!(
+            !tmp.path().join(".cognicode/tracker/version").exists(),
+            "rejected install must not pin the tracker"
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn test_cogh_update_rejects_unknown_plugin() {
+        let tmp = tempfile::tempdir().expect("temp home");
+        let staging = write_staging_release(&tmp.path().join("staging"), "0.95.0");
+        let out = run_cogh(
+            tmp.path(),
+            &[
+                "update",
+                "absent-plugin-example",
+                "--staging",
+                staging.to_str().unwrap(),
+                "--dry-run",
+            ],
+        )
+        .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success(),
+            "unknown plugin must not succeed; stdout: {stdout}"
+        );
+        assert!(
+            !stdout.contains("would install"),
+            "unknown plugin must not announce success; stdout: {stdout}"
+        );
+        assert!(
+            stderr.contains("absent-plugin-example") || stderr.contains("unknown plugin"),
+            "error must identify the unknown plugin; stderr: {stderr}"
+        );
     }
 
     #[test]

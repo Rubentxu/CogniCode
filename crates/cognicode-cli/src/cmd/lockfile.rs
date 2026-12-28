@@ -85,21 +85,20 @@ mod tests {
 
     #[test]
     fn round_trip() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("lock.json");
         let mut lf = Lockfile::default();
         lf.pin("mcp-server", "0.92.0");
         lf.pin("skills-cognicode-core", "0.92.0");
-        let tmp = std::env::temp_dir().join(format!("cogh-lock-{}.json", std::process::id()));
-        lf.write(&tmp).unwrap();
-        let lf2 = Lockfile::read_or_default(&tmp).unwrap();
+        lf.write(&path).unwrap();
+        let lf2 = Lockfile::read_or_default(&path).unwrap();
         assert_eq!(lf, lf2);
-        let _ = std::fs::remove_file(&tmp);
     }
 
     #[test]
     fn missing_returns_default() {
-        let tmp =
-            std::env::temp_dir().join(format!("cogh-lock-missing-{}.json", std::process::id()));
-        let lf = Lockfile::read_or_default(&tmp).unwrap();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let lf = Lockfile::read_or_default(&dir.path().join("lock.json")).unwrap();
         assert!(lf.plugins.is_empty());
     }
 
@@ -109,5 +108,34 @@ mod tests {
         lf.pin("mcp-server", "0.92.0");
         assert_eq!(lf.get("mcp-server"), Some("0.92.0"));
         assert_eq!(lf.get("not-installed"), None);
+    }
+
+    #[test]
+    fn malformed_lockfile_is_an_error_not_an_empty_default() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(".cognicode.lock");
+        std::fs::write(&path, "{not json").unwrap();
+        let err = Lockfile::read_or_default(&path)
+            .expect_err("a malformed lockfile must not be treated as unpinned");
+        assert!(
+            format!("{err:#}").contains("parse lockfile"),
+            "error must identify the lockfile: {err:#}"
+        );
+    }
+
+    #[test]
+    fn pinned_plugins_survive_round_trip() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(".cognicode.lock");
+        let mut lf = Lockfile::default();
+        lf.pin("mcp-server", "0.94.0");
+        lf.write(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let reloaded = Lockfile::read_or_default(&path).unwrap();
+        assert_eq!(reloaded.get("mcp-server"), Some("0.94.0"));
+        assert!(
+            text.contains("\"mcp-server\": \"0.94.0\""),
+            "lockfile must persist the pin, got: {text}"
+        );
     }
 }
