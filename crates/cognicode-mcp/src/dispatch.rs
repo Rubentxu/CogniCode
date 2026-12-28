@@ -179,8 +179,9 @@ pub async fn call_tool_handler_with_window(
     // tool is the one its work's budget allows, so no published tool
     // outlives it —and the case in which the deadline cuts a call is
     // then only reachable with a window the caller names.
-    let timeout =
-        window.unwrap_or_else(|| crate::robustness::timeout_for_tool(tool_name, &category));
+    let timeout = window.unwrap_or_else(|| {
+        crate::robustness::timeout_for_tool_with_arguments(tool_name, &category, &arguments)
+    });
     let dispatch = async {
         // TASK-82 — los goals. Un goal no es un tool con su brazo: es una
         // declaración del registro que dice cómo se implementa, y la

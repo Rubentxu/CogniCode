@@ -33,12 +33,13 @@ use serde_json::Value;
 use std::path::Path;
 
 use crate::application::services::analyze::{Coverage, CoverageFacts};
+use crate::application::work_budget::GraphWorkBudget;
 use crate::domain::aggregates::{Symbol, SymbolId};
 use crate::domain::value_objects::{NameComparison, SymbolKind, SymbolLocation};
 use crate::infrastructure::graph::lightweight_index::{
-    DeclarationSearch, find_declarations, unindexed_language_gaps,
+    DeclarationSearch, DeclarationSearchError, find_declarations_within, unindexed_language_gaps,
 };
-use crate::infrastructure::graph::source_files::inventory;
+use crate::infrastructure::graph::source_files::inventory_within;
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
 use crate::interface::goals::common::{GoalBasis, coverage_line, graph_basis, manifest_basis};
@@ -158,13 +159,43 @@ pub struct FoundSymbol {
 /// un vacío con huecos es «no está en lo leído» y uno sin huecos es una
 /// ausencia medida, y el resumen lo dice en cada caso.
 pub fn find(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
-    scope::admit(ctx.workspace, ctx.cancellation.map(|flag| flag.as_ref()))?;
-    let search = find_declarations(ctx.workspace, symbol).map_err(|error| {
-        format!(
-            "find: cannot search declarations in `{}`: {error}",
-            ctx.workspace.display()
-        )
-    })?;
+    let budget = request_budget(ctx);
+    find_within(ctx, symbol, &budget)
+}
+
+/// El presupuesto efectivo de una llamada a `find`: el de la petición, con
+/// su señal de retirada y los límites que comparte con el resto del producto.
+fn request_budget(ctx: &GoalEnvironment) -> GraphWorkBudget {
+    GraphWorkBudget::producer_default(
+        ctx.cancellation
+            .cloned()
+            .unwrap_or_else(crate::application::work_budget::never_cancelled),
+    )
+}
+
+/// La búsqueda de declaraciones (v2) dentro de un presupuesto de trabajo.
+///
+/// The budget travels to the scope admission, the inventory and each
+/// source read: a withdrawal stops the private search at its next
+/// checkpoint, and a cut is an error — never a partial list that could
+/// read as a complete absence.
+fn find_within(
+    ctx: &GoalEnvironment,
+    symbol: &str,
+    budget: &GraphWorkBudget,
+) -> Result<GoalFind, String> {
+    scope::admit(ctx.workspace, budget)?;
+    let search =
+        find_declarations_within(ctx.workspace, symbol, budget).map_err(|error| match error {
+            DeclarationSearchError::Io(error) => format!(
+                "find: cannot search declarations in `{}`: {error}",
+                ctx.workspace.display()
+            ),
+            DeclarationSearchError::Cut(cut) => {
+                tracing::warn!("{cut}");
+                cut.to_string()
+            }
+        })?;
     Ok(answer_from_search(ctx, symbol, search))
 }
 
@@ -302,9 +333,17 @@ fn ids_for_hits<'a>(
 /// anterior (`include_graph_coverage: true`). Construye o sirve el grafo
 /// del workspace como siempre y publica su cobertura y su origen; no
 /// cambia la caché ni la sesión respecto del camino histórico.
-fn find_with_graph_coverage(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
-    scope::admit(ctx.workspace, ctx.cancellation.map(|flag| flag.as_ref()))?;
-    let graph = ctx.graph()?;
+///
+/// The admission and the graph decision spend the same budget: the
+/// declaration search is not run, and the graph producer receives the
+/// caller's withdrawal under the shared producer limits.
+fn find_with_graph_coverage_within(
+    ctx: &GoalEnvironment,
+    symbol: &str,
+    budget: &GraphWorkBudget,
+) -> Result<GoalFind, String> {
+    scope::admit(ctx.workspace, budget)?;
+    let graph = ctx.graph_within(budget)?;
     let built = &graph.graph;
     // La identidad de una declaracion vive en el grafo, no en el indice:
     // cada sitio del indice se casa con el simbolo del grafo declarado en
@@ -331,7 +370,7 @@ fn find_with_graph_coverage(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalF
 
     let summary = if locations.is_empty() {
         let mut text = format!("`{symbol}` is not in the project's symbols.");
-        text.push_str(&unindexed_note(ctx.workspace));
+        text.push_str(&unindexed_note(ctx.workspace, budget)?);
         text
     } else {
         format!("`{symbol}` is declared in {} place(s).", locations.len())
@@ -358,11 +397,11 @@ fn find_with_graph_coverage(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalF
 /// La lista de huecos se deriva del inventario original de la búsqueda
 /// (v2) o del inventario que hace la ruta v1; nunca se reconstruye desde
 /// cero para responder a un vacío.
-fn unindexed_note(workspace: &Path) -> String {
-    let inventory = inventory(workspace);
-    unindexed_note_from_gaps(&unindexed_language_gaps(
+fn unindexed_note(workspace: &Path, budget: &GraphWorkBudget) -> Result<String, String> {
+    let inventory = inventory_within(workspace, budget).map_err(|cut| cut.to_string())?;
+    Ok(unindexed_note_from_gaps(&unindexed_language_gaps(
         inventory.source_files().filter_map(|file| file.language),
-    ))
+    )))
 }
 
 /// La nota que acompaña a un vacío, desde los huecos que la búsqueda
@@ -381,10 +420,15 @@ fn unindexed_note_from_gaps(gaps: &[String]) -> String {
 pub fn run(ctx: &GoalEnvironment, arguments: &Value) -> Result<Value, String> {
     let input: FindInput = serde_json::from_value(arguments.clone())
         .map_err(|error| format!("the arguments of the goal `find` are not valid: {error}"))?;
+    // The arguments decide which work this call does and, with it, which
+    // resources it may spend: v1 builds or serves the graph under the
+    // producer budget, v2 reads declarations under the same effective
+    // budget without building a graph.
+    let budget = request_budget(ctx);
     let answer = if input.include_graph_coverage {
-        find_with_graph_coverage(ctx, &input.symbol)?
+        find_with_graph_coverage_within(ctx, &input.symbol, &budget)?
     } else {
-        find(ctx, &input.symbol)?
+        find_within(ctx, &input.symbol, &budget)?
     };
     serde_json::to_value(answer)
         .map_err(|error| format!("the answer of the goal `find` is not serialisable: {error}"))
@@ -469,7 +513,7 @@ mod tests {
         for index in 0..scope::ENTRY_LIMIT {
             std::fs::write(root.join(format!("entry-{index:05}.txt")), "").expect("entry");
         }
-        scope::admit(root, None).expect("exactly at the entry limit");
+        scope::admit(root, &GraphWorkBudget::unbounded()).expect("exactly at the entry limit");
         std::fs::write(root.join("entry-overflow.txt"), "").expect("entry");
         let error =
             find(&GoalEnvironment::new(root, None), "Journey").expect_err("over the entry limit");
@@ -480,7 +524,7 @@ mod tests {
         let file = std::fs::File::create(&source).expect("source");
         file.set_len(scope::SOURCE_BYTES).expect("sparse size");
         drop(file);
-        scope::admit(dir.path(), None).expect("exactly at the byte limit");
+        scope::admit(dir.path(), &GraphWorkBudget::unbounded()).expect("exactly at the byte limit");
         let file = std::fs::OpenOptions::new()
             .write(true)
             .open(&source)
@@ -945,7 +989,8 @@ mod tests {
         let files_a = before.declarations.as_ref().expect("scope").files_examined;
         let bytes_a = before.declarations.as_ref().expect("scope").bytes_examined;
 
-        let search = find_declarations(dir.path(), "Journey").expect("the declaration search");
+        let search = find_declarations_within(dir.path(), "Journey", &GraphWorkBudget::unbounded())
+            .expect("the declaration search");
         assert_eq!(search.locations.len(), 1, "A's declaration was read");
         std::fs::write(&path, source_b).expect("write B");
 
@@ -1048,5 +1093,175 @@ mod tests {
             basis.source_manifest_digest, graph.source_manifest_digest,
             "the declaration view and the graph view date the same tree with the same digest"
         );
+    }
+
+    /// CGH-323 (AC1, AC2): a withdrawal during the declaration search
+    /// stops it at the next checkpoint. No further source is read, and
+    /// the partial read never becomes a success that could be read as a
+    /// complete absence.
+    #[test]
+    fn a_withdrawal_during_the_search_starts_no_further_read_and_never_answers_absence() {
+        use crate::application::analysis_basis::Budget;
+        use crate::infrastructure::graph::source_files::probe;
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicBool;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("a.go"), "package p\nfunc other() {}\n").expect("a.go");
+        std::fs::write(dir.path().join("b.go"), "package p\nfunc helper() {}\n").expect("b.go");
+        std::fs::write(
+            dir.path().join("c.go"),
+            "package p\ntype Journey struct{}\n",
+        )
+        .expect("c.go");
+
+        probe::reset();
+        // The withdrawal is set as soon as the first source has been
+        // opened: the next checkpoint sees it before the next read.
+        let budget = GraphWorkBudget::with_withdrawal(
+            Budget::graph_producer_default(),
+            Arc::new(|| probe::content_reads().len() >= 1),
+        );
+        let ctx = GoalEnvironment::new(dir.path(), None);
+
+        let error = find_within(&ctx, "Journey", &budget)
+            .expect_err("the cancelled search must not answer");
+        let message = error.to_string();
+        assert!(message.contains("cause=cancelled"), "{message}");
+        assert!(message.contains("phase=parsing"), "{message}");
+        assert_eq!(
+            probe::content_reads().len(),
+            1,
+            "no read starts after the withdrawal is recognised: {:?}",
+            probe::content_reads()
+        );
+        assert!(
+            !message.contains("not in the project's symbols"),
+            "a partial search must never read as a complete absence: {message}"
+        );
+
+        // The next query, with a healthy budget, is correct.
+        probe::reset();
+        let healthy = GraphWorkBudget::new(
+            Budget::graph_producer_default(),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let answer = find_within(&ctx, "Journey", &healthy).expect("the next query answers");
+        assert_eq!(answer.locations.len(), 1, "{answer:?}");
+        assert_eq!(answer.locations[0].name, "Journey");
+        assert_eq!(
+            probe::content_reads().len(),
+            3,
+            "the healthy search read all three"
+        );
+    }
+
+    /// CGH-323 (AC4): a v2 source over the per-file budget is refused
+    /// before its content is reserved, and the exact bound is admitted.
+    #[test]
+    fn a_declaration_search_refuses_an_over_budget_file_before_reading_it() {
+        use crate::application::analysis_basis::Budget;
+        use crate::infrastructure::graph::source_files::probe;
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicBool;
+
+        let source = "package p\ntype Journey struct{}\n";
+        let exact = source.len() as u64;
+        for (content, limit, expect_ok) in [
+            (source.to_string(), exact, true),
+            (format!("{source} "), exact, false),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            std::fs::write(dir.path().join("a.go"), &content).expect("a.go");
+            probe::reset();
+            let budget = GraphWorkBudget::new(
+                Budget {
+                    max_file_bytes: Some(limit),
+                    ..Budget::graph_producer_default()
+                },
+                Arc::new(AtomicBool::new(false)),
+            );
+            let ctx = GoalEnvironment::new(dir.path(), None);
+            let answer = find_within(&ctx, "Journey", &budget);
+            match answer {
+                Ok(found) => {
+                    assert!(
+                        expect_ok,
+                        "limit {limit} must refuse {} bytes",
+                        content.len()
+                    );
+                    assert_eq!(found.locations.len(), 1, "{found:?}");
+                }
+                Err(error) => {
+                    assert!(
+                        !expect_ok,
+                        "limit {limit} must admit {} bytes: {error}",
+                        content.len()
+                    );
+                    assert!(error.contains("file-too-large"), "{error}");
+                    assert!(error.contains(&format!("limit={limit}")), "{error}");
+                    assert!(
+                        probe::content_reads().is_empty(),
+                        "the over-budget file was opened before the bound refused it: {:?}",
+                        probe::content_reads()
+                    );
+                }
+            }
+        }
+    }
+
+    /// CGH-323 (AC4): the v1 graph route charges every file before it
+    /// is read, so the exact per-file bound is admitted and one more
+    /// byte is refused as file-too-large before its content is read.
+    #[test]
+    fn a_graph_find_refuses_an_over_budget_file_before_reading_it() {
+        use crate::application::analysis_basis::Budget;
+        use crate::infrastructure::graph::source_files::probe;
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicBool;
+
+        let source = "package p\ntype Journey struct{}\n";
+        let exact = source.len() as u64;
+        for (content, limit, expect_ok) in [
+            (source.to_string(), exact, true),
+            (format!("{source} "), exact, false),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            std::fs::create_dir(dir.path().join(".git")).expect("repository marker");
+            std::fs::write(dir.path().join("a.go"), &content).expect("a.go");
+            probe::reset();
+            let budget = GraphWorkBudget::new(
+                Budget {
+                    max_file_bytes: Some(limit),
+                    ..Budget::graph_producer_default()
+                },
+                Arc::new(AtomicBool::new(false)),
+            );
+            let ctx = GoalEnvironment::new(dir.path(), None);
+            let answer = find_with_graph_coverage_within(&ctx, "Journey", &budget);
+            match answer {
+                Ok(found) => {
+                    assert!(
+                        expect_ok,
+                        "limit {limit} must refuse {} bytes",
+                        content.len()
+                    );
+                    assert_eq!(found.locations.len(), 1, "{found:?}");
+                }
+                Err(error) => {
+                    assert!(
+                        !expect_ok,
+                        "limit {limit} must admit {} bytes: {error}",
+                        content.len()
+                    );
+                    assert!(error.contains("file-too-large"), "{error}");
+                    assert!(
+                        probe::content_reads().is_empty(),
+                        "the over-budget file was opened before the bound refused it: {:?}",
+                        probe::content_reads()
+                    );
+                }
+            }
+        }
     }
 }

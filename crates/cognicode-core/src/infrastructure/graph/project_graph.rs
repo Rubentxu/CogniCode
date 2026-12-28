@@ -239,7 +239,8 @@ impl GraphBuild for ProjectGraphBuilder {
         // also keeps what the walk declined and what it could not do:
         // both are holes in the coverage, and both travel with the
         // report.
-        let inventory = source_files::inventory(project_dir);
+        let inventory = source_files::inventory_within(project_dir, budget)
+            .map_err(|cut| cut.to_app_error())?;
         // The entries the walk saw are charged before anything is
         // read: a tree bigger than the budget stops here, having read
         // no file content yet.

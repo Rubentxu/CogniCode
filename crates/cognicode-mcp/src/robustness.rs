@@ -151,13 +151,28 @@ pub fn timeout_for_category(category: &str) -> Duration {
 /// layer that does the work and reaches the server through the interface,
 /// so the window and the work read the same number.
 pub fn timeout_for_tool(tool_name: &str, category: &str) -> Duration {
+    timeout_for_tool_with_arguments(tool_name, category, &serde_json::Map::new())
+}
+
+/// The window of a tool call whose arguments select its work.
+///
+/// A tool with one static contract and a tool whose arguments choose
+/// between contracts with different resources are both answered by this
+/// function: the arguments the call carries decide which bound its work
+/// declares, so the window covers the work that will actually run.
+pub fn timeout_for_tool_with_arguments(
+    tool_name: &str,
+    category: &str,
+    arguments: &serde_json::Map<String, serde_json::Value>,
+) -> Duration {
     let window = timeout_for_category(category);
     let window = if tool_requires_graph(tool_name) {
         window.max(GRAPH_WINDOW)
     } else {
         window
     };
-    match cognicode_core::interface::mcp::work_budget::for_tool(tool_name) {
+    match cognicode_core::interface::mcp::work_budget::for_tool_with_arguments(tool_name, arguments)
+    {
         Some(worst_case) => window.max(worst_case + WORK_BUDGET_MARGIN),
         None => window,
     }
@@ -492,6 +507,46 @@ mod tests {
         assert!(
             window <= Duration::from_millis(default_limits().request_timeout_ms),
             "the window cannot pass the ceiling the server publishes: {window:?}"
+        );
+    }
+
+    /// CGH-323 (AC1): the window of `find` covers the work its
+    /// arguments select. The default declaration search (v2) keeps the
+    /// window of its category; `include_graph_coverage: true` (v1)
+    /// builds or serves the graph and gets the graph build's window.
+    #[test]
+    fn the_window_of_find_covers_the_work_its_arguments_select() {
+        let ceiling = Duration::from_millis(default_limits().request_timeout_ms);
+        let v2_window = timeout_for_tool("find", "composite");
+
+        let mut v1 = serde_json::Map::new();
+        v1.insert(
+            "include_graph_coverage".to_string(),
+            serde_json::Value::Bool(true),
+        );
+        let v1_window = timeout_for_tool_with_arguments("find", "composite", &v1);
+        assert!(
+            v1_window >= GRAPH_WINDOW,
+            "the graph contract of find does not fit in {v1_window:?}"
+        );
+        assert!(
+            v1_window > v2_window,
+            "the graph contract is longer work than the declaration search: {v1_window:?} vs {v2_window:?}"
+        );
+        assert!(
+            v1_window <= ceiling,
+            "the graph contract of find passes the published ceiling: {v1_window:?} vs {ceiling:?}"
+        );
+
+        let mut explicit_v2 = serde_json::Map::new();
+        explicit_v2.insert(
+            "include_graph_coverage".to_string(),
+            serde_json::Value::Bool(false),
+        );
+        assert_eq!(
+            timeout_for_tool_with_arguments("find", "composite", &explicit_v2),
+            v2_window,
+            "the declaration search keeps its category window"
         );
     }
 

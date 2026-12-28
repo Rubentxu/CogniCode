@@ -3,9 +3,9 @@
 //! resolve calls or publish a snapshot. Do not silently drop a nested tree.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::application::work_budget::{GraphWorkBudget, WorkPhase};
 use crate::domain::value_objects::{Language, take_boundary_exclusions};
 use crate::infrastructure::graph::source_files::walk_with_boundary;
 use crate::infrastructure::walk_policy::repository_marker;
@@ -23,9 +23,9 @@ fn has_marker(dir: &Path) -> Result<bool, String> {
     repository_marker(dir).map_err(|error| format!("find: {error}"))
 }
 
-fn checkpoint(start: Instant, cancelled: Option<&AtomicBool>) -> Result<(), String> {
-    if cancelled.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
-        return Err("find: scope check cancelled".into());
+fn checkpoint(start: Instant, budget: &GraphWorkBudget) -> Result<(), String> {
+    if let Err(cut) = budget.check(WorkPhase::Inventory) {
+        return Err(format!("find: scope check {cut}"));
     }
     if start.elapsed() >= PREFLIGHT_LIMIT {
         return Err("find: scope check exceeded 5s; select a smaller directory".into());
@@ -36,11 +36,11 @@ fn checkpoint(start: Instant, cancelled: Option<&AtomicBool>) -> Result<(), Stri
 /// Preserve the repository-root fast path. For a loose source tree, check
 /// only entries visible under the product's walk policy. No Git invocation,
 /// marker contents, source parsing, snapshot lookup or per-file retention.
-pub(super) fn admit(root: &Path, cancelled: Option<&AtomicBool>) -> Result<(), String> {
+pub(super) fn admit(root: &Path, budget: &GraphWorkBudget) -> Result<(), String> {
     let start = Instant::now();
-    checkpoint(start, cancelled)?;
+    checkpoint(start, budget)?;
     if has_marker(root)? {
-        return checkpoint(start, cancelled);
+        return checkpoint(start, budget);
     }
 
     let mut bytes = 0_u64;
@@ -51,7 +51,7 @@ pub(super) fn admit(root: &Path, cancelled: Option<&AtomicBool>) -> Result<(), S
     // the same pass filled. One walk, both verdicts.
     let (walk, excluded) = walk_with_boundary(root);
     for item in walk {
-        checkpoint(start, cancelled)?;
+        checkpoint(start, budget)?;
         let entry = item.map_err(|err| format!("find: cannot establish scope: {err}"))?;
         if entry.depth() == 0 {
             continue;
@@ -90,7 +90,7 @@ pub(super) fn admit(root: &Path, cancelled: Option<&AtomicBool>) -> Result<(), S
             "find: nested repository under an unmarked root; run from the intended repository or worktree, or use inspect --file for one file",
         ));
     }
-    checkpoint(start, cancelled)
+    checkpoint(start, budget)
 }
 
 #[cfg(test)]
@@ -102,8 +102,9 @@ mod tests {
         let expired = Instant::now()
             .checked_sub(Duration::from_secs(6))
             .expect("an instant six seconds ago");
-        let error = checkpoint(expired, None).expect_err("expired budget");
+        let budget = GraphWorkBudget::unbounded();
+        let error = checkpoint(expired, &budget).expect_err("expired budget");
         assert!(error.contains("exceeded 5s"), "{error}");
-        assert!(checkpoint(Instant::now(), None).is_ok());
+        assert!(checkpoint(Instant::now(), &budget).is_ok());
     }
 }
