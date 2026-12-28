@@ -686,7 +686,7 @@ impl RefactorService {
 
         let blocks = self
             .strategies
-            .extractable_blocks(language, &source, file_path)
+            .extractable_blocks_in_function(language, &source, file_path, target)
             .map_err(|e| AppError::AnalysisError(format!("Failed to find blocks: {}", e)))?;
 
         let block_count = blocks.len();
