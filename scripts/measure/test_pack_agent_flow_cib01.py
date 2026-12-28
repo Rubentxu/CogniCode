@@ -260,9 +260,11 @@ class RunPreservationContracts(unittest.TestCase):
 
 class ArmContracts(unittest.TestCase):
     def test_c_extends_a_and_neither_offers_guard(self):
+        # CIB-01 contract, scoped to its two arms: Guard enters only in
+        # CIB-02 profile D as a read-only consultive surface.
         self.assertTrue(set(paf.ARM_TOOL_NAMES["A"]) < set(paf.ARM_TOOL_NAMES["C"]))
-        for names in paf.ARM_TOOL_NAMES.values():
-            for name in names:
+        for arm in ("A", "C"):
+            for name in paf.ARM_TOOL_NAMES[arm]:
                 self.assertNotIn("guard", name.lower())
 
     def test_arm_a_builds_shell_only(self):
