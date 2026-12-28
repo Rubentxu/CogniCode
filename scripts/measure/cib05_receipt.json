@@ -1,0 +1,291 @@
+{
+  "amortization": [
+    {
+      "amortized_per_task_s": {
+        "1": 0.124,
+        "7": 0.039143,
+        "81": 0.026222
+      },
+      "basis": "derived_estimate_from_recorded_p50_difference",
+      "cold_cell": "mcp-find-v1-cold-graph",
+      "index_once_estimate_s": 0.099,
+      "note": "one MCP daemon, graph built once then reused per task",
+      "receipt": "cgh333_quick",
+      "warm_cell": "mcp-find-v1-warm-graph",
+      "warm_marginal_p50_s": 0.025
+    },
+    {
+      "amortized_per_task_s": {
+        "1": 0.123,
+        "7": 0.037286,
+        "81": 0.024235
+      },
+      "basis": "derived_estimate_from_recorded_p50_difference",
+      "cold_cell": "mcp-trace-cold-minimal",
+      "index_once_estimate_s": 0.1,
+      "note": "one MCP daemon, snapshot built once then reused per task",
+      "receipt": "cgh333_quick",
+      "warm_cell": "mcp-trace-warm-minimal",
+      "warm_marginal_p50_s": 0.023
+    },
+    {
+      "amortized_per_task_s": {
+        "1": 0.048,
+        "7": 0.039429,
+        "81": 0.038123
+      },
+      "basis": "derived_estimate_from_recorded_p50_difference",
+      "cold_cell": "cli-trace-cold-nocache",
+      "index_once_estimate_s": 0.01,
+      "note": "separate CLI processes; estimate includes process startup",
+      "receipt": "cgh333_quick",
+      "warm_cell": "cli-trace-warm-cache",
+      "warm_marginal_p50_s": 0.038
+    }
+  ],
+  "coverage": {
+    "brief_edit_invalidation": {
+      "detail": "no committed run; discriminant defined in snapshot_incremental.py (size+mtime-preserved edit vs mtime-bumped edit, source built/cache per run). The file-manifest fastpath (size+mtime match skips the hash) predicts the preserved-mtime edit is served stale; that prediction is not a measurement",
+      "state": "NOT_RUN"
+    },
+    "cancelled_and_pending_lifecycle": {
+      "detail": "CGH-333 strict cells: cancelled with matched withdrawal (see RECORDED_LIFECYCLE); pending is the active/died classification, never folded into finished latencies",
+      "state": "measured"
+    },
+    "cold_wall_cpu_rss": {
+      "detail": "CGH-318 full (release) and CGH-333 quick (debug+measure-alloc), N=7; RSS peak is rusage (CLI) / sampled-current max (MCP), per METRIC_REGISTRY",
+      "state": "measured"
+    },
+    "constructor_reads_pending_allocs": {
+      "detail": "CGH-333 quick counters, N=7; CGH-318 has proxies only (announcement, snapshot create/rewrite)",
+      "state": "measured_in_cgh333_only"
+    },
+    "distinct_revision_invalidation": {
+      "detail": "version-change cells in both receipts: constructor 1/run, rebuild announced before the answer (first-diag p50 0.016 s vs wall p50 0.048 s, CLI quick)",
+      "state": "measured"
+    },
+    "scale_81_copies_20005_entries_instrumented": {
+      "detail": "scale measured uninstrumented in CGH-318 full; counters measured at minimal scale in CGH-333 quick (16 full cells NOT_RUN there). No single instrumented full-matrix run exists; quick is never presented as full",
+      "state": "NOT_RUN_as_single_run"
+    },
+    "v2_pending_evaluated": {
+      "detail": "contract declares graph_coverage_evaluated=false; recorded cell value is 'NOT_RUN', never a measured zero",
+      "state": "NOT_RUN"
+    },
+    "warm_wall_cpu_rss": {
+      "detail": "same receipts; warm cells serve the durable snapshot (constructor 0 in CGH-333 counters)",
+      "state": "measured"
+    }
+  },
+  "kind": "receipt_reuse_derivation",
+  "lifecycle": {
+    "recorded": {
+      "cancelled": {
+        "detail": "strict withdrawal cell: 1 final run + 5/5 consecutive repetitions, classification=cancelled, matched=true, ended_before_withdraw=false",
+        "observations": 6
+      },
+      "ended_without_record_after_kill": {
+        "detail": "cli-kill-minimal: SIGTERM rc=-15, group empty, follow-up query correct",
+        "observations": 1
+      },
+      "foreign_or_late_withdrawal_unmatched": {
+        "detail": "unknown id 9999999 and late cancel for finished id 4, both matched=false, next request ok",
+        "observations": 2
+      },
+      "pending_active_past_deadline": {
+        "detail": "no recorded run left a producer active past the deadline; the mutant that ignores withdrawal FAILs in test_active_producer_past_deadline_is_detected",
+        "observations": 0
+      },
+      "timed_cells_finished": {
+        "detail": "12 timed quick cells x N=7, every run answered ok (184 checks, 0 failures, exit 0)",
+        "runs": 84
+      }
+    },
+    "synthetic_classifications": {
+      "cancelled": "cancelled",
+      "completed_despite_cancel": "completed_despite_cancel",
+      "dead_before_start": "dead_before_start",
+      "finished": "finished",
+      "pending_active": "active"
+    }
+  },
+  "metric_registry": [
+    {
+      "kind": "wall_perf_counter",
+      "metric": "wall_s",
+      "peak_claim": false,
+      "source": "perf_counter/monotonic around the call"
+    },
+    {
+      "kind": "wall_to_first_output",
+      "metric": "first_diag_s",
+      "peak_claim": false,
+      "source": "first stderr/response byte timestamp"
+    },
+    {
+      "kind": "cpu_rusage",
+      "metric": "cpu_s",
+      "peak_claim": false,
+      "source": "wait4 ru_utime+ru_stime (CLI child) or /proc/<pid>/stat delta over the request (MCP daemon)"
+    },
+    {
+      "kind": "peak_rusage_ru_maxrss",
+      "metric": "rss_peak_rusage_mib",
+      "peak_claim": true,
+      "source": "kernel per-child high-water mark from wait4"
+    },
+    {
+      "kind": "peak_vmhwm_poll",
+      "metric": "peak_rss_kb (baseline_cost.py)",
+      "peak_claim": true,
+      "source": "VmHWM sampled every 20 ms from /proc/<pid>/status while the child runs"
+    },
+    {
+      "kind": "current_sampled_max",
+      "metric": "rss_peak_mib (fsq09 MCP daemon)",
+      "peak_claim": false,
+      "source": "maximum of VmRSS (current RSS) samples every 10 ms over the request window; a sampled current, not VmHWM"
+    },
+    {
+      "kind": "current_vmrss",
+      "metric": "rss_now_mib / settled RSS",
+      "peak_claim": false,
+      "source": "instantaneous VmRSS read; labelled current, never peak"
+    },
+    {
+      "kind": "instrumented_counters",
+      "metric": "constructor_calls / files_read / pending_evaluated / alloc_count / alloc_bytes",
+      "peak_claim": false,
+      "source": "opt-in COGNICODE_MEASURE_LOG counters (measure-alloc feature arms allocations); null/NOT_RUN when not armed"
+    }
+  ],
+  "new_measurement_run": false,
+  "not_run": [
+    "brief-edit invalidation cost (no committed run)",
+    "v2 pending evaluated (contract does not evaluate it)",
+    "single instrumented full-matrix run at 81 copies / 20,005 entries (scale and counters measured in separate receipts)",
+    "guard-bench semantics (covered in the Guard repo, CGH-350 AC4; not re-measured here)"
+  ],
+  "ratios": [
+    {
+      "basis": "derived_from_recorded_p50",
+      "cold_cell": "mcp-find-v1-cold-graph",
+      "cold_p50_s": 0.124,
+      "comparability": "within_receipt_only",
+      "kind": "cold_over_warm",
+      "n_cold": 7,
+      "n_warm": 7,
+      "ratio": 4.96,
+      "receipt": "cgh333_quick",
+      "warm_cell": "mcp-find-v1-warm-graph",
+      "warm_p50_s": 0.025
+    },
+    {
+      "basis": "derived_from_recorded_p50",
+      "cold_cell": "mcp-trace-cold-minimal",
+      "cold_p50_s": 0.123,
+      "comparability": "within_receipt_only",
+      "kind": "cold_over_warm",
+      "n_cold": 7,
+      "n_warm": 7,
+      "ratio": 5.3478,
+      "receipt": "cgh333_quick",
+      "warm_cell": "mcp-trace-warm-minimal",
+      "warm_p50_s": 0.023
+    },
+    {
+      "basis": "derived_from_recorded_p50",
+      "cold_cell": "cli-trace-cold-nocache",
+      "cold_p50_s": 0.048,
+      "comparability": "within_receipt_only",
+      "kind": "cold_over_warm",
+      "n_cold": 7,
+      "n_warm": 7,
+      "ratio": 1.2632,
+      "receipt": "cgh333_quick",
+      "warm_cell": "cli-trace-warm-cache",
+      "warm_p50_s": 0.038
+    },
+    {
+      "basis": "derived_from_recorded_p50",
+      "cold_cell": "cli-find-v1-cold-graph",
+      "cold_p50_s": 0.048,
+      "comparability": "within_receipt_only",
+      "kind": "cold_over_warm",
+      "n_cold": 7,
+      "n_warm": 7,
+      "ratio": 1.2308,
+      "receipt": "cgh333_quick",
+      "warm_cell": "cli-find-v1-warm-graph",
+      "warm_p50_s": 0.039
+    },
+    {
+      "basis": "derived_from_recorded_p50",
+      "cold_cell": "mcp-trace cold (no cache)",
+      "cold_p50_s": 0.025,
+      "comparability": "within_receipt_only",
+      "kind": "cold_over_warm",
+      "n_cold": 7,
+      "n_warm": 7,
+      "ratio": 6.25,
+      "receipt": "cgh318_full",
+      "warm_cell": "mcp-trace warm cache",
+      "warm_p50_s": 0.004
+    },
+    {
+      "basis": "derived_from_recorded_p50",
+      "cold_cell": "cli-trace cold (no cache)",
+      "cold_p50_s": 0.016,
+      "comparability": "within_receipt_only",
+      "kind": "cold_over_warm",
+      "n_cold": 7,
+      "n_warm": 7,
+      "ratio": 1.0,
+      "receipt": "cgh318_full",
+      "warm_cell": "cli-trace warm cache",
+      "warm_p50_s": 0.016
+    },
+    {
+      "basis": "derived_from_recorded_p50",
+      "cold_cell": "cli-parent-reject copies=81",
+      "cold_p50_s": 0.016,
+      "comparability": "within_receipt_only",
+      "kind": "scale_81_over_0",
+      "n_cold": 7,
+      "n_warm": 7,
+      "ratio": 1.4545,
+      "receipt": "cgh318_full",
+      "warm_cell": "cli-parent-reject copies=0",
+      "warm_p50_s": 0.011
+    }
+  ],
+  "receipts_reused": {
+    "cgh318_full": {
+      "binaries": "release, cognicode/cognicode-mcp 0.110.3",
+      "mode": "full matrix (0/1/8/81 copies, 20,005-entry tree)",
+      "n_per_cell": 7,
+      "recorded_in": "scripts/measure/fsq09-results.md (first results table)",
+      "revision": "92cac66ca86e205c0c5e219afba6ed343db0986a",
+      "task": "CGH-318 (FSQ-09)"
+    },
+    "cgh333_quick": {
+      "binaries": "debug with measure-alloc, sha256 in fsq09-results.md",
+      "mode": "quick (16 full-matrix cells NOT_RUN; v2 pending NOT_RUN)",
+      "n_per_cell": 7,
+      "recorded_in": "scripts/measure/fsq09-results.md (CGH-333 section)",
+      "revision": "a4a1779245e5d46576194a6040dc62a082419a42",
+      "task": "CGH-333 (QMR-15)"
+    }
+  },
+  "reuse_decision": {
+    "ac1_pending_ac_confirmation": {
+      "cgh318_ac2": "left unchecked PARTIAL in CGH-318: allocations, direct constructor count and v2 pendings NOT_RUN in that run",
+      "cgh333_supersedes": "CGH-333 measured allocations (measure-alloc), direct constructor calls and pending evaluated (v1); v2 pending remains NOT_RUN by contract; 16 full-matrix cells NOT_RUN in quick mode, covered at scale by CGH-318 without counters"
+    },
+    "decision": "reuse",
+    "reason": "CGH-318 full matrix (scale, release) and CGH-333 quick matrix (counters + lifecycle, debug) already exist and are recorded in fsq09-results.md; neither is a single instrumented full-matrix run, and no cell is compared across receipts (different revisions and binary profiles)"
+  },
+  "statistics_note": "N=7 per recorded cell; p50 is the median, p95 is nearest-rank (= maximum at N=7). Small-sample descriptors, not an SLO proof.",
+  "task": "CGH-350 (CIB-05)",
+  "tool": "cost_attribution"
+}
