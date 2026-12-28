@@ -35,12 +35,17 @@
 //! An empty answer over holes says "not in the part of the tree that was
 //! read" (a partial search); an empty answer with no holes is a measured
 //! absence over the tree that was read, and the summary states which one it
-//! is. Languages with declaration kinds the index does not read add a note
-//! to the summary (`not indexed`), never hidden. A scope that cannot be
-//! admitted (ambiguous nested repository, entry or byte limit, withdrawn
-//! request) or an unreadable or over-budget source returns an error: a
-//! partial read is never answered as a complete absence, and the search
-//! checks withdrawal before starting each read.
+//! is. Only an empty answer adds the note for languages with declaration
+//! kinds the index does not read (`not indexed`); a non-empty answer does
+//! not hedge. A source that cannot be read (I/O error, invalid UTF-8 or a
+//! failed parse) does not fail the call: it is recorded as a hole
+//! (`source_files::unreadable`) and the answer is `Ok` with a partial
+//! `coverage` and a summary that says the search is partial — never a
+//! silently complete list. Admission of the scope (an ambiguous nested
+//! repository, entry or byte limit), a withdrawn request and an over-budget
+//! source fail with an error (`budget.charge_file` cuts before the read),
+//! and the search checks withdrawal before starting each read; a failed
+//! scope admission or a cut never becomes a partial list read as absence.
 //!
 //! ## Retirement conditions
 //!

@@ -3614,7 +3614,7 @@
         "symbol"
       ],
       "limitations": [
-        "Default contract (v2) inventories once, reads each source at most once, builds no graph and writes no snapshot; an empty answer over holes is a partial search, not an absence. Graph facts stay unevaluated (`graph_coverage_evaluated: false`), never a measured zero, and a withdrawn request or an over-budget, unreadable or ambiguous scope fails with an error, never a partial list. The opt-in v1 route (`include_graph_coverage: true`) builds or serves the graph with measured coverage and origin (`graph_source`) and retires only when no consumer requires graph coverage."
+        "Default contract (v2) inventories once, reads each source at most once, builds no graph and writes no snapshot; an empty answer over holes is a partial search, not an absence, and only an empty answer adds the `not indexed` note for languages whose declaration kinds the index does not read. Graph facts stay unevaluated (`graph_coverage_evaluated: false`), never a measured zero. A source that cannot be read (I/O error, invalid UTF-8 or a failed parse) is a coverage hole: the call answers `Ok` with `coverage` partial and a summary that says the search is partial, never a silently complete list. Scope admission (ambiguous nested repository, entry or byte limit), a withdrawn request and an over-budget source fail with an error before reading, never as a partial list. The opt-in v1 route (`include_graph_coverage: true`) builds or serves the graph with measured coverage and origin (`graph_source`) and retires only when no consumer requires graph coverage."
       ]
     },
     {
