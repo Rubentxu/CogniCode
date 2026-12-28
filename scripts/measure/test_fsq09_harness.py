@@ -26,21 +26,22 @@ assert spec.loader is not None
 spec.loader.exec_module(fsq)
 
 
-def start_event(rid, tool="trace"):
-    return {"event": "request_start", "id": rid, "tool": tool, "pid": 1, "t_ns": 0}
+def start_event(rid, tool="trace", t_ns=0):
+    return {"event": "request_start", "id": rid, "tool": tool, "pid": 1,
+            "t_ns": t_ns}
 
 
 def end_event(rid, outcome="ok", cancelled_flag=False, tool="trace",
-              counters=None):
-    return {"event": "request_end", "id": rid, "tool": tool, "pid": 1, "t_ns": 5,
-            "elapsed_ns": 5, "outcome": outcome,
+              counters=None, t_ns=5):
+    return {"event": "request_end", "id": rid, "tool": tool, "pid": 1,
+            "t_ns": t_ns, "elapsed_ns": t_ns, "outcome": outcome,
             "cancelled_flag": cancelled_flag,
             "alloc_instrumented": True, "counters": counters or {}}
 
 
-def cancel_event(rid, matched):
+def cancel_event(rid, matched, t_ns=3):
     return {"event": "request_cancel", "id": rid, "matched": matched,
-            "pid": 1, "t_ns": 3}
+            "pid": 1, "t_ns": t_ns}
 
 
 class FakeDaemon:
@@ -71,6 +72,11 @@ class FakeDaemon:
             self.events.append(end_event(rid, counters={"graph_builds": 0,
                                                         "files_read": 1}))
             self.responses[rid] = {"id": rid, "result": {"ok": True}}
+        if self.behaviour == "late_withdrawal":
+            # The work ended, but the request was still registered when
+            # the withdrawal arrived (end t=5 strictly before cancel t=10).
+            self.events.append(end_event(rid, counters={}))
+            self.responses[rid] = {"id": rid, "result": {"ok": True}}
         return rid
 
     def cancel(self, request_id: int) -> None:
@@ -90,6 +96,9 @@ class FakeDaemon:
                 self.events.append(end_event(request_id, outcome="ok"))
                 self.responses[request_id] = {"id": request_id,
                                               "result": {"ok": True}}
+                return
+            if self.behaviour == "late_withdrawal":
+                self.events.append(cancel_event(request_id, True, t_ns=10))
                 return
             if self.behaviour == "ignores_cancel":
                 self.events.append(cancel_event(request_id, True))
@@ -145,14 +154,53 @@ class LifecycleTests(unittest.TestCase):
         verdict = fsq.cancel_observation_verdict(obs)
         self.assertTrue(all(item["ok"] for item in verdict), verdict)
 
-    def test_finished_after_withdrawal_is_distinct_and_passes(self):
-        events = [start_event(1), cancel_event(1, True), end_event(1)]
+    def test_completed_despite_cancel_fails(self):
+        events = [start_event(1), cancel_event(1, True),
+                  end_event(1, outcome="ok", cancelled_flag=True)]
         obs = fsq.request_lifecycle(events, 1, process_alive=True)
-        self.assertEqual(obs["classification"], "finished_after_withdrawal")
-        self.assertTrue(obs["matched_cancel"])
+        self.assertEqual(obs["classification"], "completed_despite_cancel")
+        self.assertTrue(obs["withdrawal_before_end"])
+        verdict = fsq.cancel_observation_verdict(obs)
+        self.assertFalse(all(item["ok"] for item in verdict))
+        self.assertIn("completed_despite_cancel", verdict[0]["detail"])
+
+    def test_end_strictly_before_matched_withdrawal_is_already_finished(self):
+        events = [start_event(1), end_event(1, t_ns=5),
+                  cancel_event(1, True, t_ns=6)]
+        obs = fsq.request_lifecycle(events, 1, process_alive=True)
+        self.assertEqual(obs["classification"], "finished_late_withdrawal")
+        self.assertFalse(obs["withdrawal_before_end"])
+        self.assertTrue(obs["late_matched_cancel"])
         verdict = fsq.cancel_observation_verdict(obs)
         self.assertTrue(all(item["ok"] for item in verdict), verdict)
-        self.assertIn("finished_after_withdrawal", verdict[0]["detail"])
+
+    def test_equal_timestamps_mean_withdrawal_reached_the_request(self):
+        events = [start_event(1), cancel_event(1, True, t_ns=5),
+                  end_event(1, t_ns=5)]
+        obs = fsq.request_lifecycle(events, 1, process_alive=True)
+        self.assertEqual(obs["classification"], "completed_despite_cancel")
+        verdict = fsq.cancel_observation_verdict(obs)
+        self.assertFalse(all(item["ok"] for item in verdict), verdict)
+
+    def test_cancelled_flag_true_with_late_timestamp_still_fails(self):
+        events = [start_event(1), end_event(1, cancelled_flag=True, t_ns=5),
+                  cancel_event(1, True, t_ns=6)]
+        obs = fsq.request_lifecycle(events, 1, process_alive=True)
+        self.assertEqual(obs["classification"], "completed_despite_cancel")
+        verdict = fsq.cancel_observation_verdict(obs)
+        self.assertFalse(all(item["ok"] for item in verdict), verdict)
+
+    def test_file_order_decides_when_timestamps_are_absent(self):
+        before = [start_event(1), cancel_event(1, True, t_ns=None),
+                  end_event(1, t_ns=None)]
+        obs_before = fsq.request_lifecycle(before, 1, process_alive=True)
+        self.assertEqual(obs_before["classification"], "completed_despite_cancel")
+        after = [start_event(1), end_event(1, t_ns=None),
+                 cancel_event(1, True, t_ns=None)]
+        obs_after = fsq.request_lifecycle(after, 1, process_alive=True)
+        self.assertEqual(obs_after["classification"], "finished_late_withdrawal")
+        self.assertTrue(all(item["ok"]
+                            for item in fsq.cancel_observation_verdict(obs_after)))
 
     def test_active_producer_past_deadline_fails(self):
         events = [start_event(1)]
@@ -227,16 +275,42 @@ class WithdrawalTests(unittest.TestCase):
         verdict = fsq.cancel_observation_verdict(final)
         self.assertTrue(all(item["ok"] for item in verdict), verdict)
 
-    def test_finished_after_withdrawal_is_detected(self):
+    def test_completed_despite_cancel_is_detected(self):
         daemon = FakeDaemon("completed_despite_cancel")
         result = fsq.observe_withdrawal(daemon, "trace", {"symbol": "caller"},
                                         start_deadline_s=0.1,
                                         end_deadline_s=0.1)
         final = result["final"]
-        self.assertEqual(final["classification"], "finished_after_withdrawal")
+        self.assertEqual(final["classification"], "completed_despite_cancel")
         self.assertTrue(result["cancel_matched"])
         verdict = fsq.cancel_observation_verdict(final)
+        self.assertFalse(all(item["ok"] for item in verdict), verdict)
+        strict = fsq.withdrawal_cell_checks(result)
+        self.assertFalse(all(item["ok"] for item in strict), strict)
+
+    def test_late_withdrawal_over_finished_work_never_passes_strict_cell(self):
+        daemon = FakeDaemon("late_withdrawal")
+        result = fsq.observe_withdrawal(daemon, "trace", {"symbol": "caller"},
+                                        start_deadline_s=0.1,
+                                        end_deadline_s=0.1)
+        final = result["final"]
+        self.assertEqual(final["classification"], "finished_late_withdrawal")
+        self.assertTrue(result["cancel_matched"])
+        self.assertTrue(result["ended_before_withdraw"])
+        verdict = fsq.cancel_observation_verdict(final)
         self.assertTrue(all(item["ok"] for item in verdict), verdict)
+        strict = fsq.withdrawal_cell_checks(result)
+        failed = [item["name"] for item in strict if not item["ok"]]
+        self.assertIn("request still in flight when withdrawal sent", failed)
+        self.assertIn("request ended by cancellation", failed)
+
+    def test_strict_withdrawal_cell_passes_only_on_honoured_cancel(self):
+        daemon = FakeDaemon("cancel_honored")
+        result = fsq.observe_withdrawal(daemon, "trace", {"symbol": "caller"},
+                                        start_deadline_s=0.1,
+                                        end_deadline_s=0.1)
+        strict = fsq.withdrawal_cell_checks(result)
+        self.assertTrue(all(item["ok"] for item in strict), strict)
 
     def test_dead_before_start_is_detected_and_no_cancel_sent(self):
         daemon = DeadDaemon()

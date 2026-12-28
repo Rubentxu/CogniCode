@@ -199,9 +199,44 @@ def attach_payload_pending(entry: dict, payload: dict | None) -> None:
         entry["pending_not_evaluated_reason"] = reason
 
 
+def _event_time(event: dict | None) -> int | None:
+    if not isinstance(event, dict):
+        return None
+    value = event.get("t_ns")
+    return value if isinstance(value, int) else None
+
+
+def _withdrawal_before_or_at_end(cancel: dict, end: dict, events: list[dict]) -> bool:
+    """Whether a matched withdrawal was observed before (or at) the end event.
+
+    Strict order: work counts as already finished only when the end strictly
+    precedes the withdrawal. Equal timestamps count as the withdrawal having
+    reached the request; when timestamps are missing the file order decides.
+    """
+    cancel_t = _event_time(cancel)
+    end_t = _event_time(end)
+    if cancel_t is not None and end_t is not None:
+        return cancel_t <= end_t
+    try:
+        cancel_idx = max(i for i, event in enumerate(events) if event is cancel)
+        end_idx = max(i for i, event in enumerate(events) if event is end)
+    except ValueError:
+        return False
+    return cancel_idx <= end_idx
+
+
 def request_lifecycle(events: list[dict], request_id,
                       process_alive: bool = True) -> dict:
-    """Classify one request from its start, withdrawal and end events."""
+    """Classify one request from its start, withdrawal and end events.
+
+    Temporal order decides whether the withdrawal reached live work: a
+    withdrawal is observed before the end when its timestamp is at or before
+    the end timestamp (or the end carries cancelled_flag=true, or the event
+    file places it first when timestamps are absent). A request whose work
+    ended strictly before a matched withdrawal is late withdrawal over work
+    already finished; a request that answers ok after the withdrawal was
+    observed is completed_despite_cancel and fails.
+    """
     starts = [e for e in events
               if e.get("event") == "request_start" and e.get("id") == request_id]
     cancels = [e for e in events
@@ -228,20 +263,24 @@ def request_lifecycle(events: list[dict], request_id,
         end = ends[-1]
         outcome = end.get("outcome")
         cancelled_flag = bool(end.get("cancelled_flag"))
+        withdrawal_before_end = cancelled_flag or any(
+            _withdrawal_before_or_at_end(cancel, end, events) for cancel in matched)
+        late_matched_cancel = bool(matched) and not withdrawal_before_end
         if outcome == "cancelled" or (cancelled_flag and outcome != "ok"):
             classification = "cancelled"
-        elif matched and outcome == "ok":
-            # The withdrawal matched while the request was still registered,
-            # but the work had already reached its answer: work already done
-            # is distinguished from a request that observed the cancellation.
-            classification = "finished_after_withdrawal"
+        elif outcome == "ok" and withdrawal_before_end:
+            classification = "completed_despite_cancel"
         elif outcome == "unfinished":
             classification = "unfinished"
+        elif late_matched_cancel:
+            classification = "finished_late_withdrawal"
         else:
             classification = "finished"
         observation.update({
             "outcome": outcome,
             "cancelled_flag": cancelled_flag,
+            "withdrawal_before_end": withdrawal_before_end,
+            "late_matched_cancel": late_matched_cancel,
             "counters": end.get("counters") or {},
             "alloc_instrumented": bool(end.get("alloc_instrumented")),
             "elapsed_s": (end.get("elapsed_ns") or 0) / 1e9,
@@ -265,13 +304,14 @@ def await_lifecycle(source, request_id, deadline_s: float, until) -> dict:
 
 
 def cancel_observation_verdict(observation: dict) -> list[dict]:
-    """The checks the cancellation cell applies to one observation.
+    """The checks the cancellation rule applies to one observation.
 
     Returns plain dicts so the same rule can be exercised by the harness
     tests: an active producer past the deadline, a request that died before
-    starting, or one whose end was never recorded are FAIL; a request that
-    finished, finished after the withdrawal was observed, or was cancelled
-    passes, each with its own classification.
+    starting, one whose end was never recorded, or work that answered ok
+    after the withdrawal was observed are FAIL; finished, late-withdrawal
+    over already finished work, and cancelled pass, each with its own
+    classification.
     """
     classification = observation.get("classification")
     checks: list[dict] = []
@@ -290,15 +330,86 @@ def cancel_observation_verdict(observation: dict) -> list[dict]:
     elif classification == "unfinished":
         checks.append({"name": "request lifecycle classified", "ok": False,
                        "detail": "classification=unfinished"})
+    elif classification == "completed_despite_cancel":
+        checks.append({"name": "withdrawal observed before end must not answer ok",
+                       "ok": False,
+                       "detail": "classification=completed_despite_cancel "
+                                 "(request answered ok after the withdrawal was observed)"})
     else:
         detail = f"classification={classification}"
-        if classification == "finished_after_withdrawal":
-            detail += " (work completed ok before withdrawal was observed)"
+        if classification == "finished_late_withdrawal":
+            detail += " (end strictly preceded the matched withdrawal)"
         checks.append({"name": "request lifecycle classified",
                        "ok": classification in ("finished", "cancelled",
-                                                "finished_after_withdrawal"),
+                                                "finished_late_withdrawal"),
                        "detail": detail})
     return checks
+
+
+def withdrawal_cell_checks(observation: dict) -> list[dict]:
+    """Strict checks of the cancellation cell.
+
+    The cell passes only when the withdrawal reached a live request and the
+    request ended because of it (classification cancelled). If the request
+    finished before the withdrawal was processed, the cell fails explicitly
+    instead of passing as if cancellation had been observed.
+    """
+    final = observation.get("final") or {}
+    start = observation.get("start") or {}
+    classification = final.get("classification")
+    checks = [
+        {"name": "request start observed before withdrawal",
+         "ok": bool(start.get("started")) and classification != "dead_before_start",
+         "detail": f"start={start.get('classification')}"},
+        {"name": "request still in flight when withdrawal sent",
+         "ok": not observation.get("ended_before_withdraw", True)
+         and classification not in ("finished", "finished_late_withdrawal",
+                                    "completed_despite_cancel"),
+         "detail": f"ended_before_withdraw={observation.get('ended_before_withdraw')} "
+                   f"pre_cancel={observation.get('pre_cancel_classification')} "
+                   f"classification={classification}"},
+        {"name": "withdrawal event recorded for request",
+         "ok": bool(observation.get("cancel_recorded")),
+         "detail": f"events={len(final.get('cancel_events') or [])}"},
+        {"name": "withdrawal matched the live request",
+         "ok": bool(observation.get("cancel_matched")),
+         "detail": f"matched={observation.get('cancel_matched')}"},
+        {"name": "request ended by cancellation",
+         "ok": classification == "cancelled",
+         "detail": f"classification={classification} outcome={final.get('outcome')}"},
+    ]
+    checks.extend(cancel_observation_verdict(final))
+    return checks
+
+
+def settle_rss(daemon, max_wait_s: float = 2.0, interval_s: float = 0.05,
+               tolerance_mib: float = 1.0) -> tuple[float | None, float, bool]:
+    """Poll RSS until two consecutive transitions stay within tolerance.
+
+    Bounded settle observation (not an unbounded sleep): returns the last
+    reading, time waited, and whether the bounded stability criterion was
+    met. When it was not, the caller records the wait as not settled.
+    """
+    previous = daemon.rss_now_mib()
+    if previous is None:
+        return None, 0.0, False
+    deadline = time.monotonic() + max(0.0, max_wait_s)
+    waited = 0.0
+    stable_streak = 0
+    while time.monotonic() < deadline:
+        time.sleep(interval_s)
+        waited = min(max_wait_s, waited + interval_s)
+        current = daemon.rss_now_mib()
+        if current is None:
+            return None, waited, False
+        if abs(current - previous) <= tolerance_mib:
+            stable_streak += 1
+            if stable_streak >= 2:
+                return current, waited, True
+        else:
+            stable_streak = 0
+        previous = current
+    return previous, max_wait_s, False
 
 
 def proc_cpu_s(pid: int) -> float | None:
@@ -575,6 +686,24 @@ def build_trace_workspace(base: Path) -> Path:
     ws = base / "trace-ws"
     ws.mkdir(parents=True)
     (ws / "a.rs").write_text("fn callee() -> u32 { 1 }\nfn caller() -> u32 { callee() }\n")
+    return ws
+
+
+def build_cancel_workspace(base: Path, n_files: int = 1000) -> Path:
+    """Bounded multi-file Go workspace so a withdrawal lands on live work.
+
+    The cancellation cell needs a producer with more than one batch in
+    flight: 1,000 files span several 64-file batches, and the inotify
+    IN_OPEN barrier fires on the first read; withdrawing then reaches the
+    live producer before it can finish. The fixture stays small and
+    disposable.
+    """
+    ws = base / "cancel-ws"
+    ws.mkdir(parents=True)
+    (ws / "a.go").write_text("package p\ntype Journey struct{}\n")
+    for i in range(n_files):
+        (ws / f"z{i:04d}.go").write_text(
+            f"package p\nfunc f{i}_a() {{}}\nfunc f{i}_b() {{}}\n")
     return ws
 
 
@@ -1746,8 +1875,9 @@ def observe_withdrawal(daemon, tool: str, arguments: dict,
             daemon, rid, start_deadline_s,
             until=lambda obs: obs["started"]
             or obs["classification"] in ("dead_before_start", "finished",
-                                         "cancelled", "unfinished",
-                                         "finished_after_withdrawal"))
+                                         "finished_late_withdrawal",
+                                         "completed_despite_cancel",
+                                         "cancelled", "unfinished"))
         read_barrier = False
         if started["started"] and watch_fd is not None:
             barrier_deadline = time.monotonic() + max(0.0, read_deadline_s)
@@ -1763,6 +1893,14 @@ def observe_withdrawal(daemon, tool: str, arguments: dict,
                     break
                 time.sleep(0.002)
             read_barrier = bool(opened)
+        # Lifecycle immediately before the withdrawal is sent: an ended
+        # request means the work beat the withdrawal (never a cancelled
+        # cell pass), whatever the later cancel notification records.
+        pre_cancel = request_lifecycle(daemon.measure_events(), rid,
+                                       daemon.is_alive())
+        ended_before_withdraw = bool(pre_cancel["ended"]) or (
+            pre_cancel["classification"] in ("dead_before_start",
+                                             "ended_without_record"))
         cancel_sent = False
         if daemon.is_alive():
             try:
@@ -1770,6 +1908,8 @@ def observe_withdrawal(daemon, tool: str, arguments: dict,
                 cancel_sent = True
             except (BrokenPipeError, OSError):
                 pass
+        if not cancel_sent:
+            ended_before_withdraw = True
         final = await_lifecycle(
             daemon, rid, end_deadline_s,
             until=lambda obs: obs["ended"]
@@ -1804,6 +1944,8 @@ def observe_withdrawal(daemon, tool: str, arguments: dict,
         "stray_reads": sorted(stray_reads),
         "watch_error": watch_error,
         "cancel_sent": cancel_sent,
+        "ended_before_withdraw": ended_before_withdraw,
+        "pre_cancel_classification": pre_cancel["classification"],
         "cancel_recorded": bool(final["cancel_events"]),
         "cancel_matched": bool(final["matched_cancel"]),
         "final": final,
@@ -1829,38 +1971,28 @@ def cancel_cell(binary: Path, ws: Path, work: Path, report: Report,
     daemon = mcp_daemon(binary, ws, home, work / f"{cell}.err")
     try:
         baseline = daemon.rss_now_mib()
-        symbol = "caller" if quick else "Journey"
         obs = observe_withdrawal(
-            daemon, "trace", {"symbol": symbol},
-            watch_dir=watch_dir if watch_dir is not None else (ws if quick else None))
+            daemon, "trace", {"symbol": "Journey"},
+            watch_dir=watch_dir if watch_dir is not None else None)
         final = obs["final"]
         classification = final["classification"]
         outcome = response_outcome(obs["response"])
-        report.check(cell, "request start observed before withdrawal",
-                     bool(obs["start"]["started"])
-                     and classification != "dead_before_start",
-                     f"start={obs['start']['classification']}")
-        report.check(cell, "withdrawal event recorded for request",
-                     obs["cancel_recorded"],
-                     f"cancel_events={len(final['cancel_events'])} "
-                     f"matched={obs['cancel_matched']}")
-        for verdict in cancel_observation_verdict(final):
-            report.check(cell, verdict["name"], verdict["ok"], verdict["detail"])
+        for check in withdrawal_cell_checks(obs):
+            report.check(cell, check["name"], check["ok"], check["detail"])
         if watch_dir is not None or quick:
             report.check(cell, "no stray source read after end event",
                          not obs["stray_reads"],
                          f"stray={obs['stray_reads']} watch_error={obs['watch_error']}")
         if quick:
-            small_args = ("find", {"symbol": symbol})
-            marker = "caller"
+            small_args = ("inspect", {"file": "a.go"})
         else:
             small_args = ("inspect", {"file": "pkg000/journey.go"})
-            marker = "Journey"
+        marker = "Journey"
         insp = daemon.call(small_args[0], small_args[1], 30.0)
         payload = mcp_result_payload(insp["response"])
         semantics_ok = payload is not None and marker in json.dumps(payload)
         latency_ok = insp["latency_s"] < 5.0 and not insp["timed_out"]
-        settled = daemon.rss_now_mib()
+        settled, settle_wait_s, settle_stable = settle_rss(daemon)
         peak = daemon.rss_peak_mib()
         retained = (settled - baseline
                     if settled is not None and baseline is not None else None)
@@ -1872,6 +2004,10 @@ def cancel_cell(binary: Path, ws: Path, work: Path, report: Report,
             "response_outcome": outcome,
             "cancel_matched": obs["cancel_matched"],
             "cancel_recorded": obs["cancel_recorded"],
+            "ended_before_withdraw": obs["ended_before_withdraw"],
+            "pre_cancel_classification": obs["pre_cancel_classification"],
+            "withdrawal_before_end": final.get("withdrawal_before_end"),
+            "late_matched_cancel": final.get("late_matched_cancel"),
             "timed_out": bool(final.get("timed_out")),
             "start_classification": obs["start"]["classification"],
             "read_barrier": obs["read_barrier"],
@@ -1883,10 +2019,13 @@ def cancel_cell(binary: Path, ws: Path, work: Path, report: Report,
             "baseline_rss_mib": baseline,
             "peak_rss_mib": peak,
             "settled_rss_mib": settled,
+            "settle_wait_s": settle_wait_s,
+            "settle_stable": settle_stable,
             "retained_above_baseline_mib": retained,
             "temporary_peak_above_baseline_mib": temporary,
             "inspect_latency_s": insp["latency_s"],
             "inspect_semantics_ok": semantics_ok,
+            "fixture_files": (len(list(ws.glob("*.go"))) if quick else None),
         })
         report.check(cell, "small query correct and fast after cancel",
                      semantics_ok and latency_ok,
@@ -2082,25 +2221,28 @@ def render_markdown(report: Report, env_block: dict) -> str:
         "p95 is nearest-rank (equal to the maximum whenever N < 20). With small "
         "N this run does not claim tail stability.",
         "",
-        "| cell | N | median p50 | p95 | max | cpu p50 (s) | rss p95 (MiB) |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| cell | N | median p50 | p95 | max | first diag p50 (s) "
+        "| cpu p50 (s) | rss p95 (MiB) |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for name, data in report.cells.items():
         main_stats = data.get("wall") or data.get("latency") or {}
         rss_stats = data.get("rss") or data.get("rss_rusage") or {}
         cpu_stats = data.get("cpu") or {}
+        diag_stats = cell_stats(data.get("runs") or [], "first_diagnostic_s")
         rss_p95 = rss_stats.get("p95")
         if rss_p95 is None and isinstance(data.get("rss_peak_mib"), (int, float)):
             rss_p95 = data["rss_peak_mib"]
         lines.append(
             f"| {name} | {main_stats.get('n', '-')} "
             f"| {fmt(main_stats.get('p50'))} | {fmt(main_stats.get('p95'))} "
-            f"| {fmt(main_stats.get('max'))} | {fmt(cpu_stats.get('p50'))} "
+            f"| {fmt(main_stats.get('max'))} | {fmt(diag_stats.get('p50'))} "
+            f"| {fmt(cpu_stats.get('p50'))} "
             f"| {fmt(rss_p95, 1)} |")
     lines += [
         "",
-        "| cell | runs | constructor calls | source reads | pending evaluated "
-        "| allocs | alloc MiB |",
+        "| cell | runs | constructor calls (sum over N) | source reads (sum over N) "
+        "| pending evaluated (sum over N) | allocs (sum over N) | alloc MiB (sum over N) |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for name, data in report.cells.items():
@@ -2234,6 +2376,7 @@ def main() -> int:
         mcp_work = base / "mcp-work"
         mcp_work.mkdir()
         if args.quick:
+            cancel_ws = build_cancel_workspace(base)
             guarded("cli-find-v1", lambda: cli_find_v1(
                 cli_bin, trace_ws, cli_home, args.reps, report))
             guarded("cli-minimal", lambda: cli_minimal_cells(
@@ -2245,8 +2388,8 @@ def main() -> int:
             guarded("mcp-minimal", lambda: mcp_minimal_cells(
                 mcp_bin, trace_ws, mcp_work, args.reps, report))
             guarded("mcp-cancel-minimal", lambda: cancel_cell(
-                mcp_bin, trace_ws, mcp_work, report, quick=True,
-                watch_dir=trace_ws))
+                mcp_bin, cancel_ws, mcp_work, report, quick=True,
+                watch_dir=cancel_ws))
             guarded("cli-kill-minimal", lambda: cli_kill_cell(
                 cli_bin, trace_ws, mcp_work, report, quick=True,
                 symbol="caller",
