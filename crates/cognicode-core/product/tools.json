@@ -12334,8 +12334,41 @@
                 "const": "not_reported",
                 "description": "The pipeline ran and reported findings, but not the one that was\nasked for.",
                 "type": "string"
+              },
+              {
+                "const": "stale",
+                "description": "The id that was asked for refers to an earlier revision, another path\nor subject of this project, or is a legacy id that carries no content\nrevision. It no longer designates any object at the current content.\n\nRecoverable: ask again for the file's findings and use the id returned\nnow.",
+                "type": "string"
               }
             ]
+          },
+          "ExplanationVerification": {
+            "description": "What the explanation verified, and what it does not imply.",
+            "properties": {
+              "grounding_verified": {
+                "description": "Whether the grounding of every explained finding was verified.",
+                "type": "boolean"
+              },
+              "guard_admission": {
+                "description": "Whether this answer is or implies a Guard admission decision.\n\nAlways `false`: explaining a finding never admits it to Guard.",
+                "type": "boolean"
+              },
+              "identity_verified": {
+                "description": "Whether the finding identity was recomputed from the project, path,\ncontent revision, detector and subject and matched.",
+                "type": "boolean"
+              },
+              "statement": {
+                "description": "One line stating what was verified and what the answer does not grant.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "identity_verified",
+              "grounding_verified",
+              "guard_admission",
+              "statement"
+            ],
+            "type": "object"
           },
           "FindingCoverage": {
             "description": "What the run looked at.",
@@ -12393,7 +12426,7 @@
                 "description": "The grounding behind the finding."
               },
               "id": {
-                "description": "The finding's id, as the pipeline minted it.",
+                "description": "The finding's public id, derived from its reference: project, path,\ncontent revision, detector, subject and match ordinal. The same bytes\nin the same project always produce the same id; another object never\ninherits it.",
                 "type": "string"
               },
               "kind": {
@@ -12403,6 +12436,10 @@
               "message": {
                 "description": "The human-readable message the detector produced.",
                 "type": "string"
+              },
+              "reference": {
+                "$ref": "#/$defs/FindingReferenceExplanation",
+                "description": "The reference the id was derived from."
               },
               "risk": {
                 "description": "Evaluated risk.",
@@ -12419,6 +12456,7 @@
             },
             "required": [
               "id",
+              "reference",
               "kind",
               "severity",
               "risk",
@@ -12429,6 +12467,39 @@
               "detector",
               "grounding",
               "gateable"
+            ],
+            "type": "object"
+          },
+          "FindingReferenceExplanation": {
+            "description": "The reference that identifies the finding this explanation is about.\n\nThe finding's `id` is derived from this reference; the ordinal of the\nmatch is only a disambiguator, never the whole public identity.",
+            "properties": {
+              "detector": {
+                "description": "The detector that produced the finding.",
+                "type": "string"
+              },
+              "path": {
+                "description": "The source path, relative to the project.",
+                "type": "string"
+              },
+              "project": {
+                "description": "The project (workspace root) the finding belongs to.",
+                "type": "string"
+              },
+              "revision": {
+                "description": "The content revision that was analysed (`sha256:<hex>`).",
+                "type": "string"
+              },
+              "subject": {
+                "description": "The subject the match concerns.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "project",
+              "path",
+              "revision",
+              "detector",
+              "subject"
             ],
             "type": "object"
           },
@@ -12585,9 +12656,20 @@
                 "description": "The file the answer is about, as it was asked for.",
                 "type": "string"
               },
+              "reason": {
+                "description": "Why the requested finding was not explained, when it was not.\n\n`None` when the answer explained the finding(s) or the file had no\nfindings. When present, the reason says how to recover: ask again for\nthe file's findings and use the id returned now.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "summary": {
                 "description": "One line saying what the answer says.",
                 "type": "string"
+              },
+              "verification": {
+                "$ref": "#/$defs/ExplanationVerification",
+                "description": "What the answer verified and what it does not claim."
               }
             },
             "required": [
@@ -12595,6 +12677,7 @@
               "path",
               "findings",
               "summary",
+              "verification",
               "coverage"
             ],
             "title": "ExplainFindingOutput",

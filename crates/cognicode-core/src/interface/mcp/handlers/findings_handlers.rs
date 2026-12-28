@@ -23,6 +23,7 @@
 //! dispatch arm carries the same one, and the output contract is derived
 //! only when the tool is actually shipped.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use schemars::JsonSchema;
@@ -32,8 +33,9 @@ use super::{HandlerContext, HandlerError, HandlerResult};
 
 use crate::application::findings::grounded_finding_flow::run_grounded_finding_flow;
 use crate::domain::evidence_kernel::bootstrap::bootstrap_registry;
-use crate::domain::findings::digest::sha256_hex;
+use crate::domain::findings::digest::{sha256_hex, sha256_short};
 use crate::domain::findings::finding::{EvidenceClass, Finding, FindingGate, RiskLevel};
+use crate::domain::findings::reference::FindingReference;
 use crate::domain::kernel_ids::SnapshotId;
 use crate::domain::value_objects::WorkspaceId;
 use crate::infrastructure::evidence_kernel::{
@@ -74,6 +76,13 @@ pub enum ExplainOutcome {
     /// The pipeline ran and reported findings, but not the one that was
     /// asked for.
     NotReported,
+    /// The id that was asked for refers to an earlier revision, another path
+    /// or subject of this project, or is a legacy id that carries no content
+    /// revision. It no longer designates any object at the current content.
+    ///
+    /// Recoverable: ask again for the file's findings and use the id returned
+    /// now.
+    Stale,
 }
 
 /// Output of `explain_finding`.
@@ -91,8 +100,50 @@ pub struct ExplainFindingOutput {
     pub findings: Vec<FindingExplanation>,
     /// One line saying what the answer says.
     pub summary: String,
+    /// Why the requested finding was not explained, when it was not.
+    ///
+    /// `None` when the answer explained the finding(s) or the file had no
+    /// findings. When present, the reason says how to recover: ask again for
+    /// the file's findings and use the id returned now.
+    pub reason: Option<String>,
+    /// What the answer verified and what it does not claim.
+    pub verification: ExplanationVerification,
     /// What the run looked at, and what it could establish.
     pub coverage: FindingCoverage,
+}
+
+/// What the explanation verified, and what it does not imply.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct ExplanationVerification {
+    /// Whether the finding identity was recomputed from the project, path,
+    /// content revision, detector and subject and matched.
+    pub identity_verified: bool,
+    /// Whether the grounding of every explained finding was verified.
+    pub grounding_verified: bool,
+    /// Whether this answer is or implies a Guard admission decision.
+    ///
+    /// Always `false`: explaining a finding never admits it to Guard.
+    pub guard_admission: bool,
+    /// One line stating what was verified and what the answer does not grant.
+    pub statement: String,
+}
+
+/// The reference that identifies the finding this explanation is about.
+///
+/// The finding's `id` is derived from this reference; the ordinal of the
+/// match is only a disambiguator, never the whole public identity.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct FindingReferenceExplanation {
+    /// The project (workspace root) the finding belongs to.
+    pub project: String,
+    /// The source path, relative to the project.
+    pub path: String,
+    /// The content revision that was analysed (`sha256:<hex>`).
+    pub revision: String,
+    /// The detector that produced the finding.
+    pub detector: String,
+    /// The subject the match concerns.
+    pub subject: String,
 }
 
 /// What the run looked at.
@@ -109,8 +160,13 @@ pub struct FindingCoverage {
 /// One finding, with the reason it is reported.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct FindingExplanation {
-    /// The finding's id, as the pipeline minted it.
+    /// The finding's public id, derived from its reference: project, path,
+    /// content revision, detector, subject and match ordinal. The same bytes
+    /// in the same project always produce the same id; another object never
+    /// inherits it.
     pub id: String,
+    /// The reference the id was derived from.
+    pub reference: FindingReferenceExplanation,
     /// What was found.
     pub kind: String,
     /// Display severity.
@@ -198,7 +254,7 @@ pub struct GroundingExplanation {
 /// verified.
 #[cognicode_macros::aix_tool(
     name = "explain_finding",
-    description = "Explain why a finding is reported. Takes the path of a source file; the findings pipeline runs over that file and the answer names each finding's kind, severity, status, message, causal chain and detector, and states whether the grounding behind it could be verified. A file with no findings says so instead of returning an empty list.",
+    description = "Explain why a finding is reported. Takes the path of a source file; the findings pipeline runs over that file and the answer names each finding's kind, severity, status, message, causal chain and detector, and states whether the grounding behind it could be verified. Each finding's id is bound to its project, path, content revision, detector and subject, so an id from another revision, path or worktree is never accepted as the current object; a stale or legacy id is refused with a recoverable reason. The answer states what it verified and does not imply a Guard admission. A file with no findings says so instead of returning an empty list.",
     input_schema = ExplainFindingInput
 )]
 pub async fn handle_explain_finding(
@@ -212,6 +268,15 @@ pub async fn handle_explain_finding(
     // The content hash is the file's own, so the provenance of the facts
     // the run commits points at the bytes that were analysed.
     let hash = format!("sha256:{}", sha256_hex(source.as_bytes()));
+
+    // The reference binds every finding to the project it was analysed in,
+    // the workspace-relative path and the content revision. The same bytes in
+    // another worktree, at another path or under another revision are another
+    // object and never share an identity.
+    let project_root = std::fs::canonicalize(ctx.working_dir())
+        .unwrap_or_else(|_| ctx.working_dir().to_path_buf());
+    let project = project_root.to_string_lossy().into_owned();
+    let relative_path = relative_source_path(&project_root, &path, &input.path);
 
     let facts = fresh_fact_store()?;
     let evidence = Arc::new(InMemoryEvidenceStore::new());
@@ -237,10 +302,19 @@ pub async fn handle_explain_finding(
         .iter()
         .enumerate()
         .map(|(index, finding)| {
+            let reference = FindingReference::new(
+                project.clone(),
+                relative_path.clone(),
+                hash.clone(),
+                finding.detector.id.as_str(),
+                reference_subject(finding),
+                index,
+            );
             explain(
                 finding,
                 report.grounding.get(index),
                 report.gateable.get(index),
+                &reference,
             )
         })
         .collect();
@@ -251,14 +325,73 @@ pub async fn handle_explain_finding(
         constructs_ungrounded: report.ungrounded_count,
     };
 
-    let (outcome, findings, summary) = match input.finding_id.as_deref() {
+    let (outcome, findings, summary, reason) = match input.finding_id.as_deref() {
         Some(wanted) => {
-            let selected: Vec<FindingExplanation> = explanations
-                .iter()
-                .filter(|f| f.id == wanted)
-                .cloned()
-                .collect();
-            if selected.is_empty() {
+            if let Some(selected) = explanations.iter().find(|f| f.id == wanted) {
+                (
+                    ExplainOutcome::Explained,
+                    vec![selected.clone()],
+                    format!(
+                        "the pipeline reported {} finding(s) for {}; `{}` is explained below",
+                        explanations.len(),
+                        input.path,
+                        wanted
+                    ),
+                    None,
+                )
+            } else if let Some(parsed) = FindingReference::parse_id(wanted) {
+                if parsed.project_key == FindingReference::project_key(&project) {
+                    let reason = format!(
+                        "the finding id `{wanted}` does not match any finding at the current path `{relative_path}` and content revision `{hash}`: it refers to an earlier revision, path or subject; re-read the findings for {} and use the id returned now",
+                        input.path
+                    );
+                    (
+                        ExplainOutcome::Stale,
+                        Vec::new(),
+                        format!(
+                            "the pipeline reported {} finding(s) for {}, and `{}` is stale for the current content",
+                            explanations.len(),
+                            input.path,
+                            wanted
+                        ),
+                        Some(reason),
+                    )
+                } else {
+                    let reason = format!(
+                        "the finding id `{wanted}` belongs to another project or worktree; re-read the findings for {} in this workspace and use the id returned now",
+                        input.path
+                    );
+                    (
+                        ExplainOutcome::NotReported,
+                        Vec::new(),
+                        format!(
+                            "the pipeline reported {} finding(s) for {} in this project, and none of them is `{}`",
+                            explanations.len(),
+                            input.path,
+                            wanted
+                        ),
+                        Some(reason),
+                    )
+                }
+            } else if FindingReference::is_legacy_id(wanted) {
+                let reason = format!(
+                    "the legacy finding id `{wanted}` carries no content revision and cannot be revalidated against the current bytes; re-read the findings for {} and use the id returned now",
+                    input.path
+                );
+                (
+                    ExplainOutcome::Stale,
+                    Vec::new(),
+                    format!(
+                        "the legacy finding id `{}` is stale; re-read the findings for {}",
+                        wanted, input.path
+                    ),
+                    Some(reason),
+                )
+            } else {
+                let reason = format!(
+                    "no finding with id `{wanted}` was reported for {}; re-read the findings and use one of the ids returned now",
+                    input.path
+                );
                 (
                     ExplainOutcome::NotReported,
                     Vec::new(),
@@ -268,17 +401,7 @@ pub async fn handle_explain_finding(
                         input.path,
                         wanted
                     ),
-                )
-            } else {
-                (
-                    ExplainOutcome::Explained,
-                    selected,
-                    format!(
-                        "the pipeline reported {} finding(s) for {}; `{}` is explained below",
-                        explanations.len(),
-                        input.path,
-                        wanted
-                    ),
+                    Some(reason),
                 )
             }
         }
@@ -289,6 +412,7 @@ pub async fn handle_explain_finding(
                 "the findings pipeline ran over {} and reported no findings: the detector matched nothing in that file",
                 input.path
             ),
+            None,
         ),
         None => {
             let count = explanations.len();
@@ -299,8 +423,27 @@ pub async fn handle_explain_finding(
                     "the pipeline reported {} finding(s) for {}; each one is explained below",
                     count, input.path
                 ),
+                None,
             )
         }
+    };
+
+    let explained_any = outcome == ExplainOutcome::Explained && !findings.is_empty();
+    let grounding_verified = explained_any && findings.iter().all(|f| f.grounding.verified);
+    let statement = if explained_any {
+        format!(
+            "verified: the finding identity matched the current project, path, content revision, detector and subject, and grounding verified: {grounding_verified}; this explanation is not a Guard admission decision"
+        )
+    } else if outcome == ExplainOutcome::NoFindings {
+        "verified: the findings pipeline ran over the current content revision and reported no findings; this explanation is not a Guard admission decision".to_string()
+    } else {
+        "not verified: no finding with the requested identity was explained for the current content; this explanation is not a Guard admission decision".to_string()
+    };
+    let verification = ExplanationVerification {
+        identity_verified: explained_any,
+        grounding_verified,
+        guard_admission: false,
+        statement,
     };
 
     Ok(ExplainFindingOutput {
@@ -308,8 +451,35 @@ pub async fn handle_explain_finding(
         path: input.path,
         findings,
         summary,
+        reason,
+        verification,
         coverage,
     })
+}
+
+/// The source path relative to the project root, with forward slashes.
+fn relative_source_path(project_root: &Path, path: &Path, requested: &str) -> String {
+    let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let relative: PathBuf = canonical
+        .strip_prefix(project_root)
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|_| PathBuf::from(requested));
+    relative.to_string_lossy().replace('\\', "/")
+}
+
+/// A stable discriminator of the subject a finding matched inside one
+/// revision: the kernel entity when grounded, otherwise the digest of the
+/// causal anchor.
+fn reference_subject(finding: &Finding) -> String {
+    if let Some(entity) = finding.causal_chain.iter().find_map(|step| step.subject) {
+        return format!("entity:{}", entity.get());
+    }
+    let anchor = finding
+        .causal_chain
+        .first()
+        .map(|step| step.detail.as_str())
+        .unwrap_or(finding.message.as_str());
+    format!("anchor:{}", sha256_short(anchor.as_bytes()))
 }
 
 /// The gate the findings are judged against.
@@ -342,6 +512,7 @@ fn explain(
     finding: &Finding,
     grounding: Option<&crate::application::findings::grounded_finding_flow::FindingGrounding>,
     gateable: Option<&bool>,
+    reference: &FindingReference,
 ) -> FindingExplanation {
     let grounding = grounding.cloned().unwrap_or_else(|| {
         crate::application::findings::grounded_finding_flow::FindingGrounding {
@@ -355,7 +526,14 @@ fn explain(
     });
 
     FindingExplanation {
-        id: finding.id.as_str().to_string(),
+        id: reference.id(),
+        reference: FindingReferenceExplanation {
+            project: reference.project.clone(),
+            path: reference.path.clone(),
+            revision: reference.revision.clone(),
+            detector: reference.detector.clone(),
+            subject: reference.subject.clone(),
+        },
         kind: finding.kind.as_str().to_string(),
         severity: finding.severity.to_string(),
         risk: finding.risk.to_string(),

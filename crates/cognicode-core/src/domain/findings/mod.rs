@@ -45,6 +45,7 @@ pub mod outcome;
 pub mod ports;
 pub mod projection;
 pub mod quality_projection;
+pub mod reference;
 pub mod scope;
 pub mod semantic_model;
 pub mod verifier;
@@ -87,5 +88,6 @@ pub use ports::{EvidenceError, EvidenceLookup, EvidenceSink};
 pub use quality_projection::{
     LEGACY_DETECTOR_ID, LEGACY_DETECTOR_VERSION, QUALITY_NAMESPACE, project_quality_issue,
 };
+pub use reference::{FindingReference, ParsedReferenceId};
 pub use scope::AnalysisScope;
 pub use verifier::{FindingVerifier, VerificationError};
