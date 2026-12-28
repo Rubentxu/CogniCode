@@ -87,12 +87,12 @@ pub fn run_install(home: &CognicodeHome, profile: &str) -> Result<PathBuf> {
                     // strict fail-loud contract; the *caller* decides whether
                     // a missing DaemonCli is legitimate for this profile.
                     let has_daemon_cli =
-                        !crate::bundle_manifest::BundleManifest::from_path(&manifest)?
+                        !crate::cmd::bundle_manifest::BundleManifest::from_path(&manifest)?
                             .components_by_kind(ArtifactKind::DaemonCli)
                             .is_empty();
                     let mcp_command = if has_daemon_cli {
                         let mcp_binary_name =
-                            crate::bundle_manifest::daemon_cli_binary_name(&manifest)?;
+                            crate::cmd::bundle_manifest::daemon_cli_binary_name(&manifest)?;
                         vec![
                             home.shim_path(&mcp_binary_name)
                                 .to_string_lossy()
@@ -136,7 +136,7 @@ pub fn run_install(home: &CognicodeHome, profile: &str) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::test_support::{TempCognicodeHome, TempPipelineEnv};
+    use crate::cmd::layout::test_support::{TempCognicodeHome, TempPipelineEnv};
     use serial_test::serial;
 
     /// L4 T1: `run_install` must not crash when the canonical
@@ -162,10 +162,10 @@ mod tests {
         // present (the original L4 regression — a hardcoded
         // `install/<v>/mcp-server/skills` path — stays covered:
         // the path is now derived from the manifest declaration).
-        let release = crate::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
+        let release = crate::cmd::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
             .expect("stage a local release");
         // AssetPoint (RAII) — see advance_skips_through_all_stages.
-        let _point = crate::release_test_support::AssetPoint::new(&release);
+        let _point = crate::cmd::release_test_support::AssetPoint::new(&release);
 
         let result = run_install(&home, "core");
         assert!(result.is_ok(), "L4: install must succeed; got {result:?}");
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     #[serial]
     fn t_debt2_declared_skill_bundle_dirs_use_manifest_ids() {
-        use crate::bundle_manifest::BundleManifest;
+        use crate::cmd::bundle_manifest::BundleManifest;
         let _temphome = TempCognicodeHome::new();
         let home = CognicodeHome::resolve(None).expect("resolve home");
         home.init().expect("init home");
@@ -277,10 +277,10 @@ components:
             std::env::set_var("OPENCODE_CONFIG", &target);
         }
 
-        let steps = || -> Vec<crate::ide::Step> {
+        let steps = || -> Vec<crate::cmd::ide::Step> {
             // First run may create the file; build the same steps the
             // integrator builds (symlink + MCP merge).
-            crate::ide::integrate_opencode(
+            crate::cmd::ide::integrate_opencode(
                 &tmp.path().join("skills-source"),
                 "0.95.0",
                 &["/shims/cognicode-mcp".to_string()],
@@ -296,7 +296,7 @@ components:
 
         // Freeze the state and record post-first-run identity.
         filetime::set_file_mtime(&target, filetime::FileTime::from_unix_time(1, 0)).unwrap();
-        let sha1 = crate::release_contract::sha256_file(&target).unwrap();
+        let sha1 = crate::cmd::release_contract::sha256_file(&target).unwrap();
         let mtime1 = std::fs::metadata(&target).unwrap().modified().unwrap();
 
         // Run 2: identical semantic integration — must be zero-touch.
@@ -313,7 +313,7 @@ components:
             },
         }
 
-        let sha2 = crate::release_contract::sha256_file(&target).unwrap();
+        let sha2 = crate::cmd::release_contract::sha256_file(&target).unwrap();
         let mtime2 = std::fs::metadata(&target).unwrap().modified().unwrap();
         assert_eq!(sha1, sha2, "DEBT-1 UAT: second run must not change content");
         assert_eq!(

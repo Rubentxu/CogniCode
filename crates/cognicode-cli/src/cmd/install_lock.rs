@@ -135,7 +135,7 @@ pub fn release_lock(guard: LockGuard) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::test_support::TempCognicodeHome;
+    use crate::cmd::layout::test_support::TempCognicodeHome;
     use serial_test::serial;
 
     #[test]

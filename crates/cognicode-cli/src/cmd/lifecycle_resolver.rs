@@ -32,9 +32,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::bundle_manifest::Platform;
-use crate::error::InstallerError;
-use crate::release_contract::{
+use crate::cmd::bundle_manifest::Platform;
+use crate::cmd::error::InstallerError;
+use crate::cmd::release_contract::{
     RELEASE_DOWNLOAD_BASE, RELEASE_REPO, TIER1_PLATFORMS, bundle_manifest_filename,
     platform_candidates, platform_token,
 };
@@ -116,7 +116,7 @@ pub struct ResolveRequest {
 impl Default for ResolveRequest {
     fn default() -> Self {
         Self {
-            host_platform: crate::platform_adapter::detect_host_platform(),
+            host_platform: crate::cmd::platform_adapter::detect_host_platform(),
             channel: Channel::Stable,
             requested_version: "latest".to_string(),
             base_url: None,
@@ -419,7 +419,7 @@ fn load_release_from_staging(
 /// Read `COGNICODE_GITHUB_TOKEN` from the environment, if set and non-empty.
 ///
 /// Returns `None` when the variable is unset or empty, indicating an anonymous
-/// (public) request. [`crate::download::get`] decides, hop by hop, which
+/// (public) request. [`crate::cmd::download::get`] decides, hop by hop, which
 /// hosts receive it.
 pub fn bearer_from_env() -> Option<String> {
     std::env::var("COGNICODE_GITHUB_TOKEN")

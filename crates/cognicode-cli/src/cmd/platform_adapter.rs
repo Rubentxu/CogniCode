@@ -14,7 +14,7 @@
 //! ## Reuse of `BundleManifest::Platform`
 //!
 //! The host detection produces one of the five variants already declared
-//! in [`crate::bundle_manifest::Platform`]:
+//! in [`crate::cmd::bundle_manifest::Platform`]:
 //!
 //! - `LinuxX86_64`
 //! - `LinuxAarch64`
@@ -32,7 +32,7 @@
 //! - [`PlatformAdapter::install_shim`]: create an executable link/copy
 //!   to the installed binary under the shims directory. Unix-like OS
 //!   use symlinks; Windows copies (matching the existing `cfg(unix)`
-//!   behavior in [`crate::installer_transaction`] and [`crate::ide`]).
+//!   behavior in [`crate::cmd::installer_transaction`] and [`crate::cmd::ide`]).
 //! - [`PlatformAdapter::user_home_dir`]: process-wide home directory
 //!   used as the default `COGNICODE_HOME` anchor on first install.
 //! - `record_side_effect`: the journaled side-effect
@@ -46,7 +46,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-pub use crate::bundle_manifest::Platform;
+pub use crate::cmd::bundle_manifest::Platform;
 
 /// What a shim install produced, so rollback can reverse it.
 #[derive(Debug, Clone, PartialEq, Eq)]

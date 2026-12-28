@@ -2615,6 +2615,104 @@ def test_an_empty_half_passes_and_a_radius_without_tests_fails() -> None:
                     f"del radio: {proc.stdout.strip().splitlines()[-3:]}",
                 )
 
+def test_the_selection_explains_dependency_paths_and_blocks_missing_prerequisites() -> None:
+    """CGH-334: the selection says WHY each package is in the radius, and a
+    missing real prerequisite is classified as BLOCKED instead of being
+    silently dropped or reported as a product pass."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        base, _ = _fixture(root)
+        answer, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {answer.get('reason')}")
+        reasons = answer.get("test-scope-reasons", "")
+        check(
+            "alpha <- touched" in reasons and "beta <- alpha -> beta" in reasons,
+            f"la seleccion no explica las dependencias del radio: {reasons!r}",
+        )
+        check(
+            "gamma <-" not in reasons,
+            f"la explicacion nombra un paquete fuera del radio: {reasons!r}",
+        )
+        check(
+            answer.get("blocked") in ("true", "false")
+            and "blocked-reasons" in answer
+            and "prerequisite-status" in answer,
+            "la seleccion no clasifica prerrequisitos ni declara bloqueos",
+        )
+
+        publish, publish_rc = _radius(
+            root,
+            "--base",
+            base,
+            "--affordable",
+            "alpha",
+            "--calendar-crate",
+            "beta",
+            "--certification",
+            "publish",
+        )
+        check(
+            publish_rc == 0,
+            f"la certificacion de publicacion no pudo decidir: {publish.get('reason')}",
+        )
+        check(
+            publish.get("test-scope") == "alpha beta gamma",
+            f"publicar acoto el radio de tests: {publish.get('test-scope')!r}",
+        )
+        check(
+            publish.get("test-scope-full") == "true",
+            "publicar no mantuvo la certificacion completa del workspace",
+        )
+        check(
+            publish.get("mutant-mode") == "full"
+            and set(publish.get("mutant-scope", "").split()) >= {"alpha", "beta"},
+            "publicar acoto los mutantes en vez de medirlos enteros",
+        )
+        check(
+            publish.get("certification") == "complete"
+            and "publicar" in publish.get("reason", ""),
+            "la seleccion no declara la certificacion completa antes de publicar",
+        )
+        check(
+            "gamma <- certificacion completa" in publish.get("test-scope-reasons", ""),
+            f"la explicacion de publicacion no declara el modo completo: "
+            f"{publish.get('test-scope-reasons')!r}",
+        )
+
+    module = _selector()
+    check(
+        "cognicode-core" in module.REQUIRED_PREREQUISITES
+        and "go-compiler" in module.REQUIRED_PREREQUISITES["cognicode-core"],
+        "la seleccion no declara el compilador Go como prerrequisito de cognicode-core",
+    )
+    status, blocked = module.evaluate_prerequisites(
+        {"cognicode-core"},
+        lambda prereq, package: (
+            prereq != "go-compiler",
+            "go compiler is not available on PATH" if prereq == "go-compiler" else "",
+        ),
+    )
+    check(
+        any(
+            entry.startswith("cognicode-core:go-compiler=blocked") for entry in status
+        )
+        and any("go-compiler" in reason for reason in blocked),
+        f"un prerrequisito ausente no se clasifico como BLOCKED: {status!r} {blocked!r}",
+    )
+    status_none, blocked_none = module.evaluate_prerequisites(
+        {"alpha"}, lambda prereq, package: (False, "should never be probed")
+    )
+    check(
+        not status_none and not blocked_none,
+        "la seleccion invento prerrequisitos para un paquete que no los declara",
+    )
+    gate_text = GATE.read_text()
+    check(
+        "${GATE_CERTIFICATION:-}" in gate_text and "--certification" in gate_text,
+        "scripts/test-gate.sh no permite pedir la certificacion completa antes de publicar",
+    )
+
+
 def main() -> int:
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

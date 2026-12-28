@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
 
-use crate::platform_adapter;
+use crate::cmd::platform_adapter;
 
 // ===== Install root resolution =====
 
@@ -201,7 +201,7 @@ pub fn cmd_init(home: &CognicodeHome) -> Result<()> {
         println!("✓ {} already initialized", home.root.display());
     }
     // Install bundled plugins (E32-B). Does not overwrite if already present.
-    let n = crate::bundled::install_bundled_plugins(&home.root)?;
+    let n = crate::cmd::bundled::install_bundled_plugins(&home.root)?;
     if n > 0 {
         println!("✓ Installed {n} bundled plugin(s)");
     }
@@ -222,7 +222,7 @@ pub fn cmd_install_plugin_stub(
     let plugin_dir = home.plugin(plugin);
     let manifest_path = plugin_dir.join("plugin.yaml");
     let manifest = if manifest_path.exists() {
-        crate::manifest::PluginManifest::from_path(&manifest_path)?
+        crate::cmd::manifest::PluginManifest::from_path(&manifest_path)?
     } else {
         return Err(anyhow!(
             "plugin '{}' not registered; run `cogh plugin add {}` first",
@@ -230,7 +230,7 @@ pub fn cmd_install_plugin_stub(
             plugin
         ));
     };
-    let (url, expected_sha) = crate::registry::resolve_url(&manifest, version)?;
+    let (url, expected_sha) = crate::cmd::registry::resolve_url(&manifest, version)?;
     println!(
         "install: plugin={} version={} url={} ides={:?}",
         plugin, version, url, ides
@@ -241,7 +241,7 @@ pub fn cmd_install_plugin_stub(
     );
     // Wire --ide <name> to the IDE adapter.
     for ide in ides {
-        crate::ide::cmd_ide_install(home, ide, plugin, version)?;
+        crate::cmd::ide::cmd_ide_install(home, ide, plugin, version)?;
         println!("  ✓ configured IDE: {ide}");
     }
     Ok(())
@@ -293,7 +293,7 @@ pub fn cmd_uninstall(
     }
     // Wire --ide <name> to the IDE adapter uninstall.
     for ide in ides {
-        crate::ide::cmd_ide_uninstall(home, ide, version)?;
+        crate::cmd::ide::cmd_ide_uninstall(home, ide, version)?;
     }
     // L3 (ADR-CANONICAL-LAYOUT): remove the canonical version tree at
     // `<root>/versions/<ver>/` so uninstall undoes what install did.
@@ -307,7 +307,7 @@ pub fn cmd_uninstall(
     // active version, a user-installed binary or an unrelated plugin is never
     // eligible for deletion here.
     let installed =
-        crate::bundle_manifest::BundleManifest::from_path(&home.version_manifest(version))?;
+        crate::cmd::bundle_manifest::BundleManifest::from_path(&home.version_manifest(version))?;
     for component in &installed.components {
         let shim = home.shim_path(&component.name);
         if let Ok(target) = std::fs::read_link(&shim)
@@ -334,14 +334,15 @@ pub fn cmd_uninstall(
     // not ours to delete here.
     let journal_path = home.journal_version(version);
     if journal_path.exists() {
-        crate::lifecycle_journal::remove(&journal_path);
+        crate::cmd::lifecycle_journal::remove(&journal_path);
         println!("✓ removed rollback journal: {}", journal_path.display());
     }
     //
     // Tracker: if the uninstalled version is the actively pinned one,
     // clear the pin — "no current version" is the honest post-state.
     // Uninstalling a NON-active version must leave the tracker untouched.
-    let was_active = crate::tracker::read_version_optional_at(&home.tracker_version()).as_deref()
+    let was_active = crate::cmd::tracker::read_version_optional_at(&home.tracker_version())
+        .as_deref()
         == Some(version);
     if was_active {
         let tracker = home.tracker_version();
@@ -393,24 +394,24 @@ pub fn cmd_latest(
     home: &CognicodeHome,
     plugin: Option<String>,
     all: bool,
-    channel: crate::lifecycle_resolver::Channel,
+    channel: crate::cmd::lifecycle_resolver::Channel,
     base_url: Option<String>,
     staging: Option<PathBuf>,
     json: bool,
 ) -> Result<()> {
     let _ = (all, plugin);
-    let req = crate::lifecycle_resolver::ResolveRequest {
+    let req = crate::cmd::lifecycle_resolver::ResolveRequest {
         host_platform: platform_adapter::detect_host_platform(),
         channel,
         requested_version: "latest".to_string(),
         base_url,
         staging_dir: staging,
     };
-    let resolved = crate::lifecycle_resolver::resolve_release(&req)
+    let resolved = crate::cmd::lifecycle_resolver::resolve_release(&req)
         .map_err(|e| anyhow!("failed to resolve latest release: {e}"))?;
     let _ = home;
     if json {
-        let body = crate::lifecycle_resolver::resolved_to_json(&resolved)
+        let body = crate::cmd::lifecycle_resolver::resolved_to_json(&resolved)
             .map_err(|e| anyhow!("serialise json: {e}"))?;
         println!("{body}");
     } else {
@@ -438,18 +439,18 @@ pub fn cmd_latest(
 /// independent of install.sh's `COGNICODE_RELEASE_BASE_URL` bootstrap seam.
 fn resolve_release_checked(
     requested_version: &str,
-    channel: crate::lifecycle_resolver::Channel,
+    channel: crate::cmd::lifecycle_resolver::Channel,
     base_url: Option<String>,
     staging: Option<PathBuf>,
-) -> Result<crate::lifecycle_resolver::ResolvedRelease> {
-    let req = crate::lifecycle_resolver::ResolveRequest {
+) -> Result<crate::cmd::lifecycle_resolver::ResolvedRelease> {
+    let req = crate::cmd::lifecycle_resolver::ResolveRequest {
         host_platform: platform_adapter::detect_host_platform(),
         channel,
         requested_version: requested_version.to_string(),
         base_url,
         staging_dir: staging,
     };
-    let resolved = crate::lifecycle_resolver::resolve_release(&req)
+    let resolved = crate::cmd::lifecycle_resolver::resolve_release(&req)
         .map_err(|e| anyhow!("failed to resolve release {requested_version:?}: {e}"))?;
 
     if requested_version != "latest" {
@@ -473,10 +474,10 @@ fn resolve_release_checked(
 /// same validated plan without re-resolving.
 fn stage_manifest(
     home: &CognicodeHome,
-    resolved: &crate::lifecycle_resolver::ResolvedRelease,
+    resolved: &crate::cmd::lifecycle_resolver::ResolvedRelease,
 ) -> Result<()> {
     let bundle_yaml_path = home.bundle_yaml_path();
-    let bearer = crate::lifecycle_resolver::bearer_from_env();
+    let bearer = crate::cmd::lifecycle_resolver::bearer_from_env();
     let manifest_yaml =
         download_to_string(&resolved.manifest_url, bearer.as_deref()).map_err(|e| {
             anyhow!(
@@ -501,10 +502,10 @@ fn stage_manifest(
 fn resolve_and_stage_manifest(
     home: &CognicodeHome,
     requested_version: &str,
-    channel: crate::lifecycle_resolver::Channel,
+    channel: crate::cmd::lifecycle_resolver::Channel,
     base_url: Option<String>,
     staging: Option<PathBuf>,
-) -> Result<crate::lifecycle_resolver::ResolvedRelease> {
+) -> Result<crate::cmd::lifecycle_resolver::ResolvedRelease> {
     let resolved = resolve_release_checked(requested_version, channel, base_url, staging)?;
     stage_manifest(home, &resolved)?;
     Ok(resolved)
@@ -513,7 +514,7 @@ fn resolve_and_stage_manifest(
 /// e87.1 WU2: product-facing install. The requested `version` governs the
 /// core bundle: it is resolved remotely (or from `--staging` in tests),
 /// staged at `~/.cognicode/bundle.yaml`, and only then handed to
-/// [`crate::install::run_install`].
+/// [`crate::cmd::install::run_install`].
 ///
 /// DEV-fixture policy: unlike `InstallerTransaction::load_bundle_manifest`
 /// (which falls back to the dev fixture for low-level tests), a resolution
@@ -522,17 +523,17 @@ fn resolve_and_stage_manifest(
 pub fn cmd_install(
     home: &CognicodeHome,
     version: &str,
-    channel: crate::lifecycle_resolver::Channel,
+    channel: crate::cmd::lifecycle_resolver::Channel,
     base_url: Option<String>,
     staging: Option<PathBuf>,
     profile: &str,
-) -> Result<crate::lifecycle_resolver::ResolvedRelease> {
+) -> Result<crate::cmd::lifecycle_resolver::ResolvedRelease> {
     let resolved = resolve_and_stage_manifest(home, version, channel, base_url, staging)?;
     println!(
         "resolved {} (tag {}) for host platform",
         resolved.version, resolved.tag
     );
-    let _manifest_path = crate::install::run_install(home, profile)?;
+    let _manifest_path = crate::cmd::install::run_install(home, profile)?;
     Ok(resolved)
 }
 
@@ -540,18 +541,19 @@ pub fn cmd_install(
 /// The CLI only downgrades from reviewer to core when the user explicitly
 /// passes `--profile core`; installed manifest is authoritative.
 pub fn active_install_profile(home: &CognicodeHome) -> &'static str {
-    let Some(version) = crate::tracker::read_version_optional_at(&home.tracker_version()) else {
+    let Some(version) = crate::cmd::tracker::read_version_optional_at(&home.tracker_version())
+    else {
         return "core";
     };
     let Ok(manifest) =
-        crate::bundle_manifest::BundleManifest::from_path(&home.version_manifest(&version))
+        crate::cmd::bundle_manifest::BundleManifest::from_path(&home.version_manifest(&version))
     else {
         return "core";
     };
     if manifest
         .components
         .iter()
-        .any(|component| component.kind == crate::release_contract::ArtifactKind::DaemonCli)
+        .any(|component| component.kind == crate::cmd::release_contract::ArtifactKind::DaemonCli)
     {
         "reviewer"
     } else {
@@ -562,7 +564,8 @@ pub fn active_install_profile(home: &CognicodeHome) -> &'static str {
 /// A coherent version can still contain a different profile. In particular,
 /// a core-only vX install must NOT make `update --profile reviewer` a no-op.
 fn active_install_matches_profile(home: &CognicodeHome, version: &str, profile: &str) -> bool {
-    let Ok(published) = crate::bundle_manifest::BundleManifest::from_path(&home.bundle_yaml_path())
+    let Ok(published) =
+        crate::cmd::bundle_manifest::BundleManifest::from_path(&home.bundle_yaml_path())
     else {
         return false;
     };
@@ -570,7 +573,7 @@ fn active_install_matches_profile(home: &CognicodeHome, version: &str, profile: 
         return false;
     }
     let Ok(installed) =
-        crate::bundle_manifest::BundleManifest::from_path(&home.version_manifest(version))
+        crate::cmd::bundle_manifest::BundleManifest::from_path(&home.version_manifest(version))
     else {
         return false;
     };
@@ -597,7 +600,7 @@ fn active_install_matches_profile(home: &CognicodeHome, version: &str, profile: 
 pub struct UpdateRequest {
     /// Optional plugin selector. `None` targets the whole bundle.
     pub plugin: Option<String>,
-    pub channel: crate::lifecycle_resolver::Channel,
+    pub channel: crate::cmd::lifecycle_resolver::Channel,
     pub base_url: Option<String>,
     pub staging: Option<PathBuf>,
     pub profile: String,
@@ -615,7 +618,7 @@ pub struct UpdatePlan {
     pub requested_version: String,
     pub pinned_version: Option<String>,
     pub profile: String,
-    pub resolved: crate::lifecycle_resolver::ResolvedRelease,
+    pub resolved: crate::cmd::lifecycle_resolver::ResolvedRelease,
 }
 
 /// Path of the per-project `.cognicode.lock` in the current working directory.
@@ -635,13 +638,13 @@ fn project_lockfile_path() -> PathBuf {
 /// an error instead of a silent "no pin".
 pub fn build_update_request(
     plugin: Option<String>,
-    channel: crate::lifecycle_resolver::Channel,
+    channel: crate::cmd::lifecycle_resolver::Channel,
     base_url: Option<String>,
     staging: Option<PathBuf>,
     profile: String,
     lockfile_path: &Path,
 ) -> Result<UpdateRequest> {
-    let lockfile = crate::lockfile::Lockfile::read_or_default(lockfile_path)?;
+    let lockfile = crate::cmd::lockfile::Lockfile::read_or_default(lockfile_path)?;
     let pinned_version = match &plugin {
         Some(name) => lockfile.get(name).map(str::to_string),
         None => {
@@ -684,9 +687,9 @@ pub fn build_update_request(
 /// the request fails with an actionable error.
 pub fn resolve_update_plan(home: &CognicodeHome, request: UpdateRequest) -> Result<UpdatePlan> {
     if let Some(plugin) = &request.plugin
-        && !crate::bundled::is_bundled_plugin(plugin)
+        && !crate::cmd::bundled::is_bundled_plugin(plugin)
     {
-        let known = crate::bundled::bundled_plugin_names()
+        let known = crate::cmd::bundled::bundled_plugin_names()
             .collect::<Vec<_>>()
             .join(", ");
         let installed = home.plugin(plugin).join("plugin.yaml").is_file();
@@ -755,7 +758,7 @@ pub fn execute_update_plan(home: &CognicodeHome, plan: &UpdatePlan, dry_run: boo
     // installed manifest, with every declared component materialised.
     // A broken same-version install falls through to the real install
     // pipeline (repair path) instead of being hidden by the equality.
-    if crate::tracker::read_version_optional_at(&home.tracker_version()).as_deref()
+    if crate::cmd::tracker::read_version_optional_at(&home.tracker_version()).as_deref()
         == Some(plan.resolved.version.as_str())
         && active_install_is_coherent(home, &plan.resolved.version)
         && active_install_matches_profile(home, &plan.resolved.version, &plan.profile)
@@ -768,14 +771,14 @@ pub fn execute_update_plan(home: &CognicodeHome, plan: &UpdatePlan, dry_run: boo
     }
 
     // Delegate to the existing single install pipeline.
-    let _manifest_path = crate::install::run_install(home, &plan.profile)?;
+    let _manifest_path = crate::cmd::install::run_install(home, &plan.profile)?;
     Ok(())
 }
 
 pub fn cmd_update(
     home: &CognicodeHome,
     plugin: Option<String>,
-    channel: crate::lifecycle_resolver::Channel,
+    channel: crate::cmd::lifecycle_resolver::Channel,
     base_url: Option<String>,
     staging: Option<PathBuf>,
     profile: String,
@@ -802,13 +805,16 @@ fn active_install_is_coherent(home: &CognicodeHome, version: &str) -> bool {
         return false;
     }
     let manifest_path = home.version_manifest(version);
-    let Ok(manifest) = crate::bundle_manifest::BundleManifest::from_path(&manifest_path) else {
+    let Ok(manifest) = crate::cmd::bundle_manifest::BundleManifest::from_path(&manifest_path)
+    else {
         return false;
     };
     let components_healthy = manifest.components.iter().all(|component| {
-        let Some(binary) =
-            crate::installer_transaction::locate_component_binary(home, version, &component.name)
-        else {
+        let Some(binary) = crate::cmd::installer_transaction::locate_component_binary(
+            home,
+            version,
+            &component.name,
+        ) else {
             return false;
         };
         let shim = home.shim_path(&component.name);
@@ -824,15 +830,14 @@ fn active_install_is_coherent(home: &CognicodeHome, version: &str) -> bool {
     if !components_healthy {
         return false;
     }
-    let profile = if manifest
-        .components
-        .iter()
-        .any(|component| component.kind == crate::release_contract::ArtifactKind::DaemonCli)
-    {
-        "reviewer"
-    } else {
-        "core"
-    };
+    let profile =
+        if manifest.components.iter().any(|component| {
+            component.kind == crate::cmd::release_contract::ArtifactKind::DaemonCli
+        }) {
+            "reviewer"
+        } else {
+            "core"
+        };
     manifest
         .skill_bundles_for_profile(profile)
         .iter()
@@ -856,7 +861,7 @@ pub fn cmd_rollback(
     // "unknown" is never resolved by picking the highest-version file on
     // disk (the retired heuristic — a bigger semver is not "the most
     // recent valid transition").
-    let current = crate::tracker::read_version_optional_at(&home.tracker_version());
+    let current = crate::cmd::tracker::read_version_optional_at(&home.tracker_version());
     let Some(current_version) = current else {
         println!("nothing to roll back (no version pinned in tracker)");
         return Ok(());
@@ -904,7 +909,8 @@ pub fn cmd_rollback(
                     // we re-load the chosen envelope below, in the resume
                     // branch, with an explicit commit on success and removal
                     // on reshim success.
-                    let is_pending = match crate::lifecycle_journal::peek_envelope_metadata(&p) {
+                    let is_pending = match crate::cmd::lifecycle_journal::peek_envelope_metadata(&p)
+                    {
                         Ok(meta) => meta.previous_tracker.as_deref() == Some(target.as_str()),
                         // A malformed journal cannot be the pending one,
                         // and we do not want to fail the rollback because
@@ -925,7 +931,7 @@ pub fn cmd_rollback(
         };
         // Pin the loaded journal as committed so its Drop never replays
         // the reversal (the side-effects already applied).
-        let envelope = crate::lifecycle_journal::load_envelope(&path)
+        let envelope = crate::cmd::lifecycle_journal::load_envelope(&path)
             .map_err(|e| anyhow!("load journal {}: {e}", path.display()))?;
         let mut safe = envelope.effects;
         safe.commit();
@@ -941,7 +947,7 @@ pub fn cmd_rollback(
                 path.display()
             )
         })?;
-        crate::lifecycle_journal::remove(&path);
+        crate::cmd::lifecycle_journal::remove(&path);
         println!("resumed pending rollback: shim restored for {current_version}");
         return Ok(());
     }
@@ -965,7 +971,7 @@ pub fn cmd_rollback(
     // Applicability proof: the on-disk envelope must describe the same
     // transition the tracker says is active. A stale journal (written for
     // a different version) is never executed — fail closed.
-    let envelope = crate::lifecycle_journal::load_envelope(&path)
+    let envelope = crate::cmd::lifecycle_journal::load_envelope(&path)
         .map_err(|e| anyhow!("load journal {}: {e}", path.display()))?;
     // Drop-reversal hazard (same as in lifecycle_journal::write): a loaded
     // journal must be pinned committed immediately, or dropping it in any
@@ -1098,26 +1104,29 @@ pub fn cmd_rollback(
     // resurrection succeeded, so a mid-failure still leaves the journal
     // recoverable. See the shim-resurrection block above for the matching
     // early-return that preserves the journal on reshim failure.
-    crate::lifecycle_journal::remove(&path);
+    crate::cmd::lifecycle_journal::remove(&path);
     Ok(())
 }
 
 pub fn cmd_reshim(home: &CognicodeHome) -> Result<()> {
-    let version = crate::tracker::read_version_optional_at(&home.tracker_version())
+    let version = crate::cmd::tracker::read_version_optional_at(&home.tracker_version())
         .ok_or_else(|| anyhow!("cannot reshim: no active version"))?;
     let manifest =
-        crate::bundle_manifest::BundleManifest::from_path(&home.version_manifest(&version))?;
-    let adapter = crate::platform_adapter::current_adapter();
+        crate::cmd::bundle_manifest::BundleManifest::from_path(&home.version_manifest(&version))?;
+    let adapter = crate::cmd::platform_adapter::current_adapter();
     for component in &manifest.components {
-        let binary =
-            crate::installer_transaction::locate_component_binary(home, &version, &component.name)
-                .ok_or_else(|| {
-                    anyhow!(
-                        "cannot reshim: missing executable for component {} in {}",
-                        component.name,
-                        version,
-                    )
-                })?;
+        let binary = crate::cmd::installer_transaction::locate_component_binary(
+            home,
+            &version,
+            &component.name,
+        )
+        .ok_or_else(|| {
+            anyhow!(
+                "cannot reshim: missing executable for component {} in {}",
+                component.name,
+                version,
+            )
+        })?;
         if !binary.is_file() {
             return Err(anyhow!(
                 "cannot reshim: component binary missing: {}",
@@ -1161,7 +1170,7 @@ pub fn cmd_doctor(home: &CognicodeHome) -> Result<()> {
     // four orthogonal dimensions (Core health, MCP, Native analysis,
     // Isolation backend) and an Unavailable status for missing
     // optional backends instead of being flagged as a failed install.
-    let report = crate::doctor::run_doctor(&home.root);
+    let report = crate::cmd::doctor::run_doctor(&home.root);
     print!("{report}");
     Ok(())
 }
@@ -1211,7 +1220,7 @@ pub fn cmd_plugin_add(home: &CognicodeHome, plugin: &str, from_url: Option<&str>
         // Bundled: copy from the embedded manifest.
         let target = plugin_dir.join("plugin.yaml");
         if !target.exists() {
-            let yaml = crate::bundled::PLUGIN_MANIFESTS
+            let yaml = crate::cmd::bundled::PLUGIN_MANIFESTS
                 .iter()
                 .find(|(name, _)| *name == plugin)
                 .map(|(_, yaml)| *yaml)
@@ -1250,7 +1259,7 @@ pub fn cmd_plugin_list(home: &CognicodeHome) -> Result<()> {
                     .to_string_lossy()
                     .to_string();
                 let manifest =
-                    crate::manifest::PluginManifest::from_path(&p.join("plugin.yaml")).ok();
+                    crate::cmd::manifest::PluginManifest::from_path(&p.join("plugin.yaml")).ok();
                 let desc = manifest.map(|m| m.description).unwrap_or_default();
                 println!("{:<15} {}", name, desc);
             }
@@ -1478,11 +1487,11 @@ pub(crate) mod test_support {
 /// Download a manifest URL to a string. Used by `cmd_update` after the
 /// resolver has resolved a `ResolvedRelease`.
 ///
-/// It goes through [`crate::download::get`] under the release policy, like
+/// It goes through [`crate::cmd::download::get`] under the release policy, like
 /// the components: the token goes only to GitHub's own hosts, so a mirror the
 /// operator configured serves the manifest without receiving it.
 fn download_to_string(url: &str, bearer: Option<&str>) -> std::result::Result<String, String> {
-    use crate::download::{self, DownloadPolicy};
+    use crate::cmd::download::{self, DownloadPolicy};
 
     let client = download::client(std::time::Duration::from_secs(60)).map_err(|e| e.to_string())?;
     let resp =
@@ -1509,9 +1518,9 @@ fn download_to_string(url: &str, bearer: Option<&str>) -> std::result::Result<St
 #[allow(deprecated)]
 mod tests {
     use super::*;
-    use crate::bundle_manifest::Platform;
-    use crate::lifecycle_resolver::Channel;
-    use crate::release_contract::bundle_manifest_filename;
+    use crate::cmd::bundle_manifest::Platform;
+    use crate::cmd::lifecycle_resolver::Channel;
+    use crate::cmd::release_contract::bundle_manifest_filename;
     use serial_test::serial;
 
     /// A mirror the operator configured is not GitHub: the manifest comes
@@ -1519,7 +1528,7 @@ mod tests {
     #[test]
     fn the_manifest_download_does_not_hand_the_github_token_to_a_mirror() {
         let (port, rx) =
-            crate::download::loopback::serve(vec![crate::download::loopback::ok_with(
+            crate::cmd::download::loopback::serve(vec![crate::cmd::download::loopback::ok_with(
                 "schema_version: 1\n",
             )]);
 
@@ -1532,7 +1541,7 @@ mod tests {
         assert_eq!(body, "schema_version: 1\n");
         let request = rx.try_recv().expect("the mirror was asked");
         assert_eq!(
-            crate::download::loopback::authorization(&request),
+            crate::cmd::download::loopback::authorization(&request),
             None,
             "the GitHub token went to a host that is not GitHub: {request}"
         );
@@ -1548,7 +1557,7 @@ mod tests {
     #[test]
     #[serial]
     fn e871_t1_requested_version_governs_install() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -1583,7 +1592,7 @@ mod tests {
     #[test]
     #[serial]
     fn e871_t2_pairwise_requested_987_installs_987_not_dev_fixture() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         // The adversarial pin: requested 9.8.7, published fixture 9.8.7.
         // The DEV fixture (0.95.x-era) represents a different version, so if
@@ -1620,7 +1629,7 @@ mod tests {
     #[test]
     #[serial]
     fn e871_t3_latest_stages_resolved_manifest() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -1681,7 +1690,7 @@ mod tests {
     fn e871_version_mismatch_fails_closed() {
         // requested 1.2.3 but the staging publishes 0.95.0 -> hard error,
         // never an install of B when the user asked for A.
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -2083,7 +2092,7 @@ mod tests {
     #[test]
     #[serial]
     fn update_uses_the_same_plan_for_dry_run_and_install() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let lock_dir = tempfile::TempDir::new().unwrap();
@@ -2268,13 +2277,13 @@ mod tests {
         let home_dir = tempfile::TempDir::new().unwrap();
         let _sandbox = redirect_home(home_dir.path());
 
-        let config = crate::ide::opencode_config_path();
+        let config = crate::cmd::ide::opencode_config_path();
         assert!(
             config.starts_with(home_dir.path()),
             "the OpenCode configuration must resolve inside the sandbox; got {}",
             config.display()
         );
-        let skills = crate::ide::opencode_skills_dir();
+        let skills = crate::cmd::ide::opencode_skills_dir();
         assert!(
             skills.starts_with(home_dir.path()),
             "the OpenCode skills directory must resolve inside the sandbox; got {}",
@@ -2297,16 +2306,16 @@ mod tests {
         version: &str,
         previous_tracker: Option<&str>,
     ) -> std::path::PathBuf {
-        use crate::rollback_journal::{RollbackJournal, SideEffect};
+        use crate::cmd::rollback_journal::{RollbackJournal, SideEffect};
 
         // PRF F6.W3.bis — plant a minimal valid previous-version tree
         // (manifest + binary) so the rollback's reshim step succeeds.
         // The manifest must be a structurally valid BundleManifest
         // because `cmd_reshim` deserialises it.
         if let Some(prev) = previous_tracker {
-            use crate::bundle_manifest::{BundleComponent, BundleManifest};
-            use crate::platform_adapter::Platform;
-            use crate::release_contract::{ArtifactDigest, ArtifactKind};
+            use crate::cmd::bundle_manifest::{BundleComponent, BundleManifest};
+            use crate::cmd::platform_adapter::Platform;
+            use crate::cmd::release_contract::{ArtifactDigest, ArtifactKind};
 
             let prev_root = home.version_root(prev);
             std::fs::create_dir_all(&prev_root).unwrap();
@@ -2325,7 +2334,7 @@ mod tests {
                 version: prev.to_string(),
                 platform: Platform::LinuxX86_64,
                 released_at: None,
-                profiles: vec![crate::bundle_manifest::ProfileDef {
+                profiles: vec![crate::cmd::bundle_manifest::ProfileDef {
                     name: "core".to_string(),
                     description: "stub".to_string(),
                 }],
@@ -2334,15 +2343,15 @@ mod tests {
                     name: "cognicode".to_string(),
                     kind: ArtifactKind::Cognicode,
                     version: prev.to_string(),
-                    artifact: crate::release_contract::artifact_filename(
+                    artifact: crate::cmd::release_contract::artifact_filename(
                         "cognicode",
                         prev,
                         Platform::LinuxX86_64,
                     ),
                     sha256: prev_digest,
-                    url: crate::release_contract::artifact_url(
+                    url: crate::cmd::release_contract::artifact_url(
                         prev,
-                        &crate::release_contract::artifact_filename(
+                        &crate::cmd::release_contract::artifact_filename(
                             "cognicode",
                             prev,
                             Platform::LinuxX86_64,
@@ -2379,13 +2388,13 @@ mod tests {
             path: home.tracker_version(),
             previous: previous_tracker.map(|s| s.to_string()),
         });
-        let mut envelope = crate::lifecycle_journal::PersistedJournal {
+        let mut envelope = crate::cmd::lifecycle_journal::PersistedJournal {
             version: version.to_string(),
             committed_at_unix: Some(0),
             previous_tracker: previous_tracker.map(|s| s.to_string()),
             effects: j,
         };
-        let jp = crate::lifecycle_journal::journal_path(version);
+        let jp = crate::cmd::lifecycle_journal::journal_path(version);
         std::fs::create_dir_all(jp.parent().unwrap()).unwrap();
         std::fs::write(&jp, serde_json::to_string_pretty(&envelope).unwrap()).unwrap();
         // The journal's Drop would otherwise replay the reversal; pin it
@@ -2428,10 +2437,10 @@ components:
         let _sandbox = redirect_home(home_dir.path());
         let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
         home.init().unwrap();
-        crate::tracker::write_version("0.94.0").unwrap(); // A active
+        crate::cmd::tracker::write_version("0.94.0").unwrap(); // A active
         let jp = plant_journal(&home, "0.95.0", Some("0.94.0")); // B journal
         // The active transition is A->B, so the tracker pins B.
-        crate::tracker::write_version("0.95.0").unwrap();
+        crate::cmd::tracker::write_version("0.95.0").unwrap();
         assert!(jp.exists());
 
         cmd_rollback(&home, None, None).expect("rollback must succeed");
@@ -2444,7 +2453,7 @@ components:
         // Second rollback: nothing applicable (journal consumed).
         cmd_rollback(&home, None, None).expect("second rollback must be harmless");
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some("0.94.0"),
             "T1: tracker restored to A"
         );
@@ -2459,7 +2468,7 @@ components:
         let _sandbox = redirect_home(home_dir.path());
         let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
         home.init().unwrap();
-        crate::tracker::write_version("0.95.0").unwrap();
+        crate::cmd::tracker::write_version("0.95.0").unwrap();
         plant_journal(&home, "0.95.0", Some("0.94.0"));
         write_daemoncli_manifest(&home, "0.95.0");
         let tree = home.version_root("0.95.0");
@@ -2470,11 +2479,11 @@ components:
 
         assert!(!tree.exists(), "T2: version tree must be gone");
         assert!(
-            !crate::lifecycle_journal::journal_path("0.95.0").exists(),
+            !crate::cmd::lifecycle_journal::journal_path("0.95.0").exists(),
             "T2: journal(B) must be invalidated"
         );
         assert!(
-            crate::tracker::read_version_optional().is_none(),
+            crate::cmd::tracker::read_version_optional().is_none(),
             "T2: tracker must not falsely claim B (explicit: no current version)"
         );
     }
@@ -2488,7 +2497,7 @@ components:
         let _sandbox = redirect_home(home_dir.path());
         let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
         home.init().unwrap();
-        crate::tracker::write_version("0.95.0").unwrap(); // B active
+        crate::cmd::tracker::write_version("0.95.0").unwrap(); // B active
         plant_journal(&home, "0.94.0", Some("0.93.0")); // A journal
         plant_journal(&home, "0.95.0", Some("0.94.0")); // B journal
         write_daemoncli_manifest(&home, "0.94.0");
@@ -2498,16 +2507,16 @@ components:
 
         assert!(!home.version_root("0.94.0").exists(), "T3: A tree removed");
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some("0.95.0"),
             "T3: tracker must still pin B"
         );
         assert!(
-            !crate::lifecycle_journal::journal_path("0.94.0").exists(),
+            !crate::cmd::lifecycle_journal::journal_path("0.94.0").exists(),
             "T3: journal(A) invalidated"
         );
         assert!(
-            crate::lifecycle_journal::journal_path("0.95.0").exists(),
+            crate::cmd::lifecycle_journal::journal_path("0.95.0").exists(),
             "T3: journal(B) must be retained — not ours to delete"
         );
     }
@@ -2521,9 +2530,9 @@ components:
         let _sandbox = redirect_home(home_dir.path());
         let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
         home.init().unwrap();
-        crate::tracker::write_version("0.95.0").unwrap(); // B active
+        crate::cmd::tracker::write_version("0.95.0").unwrap(); // B active
         let jp = plant_journal(&home, "0.96.0", Some("0.95.0"));
-        let mismatched = crate::lifecycle_journal::journal_path("0.95.0");
+        let mismatched = crate::cmd::lifecycle_journal::journal_path("0.95.0");
         std::fs::copy(&jp, &mismatched).unwrap();
 
         let err = cmd_rollback(&home, None, None)
@@ -2557,7 +2566,7 @@ components:
             "T5: heuristic journal selection is retired; nothing may execute"
         );
         assert!(
-            crate::lifecycle_journal::journal_path("9.9.9").exists(),
+            crate::cmd::lifecycle_journal::journal_path("9.9.9").exists(),
             "T5: journals must not be consumed by a heuristic"
         );
     }
@@ -2574,9 +2583,9 @@ components:
         let _sandbox = redirect_home(home_dir.path());
         let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
         home.init().unwrap();
-        crate::tracker::write_version("0.95.0").unwrap();
+        crate::cmd::tracker::write_version("0.95.0").unwrap();
         plant_journal(&home, "0.95.0", Some("0.94.0"));
-        let jp = crate::lifecycle_journal::journal_path("0.95.0");
+        let jp = crate::cmd::lifecycle_journal::journal_path("0.95.0");
         assert!(jp.exists(), "fixture: journal must be planted");
 
         cmd_rollback(&home, None, Some("0.95.0".to_string()))
@@ -2588,7 +2597,7 @@ components:
             "REQ-RB-04: journal must NOT be consumed by no-op"
         );
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some("0.95.0"),
             "REQ-RB-04: tracker pin must NOT change"
         );
@@ -2604,19 +2613,19 @@ components:
         let _sandbox = redirect_home(home_dir.path());
         let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
         home.init().unwrap();
-        crate::tracker::write_version("0.95.0").unwrap();
+        crate::cmd::tracker::write_version("0.95.0").unwrap();
         plant_journal(&home, "0.95.0", Some("0.94.0"));
 
         cmd_rollback(&home, None, Some("0.94.0".to_string()))
             .expect("--to <previous_tracker> must succeed (single-step rollback)");
 
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some("0.94.0"),
             "REQ-RB-01: tracker pin must be restored to target"
         );
         assert!(
-            !crate::lifecycle_journal::journal_path("0.95.0").exists(),
+            !crate::cmd::lifecycle_journal::journal_path("0.95.0").exists(),
             "REQ-RB-01: journal must be consumed on success"
         );
     }
@@ -2632,7 +2641,7 @@ components:
         let _sandbox = redirect_home(home_dir.path());
         let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
         home.init().unwrap();
-        crate::tracker::write_version("0.95.0").unwrap();
+        crate::cmd::tracker::write_version("0.95.0").unwrap();
         plant_journal(&home, "0.95.0", None); // no previous_tracker -> first install
 
         let err = cmd_rollback(&home, None, Some("0.92.0".to_string()))
@@ -2647,7 +2656,7 @@ components:
             "REQ-RB-03: error must hint at `cogh uninstall`; got: {msg}"
         );
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some("0.95.0"),
             "REQ-RB-03: tracker pin must NOT change on refused rollback"
         );
@@ -2663,7 +2672,7 @@ components:
         let _sandbox = redirect_home(home_dir.path());
         let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
         home.init().unwrap();
-        crate::tracker::write_version("0.95.0").unwrap();
+        crate::cmd::tracker::write_version("0.95.0").unwrap();
         plant_journal(&home, "0.95.0", Some("0.94.0"));
 
         let err = cmd_rollback(&home, None, Some("0.92.0".to_string()))
@@ -2689,7 +2698,7 @@ components:
         let _sandbox = redirect_home(home_dir.path());
         let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
         home.init().unwrap();
-        crate::tracker::write_version("0.95.0").unwrap();
+        crate::cmd::tracker::write_version("0.95.0").unwrap();
         // NO journal planted — the journal path does not exist.
 
         let err = cmd_rollback(&home, None, Some("0.92.0".to_string()))
@@ -2715,7 +2724,7 @@ components:
         let _sandbox = redirect_home(home_dir.path());
         let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
         home.init().unwrap();
-        crate::tracker::write_version("0.95.0").unwrap();
+        crate::cmd::tracker::write_version("0.95.0").unwrap();
         plant_journal(&home, "0.95.0", None);
         write_daemoncli_manifest(&home, "0.95.0");
         let tree = home.version_root("0.95.0");
@@ -2727,7 +2736,7 @@ components:
 
         assert!(!tree.exists(), "T6: tree stays gone");
         assert!(
-            crate::tracker::read_version_optional().is_none(),
+            crate::cmd::tracker::read_version_optional().is_none(),
             "T6: tracker stays cleared"
         );
     }
@@ -2752,14 +2761,14 @@ components:
 
         // 2. Resolve via the resolver. This is the same call `cmd_update`
         //    makes before downloading.
-        let req = crate::lifecycle_resolver::ResolveRequest {
+        let req = crate::cmd::lifecycle_resolver::ResolveRequest {
             host_platform: Platform::LinuxX86_64,
             channel: Channel::Stable,
             requested_version: "latest".to_string(),
             base_url: None,
             staging_dir: Some(staging_dir.path().to_path_buf()),
         };
-        let resolved = crate::lifecycle_resolver::resolve_release(&req)
+        let resolved = crate::cmd::lifecycle_resolver::resolve_release(&req)
             .expect("resolver must succeed with a valid staging fixture");
         assert_eq!(resolved.version, "0.95.0");
         assert_eq!(resolved.tag, "v0.95.0");
@@ -2793,7 +2802,7 @@ components:
         assert!(bundle_yaml_path.exists());
 
         // 4. Verify the resolver's JSON output shape (REQ-LR-09).
-        let json = crate::lifecycle_resolver::resolved_to_json(&resolved).unwrap();
+        let json = crate::cmd::lifecycle_resolver::resolved_to_json(&resolved).unwrap();
         assert!(json.contains("\"version\": \"0.95.0\""));
         assert!(json.contains("\"tag\": \"v0.95.0\""));
         assert!(json.contains("\"platform_token\": \"x86_64-unknown-linux-gnu\""));
@@ -2815,7 +2824,7 @@ components:
     #[test]
     #[serial]
     fn cmd_update_live_install_against_fixture() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -2879,7 +2888,7 @@ components:
 
         // The journal for this install must exist and be a valid PersistedJournal
         // envelope — the same shape `installer_transaction::commit` writes.
-        let journal_path = crate::lifecycle_journal::journal_path("0.95.0");
+        let journal_path = crate::cmd::lifecycle_journal::journal_path("0.95.0");
         assert!(
             journal_path.exists(),
             "lifecycle journal must be persisted, got {}",
@@ -2906,7 +2915,7 @@ components:
         version: &str,
     ) -> std::collections::BTreeMap<String, String> {
         let mut state = std::collections::BTreeMap::new();
-        let jp = crate::lifecycle_journal::journal_path(version);
+        let jp = crate::cmd::lifecycle_journal::journal_path(version);
         if jp.exists() {
             state.insert("journal".into(), sha256_hex(&std::fs::read(jp).unwrap()));
         }
@@ -2945,7 +2954,7 @@ components:
     #[test]
     #[serial]
     fn dist_same_version_core_to_reviewer_installs_mcp() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let temp = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("fixture");
@@ -2979,14 +2988,15 @@ components:
         )
         .expect("upgrade capabilities without changing release version");
 
-        let installed =
-            crate::bundle_manifest::BundleManifest::from_path(&home.version_manifest("0.95.0"))
-                .expect("installed manifest");
+        let installed = crate::cmd::bundle_manifest::BundleManifest::from_path(
+            &home.version_manifest("0.95.0"),
+        )
+        .expect("installed manifest");
         assert!(
             installed
                 .components
                 .iter()
-                .any(|c| c.kind == crate::release_contract::ArtifactKind::DaemonCli)
+                .any(|c| c.kind == crate::cmd::release_contract::ArtifactKind::DaemonCli)
         );
         assert!(home.shim_path("cognicode-mcp").is_file());
         assert_eq!(active_install_profile(&home), "reviewer");
@@ -2995,7 +3005,7 @@ components:
     #[test]
     #[serial]
     fn dist_reshim_repairs_dangling_mcp_link_without_temp_home_contamination() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
         let temp = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("fixture");
         let _base = test_support::TempBaseUrl::set(&fx.release.base_url);
@@ -3037,7 +3047,7 @@ components:
     #[test]
     #[serial]
     fn f3_t1_same_version_update_is_zero_mutation() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -3094,7 +3104,7 @@ components:
     #[test]
     #[serial]
     fn f3_t2_rollback_after_noop_update_applies_original_transition() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -3130,7 +3140,7 @@ components:
             "rollback of the original install must remove the version tree"
         );
         assert!(
-            crate::tracker::read_version_optional().is_none(),
+            crate::cmd::tracker::read_version_optional().is_none(),
             "first-install rollback must clear the pin (no previous version)"
         );
     }
@@ -3140,7 +3150,7 @@ components:
     #[test]
     #[serial]
     fn f3_t3_real_version_transition_still_transitions() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx_a = ResolverFixture::build("0.95.0").expect("fixture A");
@@ -3181,7 +3191,7 @@ components:
         .expect("update A -> B");
 
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some("0.97.0"),
             "A -> B must move the tracker pin to B"
         );
@@ -3189,12 +3199,12 @@ components:
             home.version_root("0.97.0").is_dir(),
             "B version tree must exist"
         );
-        let journal_b = crate::lifecycle_journal::journal_path("0.97.0");
+        let journal_b = crate::cmd::lifecycle_journal::journal_path("0.97.0");
         assert!(
             journal_b.exists(),
             "real transition must persist the B journal"
         );
-        let env = crate::lifecycle_journal::load_envelope(&journal_b).expect("load B journal");
+        let env = crate::cmd::lifecycle_journal::load_envelope(&journal_b).expect("load B journal");
         assert_eq!(env.version, "0.97.0");
         assert_eq!(
             env.previous_tracker.as_deref(),
@@ -3210,7 +3220,7 @@ components:
     #[test]
     #[serial]
     fn f3_t4_broken_same_version_install_is_repaired_not_hidden() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("fixture A");
@@ -3260,7 +3270,7 @@ components:
             "repair transition must restore coherence"
         );
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some("0.95.0")
         );
     }
@@ -3274,7 +3284,7 @@ components:
     #[test]
     #[serial]
     fn f3_t5_noop_reports_decision() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("fixture A");
@@ -3352,7 +3362,7 @@ components:
     #[test]
     #[serial]
     fn cmd_update_dry_run_against_fixture_is_readonly() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -3390,7 +3400,7 @@ components:
             "dry-run must NOT write the tracker"
         );
         assert!(
-            !crate::lifecycle_journal::journal_path("0.95.0").exists(),
+            !crate::cmd::lifecycle_journal::journal_path("0.95.0").exists(),
             "dry-run must NOT write the lifecycle journal"
         );
     }
@@ -3416,7 +3426,7 @@ components:
     #[test]
     #[serial]
     fn cmd_update_zero_component_profile_returns_empty_install_error() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -3451,7 +3461,7 @@ components:
             "zero-component install must NOT pin the tracker"
         );
         assert!(
-            !crate::lifecycle_journal::journal_path("0.95.0").exists(),
+            !crate::cmd::lifecycle_journal::journal_path("0.95.0").exists(),
             "zero-component install must NOT write a lifecycle journal"
         );
         assert!(
@@ -3471,7 +3481,7 @@ components:
     #[test]
     #[serial]
     fn cmd_update_sequential_installs_overwrite_cleanly() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -3522,9 +3532,9 @@ components:
                     "0.95.0"
                 );
                 // Exactly one journal for 0.95.0 (overwrite, not append).
-                let journal_path = crate::lifecycle_journal::journal_path("0.95.0");
+                let journal_path = crate::cmd::lifecycle_journal::journal_path("0.95.0");
                 let journal_json = std::fs::read_to_string(&journal_path).expect("read journal");
-                let envelope: crate::lifecycle_journal::PersistedJournal =
+                let envelope: crate::cmd::lifecycle_journal::PersistedJournal =
                     serde_json::from_str(&journal_json).expect("journal parses");
                 assert_eq!(envelope.version, "0.95.0");
                 assert!(envelope.committed_at_unix.is_some());
@@ -3568,7 +3578,7 @@ components:
     #[test]
     #[serial]
     fn cmd_update_sequential_installs_succeed_cleanly() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -3623,7 +3633,7 @@ components:
     #[test]
     #[serial]
     fn cmd_rollback_after_live_install() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -3648,7 +3658,7 @@ components:
             install_manifest.exists(),
             "install must have written manifest"
         );
-        let journal_path = crate::lifecycle_journal::journal_path("0.95.0");
+        let journal_path = crate::cmd::lifecycle_journal::journal_path("0.95.0");
         assert!(journal_path.exists(), "install must have persisted journal");
 
         // Rollback. `cmd_rollback` resolves the target journal via the
@@ -3694,7 +3704,7 @@ components:
     #[test]
     #[serial]
     fn t_debt4_uat_install_rollback_roundtrip() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -3715,7 +3725,7 @@ components:
         )
         .expect("install A must succeed");
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some("0.95.0"),
             "UAT: tracker pins A"
         );
@@ -3735,11 +3745,11 @@ components:
 
         // capture state after B
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some("0.95.0"),
             "UAT: tracker pins B"
         );
-        let journal_b = crate::lifecycle_journal::journal_path("0.95.0");
+        let journal_b = crate::cmd::lifecycle_journal::journal_path("0.95.0");
         assert!(journal_b.exists(), "UAT: journal(B) present");
         assert!(home.version_manifest("0.95.0").exists(), "UAT: B installed");
 
@@ -3761,7 +3771,7 @@ components:
     #[test]
     #[serial]
     fn t_debt4_uat_install_uninstall_roundtrip() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
@@ -3785,7 +3795,7 @@ components:
         .expect("install B must succeed");
         assert!(home.version_root("0.95.0").exists());
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some("0.95.0"),
             "UAT2: tracker pins B"
         );
@@ -3795,11 +3805,11 @@ components:
             .expect("UAT2: uninstall must succeed");
         assert!(!home.version_root("0.95.0").exists(), "UAT2: no version B");
         assert!(
-            !crate::lifecycle_journal::journal_path("0.95.0").exists(),
+            !crate::cmd::lifecycle_journal::journal_path("0.95.0").exists(),
             "UAT2: no journal B"
         );
         assert!(
-            crate::tracker::read_version_optional().is_none(),
+            crate::cmd::tracker::read_version_optional().is_none(),
             "UAT2: tracker not B (cleared)"
         );
 
@@ -4150,14 +4160,14 @@ components:
         home.init().expect("init home");
 
         // Run a real install so the canonical tree exists.
-        let release = crate::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
+        let release = crate::cmd::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
             .expect("stage a local release");
         // AssetPoint (RAII) restores COGNICODE_ASSET_BASE_URL /
         // COGNICODE_BUNDLE_MANIFEST on drop. The previous hand-rolled
         // point_at(&release) (no unpoint) leaked env state to the next
         // #[serial] test; fixed together with the 0.98.1 -> 0.99.0 bump.
-        let _point = crate::release_test_support::AssetPoint::new(&release);
-        crate::installer_transaction::InstallerTransaction::run(&home, "core")
+        let _point = crate::cmd::release_test_support::AssetPoint::new(&release);
+        crate::cmd::installer_transaction::InstallerTransaction::run(&home, "core")
             .expect("install must succeed");
 
         let version_root = home.version_root(env!("CARGO_PKG_VERSION"));
@@ -4547,7 +4557,7 @@ components:
     /// Install version A via the product install path, then assert the
     /// durable installation state is what the F1 contract requires.
     fn f6w3_install_a(home: &CognicodeHome) {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let fx = ResolverFixture::build(F6W3_VERSION_A).expect("build fixture A");
         let _base = test_support::TempBaseUrl::set(&fx.release.base_url);
@@ -4591,7 +4601,7 @@ components:
     /// version (A) has a real manifest + binary because we used the
     /// product install path, not a hand-rolled setup.
     fn f6w3_install_via_fixture_round_trip() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         // 1. Isolated COGNICODE_HOME.
         let home_tmp = test_support::TempCognicodeHome::new();
@@ -4628,7 +4638,7 @@ components:
         // 5. State assertions: tracker restored, journal consumed, shim
         //    points at A.
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some(F6W3_VERSION_A),
             "F6.W3.bis: tracker must be restored to A after rollback"
         );
@@ -4681,7 +4691,7 @@ components:
         //    version_root dir after the helper returns. The inline form
         //    mirrors `f3_t3_real_version_transition_still_transitions`'s
         //    RAII scope and is what produces a durable versions/0.97.0/).
-        let fx_b = crate::release_test_support::ResolverFixture::build(F6W3_VERSION_B)
+        let fx_b = crate::cmd::release_test_support::ResolverFixture::build(F6W3_VERSION_B)
             .expect("build fixture B");
         let _base_b = test_support::TempBaseUrl::set(&fx_b.release.base_url);
         cmd_update(
@@ -4703,12 +4713,12 @@ components:
         // Re-assert the durable transition state inline (same checks the
         // helper would have made, but here after the drops).
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some(F6W3_VERSION_B),
             "tracker must move to B after transition"
         );
-        let journal_b = crate::lifecycle_journal::journal_path(F6W3_VERSION_B);
-        let env = crate::lifecycle_journal::load_envelope(&journal_b)
+        let journal_b = crate::cmd::lifecycle_journal::journal_path(F6W3_VERSION_B);
+        let env = crate::cmd::lifecycle_journal::load_envelope(&journal_b)
             .expect("B's journal must be a parseable envelope");
         assert_eq!(env.version, F6W3_VERSION_B);
         assert_eq!(
@@ -4787,7 +4797,7 @@ components:
         // 7. Rollback B → A. Build an A fixture so rollback has the right
         //    base; we set the URL even though current implementation may
         //    not need it — keeps the test honest if the contract tightens.
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
         let fx_a_again = ResolverFixture::build(F6W3_VERSION_A).expect("build fixture A again");
         let _base_a_real = test_support::TempBaseUrl::set(&fx_a_again.release.base_url);
 
@@ -4795,7 +4805,7 @@ components:
             .expect("rollback B -> A must succeed");
 
         assert_eq!(
-            crate::tracker::read_version_optional().as_deref(),
+            crate::cmd::tracker::read_version_optional().as_deref(),
             Some(F6W3_VERSION_A),
             "after rollback the tracker MUST be pinned to A"
         );
@@ -4858,7 +4868,7 @@ components:
     #[test]
     #[serial]
     fn prf_f6_w3_install_then_uninstall_round_trip() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         let _home = test_support::TempCognicodeHome::new();
         let home = CognicodeHome::resolve(Some(_home.path())).expect("resolve home");
@@ -4934,7 +4944,7 @@ components:
     #[test]
     #[serial]
     fn prf_f6_w3_bis_execute_installed_binary_after_transition_and_rollback() {
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::release_test_support::ResolverFixture;
         use std::process::Command;
 
         // 1. Isolated home.
@@ -5182,8 +5192,8 @@ components:
     #[test]
     #[serial_test::serial]
     fn prf_f6_w3_bis_rollback_reports_failure_when_shim_resurrection_fails() {
-        use crate::lifecycle_resolver::Channel;
-        use crate::release_test_support::ResolverFixture;
+        use crate::cmd::lifecycle_resolver::Channel;
+        use crate::cmd::release_test_support::ResolverFixture;
 
         // 1. Set up a temp home + install version A (baseline).
         let home_tmp = test_support::TempCognicodeHome::new();
@@ -5315,9 +5325,9 @@ components:
         //    manifest, which is exactly the cause of the original failure.
         let recovered_manifest_a = home.version_manifest(F6W3_VERSION_A);
         {
-            use crate::bundle_manifest::{BundleComponent, BundleManifest};
-            use crate::platform_adapter::Platform;
-            use crate::release_contract::{ArtifactDigest, ArtifactKind};
+            use crate::cmd::bundle_manifest::{BundleComponent, BundleManifest};
+            use crate::cmd::platform_adapter::Platform;
+            use crate::cmd::release_contract::{ArtifactDigest, ArtifactKind};
             let prev_digest = ArtifactDigest::parse(
                 "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             )
@@ -5328,7 +5338,7 @@ components:
                 version: F6W3_VERSION_A.to_string(),
                 platform: Platform::LinuxX86_64,
                 released_at: None,
-                profiles: vec![crate::bundle_manifest::ProfileDef {
+                profiles: vec![crate::cmd::bundle_manifest::ProfileDef {
                     name: "core".to_string(),
                     description: "recovered".to_string(),
                 }],
@@ -5337,15 +5347,15 @@ components:
                     name: "cognicode".to_string(),
                     kind: ArtifactKind::Cognicode,
                     version: F6W3_VERSION_A.to_string(),
-                    artifact: crate::release_contract::artifact_filename(
+                    artifact: crate::cmd::release_contract::artifact_filename(
                         "cognicode",
                         F6W3_VERSION_A,
                         Platform::LinuxX86_64,
                     ),
                     sha256: prev_digest,
-                    url: crate::release_contract::artifact_url(
+                    url: crate::cmd::release_contract::artifact_url(
                         F6W3_VERSION_A,
-                        &crate::release_contract::artifact_filename(
+                        &crate::cmd::release_contract::artifact_filename(
                             "cognicode",
                             F6W3_VERSION_A,
                             Platform::LinuxX86_64,

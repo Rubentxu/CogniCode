@@ -49,7 +49,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::bundle_manifest::Platform;
+use crate::cmd::bundle_manifest::Platform;
 
 /// The repository that hosts the releases.
 pub const RELEASE_REPO: &str = "Rubentxu/CogniCode";

@@ -136,7 +136,7 @@ impl DoctorCheck {
 /// Whole `cogh doctor` report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DoctorReport {
-    pub platform: crate::platform_adapter::PlatformReport,
+    pub platform: crate::cmd::platform_adapter::PlatformReport,
     pub checks: Vec<DoctorCheck>,
 }
 
@@ -283,11 +283,11 @@ pub fn probe_mcp_health(home_root: &Path) -> DoctorCheck {
         );
     }
 
-    let declares_daemon = crate::bundle_manifest::BundleManifest::from_path(&manifest_path)
+    let declares_daemon = crate::cmd::bundle_manifest::BundleManifest::from_path(&manifest_path)
         .map(|m| {
             m.components
                 .iter()
-                .any(|c| c.kind == crate::release_contract::ArtifactKind::DaemonCli)
+                .any(|c| c.kind == crate::cmd::release_contract::ArtifactKind::DaemonCli)
         })
         .unwrap_or(false);
 
@@ -334,10 +334,10 @@ pub fn probe_native_analysis() -> DoctorCheck {
 /// present. e74 directive: doctor MUST NOT auto-enable WSL, Hyper-V,
 /// Podman, Docker, or a VM.
 pub fn probe_optional_isolation() -> DoctorCheck {
-    use crate::platform_adapter::{PlatformFamily, detect_host_platform};
+    use crate::cmd::platform_adapter::{PlatformFamily, detect_host_platform};
     let host = detect_host_platform();
     let family = match host {
-        crate::platform_adapter::Platform::WindowsX86_64 => PlatformFamily::Windows,
+        crate::cmd::platform_adapter::Platform::WindowsX86_64 => PlatformFamily::Windows,
         _ => PlatformFamily::Unix,
     };
     // Check for at least one isolation backend on the host.
@@ -370,14 +370,14 @@ pub fn probe_optional_isolation() -> DoctorCheck {
 }
 
 fn detect_isolation_backend(
-    family: crate::platform_adapter::PlatformFamily,
+    family: crate::cmd::platform_adapter::PlatformFamily,
 ) -> Option<&'static str> {
     // Light-touch probe: just check PATH presence. We deliberately do
     // NOT spawn the binary — that would change doctor from a report
     // into an action.
     let which = |name: &str| which_exists(name);
     match family {
-        crate::platform_adapter::PlatformFamily::Unix => {
+        crate::cmd::platform_adapter::PlatformFamily::Unix => {
             if which("podman") {
                 Some("podman")
             } else if which("docker") {
@@ -386,7 +386,7 @@ fn detect_isolation_backend(
                 None
             }
         }
-        crate::platform_adapter::PlatformFamily::Windows => {
+        crate::cmd::platform_adapter::PlatformFamily::Windows => {
             // On Windows: Podman Desktop or WSL would be the typical path.
             if which("podman.exe") {
                 Some("podman.exe")
@@ -414,7 +414,7 @@ fn which_exists(name: &str) -> bool {
 
 /// Run the full doctor probe set against a home directory.
 pub fn run_doctor(home_root: &Path) -> DoctorReport {
-    let platform = crate::platform_adapter::PlatformReport::for_host();
+    let platform = crate::cmd::platform_adapter::PlatformReport::for_host();
     let checks = vec![
         probe_core_health(home_root),
         probe_mcp_health(home_root),

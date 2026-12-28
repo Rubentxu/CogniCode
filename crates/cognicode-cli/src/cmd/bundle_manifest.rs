@@ -29,7 +29,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::release_contract::{
+use crate::cmd::release_contract::{
     ArtifactDigest, ArtifactKind, artifact_filename, artifact_url, platform_token,
 };
 

@@ -20,11 +20,11 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
-use crate::bundle_manifest::Platform;
-use crate::bundle_manifest::{
+use crate::cmd::bundle_manifest::Platform;
+use crate::cmd::bundle_manifest::{
     BUNDLE_API_VERSION, BundleComponent, BundleManifest, ProfileDef, SkillBundleDecl,
 };
-use crate::release_contract::{
+use crate::cmd::release_contract::{
     ArtifactKind, PUBLISHED_PROFILES, ProducedArtifact, ReleaseInventory, artifact_filename,
     artifact_url, build_inventory, bundle_manifest_filename, platform_token, published_components,
     published_skill_bundles, release_inventory_filename, sha256_file, skill_bundle_by_id,
@@ -619,7 +619,7 @@ pub fn verify_release(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::release_contract::SKILL_BUNDLES;
+    use crate::cmd::release_contract::SKILL_BUNDLES;
     use std::fs;
     use tempfile::TempDir;
 
@@ -960,7 +960,7 @@ mod tests {
             kind: ArtifactKind::ExplorerApi,
             version: VERSION.to_string(),
             artifact: ghost.clone(),
-            sha256: crate::release_contract::ArtifactDigest::parse(
+            sha256: crate::cmd::release_contract::ArtifactDigest::parse(
                 "3b7e9f2c1d4b7e0a3f5c8d1b2e4a6f8c0d2e4b6a8c0e2f4a6b8c0d2e4f6a8b0c",
             )
             .unwrap(),

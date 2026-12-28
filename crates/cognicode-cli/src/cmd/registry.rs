@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow};
 use sha2::{Digest, Sha256};
 
-use crate::manifest::PluginManifest;
+use crate::cmd::manifest::PluginManifest;
 
 /// Verify the sha256 of a file against the expected hex string.
 pub fn verify_sha256(path: &Path, expected: &str) -> Result<()> {

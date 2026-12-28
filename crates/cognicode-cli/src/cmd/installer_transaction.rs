@@ -10,13 +10,13 @@
 use std::path::PathBuf;
 
 use super::lifecycle_resolver::{DEFAULT_API_BASE, bearer_from_env};
-use crate::bundle_manifest::{BundleManifest, Platform};
-use crate::download::{self, DownloadPolicy};
-use crate::error::{BundleManifestError, InstallerError};
-use crate::layout;
-use crate::platform_adapter;
-use crate::registry;
-use crate::rollback_journal::{RollbackJournal, SideEffect};
+use crate::cmd::bundle_manifest::{BundleManifest, Platform};
+use crate::cmd::download::{self, DownloadPolicy};
+use crate::cmd::error::{BundleManifestError, InstallerError};
+use crate::cmd::layout;
+use crate::cmd::platform_adapter;
+use crate::cmd::registry;
+use crate::cmd::rollback_journal::{RollbackJournal, SideEffect};
 use sha2::Digest;
 use std::io::Write;
 
@@ -84,7 +84,7 @@ pub fn resolve_download_url_into(canonical: &str, mut warn_sink: Option<&mut Vec
         let base = base.trim_end_matches('/');
         if !base.is_empty()
             && let Some(rest) =
-                canonical.strip_prefix(crate::release_contract::RELEASE_DOWNLOAD_BASE)
+                canonical.strip_prefix(crate::cmd::release_contract::RELEASE_DOWNLOAD_BASE)
         {
             return format!("{base}{rest}");
         }
@@ -116,7 +116,9 @@ pub fn resolve_download_url_into(canonical: &str, mut warn_sink: Option<&mut Vec
         // Any other non-empty value: rewrite (back-compat) but emit
         // a one-shot deprecation warning so users can migrate to
         // COGNICODE_ASSET_BASE_URL.
-        if let Some(rest) = canonical.strip_prefix(crate::release_contract::RELEASE_DOWNLOAD_BASE) {
+        if let Some(rest) =
+            canonical.strip_prefix(crate::cmd::release_contract::RELEASE_DOWNLOAD_BASE)
+        {
             let msg = "warning: COGNICODE_RELEASE_BASE_URL is deprecated; \
                        use COGNICODE_ASSET_BASE_URL for asset mirrors.\n";
             if let Some(sink) = warn_sink {
@@ -134,7 +136,7 @@ pub fn resolve_download_url_into(canonical: &str, mut warn_sink: Option<&mut Vec
 /// Fetch and verify the portable skill payload declared by the release.
 /// SkillBundleIds deliberately share names with some binary ComponentIds:
 /// their caches MUST be disjoint or a skill archive overwrites an executable.
-fn skill_cache_path(home: &crate::layout::CognicodeHome, version: &str, id: &str) -> PathBuf {
+fn skill_cache_path(home: &crate::cmd::layout::CognicodeHome, version: &str, id: &str) -> PathBuf {
     home.cache()
         .join("skill-bundles")
         .join(version)
@@ -142,7 +144,7 @@ fn skill_cache_path(home: &crate::layout::CognicodeHome, version: &str, id: &str
 }
 
 fn download_skill_bundles(
-    home: &crate::layout::CognicodeHome,
+    home: &crate::cmd::layout::CognicodeHome,
     manifest: &BundleManifest,
     profile: &str,
     journal: &mut RollbackJournal,
@@ -153,7 +155,7 @@ fn download_skill_bundles(
     }
     let client = download::client(std::time::Duration::from_secs(60))?;
     let token = bearer_from_env();
-    let checksums_url = crate::release_contract::artifact_url(&manifest.version, "SHA256SUMS");
+    let checksums_url = crate::cmd::release_contract::artifact_url(&manifest.version, "SHA256SUMS");
     let checksums_response = download::get(
         &client,
         &resolve_download_url(&checksums_url),
@@ -173,13 +175,14 @@ fn download_skill_bundles(
     for bundle in bundles {
         // Reject unrecognised IDs instead of treating a manifest field as a
         // path or URL fragment controlled by arbitrary external input.
-        let _published = crate::release_contract::skill_bundle_by_id(&bundle.id)
+        let _published = crate::cmd::release_contract::skill_bundle_by_id(&bundle.id)
             .filter(|spec| spec.published)
             .ok_or_else(|| {
                 InstallerError::Unknown(format!("unknown published skill bundle id: {}", bundle.id))
             })?;
 
-        let filename = crate::release_contract::skill_bundle_filename(&bundle.id, &bundle.version);
+        let filename =
+            crate::cmd::release_contract::skill_bundle_filename(&bundle.id, &bundle.version);
         let mut matches = checksums.lines().filter_map(|line| {
             let mut fields = line.split_whitespace();
             let digest = fields.next()?;
@@ -199,10 +202,11 @@ fn download_skill_bundles(
                 "release SHA256SUMS declares duplicate digest for {filename}"
             )));
         }
-        let digest = crate::release_contract::ArtifactDigest::parse(expected).map_err(|e| {
-            InstallerError::Unknown(format!("invalid SHA256SUMS entry for {filename}: {e}"))
-        })?;
-        let url = crate::release_contract::artifact_url(&manifest.version, &filename);
+        let digest =
+            crate::cmd::release_contract::ArtifactDigest::parse(expected).map_err(|e| {
+                InstallerError::Unknown(format!("invalid SHA256SUMS entry for {filename}: {e}"))
+            })?;
+        let url = crate::cmd::release_contract::artifact_url(&manifest.version, &filename);
         let response = download::get(
             &client,
             &resolve_download_url(&url),
@@ -290,7 +294,7 @@ fn advance_stage(
     stage: InstallStage,
     journal: &mut RollbackJournal,
     manifest: &BundleManifest,
-    home: &crate::layout::CognicodeHome,
+    home: &crate::cmd::layout::CognicodeHome,
     profile: &str,
 ) -> Result<(), InstallerError> {
     match stage {
@@ -481,7 +485,7 @@ fn advance_stage(
 /// Returns `None` if no candidate exists. Callers must decide
 /// whether to fail loudly or skip.
 pub(crate) fn locate_component_binary(
-    home: &crate::layout::CognicodeHome,
+    home: &crate::cmd::layout::CognicodeHome,
     version: &str,
     component_id: &str,
 ) -> Option<PathBuf> {
@@ -531,7 +535,7 @@ impl InstallerTransaction {
     /// version, then advances through each pipeline stage.
     /// Returns the path to the written install manifest on success.
     pub fn run(
-        home: &crate::layout::CognicodeHome,
+        home: &crate::cmd::layout::CognicodeHome,
         profile: &str,
     ) -> Result<PathBuf, InstallerError> {
         let yaml = Self::load_bundle_manifest(home)?;
@@ -627,7 +631,9 @@ impl InstallerTransaction {
     /// crate's own tests have a well-formed v2 manifest to parse; its digests are
     /// not the digests of any real artifact, so an install driven by it fails at
     /// the SHA256 stage by construction rather than silently succeeding.
-    fn load_bundle_manifest(home: &crate::layout::CognicodeHome) -> Result<String, InstallerError> {
+    fn load_bundle_manifest(
+        home: &crate::cmd::layout::CognicodeHome,
+    ) -> Result<String, InstallerError> {
         if let Some(explicit) = std::env::var_os(ENV_BUNDLE_MANIFEST) {
             let path = PathBuf::from(explicit);
             return std::fs::read_to_string(&path).map_err(|e| InstallerError::Io(path, e));
@@ -656,7 +662,7 @@ impl InstallerTransaction {
         // longer platform name: `platform: linux-x86-64` is a prefix of
         // `platform: linux-x86-64-musl`, and a plain substring replacement
         // would turn that one into `platform: linux-x86-64-musl-musl`.
-        let host = crate::platform_adapter::detect_host_platform();
+        let host = crate::cmd::platform_adapter::detect_host_platform();
         Ok(include_str!("dev-bundle.yaml").replace(
             "\nplatform: linux-x86-64\n",
             &format!("\nplatform: {host}\n"),
@@ -669,7 +675,7 @@ impl InstallerTransaction {
     /// profiles' declared skill bundles to materialise (DEBT-2b).
     fn advance(
         self,
-        home: &crate::layout::CognicodeHome,
+        home: &crate::cmd::layout::CognicodeHome,
         profile: &str,
     ) -> Result<Self, InstallerError> {
         match self {
@@ -710,7 +716,7 @@ impl InstallerTransaction {
     }
 
     /// Commit the transaction: write the install manifest and finalize the journal.
-    fn commit(self, home: &crate::layout::CognicodeHome) -> Result<Self, InstallerError> {
+    fn commit(self, home: &crate::cmd::layout::CognicodeHome) -> Result<Self, InstallerError> {
         match self {
             Self::Running {
                 mut journal,
@@ -728,7 +734,7 @@ impl InstallerTransaction {
                 // Capture the tracker value BEFORE the install overwrites it,
                 // so a future rollback can restore it (e86 REQ-LJ-02).
                 let tracker_path = home.tracker_version();
-                let previous_tracker = crate::tracker::read_version_optional_at(&tracker_path);
+                let previous_tracker = crate::cmd::tracker::read_version_optional_at(&tracker_path);
 
                 // Ensure parent directory exists (record for rollback)
                 if let Some(parent) = manifest_path.parent() {
@@ -760,7 +766,7 @@ impl InstallerTransaction {
                 // warning on stderr and the next `cogh rollback` will report
                 // "nothing to roll back" (REQ-LJ-01).
                 let journal_path = home.journal_version(&manifest.version);
-                if let Err(e) = crate::lifecycle_journal::write(
+                if let Err(e) = crate::cmd::lifecycle_journal::write(
                     &journal,
                     &manifest,
                     previous_tracker.as_deref(),
@@ -786,11 +792,13 @@ impl InstallerTransaction {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::doctor::{CheckStatus, probe_core_health};
-    use crate::install::run_install;
-    use crate::layout::test_support::{TempCognicodeHome, TempOpenCodeConfig, TempPipelineEnv};
-    use crate::layout::{CognicodeHome, cmd_uninstall};
-    use crate::release_test_support::{local_release, point_at, unpoint};
+    use crate::cmd::doctor::{CheckStatus, probe_core_health};
+    use crate::cmd::install::run_install;
+    use crate::cmd::layout::test_support::{
+        TempCognicodeHome, TempOpenCodeConfig, TempPipelineEnv,
+    };
+    use crate::cmd::layout::{CognicodeHome, cmd_uninstall};
+    use crate::cmd::release_test_support::{local_release, point_at, unpoint};
 
     /// Regression: --home must not write a shim in COGNICODE_HOME.
     /// It must materialise both binaries and their distinct portable skills.
@@ -799,15 +807,15 @@ mod tests {
     fn custom_home_reviewer_does_not_write_into_ambient_home() {
         let ambient = TempCognicodeHome::new();
         let tmp = tempfile::tempdir().expect("explicit home");
-        let home = crate::layout::CognicodeHome {
+        let home = crate::cmd::layout::CognicodeHome {
             root: tmp.path().join("runtime"),
         };
         home.init().expect("init runtime");
-        let release = crate::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
+        let release = crate::cmd::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
             .expect("prepare real payload archives");
         // AssetPoint (RAII) replaces the old point_at(&release) + unpoint()
         // pair — guarantees env cleanup even on assertion panic.
-        let _point = crate::release_test_support::AssetPoint::new(&release);
+        let _point = crate::cmd::release_test_support::AssetPoint::new(&release);
 
         let result = InstallerTransaction::run(&home, "reviewer");
         result.expect("reviewer profile must install CLI, MCP and skills");
@@ -834,9 +842,9 @@ mod tests {
     #[serial_test::serial]
     fn custom_home_manifest_is_not_resolved_from_process_home() {
         let default_home = TempCognicodeHome::new();
-        crate::release_test_support::unpoint();
+        crate::cmd::release_test_support::unpoint();
         let isolated = tempfile::tempdir().expect("explicit home");
-        let custom = crate::layout::CognicodeHome {
+        let custom = crate::cmd::layout::CognicodeHome {
             root: isolated.path().join("cognicode-home"),
         };
         custom.init().expect("init custom home");
@@ -863,7 +871,7 @@ mod tests {
 
         assert_eq!(
             manifest.api_version,
-            crate::bundle_manifest::BUNDLE_API_VERSION
+            crate::cmd::bundle_manifest::BUNDLE_API_VERSION
         );
         for profile in manifest.profile_names() {
             assert!(
@@ -905,11 +913,11 @@ mod tests {
         // any leak would poison the next #[serial] test (regression
         // observed after the 0.98.1 -> 0.99.0 SemVer bump).
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
-        let release = crate::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
+        let release = crate::cmd::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
             .expect("stage a local release");
-        let _point = crate::release_test_support::AssetPoint::new(&release);
+        let _point = crate::cmd::release_test_support::AssetPoint::new(&release);
 
         let manifest = BundleManifest::from_path(&release.manifest_path).unwrap();
         let journal = RollbackJournal::new();
@@ -943,7 +951,8 @@ mod tests {
         // The terminal-state branches do not touch the home at all, but the
         // argument type still requires a CognicodeHome. We pass a dummy that
         // is never dereferenced.
-        let home = crate::layout::CognicodeHome::resolve(None).expect("resolve home for dummy arg");
+        let home =
+            crate::cmd::layout::CognicodeHome::resolve(None).expect("resolve home for dummy arg");
         let result = committed.advance(&home, "core").unwrap();
         assert!(matches!(result, InstallerTransaction::Committed { .. }));
 
@@ -961,8 +970,8 @@ mod tests {
         // L2 (ADR-CANONICAL-LAYOUT): writes to `<root>/versions/<v>/manifest.yaml`,
         // not `<root>/install/<v>/manifest.yaml`.
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
         let yaml = r#"
 apiVersion: cognicode.bundle/v2
 version: "0.94.0"
@@ -999,7 +1008,7 @@ components:
                 );
                 // The persisted journal MUST be on disk next to the install
                 // (e86 REQ-LJ-01) so a later `cogh rollback` can replay it.
-                let journal_path = crate::lifecycle_journal::journal_path("0.94.0");
+                let journal_path = crate::cmd::lifecycle_journal::journal_path("0.94.0");
                 assert!(
                     journal_path.exists(),
                     "persisted journal should be written next to install at {}",
@@ -1022,8 +1031,8 @@ components:
     #[serial_test::serial]
     fn commit_writes_journal_next_to_install() {
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
         let yaml = r#"
 apiVersion: cognicode.bundle/v2
 version: "0.94.0"
@@ -1052,25 +1061,24 @@ components:
             other => panic!("expected Committed, got {:?}", other),
         };
 
-        let journal_path = crate::lifecycle_journal::journal_path("0.94.0");
+        let journal_path = crate::cmd::lifecycle_journal::journal_path("0.94.0");
         assert!(
             journal_path.exists(),
             "persisted journal must exist at {}",
             journal_path.display()
         );
 
-        let envelope = crate::lifecycle_journal::load_envelope(&journal_path).expect("load");
+        let envelope = crate::cmd::lifecycle_journal::load_envelope(&journal_path).expect("load");
         assert_eq!(envelope.version, "0.94.0");
         assert!(
             !envelope.effects.effects().is_empty(),
             "journal must carry effects"
         );
         assert!(
-            envelope
-                .effects
-                .effects()
-                .iter()
-                .any(|e| matches!(e, crate::rollback_journal::SideEffect::WroteManifest(_))),
+            envelope.effects.effects().iter().any(|e| matches!(
+                e,
+                crate::cmd::rollback_journal::SideEffect::WroteManifest(_)
+            )),
             "persisted journal must include WroteManifest, got {:?}",
             envelope.effects.effects()
         );
@@ -1090,8 +1098,8 @@ components:
     #[serial_test::serial]
     fn commit_persists_journal_with_tracker_effect() {
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
         let yaml = r#"
 apiVersion: cognicode.bundle/v2
 version: "0.94.0"
@@ -1126,15 +1134,14 @@ components:
             other => panic!("expected Committed, got {:?}", other),
         };
 
-        let journal_path = crate::lifecycle_journal::journal_path("0.94.0");
-        let envelope = crate::lifecycle_journal::load_envelope(&journal_path).expect("load");
+        let journal_path = crate::cmd::lifecycle_journal::journal_path("0.94.0");
+        let envelope = crate::cmd::lifecycle_journal::load_envelope(&journal_path).expect("load");
         assert_eq!(envelope.previous_tracker.as_deref(), Some("0.93.0"));
         assert!(
-            envelope
-                .effects
-                .effects()
-                .iter()
-                .any(|e| matches!(e, crate::rollback_journal::SideEffect::WroteTracker { .. })),
+            envelope.effects.effects().iter().any(|e| matches!(
+                e,
+                crate::cmd::rollback_journal::SideEffect::WroteTracker { .. }
+            )),
             "e88-F1: persisted journal must include WroteTracker so rollback \
              restores the previous pin, got {:?}",
             envelope.effects.effects()
@@ -1173,9 +1180,9 @@ components:
         // read the `bundle.yaml` of whoever runs the suite, and a developer
         // with a standalone install would fail on a platform that is not
         // the one the embedded fixture declares.
-        crate::release_test_support::unpoint();
+        crate::cmd::release_test_support::unpoint();
         let _home_guard = TempCognicodeHome::new();
-        let home = crate::layout::CognicodeHome::resolve(None).expect("resolve test home");
+        let home = crate::cmd::layout::CognicodeHome::resolve(None).expect("resolve test home");
         let yaml = InstallerTransaction::load_bundle_manifest(&home)
             .expect("embedded bundle manifest must be readable");
         let manifest =
@@ -1231,13 +1238,13 @@ components:
     #[serial_test::serial]
     fn t_l2_extracting_writes_under_versions_layout() {
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
-        let release = crate::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
+        let release = crate::cmd::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
             .expect("stage a local release");
         // AssetPoint (RAII) — replaces point_at(&release) (no unpoint) which
         // leaked env state to the next #[serial] test.
-        let _point = crate::release_test_support::AssetPoint::new(&release);
+        let _point = crate::cmd::release_test_support::AssetPoint::new(&release);
 
         // Drive the full pipeline end-to-end and commit.
         let result = InstallerTransaction::run(&home, "core");
@@ -1277,7 +1284,7 @@ components:
         let _ = std::fs::remove_file(&manifest_path);
         let version_root = home.version_root(env!("CARGO_PKG_VERSION"));
         let _ = std::fs::remove_dir_all(&version_root);
-        let journal_path = crate::lifecycle_journal::journal_path(env!("CARGO_PKG_VERSION"));
+        let journal_path = crate::cmd::lifecycle_journal::journal_path(env!("CARGO_PKG_VERSION"));
         let _ = std::fs::remove_file(&journal_path);
     }
 
@@ -1318,8 +1325,8 @@ components:
     #[serial_test::serial]
     fn t_debt3f_strict_locate_binary_with_divergent_filename() {
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
 
         // Three deliberately distinct identity strings. None of
         // these match each other:
@@ -1375,8 +1382,8 @@ components:
     #[serial_test::serial]
     fn t_debt3f_strict_locate_binary_legacy_shape_still_works() {
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
 
         let component_id = "alpha-daemon";
         let version = "0.95.0";
@@ -1406,19 +1413,19 @@ components:
     #[serial_test::serial]
     fn t_l2_commit_records_versions_layout_in_journal() {
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
-        let release = crate::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
+        let release = crate::cmd::release_test_support::local_release(env!("CARGO_PKG_VERSION"))
             .expect("stage a local release");
         // AssetPoint (RAII) — see advance_skips_through_all_stages.
-        let _point = crate::release_test_support::AssetPoint::new(&release);
+        let _point = crate::cmd::release_test_support::AssetPoint::new(&release);
 
         let result =
             InstallerTransaction::run(&home, "core").expect("install transaction must succeed");
 
         let journal_path = home.journal_version(env!("CARGO_PKG_VERSION"));
-        let envelope =
-            crate::lifecycle_journal::load_envelope(&journal_path).expect("load journal envelope");
+        let envelope = crate::cmd::lifecycle_journal::load_envelope(&journal_path)
+            .expect("load journal envelope");
         assert_eq!(envelope.version, env!("CARGO_PKG_VERSION"));
 
         // The journal must record at least one WroteManifest effect,
@@ -1428,7 +1435,7 @@ components:
             .effects()
             .iter()
             .find_map(|e| match e {
-                crate::rollback_journal::SideEffect::WroteManifest(p) => Some(p.clone()),
+                crate::cmd::rollback_journal::SideEffect::WroteManifest(p) => Some(p.clone()),
                 _ => None,
             })
             .expect("journal must contain a WroteManifest effect");
@@ -1684,8 +1691,8 @@ components:
     #[serial_test::serial]
     fn t_debt2b_commit_preserves_skill_bundle_declarations() {
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
 
         let manifest = skill_bundle_tx_manifest();
         assert!(
@@ -1723,7 +1730,7 @@ components:
         );
 
         let _ = std::fs::remove_file(&manifest_path);
-        let _ = std::fs::remove_file(crate::lifecycle_journal::journal_path("0.95.0"));
+        let _ = std::fs::remove_file(crate::cmd::lifecycle_journal::journal_path("0.95.0"));
     }
 
     /// DEBT-2b strict T2: the Extracting stage must materialise each
@@ -1740,10 +1747,10 @@ components:
     #[test]
     #[serial_test::serial]
     fn t_debt2b_extracting_materialises_declared_skill_bundles() {
-        use crate::rollback_journal::SideEffect;
+        use crate::cmd::rollback_journal::SideEffect;
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
 
         // Stage the skill bundle tarball in the cache, as Downloading would.
         let cache_dir = layout::cache_dir();
@@ -1842,13 +1849,13 @@ components:
     #[test]
     #[serial_test::serial]
     fn t_debt2b_round_trip_extract_then_integrate() {
-        use crate::rollback_journal::SideEffect;
+        use crate::cmd::rollback_journal::SideEffect;
         use std::path::Path;
         use tempfile::TempDir;
 
         let _temphome = TempCognicodeHome::new();
-        let home =
-            crate::layout::CognicodeHome::resolve(None).expect("resolve home from COGNICODE_HOME");
+        let home = crate::cmd::layout::CognicodeHome::resolve(None)
+            .expect("resolve home from COGNICODE_HOME");
 
         // 1. Cache the payloads as Downloading would.
         let cache_dir = layout::cache_dir();
@@ -1914,7 +1921,7 @@ components:
         // 3. Integrate with NO test-side skill fixture: the integrator
         // must find `versions/<v>/skills/skills-for-claude/` purely via
         // the installed manifest.
-        let skill_sources = crate::bundle_manifest::declared_skill_bundle_dirs(
+        let skill_sources = crate::cmd::bundle_manifest::declared_skill_bundle_dirs(
             &home.skills_root("0.95.0"),
             &manifest_path,
             "core",
@@ -1928,7 +1935,7 @@ components:
         assert!(skill_sources[0].join("SKILL.md").exists());
 
         let _ = std::fs::remove_dir_all(home.version_root("0.95.0"));
-        let _ = std::fs::remove_file(crate::lifecycle_journal::journal_path("0.95.0"));
+        let _ = std::fs::remove_file(crate::cmd::lifecycle_journal::journal_path("0.95.0"));
     }
 
     // PRF-DIST-03: a failed SHA verification MUST leave the filesystem
@@ -1945,7 +1952,7 @@ components:
     // advance_stage(VerifyingSha256).err() cannot leave artifacts behind.
     #[test]
     fn prf_dist_03_sha_mismatch_drops_state_on_failed_journal() {
-        use crate::rollback_journal::{RollbackJournal, SideEffect};
+        use crate::cmd::rollback_journal::{RollbackJournal, SideEffect};
         use tempfile::TempDir;
 
         let tmp = TempDir::new().expect("tempdir");
@@ -1984,7 +1991,7 @@ components:
     // can survive a SHA verification failure.
     #[test]
     fn prf_dist_03_drop_rollback_reverses_full_partial_install() {
-        use crate::rollback_journal::{RollbackJournal, SideEffect};
+        use crate::cmd::rollback_journal::{RollbackJournal, SideEffect};
         use tempfile::TempDir;
 
         let tmp = TempDir::new().expect("tempdir");
@@ -2378,8 +2385,8 @@ components:
     #[test]
     #[serial_test::serial]
     fn a_download_that_breaks_midway_fails_without_ending_the_process() {
-        use crate::bundle_manifest::{BUNDLE_API_VERSION, BundleComponent, ProfileDef};
-        use crate::release_contract::{ArtifactDigest, ArtifactKind};
+        use crate::cmd::bundle_manifest::{BUNDLE_API_VERSION, BundleComponent, ProfileDef};
+        use crate::cmd::release_contract::{ArtifactDigest, ArtifactKind};
 
         let _home_guard = TempCognicodeHome::new();
         let home = CognicodeHome::resolve(None).expect("resolve the temporary home");

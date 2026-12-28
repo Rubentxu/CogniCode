@@ -2,6 +2,7 @@
 
 use clap::Parser;
 use cognicode_mcp::rmcp_adapter::CogniCodeHandler;
+use cognicode_mcp::telemetry::{TelemetryDecision, initialize_exporter_if_enabled};
 use opentelemetry::global;
 use opentelemetry_otlp::MetricExporter;
 use opentelemetry_sdk::metrics::SdkMeterProvider;
@@ -114,8 +115,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // PRF-SEC-03: telemetry is OPT-IN. Metrics are only exported when
     // COGNICODE_TELEMETRY=1 is set; by default no OTLP connection is
-    // attempted (and no code source is ever sent).
-    if std::env::var("COGNICODE_TELEMETRY").as_deref() == Ok("1") {
+    // attempted (and no code source is ever sent). CGH-334: the filter and
+    // the initialization decision live in `cognicode_mcp::telemetry`, so the
+    // check does not depend on an ambient log line to observe them.
+    let telemetry = TelemetryDecision::from_env();
+    initialize_exporter_if_enabled(telemetry, || -> Result<(), Box<dyn std::error::Error>> {
         // Default endpoint: http://localhost:4317 (configurable via OTEL_EXPORTER_OTLP_ENDPOINT env var)
         let exporter = MetricExporter::builder().with_tonic().build()?;
 
@@ -131,10 +135,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // Set the global meter provider
         global::set_meter_provider(meter_provider);
-        info!("telemetry enabled via COGNICODE_TELEMETRY=1");
-    } else {
-        info!("telemetry disabled (opt-in via COGNICODE_TELEMETRY=1)");
-    }
+        Ok(())
+    })?;
+    info!("{}", telemetry.announcement());
 
     // Initialize global tool metrics
     if let Err(e) = cognicode_core::infrastructure::telemetry::init_global_metrics() {

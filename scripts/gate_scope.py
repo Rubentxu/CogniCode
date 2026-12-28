@@ -130,8 +130,19 @@ answer is more measurement, never less.
 Usage:
     scripts/gate_scope.py --field test-scope
     scripts/gate_scope.py --field mutant-scope --affordable cognicode-graph-algos
+    scripts/gate_scope.py --field test-scope-reasons
     scripts/gate_scope.py --explain --calendar-crate cognicode-graph-algos \\
         --calendar-every 50 --calendar-marker <sha>
+    scripts/gate_scope.py --certification publish --explain
+
+CGH-334 additions:
+  * `test-scope-reasons` explains every selected package (touched, proven
+    consumer, or the inverse dependency path from one of them).
+  * `blocked` / `blocked-reasons` classify a missing real prerequisite
+    (release-profile binaries, loopback socket, git history, Go compiler) as
+    a BLOCKED condition instead of dropping the suite silently.
+  * `--certification publish` keeps the complete certification (whole
+    workspace and whole mutant mode) before publishing; it never narrows.
 
 Exit:
     0  the radius was determined
@@ -145,6 +156,8 @@ import argparse
 import json
 import os
 import re
+import shutil
+import socket
 import subprocess
 import sys
 import tomllib
@@ -380,6 +393,149 @@ def _workspace(repo: Path) -> tuple[dict[str, str], dict[str, set[str]]]:
             if name in members:
                 dependents[name].add(package["name"])
     return roots, dependents
+
+
+# Real prerequisites of the selected suites, per workspace package. The
+# selection classifies a missing one as a BLOCKED condition instead of
+# silently dropping the suite or presenting an infrastructure gap as PASS.
+REQUIRED_PREREQUISITES: dict[str, tuple[str, ...]] = {
+    "cognicode-cli": ("release-binaries", "loopback-socket", "git-history"),
+    "cognicode-core": ("go-compiler", "git-history"),
+    "cognicode-mcp": ("loopback-socket",),
+}
+
+
+class PrerequisiteProbe:
+    """Probe the real machine prerequisites the selected suites assume."""
+
+    def __init__(self, repo: Path) -> None:
+        self.repo = repo
+        self._release_dir: Path | None = None
+
+    def release_dir(self) -> Path:
+        if self._release_dir is not None:
+            return self._release_dir
+        override = os.environ.get("COGNICODE_RELEASE_BIN_DIR")
+        if override:
+            self._release_dir = Path(override)
+            return self._release_dir
+        candidates: list[Path] = []
+        try:
+            raw = _run(["cargo", "metadata", "--format-version", "1", "--no-deps"], self.repo)
+            target = json.loads(raw).get("target_directory")
+            if target:
+                candidates.append(Path(target) / "release")
+        except Undetermined:
+            pass
+        env_target = os.environ.get("CARGO_TARGET_DIR")
+        if env_target:
+            candidates.append(Path(env_target) / "release")
+        candidates.append(self.repo / "target" / "release")
+        for candidate in candidates:
+            if candidate.is_dir():
+                self._release_dir = candidate
+                return candidate
+        self._release_dir = candidates[0] if candidates else self.repo / "target" / "release"
+        return self._release_dir
+
+    def check(self, prerequisite: str, package: str) -> tuple[bool, str]:
+        if prerequisite == "go-compiler":
+            if shutil.which("go") is not None:
+                return True, ""
+            return False, (
+                "go compiler is not on PATH; the Go fixture oracle "
+                "(interprocedural_taint_go_cgh259) cannot be built or run"
+            )
+        if prerequisite == "git-history":
+            if shutil.which("git") is not None:
+                return True, ""
+            return False, (
+                "git is not on PATH; integration suites that create temporary "
+                "repositories and history cannot run"
+            )
+        if prerequisite == "loopback-socket":
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                    sock.bind(("127.0.0.1", 0))
+                return True, ""
+            except OSError as error:
+                return False, f"cannot bind a loopback IPv4 socket: {error}"
+        if prerequisite == "release-binaries":
+            directory = self.release_dir()
+            missing = [
+                name
+                for name in ("cognicode", "cogh", "cognicode-release")
+                if not os.access(directory / name, os.X_OK)
+            ]
+            if not missing:
+                return True, ""
+            return False, (
+                f"release-profile binaries missing in {directory}: "
+                f"{', '.join(missing)}; build them with "
+                "`cargo build --release -p cognicode-cli --bins` "
+                "and `cargo build --release -p cognicode-mcp`"
+            )
+        return True, ""
+
+
+def evaluate_prerequisites(packages: set[str], check) -> tuple[list[str], list[str]]:
+    """Return (status lines, blocked reasons) for the selected packages."""
+    status: list[str] = []
+    blocked: list[str] = []
+    for package in sorted(packages):
+        for prerequisite in REQUIRED_PREREQUISITES.get(package, ()):
+            ok, reason = check(prerequisite, package)
+            status.append(f"{package}:{prerequisite}={'ok' if ok else 'blocked'}")
+            if not ok:
+                blocked.append(f"{package}: {prerequisite}: {reason}")
+    return status, blocked
+
+
+def _scope_explanations(
+    test_scope: set[str],
+    touched: set[str],
+    consumers: set[str],
+    dependents: dict[str, set[str]],
+    whole_reason: str,
+) -> str:
+    """Explain why every selected package is in the test radius.
+
+    For a narrowed scope the explanation is the inverse dependency path from
+    a touched (or proven consumer) package to the selected package; for a
+    whole-workspace answer it names the fallback that widened the radius.
+    """
+    if whole_reason:
+        return "; ".join(f"{package} <- {whole_reason}" for package in sorted(test_scope))
+    seeds = touched | consumers
+    parent: dict[str, str | None] = {seed: None for seed in sorted(seeds)}
+    frontier = sorted(seeds)
+    while frontier:
+        nxt: list[str] = []
+        for node in frontier:
+            for dependent in sorted(dependents.get(node, ())):
+                if dependent not in parent:
+                    parent[dependent] = node
+                    nxt.append(dependent)
+        frontier = nxt
+    lines: list[str] = []
+    for package in sorted(test_scope):
+        if package in touched:
+            lines.append(f"{package} <- touched")
+        elif package in consumers:
+            lines.append(f"{package} <- proven consumer")
+        elif package in parent:
+            chain: list[str] = []
+            node: str | None = package
+            while node is not None:
+                chain.append(node)
+                node = parent.get(node)
+            chain.reverse()
+            origin = chain[0]
+            suffix = " (consumer)" if origin in consumers else ""
+            lines.append(f"{package} <- {' -> '.join(chain)}{suffix}")
+        else:
+            lines.append(f"{package} <- whole workspace")
+    return "; ".join(lines)
 
 
 def _resolve_base(repo: Path, requested: str | None) -> str:
@@ -840,13 +996,31 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
     # consumer package (CGH-256), whose inverse closure joins the touched
     # one; the consumer is selected even when no package was touched.
     seeds = touched | consumers
-    whole = wide_impact or not seeds
+    certification = getattr(args, "certification", "task")
+    publish_certification = certification == "publish"
+    whole = wide_impact or not seeds or publish_certification
     test_scope = set(roots) if whole else _closure(seeds, dependents)
+    if publish_certification:
+        whole_reason = "certificacion completa antes de publicar (no se acota el radio)"
+    elif wide_impact:
+        whole_reason = "cambio global o de impacto desconocido: todo el workspace"
+    elif not seeds:
+        whole_reason = "sin paquetes tocados: todo el workspace"
+    else:
+        whole_reason = ""
+    scope_explanations = _scope_explanations(
+        test_scope, touched, consumers, dependents, whole_reason
+    )
     # Where the impact coverage ends, stated in the same answer (CGH-256):
     # at the proven consumer when one was selected, at the whole
     # workspace under the conservative fallback, else at the inverse
     # closure of what was touched. Nothing beyond that is claimed.
-    if whole:
+    if publish_certification:
+        impact_coverage = (
+            "certificacion completa antes de publicar: todo el workspace y "
+            "los mutantes enteros; la seleccion no acota una publicacion"
+        )
+    elif whole:
         impact_coverage = (
             "la cobertura del impacto termina en todo el workspace "
             "(fallback conservador): no hay evidencia suficiente para "
@@ -900,12 +1074,18 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
             mutant_scope.add(args.calendar_crate)
 
     reason = calendar_reason
-    if wide_impact:
+    if wide_impact or publish_certification:
         # A global or unknown-impact change can move the verdicts of the
         # affordable crates without touching them, so their mutants are
         # measured whole, not only on the lines of the diff (CGH-236).
+        # Publishing requires the complete certification, so a publish
+        # selection never narrows the test scope or the mutant mode either.
         mutant_scope |= affordable
-        if not reason:
+        if publish_certification:
+            reason = "certificacion completa antes de publicar: no se acota el radio"
+            if calendar_reason:
+                reason = f"{reason}; {calendar_reason}"
+        elif not reason:
             reason = (
                 "hay un cambio global o de impacto desconocido: "
                 "el radio es todo el workspace"
@@ -916,16 +1096,20 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
     mutant_mode = (
         "diff"
         if not wide_impact
+        and not publish_certification
         and args.calendar_crate
         and calendar_state in ("waits", "skipped")
         else "full"
     )
+    probe = PrerequisiteProbe(repo)
+    prerequisite_status, blocked_reasons = evaluate_prerequisites(test_scope, probe.check)
     return {
         "status": "ok",
         "base": base,
         "touched": sorted(touched),
         "test-scope": sorted(test_scope),
         "test-scope-full": sorted(test_scope) == sorted(roots),
+        "test-scope-reasons": scope_explanations,
         "mutant-scope": sorted(mutant_scope),
         "mutant-mode": mutant_mode,
         "calendar": calendar_state,
@@ -939,6 +1123,10 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
         "workspace": sorted(roots),
         "consumption-paths": "; ".join(consumption_paths),
         "impact-coverage": impact_coverage,
+        "certification": "complete" if publish_certification else "radius",
+        "prerequisite-status": "; ".join(prerequisite_status),
+        "blocked": bool(blocked_reasons),
+        "blocked-reasons": "; ".join(blocked_reasons),
         "reason": reason,
     }
 
@@ -957,12 +1145,18 @@ def _whole_gate(args: argparse.Namespace, reason: str) -> dict[str, object]:
     mutant_scope = set(affordable)
     if args.calendar_crate and args.calendar_crate in roots:
         mutant_scope.add(args.calendar_crate)
+    probe = PrerequisiteProbe(repo)
+    prerequisite_status, blocked_reasons = evaluate_prerequisites(set(roots), probe.check)
+    certification = getattr(args, "certification", "task")
     return {
         "status": "undetermined",
         "base": "",
         "touched": [],
         "test-scope": sorted(roots),
         "test-scope-full": True,
+        "test-scope-reasons": "; ".join(
+            f"{package} <- whole workspace: radio no determinado" for package in sorted(roots)
+        ),
         "mutant-scope": sorted(mutant_scope),
         "mutant-mode": "full",
         "calendar": "unknown",
@@ -977,6 +1171,10 @@ def _whole_gate(args: argparse.Namespace, reason: str) -> dict[str, object]:
             "la cobertura del impacto termina en todo el workspace "
             "(fallback conservador): el radio no pudo determinarse"
         ),
+        "certification": "complete" if certification == "publish" else "radius",
+        "prerequisite-status": "; ".join(prerequisite_status),
+        "blocked": bool(blocked_reasons),
+        "blocked-reasons": "; ".join(blocked_reasons),
         "reason": reason,
     }
 
@@ -1011,6 +1209,15 @@ def main() -> int:
         "--calendar-marker", default="", help="el commit donde empieza la cuenta del calendario"
     )
     parser.add_argument(
+        "--certification",
+        choices=["task", "publish"],
+        default="task",
+        help=(
+            "task: el radio por impacto del lote; publish: certificacion "
+            "completa (todo el workspace y mutantes enteros) antes de publicar"
+        ),
+    )
+    parser.add_argument(
         "--field",
         default="",
         choices=[
@@ -1020,6 +1227,7 @@ def main() -> int:
             "touched",
             "test-scope",
             "test-scope-full",
+            "test-scope-reasons",
             "mutant-scope",
             "mutant-mode",
             "calendar",
@@ -1027,6 +1235,10 @@ def main() -> int:
             "calendar-skip-refused",
             "consumption-paths",
             "impact-coverage",
+            "certification",
+            "prerequisite-status",
+            "blocked",
+            "blocked-reasons",
         ],
         help="un unico campo, separado por espacios, para consumo del shell",
     )
@@ -1076,6 +1288,16 @@ def main() -> int:
             print(f"  consumo:        {result['consumption-paths']}")
         if result["impact-coverage"]:
             print(f"  cobertura:      {result['impact-coverage']}")
+        if result["test-scope-reasons"]:
+            print("  dependencias:")
+            for entry in result["test-scope-reasons"].split("; "):
+                print(f"    - {entry}")
+        if result["blocked"]:
+            print(f"  bloqueos:       {result['blocked-reasons']}")
+        else:
+            print("  bloqueos:       (ninguno)")
+        if result["certification"] == "complete":
+            print("  certificacion:  completa (publicacion; no se acota el radio)")
         if result["reason"]:
             print(f"  motivo:         {result['reason']}")
         return 0 if result["status"] == "ok" else 1
@@ -1097,6 +1319,7 @@ def main() -> int:
     print(f"touched={' '.join(result['touched'])}")
     print(f"test-scope={' '.join(result['test-scope'])}")
     print(f"test-scope-full={'true' if result['test-scope-full'] else 'false'}")
+    print(f"test-scope-reasons={result['test-scope-reasons']}")
     print(f"mutant-scope={' '.join(result['mutant-scope'])}")
     print(f"mutant-mode={result['mutant-mode']}")
     print(f"calendar={result['calendar']}")
@@ -1107,6 +1330,10 @@ def main() -> int:
     print(f"calendar-skip-refused={result['calendar-skip-refused']}")
     print(f"consumption-paths={result['consumption-paths']}")
     print(f"impact-coverage={result['impact-coverage']}")
+    print(f"certification={result['certification']}")
+    print(f"prerequisite-status={result['prerequisite-status']}")
+    print(f"blocked={'true' if result['blocked'] else 'false'}")
+    print(f"blocked-reasons={result['blocked-reasons']}")
     print(f"reason={result['reason']}")
     return 0 if result["status"] == "ok" else 1
 

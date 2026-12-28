@@ -19,10 +19,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::bundle_manifest::BundleManifest;
-use crate::error::InstallerError;
-use crate::layout::cognicode_home;
-use crate::rollback_journal::{RollbackJournal, SideEffect};
+use crate::cmd::bundle_manifest::BundleManifest;
+use crate::cmd::error::InstallerError;
+use crate::cmd::layout::cognicode_home;
+use crate::cmd::rollback_journal::{RollbackJournal, SideEffect};
 
 /// On-disk envelope for a committed install's journal.
 #[derive(Debug, Serialize, Deserialize)]
@@ -43,7 +43,7 @@ pub struct PersistedJournal {
 /// Path to the journal for a given version.
 ///
 /// DEPRECATED for production use: resolves via `COGNICODE_HOME`/`HOME`
-/// and ignores `--home`. Callers holding a [`crate::layout::CognicodeHome`]
+/// and ignores `--home`. Callers holding a [`crate::cmd::layout::CognicodeHome`]
 /// MUST use `home.journal_version(version)` instead (H-F6-1: a single
 /// resolution of home).
 pub fn journal_path(version: &str) -> PathBuf {
@@ -172,7 +172,7 @@ pub fn remove(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bundle_manifest::BundleManifest;
+    use crate::cmd::bundle_manifest::BundleManifest;
     use serial_test::serial;
     use tempfile::TempDir;
 
@@ -195,8 +195,8 @@ mod tests {
             std::env::set_var("COGNICODE_HOME", tmp.path());
         }
 
-        let mut j = crate::rollback_journal::RollbackJournal::new();
-        j.record(crate::rollback_journal::SideEffect::WroteManifest(
+        let mut j = crate::cmd::rollback_journal::RollbackJournal::new();
+        j.record(crate::cmd::rollback_journal::SideEffect::WroteManifest(
             manifest.clone(),
         ));
         let manifest_fixture = manifest_for("0.95.0");
@@ -222,7 +222,7 @@ mod tests {
         // Same guarantee through from_json (source-level neutralization).
         {
             let loaded2 =
-                crate::rollback_journal::RollbackJournal::from_json(&j.to_json().unwrap())
+                crate::cmd::rollback_journal::RollbackJournal::from_json(&j.to_json().unwrap())
                     .expect("from_json must succeed");
             let _ = loaded2;
         }

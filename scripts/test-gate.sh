@@ -149,6 +149,10 @@
 # and on `main` itself there is no divergence to measure against, so the gate
 # runs WHOLE and says so.
 #
+# GATE_CERTIFICATION=publish asks the selector for the complete certification
+# before publishing: the whole workspace and the whole mutant scope are kept,
+# and the selection never narrows a publication. The selector still decides.
+#
 # Policy: see AGENTS.md § "Estrategia de tests".
 set -uo pipefail
 
@@ -243,6 +247,9 @@ RADIUS_ARGS=(
 if [ -n "${GATE_BASE:-}" ]; then
   RADIUS_ARGS+=(--base "${GATE_BASE}")
 fi
+if [ -n "${GATE_CERTIFICATION:-}" ]; then
+  RADIUS_ARGS+=(--certification "${GATE_CERTIFICATION}")
+fi
 # stdout carries the answer, stderr carries the trouble: a traceback has to be
 # visible in the log, and it must not be able to corrupt the answer.
 RADIUS="$(python3 "${REPO_ROOT}/scripts/gate_scope.py" "${RADIUS_ARGS[@]}")"
@@ -253,9 +260,13 @@ R_BASE="$(radius_field base)"
 R_TOUCHED="$(radius_field touched)"
 R_TEST="$(radius_field test-scope)"
 R_TEST_FULL="$(radius_field test-scope-full)"
+R_DEPS="$(radius_field test-scope-reasons)"
 R_MUTANT="$(radius_field mutant-scope)"
 R_MUTANT_MODE="$(radius_field mutant-mode)"
 R_CALENDAR="$(radius_field calendar)"
+R_CERT="$(radius_field certification)"
+R_BLOCKED="$(radius_field blocked)"
+R_BLOCKED_REASONS="$(radius_field blocked-reasons)"
 # The turn of the calendar that is not repeated: the selector decides it, the
 # gate only reports which commit it was compared with (or why it was not).
 R_CALENDAR_ANCHOR="$(radius_field calendar-anchor)"
@@ -272,9 +283,13 @@ if [ -z "${R_STATUS}" ]; then
   R_TOUCHED=""
   R_TEST=""
   R_TEST_FULL="true"
+  R_DEPS=""
   R_MUTANT="${MUTANT_AFFORDABLE_PACKAGES} ${MUTANT_CALENDAR_PACKAGE}"
   R_MUTANT_MODE="full"
   R_CALENDAR="unknown"
+  R_CERT="radius"
+  R_BLOCKED="false"
+  R_BLOCKED_REASONS=""
   R_CALENDAR_ANCHOR=""
   R_SKIP_REFUSED=""
   R_REASON="el selector del radio no respondio (rc=${RADIUS_RC}): ${RADIUS}"
@@ -315,6 +330,15 @@ if [ "${R_STATUS}" = "ok" ]; then
 else
   printf 'radio:       NO DETERMINADO — %s\n' "${R_REASON}"
   printf 'radio test:  TODO EL WORKSPACE (el gate corre entero)\n'
+fi
+printf 'dependencias: %s\n' "${R_DEPS:-(ninguna)}"
+if [ "${R_BLOCKED}" = "true" ]; then
+  printf 'bloqueos:    %s\n' "${R_BLOCKED_REASONS}"
+else
+  printf 'bloqueos:    (ninguno)\n'
+fi
+if [ "${R_CERT}" = "complete" ]; then
+  printf 'certificacion: completa (publicacion; no se acota el radio)\n'
 fi
 printf 'radio mut.:  %s\n' "${R_MUTANT:-(vacio)}"
 printf 'modo mut.:   %s\n' "${R_MUTANT_MODE}"
@@ -697,6 +721,18 @@ if $RUN_MUTANTS; then
 fi
 
 run_step "tree witness" python3 scripts/ci/tree_witness.py compare "${TREE_WITNESS_DIR}/before.json"
+
+# A missing real prerequisite is a BLOCKED classification, not a PASS and not
+# a product failure. The selection names every missing prerequisite in
+# `blocked-reasons`; if the measured steps themselves stayed green, the gate
+# exits 3 (BLOCKED) instead of 0. A step that failed is still rc=1 (FAIL),
+# with the BLOCKED line printed alongside it.
+if [ "${R_BLOCKED}" = "true" ]; then
+  printf '\nBLOCKED: prerequisitos ausentes en la seleccion del radio: %s\n' "${R_BLOCKED_REASONS}" >&2
+  if [ "$overall_rc" -eq 0 ]; then
+    overall_rc=3
+  fi
+fi
 
 printf '\n=== test-gate rc=%d ===\n' "$overall_rc"
 exit "$overall_rc"

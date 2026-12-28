@@ -258,7 +258,7 @@ test-ignored:
 # Run all lifecycle tests (single-threaded to avoid lock contention)
 test-lifecycle:
     @echo "🧪 Running lifecycle tests..."
-    bld rust cargo test -p cognicode-cli --bin cogh lifecycle -- --test-threads=1
+    bld rust cargo test -p cognicode-cli --lib lifecycle -- --test-threads=1
 
 # ─── Fast lane ────────────────────────────────────────────────────────────────
 
