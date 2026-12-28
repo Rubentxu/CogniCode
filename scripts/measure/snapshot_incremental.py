@@ -6,6 +6,22 @@ workspace and XDG cache isolated, then records the public graph source reported
 by the CLI. ``built`` means the route rebuilt the graph; ``cache`` means it
 reused the complete durable snapshot. No result is labeled incremental delta:
 the current route has no delta source.
+
+Two brief-edit discriminants are isolated (CGH-350 AC3):
+
+- ``edit``: content changed with size and mtime restored to the snapshot's
+  recorded values. The file-manifest fastpath (size+mtime match skips the
+  hash) predicts this edit is invisible and the answer is served from
+  cache (stale). The recorded ``source`` is the evidence; the prediction
+  is not.
+- ``edit_mtime_bumped``: the same edited content with a fresh mtime.
+  This is the visible-edit control: freshness must reject the snapshot
+  and rebuild (``built``).
+
+``edit`` vs ``edit_mtime_bumped`` source counts are therefore reported
+per phase, never aggregated into one "incremental" number. This
+instrument measures wall time and source only; CPU/RSS are NOT_RUN here
+and live in ``baseline_cost.py`` and ``fsq09_worktree_load.py``.
 """
 
 from __future__ import annotations
@@ -135,6 +151,11 @@ def measure(binary: Path, samples: int, timeout: float) -> dict[str, object]:
             os.utime(source, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
             result = run_graph(binary, workspace, cache, timeout)
             rows.append({"sample": sample, "phase": "edit", **result})
+            # Visible-edit control: same content, fresh mtime. Everything
+            # after the preserved-mtime run must see a changed manifest.
+            source.write_bytes(EDITED)
+            result = run_graph(binary, workspace, cache, timeout)
+            rows.append({"sample": sample, "phase": "edit_mtime_bumped", **result})
 
         scanner = run_scanner(scanner_workspace, timeout)
 
@@ -142,24 +163,36 @@ def measure(binary: Path, samples: int, timeout: float) -> dict[str, object]:
     summary: dict[str, object] = {
         "samples": samples,
         "rows": rows,
+        "resources": {
+            "status": "NOT_RUN",
+            "reason": "wall + snapshot source only; CPU/RSS belong to "
+                      "baseline_cost.py (rusage/VmHWM) and "
+                      "fsq09_worktree_load.py (rusage/sampled-current)",
+        },
         "graph_semantics": {
             "status": "NOT_RUN",
             "instrument_observation": "NOT_RUN: CLI route emits no graph JSON on stdout",
         },
         "scanner": scanner,
     }
-    for phase in ("cold", "warm", "edit"):
+    for phase in ("cold", "warm", "edit", "edit_mtime_bumped"):
         values = [
             float(row["elapsed_ms"])
             for row in pass_rows
             if row["phase"] == phase
         ]
         sources = sorted({str(row["source"]) for row in pass_rows if row["phase"] == phase})
+        source_counts: dict[str, int] = {}
+        for row in pass_rows:
+            if row["phase"] == phase:
+                key = str(row["source"])
+                source_counts[key] = source_counts.get(key, 0) + 1
         summary[phase] = {
             "n": len(values),
             "p50_ms": round(percentile(values, 0.50), 3) if values else None,
             "p95_ms": round(percentile(values, 0.95), 3) if values else None,
             "sources": sources,
+            "source_counts": source_counts,
             "delta": False,
         }
     summary["delta_evidence"] = "NOT_RUN: load_or_build_graph exposes built/cache, not IncrementalScanner delta"
