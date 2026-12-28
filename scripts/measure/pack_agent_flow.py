@@ -51,6 +51,26 @@ call/token budget, the timeouts and the read access (the same tree root).
 Every run starts clean sessions: a fresh model counter, a fresh MCP session
 and a fresh LSP server when the arm carries one.
 
+CIB-02 (`--cib02`) completes the profile ladder over the same runner and
+writes a smoke receipt (2 questions x 4 profiles x 2 repetitions, in a
+recorded reproducible shuffled order; declared non-confirmatory):
+
+  `A`  shell only (as in CIB-01).
+  `B`  the same shell plus the LSP surface alone (no CogniCode session).
+  `C`  the CIB-01 C arm: shell + LSP + CogniCode.
+  `D`  C plus a consultive read-only Guard surface: only allowlisted
+       catalogue/capability/explain/preview tools reach the Guard session;
+       admission and mutation tools are denied by the executor. The
+       published Guard (pinned Core) and the local opt-in variant are
+       separate strata, selected per smoke and never merged.
+
+No profile offers a `ctx` or codegraph fallback tool, so the `ctx` chain
+into codegraph stays unreachable in every profile, A/B included. Each
+run records the tools effectively invoked (`invoked_tools`) beside the
+tools offered, and each trace entry carries a coverage outcome:
+`supported`, `unsupported` (not offered / denied) or `unknown` (failed /
+timed out), with its reason.
+
 What a CIB-01 run records, separately and never merged into one another:
 
   provider usage   what the provider supplied per model call and in total:
@@ -84,6 +104,7 @@ import hashlib
 import json
 import os
 import platform
+import random
 import re
 import select
 import shutil
@@ -126,9 +147,62 @@ SHELL_TOOL_NAMES = ("rg_search", "git_grep", "find_files", "read_file")
 LSP_TOOL_NAMES = ("lsp_definition", "lsp_references")
 COGNI_TOOL_NAMES = RETRIEVAL_TOOLS + (PACK_TOOL,)
 CIB01_ARMS = ("A", "C")
+
+# CIB-02 profiles over the same runner: `B` is the same shell plus the LSP
+# surface alone; `D` is `C` plus a consultive, read-only Guard surface. The
+# terminal (shell) is present in every profile. No profile offers a `ctx`
+# or codegraph fallback tool: `ctx` chains CogniCode into codegraph, and
+# that chain must stay unreachable in A/B (and everywhere here) so the
+# comparison isolates the surfaces it names.
+GUARD_READONLY_TOOLS = (
+    "guard_next_actions",
+    "guard_capabilities",
+    "guard_doctor",
+    "guard_explain",
+    "guard_fix_preview",
+    "guard_rules_list",
+)
+# Admission and mutation Guard tools: never offered by D, named as denied
+# in every profile registry so their absence is checked, not assumed.
+GUARD_DENIED_TOOLS = (
+    "guard_check",
+    "guard_scan",
+    "guard_evolution_transition",
+    "guard_evolution_advance",
+    "guard_evolution_rollback",
+    "guard_ledger_decision_record",
+    "guard_ledger_debt_record",
+    "guard_ledger_debt_resolve",
+    "guard_ledger_handoff_make",
+    "guard_ledger_handoff_accept",
+    "guard_ledger_revalidate",
+    "guard_propose_transition",
+    "guard_propose_intent",
+    "guard_propose_rule",
+    "guard_profile_set",
+)
+FALLBACK_TOOL_NAMES = (
+    "ctx_outline",
+    "ctx_symbol",
+    "ctx_usages",
+    "ctx_section",
+    "codegraph_explore",
+    "codegraph_search",
+)
+PROFILES = ("A", "B", "C", "D")
 ARM_TOOL_NAMES = {
     "A": SHELL_TOOL_NAMES,
+    "B": SHELL_TOOL_NAMES + LSP_TOOL_NAMES,
     "C": SHELL_TOOL_NAMES + LSP_TOOL_NAMES + COGNI_TOOL_NAMES,
+    "D": SHELL_TOOL_NAMES + LSP_TOOL_NAMES + COGNI_TOOL_NAMES + GUARD_READONLY_TOOLS,
+}
+_TOOL_UNIVERSE = (
+    set(SHELL_TOOL_NAMES) | set(LSP_TOOL_NAMES) | set(COGNI_TOOL_NAMES)
+    | set(GUARD_READONLY_TOOLS) | set(GUARD_DENIED_TOOLS) | set(FALLBACK_TOOL_NAMES)
+)
+ARM_DENIED_TOOLS = {
+    arm: tuple(sorted(_TOOL_UNIVERSE - set(names)))
+    for arm, names in ARM_TOOL_NAMES.items()
 }
 
 SHELL_SCHEMAS = [
@@ -622,6 +696,87 @@ class CogniExecutor:
         self.session.close()
 
 
+class GuardSession:
+    """One Guard MCP session over stdio (no workspace/profile arguments)."""
+
+    def __init__(self, server: str):
+        self.proc = subprocess.Popen(
+            [server], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True, bufsize=1,
+        )
+        self.next_id = 1
+        self._rpc("initialize", {
+            "protocolVersion": "2025-03-26", "capabilities": {},
+            "clientInfo": {"name": "pack-agent-flow", "version": "1"},
+        })
+        self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def _send(self, message: dict) -> None:
+        assert self.proc.stdin is not None
+        self.proc.stdin.write(json.dumps(message) + "\n")
+        self.proc.stdin.flush()
+
+    def _rpc(self, method: str, params: dict) -> dict:
+        ident = self.next_id
+        self.next_id += 1
+        self._send({"jsonrpc": "2.0", "id": ident, "method": method, "params": params})
+        assert self.proc.stdout is not None
+        while True:
+            line = self.proc.stdout.readline()
+            if not line:
+                raise RuntimeError("the Guard server closed the session")
+            message = json.loads(line)
+            if message.get("id") == ident:
+                return message
+
+    def tools(self) -> list[dict]:
+        answer = self._rpc("tools/list", {})
+        return (answer.get("result") or {}).get("tools") or []
+
+    def call(self, tool: str, arguments: dict) -> dict:
+        started = time.perf_counter()
+        reply = self._rpc("tools/call", {"name": tool, "arguments": arguments})
+        elapsed = (time.perf_counter() - started) * 1000
+        result = reply.get("result") or {}
+        content = result.get("content") or [{}]
+        text = content[0].get("text", "")
+        return {
+            "ms": elapsed,
+            "failed": "error" in reply or result.get("isError") is True,
+            "text": text,
+            "bytes": len(text.encode()),
+        }
+
+    def close(self) -> None:
+        self.proc.kill()
+        self.proc.wait()
+
+
+class GuardExecutor:
+    """Profile D's Guard surface: consultive and read-only, deny by default.
+
+    Only the allowlisted consultive tools reach the Guard session. Every
+    other name -- admission (`guard_check`), mutation, transition, ledger
+    writes, anything unlisted -- is answered as denied here, so a D session
+    cannot admit or edit anything through this executor, whatever the
+    model asks for.
+    """
+
+    def __init__(self, session):
+        self.session = session
+
+    def call(self, tool: str, arguments: dict) -> dict:
+        if tool not in GUARD_READONLY_TOOLS:
+            return {"text": f"tool denied in the read-only Guard profile D: {tool}",
+                    "ms": 0.0, "failed": True, "timed_out": False,
+                    "kind": "guard", "denied": True}
+        answer = self.session.call(tool, arguments or {})
+        return {**answer, "timed_out": False, "kind": "guard", "denied": False}
+
+    def close(self) -> None:
+        self.session.close()
+
+
 class LspExecutor:
     """The LSP surface over one rust-analyzer session (definition, references).
 
@@ -1066,6 +1221,18 @@ def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
             estimated, method = estimate_tokens(text)
             kind = str(answer.get("kind") or "unknown")
             read_text += "\n" + text
+            # Coverage vocabulary (CIB-02): a tool the profile does not
+            # offer (or Guard denies) is `unsupported`; a failed or
+            # timed-out tool is `unknown`; both keep their reason. An
+            # incomplete coverage never reads as a supported empty result.
+            if answer.get("denied") or kind == "unknown":
+                outcome, reason = "unsupported", text[:200]
+            elif answer.get("timed_out"):
+                outcome, reason = "unknown", f"timeout: {text[:160]}"
+            elif answer.get("failed"):
+                outcome, reason = "unknown", text[:200]
+            else:
+                outcome, reason = "supported", ""
             trace.append({
                 "tool": use["name"],
                 "kind": kind,
@@ -1075,6 +1242,8 @@ def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
                 "ms": round(float(answer.get("ms") or 0), 1),
                 "failed": bool(answer.get("failed")),
                 "timed_out": bool(answer.get("timed_out")),
+                "outcome": outcome,
+                "reason": reason,
             })
             if reached_at is None:
                 for name in expected:
@@ -1140,6 +1309,10 @@ def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
         "stopped_by": stopped_by,
         "answer": answer_text,
         "trace": trace,
+        # The tools the model effectively invoked in this session, distinct
+        # and sorted: offered is not invoked, and the CIB-01 residual (the
+        # model never calling the LSP surface) stays visible here.
+        "invoked_tools": sorted({entry["tool"] for entry in tool_entries}),
     }
 
 
@@ -1170,7 +1343,8 @@ def _executable(path: str | None) -> bool:
 
 def build_executor(arm: str, server: str | None, lsp_server: str | None,
                    tree_root: str, shell_timeout_s: float = 30.0,
-                   lsp_wait_s: float = 60.0) -> tuple[object, list[dict], float]:
+                   lsp_wait_s: float = 60.0,
+                   guard_server: str | None = None) -> tuple[object, list[dict], float]:
     """The executor, tool schemas and setup latency of one arm over one tree.
 
     Raises RuntimeError with the cause when a binary the arm needs is not
@@ -1181,7 +1355,18 @@ def build_executor(arm: str, server: str | None, lsp_server: str | None,
     shell = ShellExecutor(tree_root, timeout_s=shell_timeout_s)
     if arm == "A":
         return shell, list(SHELL_SCHEMAS), (time.perf_counter() - started) * 1000
-    if arm == "C":
+    if arm == "B":
+        lsp = LspExecutor(tree_root, lsp_server or "rust-analyzer", wait_s=lsp_wait_s)
+        if not lsp.available():
+            raise RuntimeError(f"lsp server not executable: {lsp.server}")
+        routes_b: dict[str, object] = {}
+        for name in SHELL_TOOL_NAMES:
+            routes_b[name] = shell
+        for name in LSP_TOOL_NAMES:
+            routes_b[name] = lsp
+        tools_b = list(SHELL_SCHEMAS) + list(LSP_SCHEMAS)
+        return CompositeExecutor(routes_b), tools_b, (time.perf_counter() - started) * 1000
+    if arm in ("C", "D"):
         if not _executable(server):
             raise RuntimeError(f"cognicode-mcp server not executable: {server}")
         lsp = LspExecutor(tree_root, lsp_server or "rust-analyzer", wait_s=lsp_wait_s)
@@ -1205,6 +1390,24 @@ def build_executor(arm: str, server: str | None, lsp_server: str | None,
         for name in COGNI_TOOL_NAMES:
             routes[name] = cogni
         tools = list(SHELL_SCHEMAS) + list(LSP_SCHEMAS) + schemas_of(catalogue, COGNI_TOOL_NAMES)
+        if arm == "D":
+            if not _executable(guard_server):
+                session.close()
+                lsp.close()
+                raise RuntimeError(
+                    f"cognicode-guard-mcp server not executable: {guard_server}")
+            gsession = GuardSession(guard_server or "")
+            try:
+                gcatalogue = gsession.tools()
+            except Exception:
+                gsession.close()
+                session.close()
+                lsp.close()
+                raise
+            guard = GuardExecutor(gsession)
+            for name in GUARD_READONLY_TOOLS:
+                routes[name] = guard
+            tools += schemas_of(gcatalogue, GUARD_READONLY_TOOLS)
         return CompositeExecutor(routes), tools, (time.perf_counter() - started) * 1000
     if not _executable(server):
         raise RuntimeError(f"cognicode-mcp server not executable: {server}")
@@ -1371,14 +1574,275 @@ def _run_cib01(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
     return 0
 
 
+def _sha256_of(path: str | None) -> str:
+    """The sha256 of a binary, or empty when it is not a readable file."""
+    if not path:
+        return ""
+    resolved = shutil.which(path) if "/" not in path else path
+    if not resolved or not Path(resolved).is_file():
+        return ""
+    digest = hashlib.sha256()
+    with open(resolved, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def cib02_plan(cases: list[dict], arms, reps: int, seed: int) -> list[dict]:
+    """The smoke sessions in their recorded random order (2 x 4 x 2 = 16).
+
+    The shuffle is reproducible from `seed`: the receipt names the seed and
+    the execution order, so the order is evidence, not a hidden variable.
+    """
+    sessions = [
+        {"session_id": f"{case['id']}::{arm}::r{rep}",
+         "case": case["id"], "arm": arm, "rep": rep}
+        for case in cases for arm in arms for rep in range(1, reps + 1)
+    ]
+    random.Random(seed).shuffle(sessions)
+    for position, session in enumerate(sessions):
+        session["position"] = position
+    return sessions
+
+
+def cib02_strata(arm_d_stratum: str, published_binary: str, local_binary: str) -> dict:
+    """The Guard strata, declared apart and never merged into one another.
+
+    `published` is the published Guard against its pinned Core; `local-optin`
+    is the local opt-in variant. A smoke selects one stratum for profile D;
+    the other is recorded NOT_RUN with its cause, in its own block.
+    """
+    def block(name: str, binary: str) -> dict:
+        if name == arm_d_stratum:
+            if binary:
+                return {"status": "selected", "binary": binary}
+            return {"status": "NOT_RUN", "binary": None,
+                    "cause": f"{name} Guard binary not configured for this smoke"}
+        return {"status": "NOT_RUN", "binary": binary or None,
+                "cause": "stratum not selected for this smoke; "
+                         "recorded separately, never merged"}
+
+    return {
+        "published": block("published", published_binary),
+        "local-optin": block("local-optin", local_binary),
+    }
+
+
+def _run_cib02(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
+               endpoint: str, model_name: str, token: str,
+               redact: Callable[[str], str], command: list[str]) -> int:
+    """The CIB-02 smoke receipt: 2 questions x 4 profiles x 2 repetitions.
+
+    Smoke only: it evidences profile isolation and the tools effectively
+    invoked per session. It is not a confirmatory estimate, and provider
+    tokens are recorded exactly as supplied -- sessions without supplied
+    usage are declared absent, never estimated as billing. Every session
+    keeps its record, fallen or not, in the recorded execution order.
+    """
+    import datetime  # only the receipt stamps a moment
+
+    arms = [name.strip() for name in (args.arms or "A,B,C,D").split(",") if name.strip()]
+    unknown = [name for name in arms if name not in PROFILES]
+    if unknown or not arms:
+        print(f"unknown CIB-02 profiles: {unknown or arms}; expected from {PROFILES}",
+              file=sys.stderr)
+        return 2
+    pinned = corpus.get("base_revision")
+    head = _head_sha(repo)
+    timeouts = {"model_s": args.model_timeout, "shell_s": args.shell_timeout,
+                "lsp_wait_s": args.lsp_wait}
+    corpus_bytes = Path(args.corpus).read_bytes()
+    strata = cib02_strata(args.guard_stratum, args.guard_server,
+                          args.guard_local_server)
+    selected_guard = (args.guard_server if args.guard_stratum == "published"
+                      else args.guard_local_server)
+    selected_stratum = strata[args.guard_stratum]
+    plan = cib02_plan(cases, arms, args.reps, args.seed)
+    manifest = {
+        "kind": "cib02-smoke-receipt",
+        "version": 1,
+        "confirmatory": False,
+        "declaration": (
+            "Smoke only (2 questions x 4 profiles x 2 repetitions): profile "
+            "isolation and effectively invoked tools. Not a confirmatory "
+            "estimate. Provider tokens are recorded as supplied; absent "
+            "usage is declared absent, never estimated as billing."),
+        "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "pinned_revision": pinned,
+        "head_revision": head,
+        "revision_match": bool(pinned) and pinned == head,
+        "seed": args.seed,
+        "execution_order": [session["session_id"] for session in plan],
+        "corpus": {
+            "path": args.corpus,
+            "sha256": hashlib.sha256(corpus_bytes).hexdigest(),
+            "cases": [case["id"] for case in cases],
+            "questions": [
+                {"id": case["id"], "query": case["query"], "tree": case["tree"],
+                 "required": list((case.get("ground_truth") or {}).get("required") or [])}
+                for case in cases
+            ],
+        },
+        "arms": {
+            name: {"allowed": list(ARM_TOOL_NAMES[name]),
+                   "denied": list(ARM_DENIED_TOOLS[name])}
+            for name in arms
+        },
+        "strata": strata,
+        "index": {"backend_profile": "full",
+                  "warmed_by": "build_executor index warmup (arms C/D)"},
+        "budget": {"max_calls": args.max_calls, "max_tokens": args.max_tokens,
+                   "reps": args.reps, "timeouts": timeouts},
+        "provider": {"model": model_name or None, "endpoint": endpoint or None,
+                     "protocol": "messages"},
+        "binaries": {"server": args.server or None,
+                     "lsp_server": args.lsp_server,
+                     "guard_mcp": selected_guard or None,
+                     "guard_stratum": args.guard_stratum},
+        "hashes": {
+            "server_sha256": _sha256_of(args.server),
+            "lsp_server_sha256": _sha256_of(args.lsp_server),
+            "guard_mcp_sha256": _sha256_of(selected_guard),
+            "corpus_sha256": hashlib.sha256(corpus_bytes).hexdigest(),
+        },
+        "versions": {
+            "python": sys.version.split()[0],
+            "rg": _version_of(["rg", "--version"]) if shutil.which("rg") else "unavailable",
+            "git": _version_of(["git", "--version"]),
+            "find": _version_of(["find", "--version"]) if shutil.which("find") else "unavailable",
+            "cognicode_mcp": _version_of([args.server, "--version"]) if _executable(args.server) else "unavailable",
+            "rust_analyzer": _version_of([args.lsp_server, "--version"]) if _executable(args.lsp_server) else "unavailable",
+            "guard_mcp": _version_of([selected_guard, "--version"]) if _executable(selected_guard) else "unavailable",
+            "runner_head": head,
+        },
+        "command": command,
+    }
+    provider_configured = bool(endpoint and model_name and token)
+    by_id = {case["id"]: case for case in cases}
+    runs: list[dict] = []
+
+    def session_fields(session: dict) -> dict:
+        return {
+            "session_id": session["session_id"],
+            "rep": session["rep"],
+            "position": session["position"],
+            "seed": args.seed,
+            "stratum": args.guard_stratum if session["arm"] == "D" else None,
+        }
+
+    for session in plan:
+        case = by_id[session["case"]]
+        arm = session["arm"]
+        tree = trees[case["tree"]]
+        root = str((Path(repo) / tree["path"]).resolve())
+        if not provider_configured:
+            record = _not_run_record(case, arm, tree["id"],
+                                     "model of the machine is not configured")
+            record["timeouts"] = timeouts
+            record["invoked_tools"] = []
+            record.update(session_fields(session))
+            runs.append(record)
+            print(f"{session['session_id']:<55} NOT_RUN (model not configured)")
+            continue
+        if arm == "D" and selected_stratum["status"] == "NOT_RUN":
+            record = _not_run_record(case, arm, tree["id"],
+                                     selected_stratum.get("cause", "stratum NOT_RUN"))
+            record["timeouts"] = timeouts
+            record["invoked_tools"] = []
+            record.update(session_fields(session))
+            runs.append(record)
+            print(f"{session['session_id']:<55} NOT_RUN ({record['error']})")
+            continue
+        model = Model(endpoint, model_name, token, timeout=args.model_timeout)
+        executor = None
+        try:
+            executor, tools, setup_ms = build_executor(
+                arm, args.server, args.lsp_server, root,
+                shell_timeout_s=args.shell_timeout, lsp_wait_s=args.lsp_wait,
+                guard_server=selected_guard)
+            result = run_case(executor, model, case, arm, tools,
+                              args.max_calls, args.max_tokens)
+        except Exception as error:  # noqa: BLE001 - a fallen session keeps its record
+            cause = f"{type(error).__name__}: {error}"[:300]
+            record = _not_run_record(case, arm, tree["id"], cause)
+            if "not executable" not in cause:
+                record["status"] = "session_error"
+            record["provider_usage"] = model.usage_snapshot()
+            record["model_calls"] = list(model.per_call)
+            record["timeouts"] = timeouts
+            record["invoked_tools"] = []
+            record.update(session_fields(session))
+            runs.append(record)
+            print(f"{session['session_id']:<55} {record['status']}={cause}")
+            continue
+        finally:
+            if executor is not None:
+                executor.close()  # type: ignore[attr-defined]
+        result["tree"] = tree["id"]
+        result["answer"] = redact(result["answer"])
+        result["evaluation"] = evaluate_answer(result["answer"], case, root, pinned, head)
+        result["phases"]["session_setup_ms"] = round(setup_ms, 1)
+        result["wall_ms"] = round(setup_ms + result["phases"]["wall_ms"], 1)
+        result["timeouts"] = timeouts
+        result.update(session_fields(session))
+        runs.append(result)
+        print(
+            f"{session['session_id']:<55} status={result['status']} "
+            f"verdict={result['evaluation']['verdict']} invoked={result['invoked_tools']}"
+        )
+    summary: dict = {
+        "sessions": len(runs),
+        "completed": sum(1 for run in runs if run["status"] == "completed"),
+        "not_run": sum(1 for run in runs if run["status"] in ("NOT_RUN", "session_error")),
+        "confirmatory": False,
+        "provider_usage_absent_sessions": [
+            run.get("session_id") for run in runs if run.get("provider_usage") is None
+        ],
+        "by_arm": {},
+    }
+    for arm in arms:
+        arm_runs = [run for run in runs if run["arm"] == arm]
+        verdicts: dict[str, int] = {}
+        for run in arm_runs:
+            verdict = (run.get("evaluation") or {}).get("verdict", "unknown")
+            verdicts[verdict] = verdicts.get(verdict, 0) + 1
+        summary["by_arm"][arm] = {
+            "sessions": len(arm_runs),
+            "correct": verdicts.get("correct", 0),
+            "verdicts": verdicts,
+            "invoked_tools": sorted({tool for run in arm_runs
+                                     for tool in run.get("invoked_tools", [])}),
+            "provider_input_tokens": sum(
+                (run.get("provider_usage") or {}).get("input_tokens", 0) for run in arm_runs),
+            "provider_output_tokens": sum(
+                (run.get("provider_usage") or {}).get("output_tokens", 0) for run in arm_runs),
+            "tool_bytes": sum(run["tool_io"]["bytes"] for run in arm_runs),
+        }
+    report = {"manifest": manifest, "runs": runs, "summary": summary}
+    text = json.dumps(report, indent=2)
+    if args.out:
+        Path(args.out).write_text(text + "\n", encoding="utf-8")
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--server", default="", help="path to the cognicode-mcp binary (required unless --cib01 arm A only)")
     parser.add_argument("--corpus", required=True, help="the frozen corpus of cases")
     parser.add_argument("--repo", default=".", help="the checkout the corpus is frozen against")
-    parser.add_argument("--arm", default="with_pack", choices=sorted(set(ARM_TOOLS) | set(CIB01_ARMS)))
+    parser.add_argument("--arm", default="with_pack", choices=sorted(set(ARM_TOOLS) | set(CIB01_ARMS) | set(PROFILES)))
     parser.add_argument("--cib01", action="store_true", help="run the CIB-01 arms and write the four-run receipt")
-    parser.add_argument("--arms", default="A,C", help="comma separated CIB-01 arms (with --cib01)")
+    parser.add_argument("--cib02", action="store_true", help="run the CIB-02 smoke (2x4x2) and write its receipt")
+    parser.add_argument("--arms", default="A,C", help="comma separated arms/profiles (with --cib01 or --cib02)")
+    parser.add_argument("--reps", type=int, default=2, help="repetitions per profile in the CIB-02 smoke")
+    parser.add_argument("--seed", type=int, default=347, help="seed of the recorded CIB-02 shuffled order")
+    parser.add_argument("--guard-server", default=os.environ.get("COGNICODE_GUARD_MCP_SERVER", "cognicode-guard-mcp"),
+                        help="path to the published cognicode-guard-mcp binary (CIB-02 profile D)")
+    parser.add_argument("--guard-local-server", default="",
+                        help="path to the local opt-in cognicode-guard-mcp binary (CIB-02 stratum)")
+    parser.add_argument("--guard-stratum", default="published", choices=("published", "local-optin"),
+                        help="Guard stratum selected for profile D in the CIB-02 smoke")
     parser.add_argument("--lsp-server", default=os.environ.get("COGNICODE_LSP_SERVER", "rust-analyzer"),
                         help="path to the rust-analyzer binary of the CIB-01 C arm")
     parser.add_argument("--model", default="", help="the model to call; the default of the runtime")
@@ -1396,7 +1860,7 @@ def main(argv: list[str] | None = None) -> int:
     repo = str(Path(args.repo).resolve())
     corpus = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
     endpoint, model_name, token = runtime_configuration(args.model or None, args.auth_file)
-    if not (endpoint and model_name and token) and not args.cib01:
+    if not (endpoint and model_name and token) and not args.cib01 and not args.cib02:
         print("the model of the machine is not configured", file=sys.stderr)
         return 2
     redact = redactor(repo)
@@ -1409,6 +1873,9 @@ def main(argv: list[str] | None = None) -> int:
     trees = {tree["id"]: tree for tree in corpus["trees"]}
     if args.cib01:
         return _run_cib01(args, repo, corpus, cases, trees, endpoint, model_name,
+                          token, redact, command)
+    if args.cib02:
+        return _run_cib02(args, repo, corpus, cases, trees, endpoint, model_name,
                           token, redact, command)
     model = Model(endpoint, model_name, token, timeout=args.model_timeout)
     results = []
