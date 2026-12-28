@@ -521,3 +521,66 @@ python3 scripts/measure/fsq09_worktree_load.py --quick --reps 7 \
 # matriz completa (0/1/8/81 worktrees y árbol >20.000 entradas)
 python3 scripts/measure/fsq09_worktree_load.py --reps 7 --out /tmp/fsq09.json
 ```
+
+## CIB-05: cold/warm/incremental cost attributed to finished work (CGH-350)
+
+`cost_attribution.py` does not re-measure the product. It derives the
+attribution from the two recorded FSQ-09 receipts in
+[`fsq09-results.md`](fsq09-results.md) — CGH-318 full matrix (release
+binaries, revision `92cac66c…`, N=7: 0/1/8/81 copies, 20,005-entry tree,
+cold/warm/version-change/no-result) and CGH-333 quick matrix (debug +
+`measure-alloc`, revision `a4a17792…`, N=7: direct constructor/read/
+pending/alloc counters and strict per-request lifecycle). Neither
+receipt is a single instrumented full-matrix run, both are reused as
+they are, and no cell is ever compared across receipts (different
+revisions and binary profiles). The generated
+[`cib05_receipt.json`](cib05_receipt.json) records the reuse decision
+(including the CGH-318 AC2 pending items CGH-333 later superseded),
+within-receipt cold/warm ratios, and the index-once estimate.
+
+Reading the numbers honestly:
+
+- Percentiles are nearest-rank (the fsq09 rule): at N=7, p95 is the
+  maximum. Small-sample descriptors with N attached, never an SLO.
+  (`baseline_cost.py` keeps its own interpolated percentile; its
+  numbers are not mixed with fsq09 nearest-rank cells.)
+- Ratios and the index-once term (`cold_p50 - warm_p50`, amortized as
+  `(index_once + N·warm_marginal)/N`) are labelled
+  `derived_from_recorded_p50`: arithmetic on published medians, not a
+  direct build timer. For CLI cells the estimate also absorbs process
+  startup; the MCP daemon cells isolate one build shared by N tasks.
+- Metric kinds are registered in the receipt. Only wait4
+  `ru_maxrss` and VmHWM polls may be called a peak; sampled VmRSS
+  maxima (fsq09 MCP daemon RSS) and instantaneous VmRSS reads are
+  labelled sampled-current/current, never peak. `baseline_cost.py`
+  now also reports `cpu_s` (RUSAGE_CHILDREN user+sys delta) beside
+  wall time.
+- Lifecycle is separated per request: finished, cancelled (matched
+  withdrawal over live work), pending/active past the deadline, dead
+  before start. Pending work never enters a finished latency. CGH-333
+  recorded 84 finished timed runs, 6 cancelled strict-cell
+  observations (final run + 5/5 repetitions), 0 active past deadline,
+  and 2 unmatched foreign/late withdrawals.
+- Distinct-revision invalidation is measured (version-change cells:
+  constructor 1/run, rebuild announced before the answer). Brief-edit
+  invalidation is **NOT_RUN**: `snapshot_incremental.py` now isolates
+  the two discriminants — an edit with size+mtime preserved (the
+  manifest fastpath predicts it is served stale from cache) vs the
+  same edit with mtime bumped (visible-edit control) — with per-phase
+  `built`/`cache` source counts, but no run is committed yet, so the
+  receipt invents no cost for it. v2 pending remains NOT_RUN by
+  contract (`graph_coverage_evaluated=false`), never a measured zero.
+
+```sh
+python3 scripts/measure/cost_attribution.py --out scripts/measure/cib05_receipt.json
+python3 -m unittest scripts/measure/test_cost_attribution.py
+```
+
+Guard side (AC4, in the `cognicode-guard` repo): `guard-bench` now
+reports `peak_rss_kib` from `VmHWM` (the name the published envelope
+caps look up — previously the emitted `peak_rss` never matched, so
+the caps compared against 0) plus an explicit `current_rss_kib` from
+`VmRSS`, and every run declares `input_state`
+(`loaded_fixture_first_scan` / `loaded_fixture_rescan` /
+`loaded_fixture_diff`): the fixture is read into memory before any
+scan is timed, so a loaded fixture is not cold.

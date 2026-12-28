@@ -32,6 +32,7 @@ import hashlib
 import json
 import os
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -87,6 +88,22 @@ def aggregate_status(statuses: list[str]) -> str:
     return "NOT_RUN"
 
 
+def cpu_delta_s(before: tuple[float, float], after: tuple[float, float]) -> float:
+    """CPU seconds (user+sys) between two RUSAGE_CHILDREN snapshots.
+
+    ``before``/``after`` are ``(ru_utime, ru_stime)`` pairs. The caller
+    is sequential, so the children delta is exactly the one child run
+    between the snapshots. Negative deltas (clock/no-child artefacts)
+    clamp to 0.0 instead of publishing a negative cost.
+    """
+    return max(0.0, (after[0] + after[1]) - (before[0] + before[1]))
+
+
+def _children_cpu() -> tuple[float, float]:
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return (float(usage.ru_utime), float(usage.ru_stime))
+
+
 def _peak_rss_poll(stop: threading.Event, seen: list[int], pid: int) -> None:
     while not stop.is_set():
         try:
@@ -124,6 +141,7 @@ def run_graph(
     env = os.environ.copy()
     env["XDG_CACHE_HOME"] = str(cache)
     command = [str(binary), "--format", "json", "graph", "full", str(workspace)]
+    cpu_before = _children_cpu()
     started = time.perf_counter()
     try:
         popen = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
@@ -145,11 +163,13 @@ def run_graph(
     stop.set()
     poller.join(timeout=1.0)
     elapsed_ms = (time.perf_counter() - started) * 1000
+    cpu_s = round(cpu_delta_s(cpu_before, _children_cpu()), 6)
     if popen.returncode != 0:
         return {
             "status": "FAIL",
             "returncode": popen.returncode,
             "elapsed_ms": round(elapsed_ms, 3),
+            "cpu_s": cpu_s,
             "stderr": stderr[-2000:],
         }
     try:
@@ -163,6 +183,12 @@ def run_graph(
             row[phase] = float(timings[phase])
     row["source"] = "cache" if "Graph loaded from" in stderr else "built"
     row["peak_rss_kb"] = seen[0]
+    # Honest kinds: cpu_s is a RUSAGE_CHILDREN delta for this child;
+    # peak_rss_kb is a VmHWM poll (a true peak, sampled every 20 ms),
+    # never an instantaneous VmRSS read.
+    row["cpu_s"] = cpu_s
+    row["cpu_kind"] = "rusage_children_delta"
+    row["rss_kind"] = "peak_vmhwm_poll_20ms"
     row["answer_status"] = document.get("status")
     problem = baseline_honesty(document.get("status"), str(row["source"]), require_cache)
     if problem:
@@ -281,6 +307,16 @@ def measure(binary: Path, samples: int, timeout: float, modules: int) -> dict[st
             }
             if selected
             else None,
+            "cpu": {
+                "p50_s": round(percentile(
+                    [float(r["cpu_s"]) for r in selected if "cpu_s" in r], 0.50), 6),
+                "p95_s": round(percentile(
+                    [float(r["cpu_s"]) for r in selected if "cpu_s" in r], 0.95), 6),
+                "kind": "rusage_children_delta",
+            }
+            if any("cpu_s" in r for r in selected)
+            else {"status": "NOT_RUN"},
+            "rss_kind": "peak_vmhwm_poll_20ms",
             "peak_rss": {
                 "p50_kb": round(percentile([float(r["peak_rss_kb"]) for r in selected], 0.50), 1),
                 "max_kb": max(float(r["peak_rss_kb"]) for r in selected),
