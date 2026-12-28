@@ -7,12 +7,14 @@
 //! ## Dos contratos, un goal (CGH-314, FSQ-05)
 //!
 //! La invocación ordinaria responde desde la **búsqueda de declaraciones**
-//! sobre las fuentes (`find_declarations`): lee el árbol una vez, conserva
-//! sólo las coincidencias y no construye grafo, no escribe snapshot y no
-//! toca la sesión. Publica el contrato v2: el alcance de declaraciones
-//! examinado, los huecos de esa búsqueda como cobertura de declaraciones y
-//! la identidad del árbol leído (el mismo digest que publica la ruta de
-//! grafo) con `graph_source` ausente, porque no hay grafo que nombrar. Los
+//! sobre las fuentes (`find_declarations`): inventaría el árbol una vez, lee
+//! cada fuente elegida una vez, conserva sólo las coincidencias y no
+//! construye grafo, no escribe snapshot y no toca la sesión. Publica el
+//! contrato v2: el alcance de declaraciones examinado, los huecos de esa
+//! búsqueda como cobertura de declaraciones y la identidad de los bytes que
+//! produjeron las declaraciones (el mismo digest que publica la ruta de
+//! grafo para ese árbol) con `graph_source` ausente, porque no hay grafo
+//! que nombrar. Los
 //! hechos de grafo (referencias sin declarar, relaciones rechazadas) no se
 //! evalúan en esta ruta y así se declara (`graph_coverage_evaluated`):
 //! jamás como un cero medido.
@@ -33,11 +35,13 @@ use std::path::Path;
 use crate::application::services::analyze::{Coverage, CoverageFacts};
 use crate::domain::aggregates::{Symbol, SymbolId};
 use crate::domain::value_objects::{NameComparison, SymbolKind, SymbolLocation};
-use crate::infrastructure::graph::lightweight_index::find_declarations;
+use crate::infrastructure::graph::lightweight_index::{
+    DeclarationSearch, find_declarations, unindexed_language_gaps,
+};
 use crate::infrastructure::graph::source_files::inventory;
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::goals::GoalEnvironment;
-use crate::interface::goals::common::{GoalBasis, coverage_line, graph_basis, tree_basis};
+use crate::interface::goals::common::{GoalBasis, coverage_line, graph_basis, manifest_basis};
 
 #[derive(Debug, Clone, Deserialize, Serialize, schemars::JsonSchema)]
 /// Input for the `find` goal
@@ -161,9 +165,22 @@ pub fn find(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
             ctx.workspace.display()
         )
     })?;
+    Ok(answer_from_search(ctx, symbol, search))
+}
 
-    let locations: Vec<FoundSymbol> = search
-        .locations
+/// Assembles the v2 answer from the immutable base the search returned.
+///
+/// Reads no source: the declarations, their scope, the holes and the
+/// manifest that dates the answer all come from the same reading. An edit
+/// after that reading therefore cannot leave A's declarations dated with
+/// B's bytes, and an empty answer does not walk the tree again for its
+/// language note.
+fn answer_from_search(ctx: &GoalEnvironment, symbol: &str, search: DeclarationSearch) -> GoalFind {
+    let DeclarationSearch {
+        locations: hits,
+        base,
+    } = search;
+    let locations: Vec<FoundSymbol> = hits
         .iter()
         .map(|location| FoundSymbol {
             name: location.name.clone(),
@@ -178,7 +195,7 @@ pub fn find(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
     let comparison = NameComparison::of(symbol, locations.iter().map(|l| l.name.as_str()));
 
     let facts = CoverageFacts {
-        skipped: search.holes.clone(),
+        skipped: base.holes.clone(),
         pending: Vec::new(),
         rejected: Vec::new(),
     };
@@ -194,18 +211,18 @@ pub fn find(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
             format!(
                 "`{symbol}` is not in the part of the tree that was read; the search is \
                  partial ({} file(s) unreadable).",
-                search.holes.len()
+                base.holes.len()
             )
         } else {
             format!("`{symbol}` is not in the project's symbols.")
         };
-        text.push_str(&unindexed_note(ctx.workspace));
+        text.push_str(&unindexed_note_from_gaps(&base.unindexed_gaps));
         text
     } else {
         format!("`{symbol}` is declared in {} place(s).", locations.len())
     };
 
-    Ok(GoalFind {
+    GoalFind {
         summary,
         schema_version: "cognicode.goal.find/v2".to_string(),
         goal: "find".to_string(),
@@ -213,14 +230,14 @@ pub fn find(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalFind, String> {
         locations,
         comparison,
         coverage,
-        basis: Some(tree_basis(ctx.workspace, &search.tree_files)),
+        basis: Some(manifest_basis(ctx.workspace, &base.manifest)),
         declarations: Some(DeclarationScope {
-            files_examined: search.files_examined,
-            bytes_examined: search.bytes_examined,
+            files_examined: base.files_examined,
+            bytes_examined: base.bytes_examined,
         }),
         graph_coverage_evaluated: false,
         truncated: false,
-    })
+    }
 }
 
 /// The place a declaration identity joins on: file, line, column,
@@ -337,19 +354,20 @@ fn find_with_graph_coverage(ctx: &GoalEnvironment, symbol: &str) -> Result<GoalF
 
 /// Lo que una respuesta vacía no puede afirmar: los tipos que el índice no
 /// lee en los lenguajes del proyecto. Vacío si no falta ninguno.
+///
+/// La lista de huecos se deriva del inventario original de la búsqueda
+/// (v2) o del inventario que hace la ruta v1; nunca se reconstruye desde
+/// cero para responder a un vacío.
 fn unindexed_note(workspace: &Path) -> String {
-    let mut gaps: Vec<String> = Vec::new();
-    let mut seen = std::collections::BTreeSet::new();
-    for file in inventory(workspace).source_files() {
-        let Some(language) = file.language else {
-            continue;
-        };
-        let kinds = language.unread_class_kinds();
-        if kinds.is_empty() || !seen.insert(language.name()) {
-            continue;
-        }
-        gaps.push(format!("{} ({})", language.name(), kinds.join(", ")));
-    }
+    let inventory = inventory(workspace);
+    unindexed_note_from_gaps(&unindexed_language_gaps(
+        inventory.source_files().filter_map(|file| file.language),
+    ))
+}
+
+/// La nota que acompaña a un vacío, desde los huecos que la búsqueda
+/// derivó de su único inventario.
+fn unindexed_note_from_gaps(gaps: &[String]) -> String {
     if gaps.is_empty() {
         return String::new();
     }
@@ -899,6 +917,136 @@ mod tests {
             pulls.get(),
             0,
             "an empty answer iterated no graph identity for the join"
+        );
+    }
+
+    /// CGH-322 (QMR-04, AC1): an edit A→B between reading and answering
+    /// cannot publish A's declaration dated with B's bytes. The barrier is
+    /// deterministic: the file is edited after the search returned the
+    /// declarations read from A and before the answer's base is built.
+    #[test]
+    fn an_edit_between_reading_and_answering_keeps_declarations_and_basis_together() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("a.go");
+        let source_a = "package p\ntype Journey struct{}\n";
+        let source_b = "package p\n";
+        std::fs::write(&path, source_a).expect("write A");
+        let ctx = GoalEnvironment::new(dir.path(), None);
+
+        let before = find(&ctx, "Journey").expect("the goal answers");
+        assert_eq!(before.locations.len(), 1);
+        let digest_a = before
+            .basis
+            .as_ref()
+            .expect("the answer is dated")
+            .source_manifest_digest
+            .clone();
+
+        let files_a = before.declarations.as_ref().expect("scope").files_examined;
+        let bytes_a = before.declarations.as_ref().expect("scope").bytes_examined;
+
+        let search = find_declarations(dir.path(), "Journey").expect("the declaration search");
+        assert_eq!(search.locations.len(), 1, "A's declaration was read");
+        std::fs::write(&path, source_b).expect("write B");
+
+        let mid = answer_from_search(&ctx, "Journey", search);
+        assert_eq!(
+            mid.locations.len(),
+            1,
+            "A's declaration is not erased by an edit after the read"
+        );
+        assert_eq!(mid.locations[0].name, "Journey");
+        assert_eq!(
+            mid.basis
+                .as_ref()
+                .expect("the answer is dated")
+                .source_manifest_digest,
+            digest_a,
+            "the answer is dated by the bytes that produced the declarations, \
+             not by the disk after the read"
+        );
+        let scope = mid.declarations.as_ref().expect("scope");
+        assert_eq!(scope.files_examined, files_a);
+        assert_eq!(scope.bytes_examined, bytes_a);
+
+        let after = find(&ctx, "Journey").expect("the goal answers");
+        assert!(
+            after.locations.is_empty(),
+            "the edit is seen by a new search"
+        );
+        let digest_b = after
+            .basis
+            .as_ref()
+            .expect("the answer is dated")
+            .source_manifest_digest
+            .clone();
+        assert_ne!(digest_b, digest_a, "an edit changes the digest");
+    }
+
+    /// CGH-322 (QMR-04, AC2): with or without matches, v2 inventories the
+    /// tree once and opens each selected source at most once for content.
+    #[test]
+    fn find_inventories_once_and_reads_each_source_once_with_or_without_matches() {
+        use crate::infrastructure::graph::source_files::probe;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let journey = dir.path().join("journey.go");
+        let noise = dir.path().join("noise.go");
+        std::fs::write(&journey, "package p\ntype Journey struct{}\n").expect("journey.go");
+        std::fs::write(&noise, "package p\nfunc helper() {}\n").expect("noise.go");
+        let ctx = GoalEnvironment::new(dir.path(), None);
+
+        for symbol in ["Journey", "nowhere"] {
+            probe::reset();
+            let answer = find(&ctx, symbol).expect("the goal answers");
+            if symbol == "Journey" {
+                assert_eq!(answer.locations.len(), 1, "the declaration is found");
+            } else {
+                assert!(answer.locations.is_empty(), "the absence is measured");
+            }
+            assert_eq!(
+                probe::inventories(),
+                1,
+                "`{symbol}`: the tree must be inventoried once"
+            );
+            assert_eq!(
+                probe::content_reads_of(&journey),
+                1,
+                "`{symbol}`: journey.go must be opened once for content"
+            );
+            assert_eq!(
+                probe::content_reads_of(&noise),
+                1,
+                "`{symbol}`: noise.go must be opened once for content"
+            );
+            assert_eq!(
+                probe::content_reads().len(),
+                2,
+                "`{symbol}`: only the two selected sources are opened"
+            );
+        }
+    }
+
+    /// CGH-322 (QMR-04): the digest the declaration search publishes from
+    /// the bytes it read is the same digest the graph route publishes for
+    /// the same tree.
+    #[test]
+    fn the_declaration_basis_digest_is_the_one_the_graph_route_publishes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("main.rs"), "fn helper() {}\n").expect("write");
+
+        let answer = find(&GoalEnvironment::new(dir.path(), None), "helper").expect("answers");
+        let basis = answer.basis.expect("the answer is dated");
+        assert_eq!(basis.graph_source, None);
+
+        let (_service, built) =
+            crate::interface::project_graph::service_with_graph(dir.path(), None)
+                .expect("the graph of the same tree");
+        let graph =
+            crate::interface::goals::common::graph_basis(dir.path(), &built).expect("graph basis");
+        assert_eq!(
+            basis.source_manifest_digest, graph.source_manifest_digest,
+            "the declaration view and the graph view date the same tree with the same digest"
         );
     }
 }
