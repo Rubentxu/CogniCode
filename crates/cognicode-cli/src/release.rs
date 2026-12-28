@@ -120,14 +120,10 @@ enum Command {
         platforms: Vec<String>,
     },
     /// Print the skill bundle ids, one per line.
-    ///
-    /// Measured. `release-candidate.pipeline.kts` llama a este
-    /// subcomando desde la stage `skill-bundles`… que no existia. El binario
-    /// salia con 2 y "unrecognized subcommand", el `while read` no consumia
-    /// nada, la stage pasaba con **cero** bundles, y `verify` no exige que
-    /// esten: el candidato se certificaba sin las skills. La stage es correcta
-    /// —«which bundles are published is the contract's answer, not a list
-    /// written here»— lo que faltaba era la mitad ejecutable de esa respuesta.
+    #[command(
+        about = "Print the skill bundle ids, one per line.",
+        long_about = "Print the skill bundle ids, one per line.\n\nMEDIDO 2026-10-03. `release-candidate.pipeline.kts` llama a este subcomando desde la stage `skill-bundles`… que no existia. El binario salia con 2 y \"unrecognized subcommand\", el `while read` no consumia nada, la stage pasaba con **cero** bundles, y `verify` no exige que esten: el candidato se certificaba sin las skills. La stage es correcta —«which bundles are published is the contract's answer, not a list written here»— lo que faltaba era la mitad ejecutable de esa respuesta."
+    )]
     Skills {
         /// Only the bundles that are published.
         #[arg(long)]

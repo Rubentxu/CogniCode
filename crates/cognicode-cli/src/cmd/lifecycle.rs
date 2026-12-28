@@ -43,7 +43,7 @@ use super::tracker;
 /// correct regardless of a custom `CARGO_TARGET_DIR`: a hardcoded
 /// `<workspace>/target/debug/cogh` silently resolved to a stale binary,
 /// masking the real behaviour under test.
-fn cogh_bin() -> std::path::PathBuf {
+fn cogh_bin() -> Result<std::path::PathBuf> {
     let exe = std::env::current_exe().expect("current_exe should be available in tests");
     let bin = exe
         .parent()
@@ -52,16 +52,17 @@ fn cogh_bin() -> std::path::PathBuf {
         .join(format!("cogh{}", std::env::consts::EXE_SUFFIX));
     if !bin.is_file() {
         // R6/CGH-334: this suite has a real prerequisite (the built binary).
-        // Report it as BLOCKED instead of letting Command::new fail with an
-        // opaque "No such file or directory" that reads like a product regression.
-        panic!(
+        // Return an error classified as BLOCKED instead of panicking while the
+        // environment lock is held: a panic would poison ENV_LOCK and turn one
+        // missing binary into a cascade of false failures in the other tests.
+        anyhow::bail!(
             "BLOCKED: prerequisite missing: `cogh` binary was not built at {}; \
              build it with `cargo build -p cognicode-cli --bin cogh` before running \
              the lifecycle tests",
             bin.display()
         );
     }
-    bin
+    Ok(bin)
 }
 
 /// Run `cogh` with the given args, in a temp HOME.
@@ -72,6 +73,7 @@ fn cogh_bin() -> std::path::PathBuf {
 /// Restores the previous `HOME` on every return path so subsequent
 /// tests in the same bin are unaffected.
 fn run_cogh(home: &Path, args: &[&str]) -> Result<std::process::Output> {
+    let bin = cogh_bin()?;
     let _guard = ENV_LOCK.lock().expect("ENV_LOCK poisoned");
     let prev_home = std::env::var("HOME").ok();
     // SAFETY: tests in the same process can race on env vars; we set HOME
@@ -80,7 +82,6 @@ fn run_cogh(home: &Path, args: &[&str]) -> Result<std::process::Output> {
         std::env::set_var("HOME", home);
         std::env::set_var("COGNICODE_HOME", home.join(".cognicode"));
     }
-    let bin = cogh_bin();
     let result = Command::new(&bin)
         .args(args)
         .current_dir(home)
@@ -113,6 +114,7 @@ pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Set up a temp home with .cognicode + bundled plugins.
 fn setup_temp_home(tmp: &Path) -> Result<()> {
+    let bin = cogh_bin()?;
     let _guard = ENV_LOCK.lock().expect("ENV_LOCK poisoned");
     let _ = std::fs::remove_dir_all(tmp);
     std::fs::create_dir_all(tmp)?;
@@ -125,7 +127,6 @@ fn setup_temp_home(tmp: &Path) -> Result<()> {
     unsafe {
         std::env::set_var("COGNICODE_HOME", tmp.join(".cognicode"));
     }
-    let bin = cogh_bin();
     let _ = Command::new(&bin).args(["init"]).current_dir(tmp).output();
     if let Some(prev) = prev_home {
         unsafe {

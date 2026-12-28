@@ -49,10 +49,14 @@ pub enum Command {
     /// Install a plugin at a specific version, or self-install cogh.
     /// When `plugin` is omitted, `--version` controls the cogh lifecycle
     /// and `--apply` is required to actually write.
+    #[command(
+        about = "Install a plugin at a specific version, or self-install cogh (B6.W3). When `plugin` is omitted, `--version` controls the cogh lifecycle and `--apply` is required to actually write."
+    )]
     Install {
-        /// Plugin name (e.g. mcp-server, opencode). Optional: when
-        /// omitted, the install is the self-install surface
-        /// driven by `--version` / `--rollback` / `--apply`.
+        /// Plugin name (e.g. mcp-server, opencode). Optional when omitted.
+        #[arg(
+            help = "Plugin name (e.g. mcp-server, opencode). Optional in B6.W3: when `plugin` is omitted, the install is the self-install surface driven by `--version` / `--rollback` / `--apply`."
+        )]
         plugin: Option<String>,
         /// Version ref ("latest" or e.g. 0.96.0). For the self-install
         /// surface (no plugin) this is the cogh version to install.
@@ -75,12 +79,19 @@ pub enum Command {
         staging: Option<PathBuf>,
         /// Rollback cogh to a previously pinned version.
         /// Mutually exclusive with the plugin install path.
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "B6.W3: rollback cogh to a previously pinned version. Mutually exclusive with the plugin install path."
+        )]
         rollback: Option<String>,
         /// Actually write the install. Without this flag the
         /// self-install surface prints a JSON `InstallPlan` for review
         /// and exits 0 (no filesystem mutation).
-        #[arg(long, default_value_t = false)]
+        #[arg(
+            long,
+            default_value_t = false,
+            help = "B6.W3: actually write the install. Without this flag the self-install surface prints a JSON `InstallPlan` for review and exits 0 (no filesystem mutation)."
+        )]
         apply: bool,
     },
     /// Uninstall a plugin version
@@ -191,6 +202,7 @@ pub enum Command {
         action: SkillAction,
     },
     /// List agent-first skills from product/skills.json
+    #[command(about = "List agent-first skills from product/skills.json (B6.W4)")]
     Skills {
         /// Emit a JSON array instead of the plain table
         #[arg(long)]
