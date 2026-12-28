@@ -14,28 +14,41 @@ Thresholds were fixed before the first timed run of this essay (see
 below are those a-priori thresholds; exceeding one is reported as FAIL with
 the measured value, never silently retuned.
 
-What this instrument can and cannot attribute is declared in its output:
-constructor calls are external proxies (rebuild announcement, snapshot
-creation), allocations are not measurable without an allocator trace, and
-the ``pending`` facts of the declaration contract (v2) are *not evaluated*,
-never a measured zero.
+Counter instrumentation (CGH-333) is opt-in and gated by the process
+environment: ``COGNICODE_MEASURE_LOG`` names a JSONL event file and
+``COGNICODE_MEASURE_ALLOC=1`` arms the counting allocator in binaries built
+with the ``measure-alloc`` feature. Every request writes start, withdrawal
+and end events before the server closes, so a producer still active past
+the deadline is observed and fails the essay instead of being hidden by a
+later inspect/close. With the variable unset the product behaves exactly
+as before. The v2 declaration contract still *does not evaluate* graph
+pending facts; that is reported as not evaluated, never as a measured
+zero.
+
+The quick suite (``--quick``) uses a minimal tree and event/inotify
+barriers. The full matrix (0/1/8/81 copies and the >20,000-entry tree) is
+kept for integration and traversal changes.
 
 Usage:
     python3 scripts/measure/fsq09_worktree_load.py \
         [--cognicode target/release/cognicode] \
         [--mcp-bin target/release/cognicode-mcp] \
-        [--reps 7] [--out results.json]
+        [--reps 7] [--quick] [--out results.json]
 """
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import math
 import os
+import platform
 import queue
+import select
 import shutil
 import signal
 import statistics
+import struct
 import subprocess as sp
 import sys
 import tempfile
@@ -63,11 +76,19 @@ RETAINED_MAX_MIB = 1024  # above baseline, after cancel + small query settles
 ENTRY_LIMIT = 20_000  # the product's admission limit for unmarked trees
 REBUILDING = "Rebuilding the graph"
 BINARY_VERSION = "0.110.3"
+START_DEADLINE_S = 10.0  # a request is expected to enter the handler
+CANCEL_END_DEADLINE_S = 10.0  # a withdrawn producer must end within this
+KILL_ACTIVE_DEADLINE_S = 10.0  # a CLI producer is expected to start reading
+READ_QUIET_S = 0.5  # observation window after the end event for stray reads
+MEASURE_LOG_ENV = "COGNICODE_MEASURE_LOG"
+MEASURE_ALLOC_ENV = "COGNICODE_MEASURE_ALLOC"
 
 NOT_MEASURABLE = (
-    "constructor call count (external proxies only: rebuild announcement "
-    "and snapshot creation); allocations (no allocator trace); pending "
-    "facts in the v2 declaration contract (not evaluated, never zero)"
+    "v2 pending facts (the contract declares graph_coverage_evaluated=false; "
+    "never reported as zero); MCP per-request CPU is a process-wide delta "
+    "over sequential requests and MCP peak RSS is sampled every 10 ms; "
+    "MCP group memory beyond the daemon process is not cgroup-accounted; "
+    "allocations are only measured on binaries built with measure-alloc"
 )
 
 
@@ -88,6 +109,253 @@ def cell_stats(runs: list[dict], key: str) -> dict:
         "min": min(vals) if vals else None,
         "max": max(vals) if vals else None,
     }
+
+
+# --- Opt-in measurement events and request lifecycle (CGH-333) ---
+
+def read_measure_events(path: Path | None) -> list[dict]:
+    if path is None or not path.exists():
+        return []
+    events: list[dict] = []
+    try:
+        for line in path.read_text(errors="replace").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                parsed = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, dict):
+                events.append(parsed)
+    except OSError:
+        return []
+    return events
+
+
+def measure_for_request(events: list[dict], request_id) -> dict | None:
+    ends = [e for e in events
+            if e.get("event") == "request_end" and e.get("id") == request_id]
+    if not ends:
+        return None
+    end = ends[-1]
+    return {
+        "ended": True,
+        "outcome": end.get("outcome"),
+        "alloc_instrumented": bool(end.get("alloc_instrumented")),
+        "counters": end.get("counters") or {},
+        "elapsed_s": (end.get("elapsed_ns") or 0) / 1e9,
+    }
+
+
+def summarize_measure_log(path: Path | None) -> dict | None:
+    events = read_measure_events(path)
+    if not events:
+        return None
+    ends = [e for e in events if e.get("event") == "request_end"]
+    if not ends:
+        return {"events": len(events), "ended": False}
+    summary = measure_for_request(events, ends[-1].get("id"))
+    return {"events": len(events), **(summary or {})}
+
+
+def measure_counters(run: dict) -> dict:
+    measure = run.get("measure") or {}
+    counters = measure.get("counters") or {}
+    alloc_ok = bool(measure.get("alloc_instrumented"))
+    return {
+        "graph_builds": counters.get("graph_builds"),
+        "files_read": counters.get("files_read"),
+        "pending_build": counters.get("pending_evaluated"),
+        "alloc_count": counters.get("alloc_count") if alloc_ok else None,
+        "alloc_bytes": counters.get("alloc_bytes") if alloc_ok else None,
+        "alloc_instrumented": alloc_ok if measure else None,
+    }
+
+
+def payload_pending(payload: dict | None) -> tuple[int | None, str | None]:
+    """Pending references evaluated by the contract, or why they were not."""
+    if not isinstance(payload, dict):
+        return None, "no payload"
+    if payload.get("graph_coverage_evaluated") is False:
+        return None, "not evaluated by the v2 declaration contract"
+    coverage = payload.get("coverage")
+    if isinstance(coverage, dict):
+        pending = coverage.get("pending_references")
+        if isinstance(pending, list):
+            return len(pending), None
+        breakdown = coverage.get("pending_breakdown")
+        if isinstance(breakdown, dict) and isinstance(breakdown.get("total"), int):
+            return breakdown["total"], None
+    if payload.get("graph_coverage_evaluated") is True:
+        return None, "coverage pending absent on an evaluated answer"
+    return None, "not evaluated by contract"
+
+
+def attach_payload_pending(entry: dict, payload: dict | None) -> None:
+    pending, reason = payload_pending(payload)
+    entry["pending_evaluated"] = pending
+    if reason is not None:
+        entry["pending_not_evaluated_reason"] = reason
+
+
+def request_lifecycle(events: list[dict], request_id,
+                      process_alive: bool = True) -> dict:
+    """Classify one request from its start, withdrawal and end events."""
+    starts = [e for e in events
+              if e.get("event") == "request_start" and e.get("id") == request_id]
+    cancels = [e for e in events
+               if e.get("event") == "request_cancel" and e.get("id") == request_id]
+    ends = [e for e in events
+            if e.get("event") == "request_end" and e.get("id") == request_id]
+    matched = [e for e in cancels if e.get("matched")]
+    unmatched = [e for e in cancels if not e.get("matched")]
+    observation = {
+        "request_id": request_id,
+        "started": bool(starts),
+        "ended": bool(ends),
+        "cancel_events": cancels,
+        "matched_cancel": bool(matched),
+        "unmatched_cancel": bool(unmatched),
+        "start": starts[0] if starts else None,
+        "end": ends[-1] if ends else None,
+    }
+    if not starts:
+        classification = "dead_before_start" if not process_alive else "not_started"
+    elif not ends:
+        classification = "active" if process_alive else "ended_without_record"
+    else:
+        end = ends[-1]
+        outcome = end.get("outcome")
+        cancelled_flag = bool(end.get("cancelled_flag"))
+        if outcome == "cancelled" or (cancelled_flag and outcome != "ok"):
+            classification = "cancelled"
+        elif matched and outcome == "ok":
+            classification = "completed_despite_cancel"
+        elif outcome == "unfinished":
+            classification = "unfinished"
+        else:
+            classification = "finished"
+        observation.update({
+            "outcome": outcome,
+            "cancelled_flag": cancelled_flag,
+            "counters": end.get("counters") or {},
+            "alloc_instrumented": bool(end.get("alloc_instrumented")),
+            "elapsed_s": (end.get("elapsed_ns") or 0) / 1e9,
+        })
+    observation["classification"] = classification
+    return observation
+
+
+def await_lifecycle(source, request_id, deadline_s: float, until) -> dict:
+    """Poll a daemon-like source until `until(observation)` or deadline."""
+    deadline = time.monotonic() + max(0.0, deadline_s)
+    while True:
+        alive = source.is_alive()
+        observation = request_lifecycle(source.measure_events(), request_id, alive)
+        if until(observation):
+            return observation
+        if time.monotonic() >= deadline:
+            observation["timed_out"] = True
+            return observation
+        time.sleep(0.005)
+
+
+def cancel_observation_verdict(observation: dict) -> list[dict]:
+    """The checks the cancellation cell applies to one observation.
+
+    Returns plain dicts so the same rule can be exercised by the harness
+    tests: an active producer past the deadline, a request that died before
+    starting, or one whose cancellation did not take effect are FAIL.
+    """
+    classification = observation.get("classification")
+    checks: list[dict] = []
+    if classification == "dead_before_start":
+        checks.append({"name": "request started before stop", "ok": False,
+                       "detail": "classification=dead_before_start process dead before start"})
+    elif classification == "active":
+        checks.append({"name": "producer stopped within deadline", "ok": False,
+                       "detail": "classification=active producer still working past deadline"})
+    elif classification == "not_started":
+        checks.append({"name": "request started before stop", "ok": False,
+                       "detail": "classification=not_started within deadline"})
+    elif classification == "ended_without_record":
+        checks.append({"name": "request end observed before deadline", "ok": False,
+                       "detail": "classification=ended_without_record"})
+    elif classification == "completed_despite_cancel":
+        checks.append({"name": "withdrawal classified as cancelled", "ok": False,
+                       "detail": "classification=completed_despite_cancel"})
+    else:
+        checks.append({"name": "request lifecycle classified",
+                       "ok": classification in ("finished", "cancelled"),
+                       "detail": f"classification={classification}"})
+    return checks
+
+
+def proc_cpu_s(pid: int) -> float | None:
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        tail = stat[stat.rfind(")") + 2:].split()
+        utime = int(tail[11])
+        stime = int(tail[12])
+        clk = os.sysconf("SC_CLK_TCK")
+        return (utime + stime) / clk
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def environment_snapshot() -> dict:
+    uname = platform.uname()
+    mem_total_kib = None
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                mem_total_kib = int(line.split()[1])
+                break
+    except (OSError, ValueError, IndexError):
+        pass
+    return {
+        "platform": platform.platform(),
+        "system": uname.system,
+        "release": uname.release,
+        "machine": uname.machine,
+        "cpu_count": os.cpu_count(),
+        "mem_total_gib": (round(mem_total_kib / 1024 / 1024, 1)
+                          if mem_total_kib else None),
+        "python": platform.python_version(),
+    }
+
+
+def inotify_open_watch(directory: Path) -> tuple[int | None, object | None, str | None]:
+    """Watch opens under `directory` (Linux inotify); no sleep involved."""
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        fd = libc.inotify_init1(os.O_CLOEXEC)
+        if fd < 0:
+            return None, None, "inotify_init1 failed"
+        if libc.inotify_add_watch(fd, os.fsencode(directory), 32) < 0:  # IN_OPEN
+            os.close(fd)
+            return None, None, "inotify_add_watch failed"
+        return fd, libc, None
+    except (OSError, AttributeError) as exc:
+        return None, None, f"inotify unavailable: {exc}"
+
+
+def drain_inotify(fd: int, libc) -> set[str]:
+    opened: set[str] = set()
+    while select.select([fd], [], [], 0)[0]:
+        buf = os.read(fd, 65536)
+        start = 0
+        while start < len(buf):
+            _, mask, _, size = struct.unpack_from("iIII", buf, start)
+            if mask & 16384:
+                raise RuntimeError("inotify event queue overflow")
+            key = buf[start + 16:start + 16 + size].rstrip(b"\0")
+            name = key.decode(errors="replace")
+            if name.endswith(".rs") or name.endswith(".go"):
+                opened.add(name)
+            start += 16 + size
+    return opened
 
 
 def proc_rss_kib(pid: int) -> int | None:
@@ -146,6 +414,11 @@ def run_cli(binary: Path, args: list[str], cwd: Path, env: dict,
     """
     out_fd, out_path = tempfile.mkstemp(prefix="fsq09-out-")
     err_fd, err_path = tempfile.mkstemp(prefix="fsq09-err-")
+    measure_fd, measure_path = tempfile.mkstemp(prefix="fsq09-measure-")
+    os.close(measure_fd)
+    child_env = dict(env)
+    child_env[MEASURE_LOG_ENV] = measure_path
+    child_env[MEASURE_ALLOC_ENV] = "1"
     start = time.monotonic()
     first_any: float | None = None
     first_rebuilding: float | None = None
@@ -154,7 +427,7 @@ def run_cli(binary: Path, args: list[str], cwd: Path, env: dict,
     stop_poll = threading.Event()
 
     child = sp.Popen(
-        [str(binary), *args], cwd=cwd, env=env, stdin=sp.DEVNULL,
+        [str(binary), *args], cwd=cwd, env=child_env, stdin=sp.DEVNULL,
         stdout=out_fd, stderr=err_fd, start_new_session=True,
     )
     os.close(out_fd)
@@ -204,9 +477,12 @@ def run_cli(binary: Path, args: list[str], cwd: Path, env: dict,
     members_after = live_members(child.pid)
     stdout = Path(out_path).read_text(errors="replace")
     stderr = Path(err_path).read_text(errors="replace")
+    measure = summarize_measure_log(Path(measure_path))
     os.unlink(out_path)
     os.unlink(err_path)
+    os.unlink(measure_path)
     return {
+        "measure": measure,
         "wall_s": wall,
         "first_diagnostic_s": first_rebuilding if first_rebuilding is not None else first_any,
         "first_rebuilding_s": first_rebuilding,
@@ -336,13 +612,18 @@ def tamper_snapshot_version(snapshot: Path) -> bytes:
 class McpDaemon:
     """One cognicode-mcp stdio session; requests timed individually."""
 
-    def __init__(self, binary: Path, cwd: Path, env: dict, stderr_path: Path):
+    def __init__(self, binary: Path, cwd: Path, env: dict, stderr_path: Path,
+                 measure_log: Path | None = None):
         self.stderr_path = stderr_path
+        self.measure_log = measure_log or stderr_path.with_suffix(".measure.jsonl")
+        child_env = dict(env)
+        child_env[MEASURE_LOG_ENV] = str(self.measure_log)
+        child_env[MEASURE_ALLOC_ENV] = "1"
         self._err_fd = open(stderr_path, "wb")
         start = time.monotonic()
         self.proc = sp.Popen(
             [str(binary), "--cwd", str(cwd)], stdin=sp.PIPE, stdout=sp.PIPE,
-            stderr=self._err_fd, env=env, start_new_session=True, text=True,
+            stderr=self._err_fd, env=child_env, start_new_session=True, text=True,
             bufsize=1)
         self._next_id = 0
         self._responses: dict[int, dict] = {}
@@ -408,22 +689,47 @@ class McpDaemon:
             time.sleep(0.002)
         return None
 
+    def is_alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def measure_events(self) -> list[dict]:
+        return read_measure_events(self.measure_log)
+
+    def wait_measure(self, predicate, timeout_s: float) -> dict | None:
+        deadline = time.monotonic() + max(0.0, timeout_s)
+        while True:
+            for event in self.measure_events():
+                if predicate(event):
+                    return event
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.005)
+
     def call(self, tool: str, arguments: dict,
              timeout_s: float = TIMEOUT_MCP_S) -> dict:
         rid = self._alloc_id()
         start = time.monotonic()
+        cpu_start = proc_cpu_s(self.proc.pid)
         self._send({"jsonrpc": "2.0", "id": rid, "method": "tools/call",
                     "params": {"name": tool, "arguments": arguments}})
         msg = self._wait_id(rid, timeout_s)
         end = time.monotonic()
+        cpu_end = proc_cpu_s(self.proc.pid)
         with self._lock:
             first = self._first_byte_at.get(rid)
+            window = [rss for at, rss in self._rss_series
+                      if start <= at <= end]
+        measure = measure_for_request(self.measure_events(), rid)
         return {
             "latency_s": end - start,
             "first_byte_s": (first - start) if first is not None else None,
             "response": msg,
             "request_id": rid,
             "timed_out": msg is None,
+            "cpu_s": (cpu_end - cpu_start)
+                     if cpu_start is not None and cpu_end is not None else None,
+            "rss_peak_mib": (max(window) / 1024.0) if window else None,
+            "measure": measure,
         }
 
     def rss_now_mib(self) -> float | None:
@@ -468,6 +774,18 @@ class McpDaemon:
                     errors="replace")[-2000:] if self.stderr_path.exists() else ""}
 
 
+def cli_result_payload(stdout: str) -> dict | None:
+    try:
+        parsed = json.loads(stdout)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if isinstance(parsed, dict):
+        result = parsed.get("result")
+        if isinstance(result, dict):
+            return result
+    return None
+
+
 def mcp_result_payload(response: dict | None) -> dict | None:
     """Extract the goal payload from an MCP tools/call response."""
     if not response or "result" not in response:
@@ -505,13 +823,39 @@ MEASURE_KEYS = ("wall_s", "first_diagnostic_s", "cpu_s",
 
 
 def clip(run: dict) -> dict:
-    return {k: run.get(k) for k in MEASURE_KEYS}
+    out = {k: run.get(k) for k in MEASURE_KEYS}
+    out.update(measure_counters(run))
+    return out
+
+
+def mcp_run(r: dict, payload: dict | None = None, **extra) -> dict:
+    """One MCP request observation with counters, CPU and sampled RSS."""
+    measure = r.get("measure") or {}
+    counters = measure.get("counters") or {}
+    alloc_ok = bool(measure.get("alloc_instrumented"))
+    entry = {
+        "latency_s": r["latency_s"],
+        "first_byte_s": r.get("first_byte_s"),
+        "first_diagnostic_s": r.get("first_byte_s"),
+        "cpu_s": r.get("cpu_s"),
+        "rss_peak_mib": r.get("rss_peak_mib"),
+        "graph_builds": counters.get("graph_builds"),
+        "files_read": counters.get("files_read"),
+        "pending_build": counters.get("pending_evaluated"),
+        "alloc_count": counters.get("alloc_count") if alloc_ok else None,
+        "alloc_bytes": counters.get("alloc_bytes") if alloc_ok else None,
+        "alloc_instrumented": alloc_ok if measure else None,
+    }
+    attach_payload_pending(entry, payload)
+    entry.update(extra)
+    return entry
 
 
 class Report:
     def __init__(self) -> None:
         self.checks: list[dict] = []
         self.cells: dict[str, dict] = {}
+        self.not_run: list[dict] = []
 
     def check(self, cell: str, name: str, ok: bool, detail: str = "") -> None:
         self.checks.append({"cell": cell, "check": name,
@@ -520,6 +864,9 @@ class Report:
 
     def cell(self, name: str, data: dict) -> None:
         self.cells[name] = data
+
+    def skip(self, cell: str, item: str, reason: str) -> None:
+        self.not_run.append({"cell": cell, "item": item, "reason": reason})
 
 
 def v2_problems(payload: dict | None, expect_line: int | None = None,
@@ -546,6 +893,23 @@ def v2_problems(payload: dict | None, expect_line: int | None = None,
         elif locs[0].get("line") != expect_line:
             problems.append(f"line={locs[0].get('line')} expected {expect_line}")
     return problems
+
+
+def comparable_payload(payload: dict | None) -> dict | None:
+    """Answer payload with the provenance field normalised.
+
+    A cold build answers with `graph_source: built` and a warm run with
+    `graph_source: cache`; that difference is the point of the cache, not an
+    answer difference. Everything else has to match.
+    """
+    if not isinstance(payload, dict):
+        return None
+    copy = json.loads(json.dumps(payload))
+    for key in ("basis", "freshness"):
+        section = copy.get(key)
+        if isinstance(section, dict):
+            section.pop("graph_source", None)
+    return copy
 
 
 def cli_parent_reject(binary: Path, topo: dict, home_root: Path,
@@ -604,9 +968,11 @@ def cli_chosen_find(binary: Path, topo: dict, home_root: Path,
                 problems.append(f"snapshot created: {snaps}")
             if r["aborted"] is not None or r["live_after_stop"] != 0:
                 problems.append(f"aborted={r['aborted']} live={r['live_after_stop']}")
-            runs.append({**clip(r), "problems": problems,
-                         "files_examined": (payload or {}).get("declarations", {}).get("files_examined"),
-                         "bytes_examined": (payload or {}).get("declarations", {}).get("bytes_examined")})
+            entry = {**clip(r), "problems": problems,
+                     "files_examined": (payload or {}).get("declarations", {}).get("files_examined"),
+                     "bytes_examined": (payload or {}).get("declarations", {}).get("bytes_examined")}
+            attach_payload_pending(entry, payload)
+            runs.append(entry)
             report.check(cell, f"rep{i} v2 single own declaration, no graph",
                          not problems and r["rc"] == 0, "; ".join(problems))
         report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s"),
@@ -620,6 +986,8 @@ def cli_chosen_find(binary: Path, topo: dict, home_root: Path,
         report.check(cell, "rss peak p95 < 512 MiB",
                      rss["p95"] is not None and rss["p95"] < RSS_P95_MAX_MIB,
                      f"p95={rss['p95']}")
+        report.skip(cell, "pending evaluated",
+                    "v2 declaration contract: graph_coverage_evaluated=false, not inferred as zero")
 
 
 def cli_no_result(binary: Path, topo: dict, home_root: Path,
@@ -645,15 +1013,19 @@ def cli_no_result(binary: Path, topo: dict, home_root: Path,
         summary = payload.get("summary", "")
         if "not in the project's symbols" not in summary or "partial" in summary:
             problems.append(f"summary={summary!r}")
-        runs.append({**clip(r), "problems": problems})
+        entry = {**clip(r), "problems": problems}
+        attach_payload_pending(entry, payload)
+        runs.append(entry)
         report.check(cell, f"rep{i} honest absence (complete, no locations)",
                      not problems and r["rc"] == 0, "; ".join(problems))
     report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s")})
+    report.skip(cell, "pending evaluated",
+                "v2 declaration contract: graph_coverage_evaluated=false, not inferred as zero")
 
 
 def cli_trace(binary: Path, ws: Path, home_root: Path,
               reps: int, report: Report) -> None:
-    args = ["trace", "--symbol", "caller"]
+    args = ["trace", "--symbol", "caller", "--format", "json"]
     # Cold: fresh cache per repetition; first-ever build announces nothing.
     cell = "cli-trace-cold-nocache"
     runs, reference_stdout = [], None
@@ -673,7 +1045,9 @@ def cli_trace(binary: Path, ws: Path, home_root: Path,
             problems.append(f"aborted={r['aborted']} live={r['live_after_stop']}")
         if reference_stdout is None:
             reference_stdout = r["stdout"]
-        runs.append({**clip(r), "problems": problems, "snapshots": len(snaps)})
+        entry = {**clip(r), "problems": problems, "snapshots": len(snaps)}
+        attach_payload_pending(entry, cli_result_payload(r["stdout"]))
+        runs.append(entry)
         report.check(cell, f"rep{i} cold build answers and snapshots",
                      not problems, "; ".join(problems))
     report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s"),
@@ -703,22 +1077,28 @@ def cli_trace(binary: Path, ws: Path, home_root: Path,
     other_version = "".join("9" if c.isdigit() else c for c in BINARY_VERSION)
 
     cell = "cli-trace-warm-cache"
+    reference_payload = cli_result_payload(reference_stdout)
     runs = []
     for i in range(reps):
         before = snapshot_files(seq_home)
         r = run_cli(binary, args, ws, base_env(seq_home), TIMEOUT_TRACE_COLD_S)
         after = snapshot_files(seq_home)
         problems = []
-        if r["rc"] != 0 or r["stdout"] != reference_stdout:
+        payload = cli_result_payload(r["stdout"])
+        if r["rc"] != 0 or comparable_payload(payload) != comparable_payload(reference_payload):
             problems.append("warm answer differs from cold answer")
         if REBUILDING in r["stderr"]:
             problems.append("warm run announced a rebuild")
         if [s["mtime_ns"] for s in before] != [s["mtime_ns"] for s in after]:
             problems.append("snapshot rewritten on warm run (constructor ran)")
-        runs.append({**clip(r), "problems": problems})
+        entry = {**clip(r), "problems": problems}
+        attach_payload_pending(entry, cli_result_payload(r["stdout"]))
+        runs.append(entry)
         report.check(cell, f"rep{i} served without rebuild",
                      not problems, "; ".join(problems))
-    report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s")})
+    report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s"),
+                       "cpu": cell_stats(runs, "cpu_s"),
+                       "rss": cell_stats(runs, "rss_peak_rusage_mib")})
     stats = cell_stats(runs, "wall_s")
     report.check(cell, "p95 wall < 5s",
                  stats["p95"] is not None and stats["p95"] < TRACE_WARM_P95_MAX_S,
@@ -730,7 +1110,8 @@ def cli_trace(binary: Path, ws: Path, home_root: Path,
         snap_path.write_bytes(tampered)
         r = run_cli(binary, args, ws, base_env(seq_home), TIMEOUT_TRACE_COLD_S)
         problems = []
-        if r["rc"] != 0 or r["stdout"] != reference_stdout:
+        payload = cli_result_payload(r["stdout"])
+        if r["rc"] != 0 or comparable_payload(payload) != comparable_payload(reference_payload):
             problems.append("rebuilt answer differs from cold answer")
         if REBUILDING not in r["stderr"]:
             problems.append("rebuild not announced on stderr")
@@ -740,13 +1121,168 @@ def cli_trace(binary: Path, ws: Path, home_root: Path,
             problems.append("announcement does not say the snapshot is not served")
         if r["first_rebuilding_s"] is None:
             problems.append("no rebuild diagnostic timestamp")
-        runs.append({**clip(r), "problems": problems,
-                     "stderr_tail": r["stderr"][-400:]})
+        entry = {**clip(r), "problems": problems,
+                 "stderr_tail": r["stderr"][-400:]}
+        attach_payload_pending(entry, cli_result_payload(r["stdout"]))
+        runs.append(entry)
         report.check(cell, f"rep{i} rebuild announced, same answer",
                      not problems, "; ".join(problems))
-    report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s")})
+    report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s"),
+                       "cpu": cell_stats(runs, "cpu_s"),
+                       "rss": cell_stats(runs, "rss_peak_rusage_mib")})
     # Leave the sequential cache rebuilt and warm for any later cell.
     snap_path.write_bytes(pristine)
+
+
+def cli_find_v1(binary: Path, ws: Path, home_root: Path,
+                reps: int, report: Report) -> None:
+    """find with include_graph_coverage: true (v1), separated from v2/trace."""
+    symbol = "caller"
+    args = ["find", "--symbol", symbol, "--include-graph-coverage",
+            "--format", "json"]
+
+    cell = "cli-find-v1-cold-graph"
+    runs = []
+    for i in range(reps):
+        home = home_root / f"{cell}-{i}"
+        home.mkdir(parents=True)
+        r = run_cli(binary, args, ws, base_env(home), TIMEOUT_TRACE_COLD_S)
+        payload = cli_result_payload(r["stdout"])
+        problems = []
+        if r["rc"] != 0 or payload is None:
+            problems.append(f"rc={r['rc']} payload={'present' if payload else 'absent'}")
+        else:
+            if payload.get("schema_version") != "cognicode.goal.find/v1":
+                problems.append(f"schema_version={payload.get('schema_version')!r}")
+            if payload.get("graph_coverage_evaluated") is not True:
+                problems.append("graph_coverage_evaluated is not true")
+            if symbol not in json.dumps(payload.get("locations", [])):
+                problems.append("declaration missing")
+        snaps = snapshot_files(home)
+        if len(snaps) != 1:
+            problems.append(f"snapshots={len(snaps)} expected 1 (graph built)")
+        if r["aborted"] is not None or r["live_after_stop"] != 0:
+            problems.append(f"aborted={r['aborted']} live={r['live_after_stop']}")
+        entry = {**clip(r), "problems": problems, "snapshots": len(snaps)}
+        attach_payload_pending(entry, payload)
+        runs.append(entry)
+        report.check(cell, f"rep{i} v1 find answers from built graph",
+                     r["rc"] == 0 and not problems, "; ".join(problems))
+        if r.get("measure"):
+            counters = (r["measure"] or {}).get("counters") or {}
+            report.check(cell, f"rep{i} constructor called once",
+                         counters.get("graph_builds") == 1,
+                         f"graph_builds={counters.get('graph_builds')}")
+            report.check(cell, f"rep{i} files read counted",
+                         (counters.get("files_read") or 0) >= 1,
+                         f"files_read={counters.get('files_read')}")
+        else:
+            report.skip(cell, "measured counters", "binary has no measure instrumentation")
+    report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s"),
+                       "rss": cell_stats(runs, "rss_peak_rusage_mib"),
+                       "cpu": cell_stats(runs, "cpu_s")})
+    stats = cell_stats(runs, "wall_s")
+    report.check(cell, "p95 wall < 30s",
+                 stats["p95"] is not None and stats["p95"] < TRACE_COLD_P95_MAX_S,
+                 f"p95={stats['p95']}")
+
+    cell = "cli-find-v1-warm-graph"
+    seq_home = home_root / "find-v1-warm"
+    seq_home.mkdir(parents=True)
+    setup = run_cli(binary, args, ws, base_env(seq_home), TIMEOUT_TRACE_COLD_S)
+    reference = cli_result_payload(setup["stdout"])
+    if setup["rc"] != 0 or reference is None:
+        report.check(cell, "setup build", False,
+                     f"rc={setup['rc']} stderr={setup['stderr'][-200:]!r}")
+        return
+    before = snapshot_files(seq_home)
+    runs = []
+    for i in range(reps):
+        r = run_cli(binary, args, ws, base_env(seq_home), TIMEOUT_FIND_S)
+        payload = cli_result_payload(r["stdout"])
+        problems = []
+        if r["rc"] != 0 or payload is None:
+            problems.append(f"rc={r['rc']} payload={'present' if payload else 'absent'}")
+        else:
+            if payload.get("schema_version") != "cognicode.goal.find/v1":
+                problems.append(f"schema_version={payload.get('schema_version')!r}")
+            if payload.get("locations") != reference.get("locations"):
+                problems.append("warm v1 answer differs from cold")
+        after = snapshot_files(seq_home)
+        if [s["mtime_ns"] for s in before] != [s["mtime_ns"] for s in after]:
+            problems.append("snapshot rewritten on warm v1 run")
+        if REBUILDING in r["stderr"]:
+            problems.append("warm run announced a rebuild")
+        if r["aborted"] is not None or r["live_after_stop"] != 0:
+            problems.append(f"aborted={r['aborted']} live={r['live_after_stop']}")
+        entry = {**clip(r), "problems": problems}
+        attach_payload_pending(entry, payload)
+        runs.append(entry)
+        report.check(cell, f"rep{i} warm v1 served without rebuild",
+                     r["rc"] == 0 and not problems, "; ".join(problems))
+        if r.get("measure"):
+            counters = (r["measure"] or {}).get("counters") or {}
+            report.check(cell, f"rep{i} no constructor on warm v1",
+                         counters.get("graph_builds") == 0,
+                         f"graph_builds={counters.get('graph_builds')}")
+            report.check(cell, f"rep{i} freshness read counted",
+                         (counters.get("files_read") or 0) >= 1,
+                         f"files_read={counters.get('files_read')}")
+        else:
+            report.skip(cell, "measured counters", "binary has no measure instrumentation")
+    report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s"),
+                       "cpu": cell_stats(runs, "cpu_s"),
+                       "rss": cell_stats(runs, "rss_peak_rusage_mib")})
+    stats = cell_stats(runs, "wall_s")
+    report.check(cell, "p95 wall < 5s",
+                 stats["p95"] is not None and stats["p95"] < TRACE_WARM_P95_MAX_S,
+                 f"p95={stats['p95']}")
+
+
+def cli_minimal_cells(binary: Path, ws: Path, home_root: Path,
+                      reps: int, report: Report) -> None:
+    """find v2 on the minimal tree plus a different (absent) query."""
+    for cell, symbol in (("cli-find-v2-minimal", "caller"),
+                         ("cli-find-v2-distinct-query", "AbsentSymbolFsq09")):
+        runs = []
+        for i in range(reps):
+            home = home_root / f"{cell}-{i}"
+            home.mkdir(parents=True)
+            r = run_cli(binary, ["find", "--symbol", symbol, "--format", "json"],
+                        ws, base_env(home), TIMEOUT_FIND_S)
+            payload = cli_result_payload(r["stdout"])
+            problems = v2_problems(
+                payload,
+                expect_line=2 if symbol == "caller" else None,
+                min_files=1)
+            if snapshot_files(home):
+                problems.append("snapshot created by ordinary find")
+            if r["rc"] != 0:
+                problems.append(f"rc={r['rc']}")
+            if r["aborted"] is not None or r["live_after_stop"] != 0:
+                problems.append(f"aborted={r['aborted']} live={r['live_after_stop']}")
+            entry = {**clip(r), "problems": problems}
+            attach_payload_pending(entry, payload)
+            runs.append(entry)
+            report.check(cell, f"rep{i} v2 answer without graph",
+                         not problems, "; ".join(problems))
+            if r.get("measure"):
+                counters = (r["measure"] or {}).get("counters") or {}
+                report.check(cell, f"rep{i} no constructor on v2",
+                             counters.get("graph_builds") == 0,
+                             f"graph_builds={counters.get('graph_builds')}")
+                report.check(cell, f"rep{i} v2 files read counted",
+                             counters.get("files_read") is not None
+                             and counters.get("files_read") >= 1,
+                             f"files_read={counters.get('files_read')}")
+            else:
+                report.skip(cell, "measured counters",
+                            "binary has no measure instrumentation")
+        report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s"),
+                           "cpu": cell_stats(runs, "cpu_s"),
+                           "rss": cell_stats(runs, "rss_peak_rusage_mib")})
+        report.skip(cell, "pending evaluated",
+                    "v2 declaration contract: graph_coverage_evaluated=false, not inferred as zero")
 
 
 def cli_big(binary: Path, marked_root: Path, unmarked_root: Path,
@@ -767,8 +1303,10 @@ def cli_big(binary: Path, marked_root: Path, unmarked_root: Path,
             problems.append(f"rc={r['rc']}")
         if snapshot_files(home):
             problems.append("snapshot created by ordinary find")
-        runs.append({**clip(r), "problems": problems,
-                     "files_examined": (payload or {}).get("declarations", {}).get("files_examined")})
+        entry = {**clip(r), "problems": problems,
+                 "files_examined": (payload or {}).get("declarations", {}).get("files_examined")}
+        attach_payload_pending(entry, payload)
+        runs.append(entry)
         report.check(cell, f"rep{i} legitimate >20000 tree searched from marked root",
                      not problems, "; ".join(problems))
     report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s"),
@@ -779,6 +1317,8 @@ def cli_big(binary: Path, marked_root: Path, unmarked_root: Path,
                  f"p95={wall['p95']}")
     report.check(cell, "rss p95 < 2 GiB", rss["p95"] is not None and rss["p95"] < BIG_RSS_MAX_MIB,
                  f"p95={rss['p95']}")
+    report.skip(cell, "pending evaluated",
+                "v2 declaration contract: graph_coverage_evaluated=false, not inferred as zero")
 
     cell = "cli-find-big-unmarked-reject"
     runs = []
@@ -799,9 +1339,174 @@ def cli_big(binary: Path, marked_root: Path, unmarked_root: Path,
                  f"p95={stats['p95']}")
 
 
-def mcp_daemon(binary: Path, cwd: Path, home: Path, err_path: Path) -> McpDaemon:
+def mcp_daemon(binary: Path, cwd: Path, home: Path, err_path: Path,
+               measure_log: Path | None = None) -> McpDaemon:
     home.mkdir(parents=True, exist_ok=True)
-    return McpDaemon(binary, cwd, base_env(home), err_path)
+    return McpDaemon(binary, cwd, base_env(home), err_path,
+                     measure_log or err_path.with_suffix(".measure.jsonl"))
+
+
+def mcp_find_v1(binary: Path, ws: Path, work: Path,
+                reps: int, report: Report) -> None:
+    """MCP find with include_graph_coverage: true (v1), separated from v2."""
+    cell = "mcp-find-v1-cold-graph"
+    runs = []
+    for i in range(reps):
+        home = work / f"home-mcp-v1-cold-{i}"
+        daemon = mcp_daemon(binary, ws, home, work / f"mcp-v1-cold-{i}.err")
+        close: dict = {}
+        try:
+            r = daemon.call("find", {"symbol": "caller",
+                                     "include_graph_coverage": True},
+                            TIMEOUT_TRACE_COLD_S)
+            payload = mcp_result_payload(r["response"])
+            problems = []
+            if r["timed_out"] or payload is None:
+                problems.append("timed out" if r["timed_out"] else "no payload")
+            else:
+                if payload.get("schema_version") != "cognicode.goal.find/v1":
+                    problems.append(f"schema_version={payload.get('schema_version')!r}")
+                if payload.get("graph_coverage_evaluated") is not True:
+                    problems.append("graph_coverage_evaluated is not true")
+                if "caller" not in json.dumps(payload.get("locations", [])):
+                    problems.append("declaration missing")
+            snaps = snapshot_files(home)
+            if len(snaps) != 1:
+                problems.append(f"snapshots={len(snaps)} expected 1")
+            runs.append(mcp_run(r, payload, problems=problems,
+                                snapshots=len(snaps)))
+            report.check(cell, f"rep{i} v1 find answers from built graph",
+                         not problems, "; ".join(problems))
+        finally:
+            close = daemon.close()
+        report.check(cell, f"rep{i} zero live own jobs after stop",
+                     close.get("live_after_stop") == 0,
+                     f"{close.get('live_after_stop')}")
+    report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                       "cpu": cell_stats(runs, "cpu_s"),
+                       "rss": cell_stats(runs, "rss_peak_mib")})
+
+    cell = "mcp-find-v1-warm-graph"
+    home = work / "home-mcp-v1-warm"
+    daemon = mcp_daemon(binary, ws, home, work / "mcp-v1-warm.err")
+    runs = []
+    close = {}
+    try:
+        prime = daemon.call("find", {"symbol": "caller",
+                                     "include_graph_coverage": True},
+                            TIMEOUT_TRACE_COLD_S)
+        prime_payload = mcp_result_payload(prime["response"])
+        before = snapshot_files(home)
+        for i in range(reps):
+            r = daemon.call("find", {"symbol": "caller",
+                                     "include_graph_coverage": True},
+                            TIMEOUT_TRACE_COLD_S)
+            payload = mcp_result_payload(r["response"])
+            problems = []
+            if r["timed_out"] or payload is None:
+                problems.append("timed out" if r["timed_out"] else "no payload")
+            elif payload.get("schema_version") != "cognicode.goal.find/v1":
+                problems.append(f"schema_version={payload.get('schema_version')!r}")
+            runs.append(mcp_run(r, payload, problems=problems))
+            report.check(cell, f"rep{i} warm v1 answer", not problems,
+                         "; ".join(problems))
+        after = snapshot_files(home)
+        rewritten = [s["mtime_ns"] for s in before] != [s["mtime_ns"] for s in after]
+        report.check(cell, "setup call built the graph (snapshot exists)",
+                     prime_payload is not None and len(before) == 1,
+                     f"before={len(before)}")
+        report.check(cell, "warm v1 calls do not rewrite the snapshot",
+                     not rewritten, "rewritten" if rewritten else "")
+        report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                           "cpu": cell_stats(runs, "cpu_s"),
+                           "rss": cell_stats(runs, "rss_peak_mib")})
+    finally:
+        close = daemon.close()
+    report.check(cell, "zero live own jobs after daemon stop",
+                 close.get("live_after_stop") == 0, f"{close.get('live_after_stop')}")
+
+
+def mcp_minimal_cells(binary: Path, ws: Path, work: Path,
+                      reps: int, report: Report) -> None:
+    """Quick suite MCP cells: v2 find and cold/warm trace on a minimal tree."""
+    cell = "mcp-find-v2-minimal"
+    home = work / "home-mcp-v2-minimal"
+    daemon = mcp_daemon(binary, ws, home, work / "mcp-v2-minimal.err")
+    runs = []
+    close = {}
+    try:
+        for i in range(reps):
+            r = daemon.call("find", {"symbol": "caller"}, TIMEOUT_FIND_S)
+            payload = mcp_result_payload(r["response"])
+            problems = v2_problems(payload, expect_line=2, min_files=1)
+            if r["timed_out"]:
+                problems.append("timed out")
+            runs.append(mcp_run(r, payload, problems=problems))
+            report.check(cell, f"rep{i} v2 answer without graph",
+                         not problems, "; ".join(problems))
+        report.check(cell, "no snapshot created by ordinary find",
+                     not snapshot_files(home), "")
+        report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                           "cpu": cell_stats(runs, "cpu_s"),
+                           "rss": cell_stats(runs, "rss_peak_mib")})
+    finally:
+        close = daemon.close()
+    report.check(cell, "zero live own jobs after daemon stop",
+                 close.get("live_after_stop") == 0, f"{close.get('live_after_stop')}")
+    report.skip(cell, "pending evaluated",
+                "v2 declaration contract: graph_coverage_evaluated=false, not inferred as zero")
+
+    cell = "mcp-trace-cold-minimal"
+    runs = []
+    for i in range(reps):
+        home = work / f"home-mcp-trace-cold-{i}"
+        daemon = mcp_daemon(binary, ws, home, work / f"mcp-trace-cold-{i}.err")
+        close = {}
+        try:
+            r = daemon.call("trace", {"symbol": "caller"}, TIMEOUT_TRACE_COLD_S)
+            payload = mcp_result_payload(r["response"])
+            snaps = snapshot_files(home)
+            ok = (payload is not None and "caller" in json.dumps(payload)
+                  and len(snaps) == 1 and not r["timed_out"])
+            runs.append(mcp_run(r, payload, ok=ok, snapshots=len(snaps)))
+            report.check(cell, f"rep{i} cold trace answers and snapshots",
+                         ok, f"payload={'caller' in json.dumps(payload or {})}")
+        finally:
+            close = daemon.close()
+        report.check(cell, f"rep{i} zero live own jobs after stop",
+                     close.get("live_after_stop") == 0,
+                     f"{close.get('live_after_stop')}")
+    report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                       "cpu": cell_stats(runs, "cpu_s"),
+                       "rss": cell_stats(runs, "rss_peak_mib")})
+
+    cell = "mcp-trace-warm-minimal"
+    home = work / "home-mcp-trace-warm"
+    daemon = mcp_daemon(binary, ws, home, work / "mcp-trace-warm.err")
+    runs = []
+    close = {}
+    try:
+        prime = daemon.call("trace", {"symbol": "caller"}, TIMEOUT_TRACE_COLD_S)
+        prime_ok = mcp_result_payload(prime["response"]) is not None
+        before = snapshot_files(home)
+        for i in range(reps):
+            r = daemon.call("trace", {"symbol": "caller"}, TIMEOUT_TRACE_COLD_S)
+            payload = mcp_result_payload(r["response"])
+            ok = payload is not None and "caller" in json.dumps(payload)
+            runs.append(mcp_run(r, payload, ok=ok))
+            report.check(cell, f"rep{i} warm trace answers", ok, "")
+        after = snapshot_files(home)
+        rewritten = [s["mtime_ns"] for s in before] != [s["mtime_ns"] for s in after]
+        report.check(cell, "setup call built the graph (snapshot exists)",
+                     prime_ok and len(before) == 1, f"before={len(before)}")
+        report.check(cell, "warm calls do not rewrite the snapshot", not rewritten, "")
+        report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                           "cpu": cell_stats(runs, "cpu_s"),
+                           "rss": cell_stats(runs, "rss_peak_mib")})
+    finally:
+        close = daemon.close()
+    report.check(cell, "zero live own jobs after daemon stop",
+                 close.get("live_after_stop") == 0, f"{close.get('live_after_stop')}")
 
 
 def mcp_cells(binary: Path, topo81: dict, trace_ws: Path, big_marked: Path,
@@ -820,20 +1525,23 @@ def mcp_cells(binary: Path, topo81: dict, trace_ws: Path, big_marked: Path,
                 problems.append("files_examined != 1")
             if r["timed_out"]:
                 problems.append("timed out")
-            runs.append({"latency_s": r["latency_s"],
-                         "first_byte_s": r["first_byte_s"], "problems": problems})
+            runs.append(mcp_run(r, payload, problems=problems))
             report.check(cell, f"rep{i} v2 single own declaration",
                          not problems, "; ".join(problems))
         snaps = snapshot_files(home)
         report.check(cell, "no snapshot created by ordinary find",
                      not snaps, f"{snaps}")
         report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                           "cpu": cell_stats(runs, "cpu_s"),
+                           "rss": cell_stats(runs, "rss_peak_mib"),
                            "init_s": daemon.init_s,
-                           "rss_peak_mib": daemon.rss_peak_mib()})
+                           "daemon_rss_peak_mib": daemon.rss_peak_mib()})
     finally:
         close = daemon.close()
     report.check(cell, "zero live own jobs after daemon stop",
                  close["live_after_stop"] == 0, f"{close['live_after_stop']}")
+    report.skip(cell, "pending evaluated",
+                "v2 declaration contract: graph_coverage_evaluated=false, not inferred as zero")
 
     # Absent symbol in the same session shape (fresh daemon on active).
     cell = "mcp-find-no-result"
@@ -851,12 +1559,16 @@ def mcp_cells(binary: Path, topo81: dict, trace_ws: Path, big_marked: Path,
                 problems.append("coverage not complete")
             if "not in the project's symbols" not in payload.get("summary", ""):
                 problems.append(f"summary={payload.get('summary')!r}")
-            runs.append({"latency_s": r["latency_s"], "problems": problems})
+            runs.append(mcp_run(r, payload, problems=problems))
             report.check(cell, f"rep{i} honest absence", not problems,
                          "; ".join(problems))
-        report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s")})
+        report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                           "cpu": cell_stats(runs, "cpu_s"),
+                           "rss": cell_stats(runs, "rss_peak_mib")})
     finally:
         daemon.close()
+    report.skip(cell, "pending evaluated",
+                "v2 declaration contract: graph_coverage_evaluated=false, not inferred as zero")
 
     # Parent rejection over MCP: fresh daemon per rep on the unmarked parent.
     cell = "mcp-find-parent-reject"
@@ -869,17 +1581,21 @@ def mcp_cells(binary: Path, topo81: dict, trace_ws: Path, big_marked: Path,
             text = mcp_error_text(r["response"])
             rejected = "nested repository" in text
             clean = not snapshot_files(home)
-            runs.append({"latency_s": r["latency_s"], "rejected": rejected,
-                         "error_tail": text[-300:]})
+            runs.append(mcp_run(r, None, rejected=rejected,
+                                error_tail=text[-300:]))
             report.check(cell, f"rep{i} parent rejected without snapshot",
                          rejected and clean, text[-300:])
         finally:
             daemon.close()
-    report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s")})
+    report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                       "cpu": cell_stats(runs, "cpu_s"),
+                       "rss": cell_stats(runs, "rss_peak_mib")})
     stats = cell_stats(runs, "latency_s")
     report.check(cell, "p95 latency < 5s",
                  stats["p95"] is not None and stats["p95"] < REJECT_P95_MAX_S,
                  f"p95={stats['p95']}")
+    report.skip(cell, "pending evaluated",
+                "request rejected before any graph or declaration contract ran")
 
     # Graph-cache scenarios over MCP trace.
     cell = "mcp-trace-cold-nocache"
@@ -892,14 +1608,15 @@ def mcp_cells(binary: Path, topo81: dict, trace_ws: Path, big_marked: Path,
             payload = mcp_result_payload(r["response"])
             ok = (payload is not None and "caller" in json.dumps(payload)
                   and len(snapshot_files(home)) == 1 and not r["timed_out"])
-            runs.append({"latency_s": r["latency_s"],
-                         "first_byte_s": r["first_byte_s"], "ok": ok,
-                         "snapshots": len(snapshot_files(home))})
+            runs.append(mcp_run(r, payload, ok=ok,
+                                snapshots=len(snapshot_files(home))))
             report.check(cell, f"rep{i} cold trace answers and snapshots", ok,
                          f"payload={'caller' in json.dumps(payload or {})}")
         finally:
             daemon.close()
-    report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s")})
+    report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                       "cpu": cell_stats(runs, "cpu_s"),
+                       "rss": cell_stats(runs, "rss_peak_mib")})
 
     cell = "mcp-trace-warm-cache"
     home = work / "home-mcp-warm"
@@ -913,7 +1630,7 @@ def mcp_cells(binary: Path, topo81: dict, trace_ws: Path, big_marked: Path,
             r = daemon.call("trace", {"symbol": "caller"}, TIMEOUT_TRACE_COLD_S)
             payload = mcp_result_payload(r["response"])
             ok = payload is not None and "caller" in json.dumps(payload)
-            runs.append({"latency_s": r["latency_s"], "ok": ok})
+            runs.append(mcp_run(r, payload, ok=ok))
             report.check(cell, f"rep{i} warm trace answers", ok, "")
         after = snapshot_files(home)
         rewritten = [s["mtime_ns"] for s in before] != [s["mtime_ns"] for s in after]
@@ -921,7 +1638,9 @@ def mcp_cells(binary: Path, topo81: dict, trace_ws: Path, big_marked: Path,
                      prime_ok and len(before) == 1, f"before={before}")
         report.check(cell, "warm calls do not rewrite the snapshot", not rewritten,
                      f"before={before} after={after}")
-        report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s")})
+        report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                           "cpu": cell_stats(runs, "cpu_s"),
+                           "rss": cell_stats(runs, "rss_peak_mib")})
         warm_snapshot = single_snapshot(home)
         warm_bytes = warm_snapshot.read_bytes()
         warm_name = warm_snapshot.name
@@ -951,8 +1670,8 @@ def mcp_cells(binary: Path, topo81: dict, trace_ws: Path, big_marked: Path,
             # bytes are gone, and this analyzer's version is declared.
             rewritten = (after_bytes != tampered_bytes
                          and BINARY_VERSION.encode() in after_bytes)
-            runs.append({"latency_s": r["latency_s"], "answered": answered,
-                         "snapshot_rewritten": rewritten})
+            runs.append(mcp_run(r, payload, answered=answered,
+                                snapshot_rewritten=rewritten))
             report.check(cell, f"rep{i} tampered snapshot not served; answer correct",
                          answered and rewritten,
                          f"answered={answered} rewritten={rewritten}")
@@ -961,7 +1680,9 @@ def mcp_cells(binary: Path, topo81: dict, trace_ws: Path, big_marked: Path,
         tail = close_info.get("stderr_tail", "")
         if len(runs) > i:
             runs[-1]["rebuild_warned"] = "another analyzer" in tail
-    report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s")})
+    report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
+                       "cpu": cell_stats(runs, "cpu_s"),
+                       "rss": cell_stats(runs, "rss_peak_mib")})
 
     # Legitimate big tree over MCP (marked root, in-session reps).
     cell = "mcp-find-big-marked"
@@ -975,112 +1696,320 @@ def mcp_cells(binary: Path, topo81: dict, trace_ws: Path, big_marked: Path,
             problems = v2_problems(payload, expect_line=3, min_files=ENTRY_LIMIT)
             if r["timed_out"]:
                 problems.append("timed out")
-            runs.append({"latency_s": r["latency_s"], "problems": problems,
-                         "files_examined": (payload or {}).get("declarations", {}).get("files_examined")})
+            runs.append(mcp_run(r, payload, problems=problems,
+                                files_examined=(payload or {}).get("declarations", {}).get("files_examined")))
             report.check(cell, f"rep{i} big marked tree searched", not problems,
                          "; ".join(problems))
         peak = daemon.rss_peak_mib()
         report.cell(cell, {"runs": runs, "latency": cell_stats(runs, "latency_s"),
-                           "rss_peak_mib": peak})
+                           "cpu": cell_stats(runs, "cpu_s"),
+                           "rss": cell_stats(runs, "rss_peak_mib"),
+                           "daemon_rss_peak_mib": peak})
         report.check(cell, "daemon rss peak < 2 GiB",
                      peak is not None and peak < BIG_RSS_MAX_MIB, f"peak={peak} MiB")
     finally:
         daemon.close()
+    report.skip(cell, "pending evaluated",
+                "v2 declaration contract: graph_coverage_evaluated=false, not inferred as zero")
 
 
-def cancel_cell(binary: Path, big_marked: Path, work: Path,
-                report: Report) -> None:
-    """Cancel a graph build in MCP, then answer a small query (AC4/R6)."""
-    cell = "mcp-cancel-recovery"
-    home = work / "home-mcp-cancel"
-    daemon = mcp_daemon(binary, big_marked, home, work / "mcp-cancel.err")
+def observe_withdrawal(daemon, tool: str, arguments: dict,
+                       watch_dir: Path | None = None,
+                       start_deadline_s: float = START_DEADLINE_S,
+                       read_deadline_s: float = KILL_ACTIVE_DEADLINE_S,
+                       end_deadline_s: float = CANCEL_END_DEADLINE_S) -> dict:
+    """Fire one request, wait for its start barrier, withdraw it, await its end.
+
+    Every wait is an observed event with a hard deadline (request_start,
+    inotify IN_OPEN, request_end): no sleep decides whether a producer stopped.
+    A request still active past the end deadline is returned as active so the
+    cell can fail it instead of hiding it behind close().
+    """
+    watch_fd, libc, watch_error = (None, None, None)
+    if watch_dir is not None:
+        watch_fd, libc, watch_error = inotify_open_watch(watch_dir)
+    opened: set[str] = set()
+    stray_reads: set[str] = set()
+    rid = daemon.fire_async(tool, arguments)
     try:
-        time.sleep(0.3)
+        started = await_lifecycle(
+            daemon, rid, start_deadline_s,
+            until=lambda obs: obs["started"]
+            or obs["classification"] in ("dead_before_start", "finished",
+                                         "cancelled", "unfinished",
+                                         "completed_despite_cancel"))
+        read_barrier = False
+        if started["started"] and watch_fd is not None:
+            barrier_deadline = time.monotonic() + max(0.0, read_deadline_s)
+            while time.monotonic() < barrier_deadline:
+                try:
+                    opened |= drain_inotify(watch_fd, libc)
+                except (RuntimeError, OSError) as exc:
+                    watch_error = str(exc)
+                    break
+                live = request_lifecycle(daemon.measure_events(), rid,
+                                         daemon.is_alive())
+                if opened or live["ended"] or not daemon.is_alive():
+                    break
+                time.sleep(0.002)
+            read_barrier = bool(opened)
+        cancel_sent = False
+        if daemon.is_alive():
+            try:
+                daemon.cancel(rid)
+                cancel_sent = True
+            except (BrokenPipeError, OSError):
+                pass
+        final = await_lifecycle(
+            daemon, rid, end_deadline_s,
+            until=lambda obs: obs["ended"]
+            or obs["classification"] in ("dead_before_start", "ended_without_record"))
+        # Observation window (not a barrier): no new source read may follow
+        # the end event; a stray open means the producer outlived its answer.
+        if watch_fd is not None and final["ended"]:
+            try:
+                opened |= drain_inotify(watch_fd, libc)
+            except (RuntimeError, OSError) as exc:
+                watch_error = str(exc)
+            quiet_deadline = time.monotonic() + READ_QUIET_S
+            while time.monotonic() < quiet_deadline:
+                try:
+                    stray_reads |= drain_inotify(watch_fd, libc)
+                except (RuntimeError, OSError) as exc:
+                    watch_error = str(exc)
+                    break
+                time.sleep(0.01)
+        response = daemon.poll_id(rid, 2.0) if final["ended"] else None
+    finally:
+        if watch_fd is not None:
+            try:
+                os.close(watch_fd)
+            except OSError:
+                pass
+    return {
+        "request_id": rid,
+        "start": started,
+        "read_barrier": read_barrier,
+        "opened_files": sorted(opened),
+        "stray_reads": sorted(stray_reads),
+        "watch_error": watch_error,
+        "cancel_sent": cancel_sent,
+        "cancel_recorded": bool(final["cancel_events"]),
+        "cancel_matched": bool(final["matched_cancel"]),
+        "final": final,
+        "response": response,
+    }
+
+
+def response_outcome(response: dict | None) -> str:
+    if response is None:
+        return "no-response"
+    if "error" in response:
+        return "error-response"
+    result = response.get("result") or {}
+    return "isError" if result.get("isError") else "completed"
+
+
+def cancel_cell(binary: Path, ws: Path, work: Path, report: Report,
+                quick: bool = False, watch_dir: Path | None = None) -> None:
+    """Withdraw an MCP request, observe its lifecycle, then recover (AC1/AC4)."""
+    cell = "mcp-cancel-minimal" if quick else "mcp-cancel-recovery"
+    foreign_cell = f"{cell}-foreign"
+    home = work / f"home-{cell}"
+    daemon = mcp_daemon(binary, ws, home, work / f"{cell}.err")
+    try:
         baseline = daemon.rss_now_mib()
-        rid = daemon.fire_async("trace", {"symbol": "Journey"})
-        time.sleep(0.5)
-        daemon.cancel(rid)
-        insp = daemon.call("inspect", {"file": "pkg000/journey.go"}, 30.0)
-        payload = mcp_result_payload(insp["response"])
-        semantics_ok = (payload is not None
-                        and "Journey" in json.dumps(payload))
-        latency_ok = insp["latency_s"] < 5.0 and not insp["timed_out"]
-        # Let the cancelled build reach its observable end state.
-        trace_response = daemon.poll_id(rid, 30.0)
-        if trace_response is None:
-            outcome = "no-response-30s"
-        elif "error" in trace_response:
-            outcome = "error-response"
+        symbol = "caller" if quick else "Journey"
+        obs = observe_withdrawal(
+            daemon, "trace", {"symbol": symbol},
+            watch_dir=watch_dir if watch_dir is not None else (ws if quick else None))
+        final = obs["final"]
+        classification = final["classification"]
+        outcome = response_outcome(obs["response"])
+        report.check(cell, "request start observed before withdrawal",
+                     bool(obs["start"]["started"])
+                     and classification != "dead_before_start",
+                     f"start={obs['start']['classification']}")
+        report.check(cell, "withdrawal event recorded for request",
+                     obs["cancel_recorded"],
+                     f"cancel_events={len(final['cancel_events'])} "
+                     f"matched={obs['cancel_matched']}")
+        for verdict in cancel_observation_verdict(final):
+            report.check(cell, verdict["name"], verdict["ok"], verdict["detail"])
+        if watch_dir is not None or quick:
+            report.check(cell, "no stray source read after end event",
+                         not obs["stray_reads"],
+                         f"stray={obs['stray_reads']} watch_error={obs['watch_error']}")
+        if quick:
+            small_args = ("find", {"symbol": symbol})
+            marker = "caller"
         else:
-            result = trace_response.get("result") or {}
-            outcome = "isError" if result.get("isError") else "completed"
-        time.sleep(1.0)
+            small_args = ("inspect", {"file": "pkg000/journey.go"})
+            marker = "Journey"
+        insp = daemon.call(small_args[0], small_args[1], 30.0)
+        payload = mcp_result_payload(insp["response"])
+        semantics_ok = payload is not None and marker in json.dumps(payload)
+        latency_ok = insp["latency_s"] < 5.0 and not insp["timed_out"]
         settled = daemon.rss_now_mib()
         peak = daemon.rss_peak_mib()
-        retained = (settled - baseline) if (settled is not None and baseline is not None) else None
-        temporary = (peak - baseline) if (peak is not None and baseline is not None) else None
+        retained = (settled - baseline
+                    if settled is not None and baseline is not None else None)
+        temporary = (peak - baseline
+                     if peak is not None and baseline is not None else None)
         report.cell(cell, {
+            "classification": classification,
+            "outcome": final.get("outcome"),
+            "response_outcome": outcome,
+            "cancel_matched": obs["cancel_matched"],
+            "cancel_recorded": obs["cancel_recorded"],
+            "timed_out": bool(final.get("timed_out")),
+            "start_classification": obs["start"]["classification"],
+            "read_barrier": obs["read_barrier"],
+            "opened_files": obs["opened_files"],
+            "stray_reads": obs["stray_reads"],
+            "elapsed_s": final.get("elapsed_s"),
+            "counters": final.get("counters"),
+            "alloc_instrumented": final.get("alloc_instrumented"),
             "baseline_rss_mib": baseline,
             "peak_rss_mib": peak,
             "settled_rss_mib": settled,
             "retained_above_baseline_mib": retained,
             "temporary_peak_above_baseline_mib": temporary,
-            "trace_outcome": outcome,
             "inspect_latency_s": insp["latency_s"],
             "inspect_semantics_ok": semantics_ok,
         })
         report.check(cell, "small query correct and fast after cancel",
                      semantics_ok and latency_ok,
-                     f"latency={insp['latency_s']:.3f}s outcome={outcome}")
+                     f"latency={insp['latency_s']:.3f}s outcome={outcome} "
+                     f"classification={classification}")
         report.check(cell, "retained rss <= baseline + 1 GiB after settle",
                      retained is not None and retained <= RETAINED_MAX_MIB,
                      f"retained={retained} temporary_peak={temporary}")
+
+        # Foreign / late cancellation: an unknown id or an already ended
+        # request must be recorded unmatched and must not poison what follows.
+        done = daemon.call(small_args[0], small_args[1], 30.0)
+        ended_id = done["request_id"]
+        unknown_id = 9_999_999
+        daemon.cancel(unknown_id)
+        unknown = daemon.wait_measure(
+            lambda e: e.get("event") == "request_cancel"
+            and e.get("id") == unknown_id, 3.0)
+        report.check(foreign_cell, "cancel for unknown request is unmatched",
+                     unknown is not None and unknown.get("matched") is False,
+                     f"event={unknown}")
+        daemon.cancel(ended_id)
+        late = daemon.wait_measure(
+            lambda e: e.get("event") == "request_cancel"
+            and e.get("id") == ended_id, 3.0)
+        report.check(foreign_cell, "late cancel for ended request is unmatched",
+                     late is not None and late.get("matched") is False,
+                     f"event={late}")
+        after = daemon.call(small_args[0], small_args[1], 30.0)
+        after_obs = request_lifecycle(daemon.measure_events(),
+                                      after["request_id"], daemon.is_alive())
+        after_payload = mcp_result_payload(after["response"])
+        after_ok = (after_payload is not None
+                    and marker in json.dumps(after_payload)
+                    and not after["timed_out"]
+                    and after_obs["outcome"] == "ok"
+                    and not after_obs["cancelled_flag"]
+                    and not after_obs["matched_cancel"])
+        report.check(foreign_cell,
+                     "foreign cancellation does not affect the next request",
+                     after_ok,
+                     f"outcome={after_obs.get('outcome')} "
+                     f"cancelled_flag={after_obs.get('cancelled_flag')} "
+                     f"matched_cancel={after_obs.get('matched_cancel')}")
+        report.cell(foreign_cell, {
+            "unknown_cancel": unknown,
+            "late_cancel": late,
+            "next_request_outcome": after_obs.get("outcome"),
+            "next_request_ok": after_ok,
+        })
     finally:
         close = daemon.close()
     report.check(cell, "zero live own jobs after daemon stop",
                  close["live_after_stop"] == 0, f"{close['live_after_stop']}")
+    report.check(foreign_cell, "zero live own jobs after daemon stop",
+                 close["live_after_stop"] == 0, f"{close['live_after_stop']}")
 
 
-def cli_kill_cell(binary: Path, big_marked: Path, work: Path,
-                  report: Report) -> None:
-    """SIGTERM a CLI graph build; group must die, next small query must work."""
-    cell = "cli-kill-recovery"
-    home = work / "home-cli-kill"
+def cli_kill_cell(binary: Path, ws: Path, work: Path, report: Report,
+                  quick: bool = False, symbol: str = "Journey",
+                  small_args: list[str] | None = None,
+                  small_marker: str = "Journey") -> None:
+    """SIGTERM a CLI producer after its start barrier; group and next query."""
+    cell = "cli-kill-minimal" if quick else "cli-kill-recovery"
+    home = work / f"home-{cell}"
     home.mkdir(parents=True, exist_ok=True)
     env = base_env(home)
     out_fd, out_path = tempfile.mkstemp(prefix="fsq09-kill-out-")
     err_fd, err_path = tempfile.mkstemp(prefix="fsq09-kill-err-")
-    child = sp.Popen([str(binary), "trace", "--symbol", "Journey"],
-                     cwd=big_marked, env=env, stdin=sp.DEVNULL,
+    m_fd, measure_path = tempfile.mkstemp(prefix="fsq09-kill-measure-")
+    os.close(m_fd)
+    child_env = dict(env)
+    child_env[MEASURE_LOG_ENV] = measure_path
+    child_env[MEASURE_ALLOC_ENV] = "1"
+    child = sp.Popen([str(binary), "trace", "--symbol", symbol],
+                     cwd=ws, env=child_env, stdin=sp.DEVNULL,
                      stdout=out_fd, stderr=err_fd, start_new_session=True)
     os.close(out_fd)
     os.close(err_fd)
-    time.sleep(0.5)
+    # Barrier: the process must have entered the goal before the stop.
+    start_deadline = time.monotonic() + KILL_ACTIVE_DEADLINE_S
+    start_event = None
+    while time.monotonic() < start_deadline:
+        events = read_measure_events(Path(measure_path))
+        start_event = next((e for e in events
+                            if e.get("event") == "request_start"), None)
+        if start_event is not None or child.poll() is not None:
+            break
+        time.sleep(0.005)
     was_running = child.poll() is None
     if was_running:
         kill_group(child.pid)
-        try:
-            _, status, _ = os.wait4(child.pid, 0)
-            child.returncode = os.waitstatus_to_exitcode(status)
-        except ChildProcessError:
-            child.wait()
+    try:
+        _, status, _rusage = os.wait4(child.pid, 0)
+        child.returncode = os.waitstatus_to_exitcode(status)
+    except ChildProcessError:
+        child.wait()
     deadline = time.monotonic() + 2.0
     while group_alive(child.pid) and time.monotonic() < deadline:
         time.sleep(0.02)
     members = live_members(child.pid)
+    events = read_measure_events(Path(measure_path))
+    lifecycle = request_lifecycle(events, None, process_alive=False)
     os.unlink(out_path)
     os.unlink(err_path)
-    small_home = work / "home-cli-kill-small"
+    os.unlink(measure_path)
+    small_home = work / f"home-{cell}-small"
     small_home.mkdir(parents=True, exist_ok=True)
-    small = run_cli(binary, ["inspect", "--file", "pkg000/journey.go",
-                             "--format", "json"],
-                    big_marked, base_env(small_home), TIMEOUT_FIND_S)
-    small_ok = small["rc"] == 0 and "Journey" in small["stdout"]
-    report.cell(cell, {"build_was_running_at_kill": was_running,
-                       "killed_rc": child.returncode,
-                       "live_after_stop": members,
-                       "small_query_wall_s": small["wall_s"],
-                       "small_query_ok": small_ok})
+    small = run_cli(binary,
+                    small_args or ["inspect", "--file", "pkg000/journey.go",
+                                   "--format", "json"],
+                    ws, base_env(small_home), TIMEOUT_FIND_S)
+    small_ok = small["rc"] == 0 and small_marker in small["stdout"]
+    report.cell(cell, {
+        "started_observed": start_event is not None,
+        "build_was_running_at_kill": was_running,
+        "killed_rc": child.returncode,
+        "lifecycle": lifecycle["classification"],
+        "outcome": lifecycle.get("outcome"),
+        "ended": lifecycle["ended"],
+        "live_after_stop": members,
+        "small_query_wall_s": small["wall_s"],
+        "small_query_ok": small_ok,
+        "measure_counters": lifecycle.get("counters"),
+    })
+    report.check(cell, "request start observed before stop",
+                 start_event is not None
+                 and lifecycle["classification"] != "dead_before_start",
+                 f"start={start_event is not None} "
+                 f"classification={lifecycle['classification']}")
+    report.check(cell, "process did not die before starting",
+                 lifecycle["classification"] != "dead_before_start",
+                 f"classification={lifecycle['classification']}")
     report.check(cell, "own group empty within 2s of stop",
                  members == 0, f"members={members} was_running={was_running}")
     report.check(cell, "small query correct and <5s after kill",
@@ -1092,19 +2021,59 @@ def fmt(v: float | None, digits: int = 3) -> str:
     return "-" if v is None else f"{v:.{digits}f}"
 
 
+def counter_summary(data: dict) -> dict:
+    runs = data.get("runs") or []
+    def total(key):
+        vals = [r.get(key) for r in runs if isinstance(r.get(key), (int, float))]
+        return int(sum(vals)) if vals else None
+    pending_vals = [r.get("pending_evaluated") for r in runs
+                    if isinstance(r.get("pending_evaluated"), int)]
+    pending_reasons = sorted({r.get("pending_not_evaluated_reason")
+                              for r in runs
+                              if r.get("pending_evaluated") is None
+                              and r.get("pending_not_evaluated_reason")})
+    return {
+        "runs": len(runs),
+        "graph_builds": total("graph_builds"),
+        "files_read": total("files_read"),
+        "pending_evaluated": sum(pending_vals) if pending_vals else None,
+        "pending_reason": "; ".join(pending_reasons) if pending_reasons else None,
+        "alloc_count": total("alloc_count"),
+        "alloc_bytes": total("alloc_bytes"),
+    }
+
+
+def fmt_int(v) -> str:
+    return "-" if v is None else f"{int(v)}"
+
+
 def render_markdown(report: Report, env_block: dict) -> str:
+    env = env_block.get("environment") or {}
+    duration = env_block.get("duration_s")
     lines = [
         "# FSQ-09 measurement run",
         "",
+        f"- mode: `{env_block.get('mode', 'full')}` "
+        f"(repetitions per timed cell: {env_block['reps']})",
         f"- binaries: `{env_block['cognicode']}` / `{env_block['mcp']}` "
         f"(version {env_block['version']})",
+        f"- binaries sha256: `{env_block.get('cognicode_sha256')}` / "
+        f"`{env_block.get('mcp_sha256')}`",
         f"- tree revision: `{env_block['head']}`",
-        f"- repetitions per timed cell: {env_block['reps']} "
-        "(p95 = nearest-rank, i.e. the cell maximum at this N)",
+        f"- environment: {env.get('platform', 'unknown')}, "
+        f"{env.get('cpu_count')} CPUs, {env.get('mem_total_gib')} GiB RAM, "
+        f"python {env.get('python')}",
+        f"- started at: {env_block.get('started_at')}"
+        + (f", duration: {duration:.1f}s"
+           if isinstance(duration, (int, float)) else ""),
         f"- not measurable here: {NOT_MEASURABLE}",
         "",
-        "| cell | n | wall/latency p50 (s) | p95 (s) | cpu p50 (s) | rss p95 (MiB) |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "Timing statistics describe the recorded N only: p50 is the median and "
+        "p95 is nearest-rank (equal to the maximum whenever N < 20). With small "
+        "N this run does not claim tail stability.",
+        "",
+        "| cell | N | median p50 | p95 | max | cpu p50 (s) | rss p95 (MiB) |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for name, data in report.cells.items():
         main_stats = data.get("wall") or data.get("latency") or {}
@@ -1114,10 +2083,38 @@ def render_markdown(report: Report, env_block: dict) -> str:
         if rss_p95 is None and isinstance(data.get("rss_peak_mib"), (int, float)):
             rss_p95 = data["rss_peak_mib"]
         lines.append(
-            f"| {name} | {main_stats.get('n', '-')} | {fmt(main_stats.get('p50'))} "
-            f"| {fmt(main_stats.get('p95'))} | {fmt(cpu_stats.get('p50'))} "
+            f"| {name} | {main_stats.get('n', '-')} "
+            f"| {fmt(main_stats.get('p50'))} | {fmt(main_stats.get('p95'))} "
+            f"| {fmt(main_stats.get('max'))} | {fmt(cpu_stats.get('p50'))} "
             f"| {fmt(rss_p95, 1)} |")
-    lines += ["", "| cell | check | status | detail |",
+    lines += [
+        "",
+        "| cell | runs | constructor calls | source reads | pending evaluated "
+        "| allocs | alloc MiB |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for name, data in report.cells.items():
+        cs = counter_summary(data)
+        if cs["pending_evaluated"] is not None:
+            pending = fmt_int(cs["pending_evaluated"])
+        elif cs["pending_reason"]:
+            pending = f"NOT_RUN ({cs['pending_reason']})"
+        else:
+            pending = "NOT_RUN"
+        alloc_mib = (f"{cs['alloc_bytes'] / (1024 * 1024):.1f}"
+                     if cs["alloc_bytes"] is not None else "NOT_RUN")
+        lines.append(
+            f"| {name} | {cs['runs']} | {fmt_int(cs['graph_builds'])} "
+            f"| {fmt_int(cs['files_read'])} | {pending} "
+            f"| {fmt_int(cs['alloc_count'])} | {alloc_mib} |")
+    if report.not_run:
+        lines += ["", "## NOT_RUN", "",
+                  "| cell | item | reason |", "| --- | --- | --- |"]
+        for entry in report.not_run:
+            reason = entry["reason"].replace("|", "\\|").replace("\n", " ")
+            lines.append(f"| {entry['cell']} | {entry['item']} | {reason} |")
+    lines += ["", "## Checks", "",
+              "| cell | check | status | detail |",
               "| --- | --- | --- | --- |"]
     for chk in report.checks:
         detail = chk["detail"].replace("|", "\\|").replace("\n", " ")[:220]
@@ -1134,14 +2131,32 @@ def sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
+FULL_MATRIX_CELLS = (
+    "cli-parent-reject-copies0", "cli-parent-reject-copies1",
+    "cli-parent-reject-copies8", "cli-parent-reject-copies81",
+    "cli-find-active", "cli-find-main", "cli-find-no-result",
+    "cli-find-big-marked", "cli-find-big-unmarked-reject",
+    "mcp-find-active", "mcp-find-no-result", "mcp-find-parent-reject",
+    "mcp-trace-cold-nocache", "mcp-trace-warm-cache",
+    "mcp-trace-version-change", "mcp-find-big-marked",
+)
+QUICK_NOT_RUN_REASON = (
+    "quick suite uses the minimal tree with event barriers; the "
+    "0/1/8/81-worktree and >20000-entry matrix is kept for "
+    "integration/traversal changes (run without --quick)")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cognicode", default=None)
     parser.add_argument("--mcp-bin", default=None)
     parser.add_argument("--reps", type=int, default=REPS_DEFAULT)
+    parser.add_argument("--quick", action="store_true",
+                        help="minimal tree with event barriers; full matrix NOT_RUN")
     parser.add_argument("--out", default=None,
                         help="write the full JSON record here")
     args = parser.parse_args()
+    started_monotonic = time.monotonic()
     repo = Path(__file__).resolve().parents[2]
     cli_bin = Path(args.cognicode).resolve() if args.cognicode else (
         repo / "target" / "release" / "cognicode")
@@ -1166,6 +2181,8 @@ def main() -> int:
     env_block = {
         "cognicode": str(cli_bin), "mcp": str(mcp_bin),
         "version": BINARY_VERSION, "head": head, "reps": args.reps,
+        "mode": "quick" if args.quick else "full",
+        "environment": environment_snapshot(),
         "cognicode_sha256": sha256_of(cli_bin),
         "mcp_sha256": sha256_of(mcp_bin),
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -1178,6 +2195,10 @@ def main() -> int:
             "big_p95_max_s": BIG_P95_MAX_S, "big_rss_max_mib": BIG_RSS_MAX_MIB,
             "retained_max_mib": RETAINED_MAX_MIB,
             "rss_abort_mib": RSS_ABORT_MIB, "entry_limit": ENTRY_LIMIT,
+            "start_deadline_s": START_DEADLINE_S,
+            "cancel_end_deadline_s": CANCEL_END_DEADLINE_S,
+            "kill_active_deadline_s": KILL_ACTIVE_DEADLINE_S,
+            "read_quiet_s": READ_QUIET_S,
         },
     }
     report = Report()
@@ -1197,40 +2218,78 @@ def main() -> int:
         home = base / "home"
         home.mkdir()
         fixture_env = base_env(home)
-        topologies = {}
-        for copies in (0, 1, 8, 81):
-            scale_base = base / f"scale{copies}"
-            scale_base.mkdir()
-            topologies[copies] = build_topology(scale_base, copies, fixture_env)
-        topo81 = topologies[81]
-        big_marked = build_big_tree(base, marked=True)
-        big_unmarked = build_big_tree(base, marked=False)
         trace_ws = build_trace_workspace(base)
         cli_home = base / "cli-homes"
         cli_home.mkdir()
         mcp_work = base / "mcp-work"
         mcp_work.mkdir()
-        for copies in (0, 1, 8, 81):
-            guarded(f"cli-parent-reject-copies{copies}",
-                    lambda c=copies: cli_parent_reject(
-                        cli_bin, topologies[c], cli_home, args.reps, report))
-        guarded("cli-chosen", lambda: cli_chosen_find(
-            cli_bin, topo81, cli_home, args.reps, report))
-        guarded("cli-no-result", lambda: cli_no_result(
-            cli_bin, topo81, cli_home, args.reps, report))
-        guarded("cli-trace", lambda: cli_trace(
-            cli_bin, trace_ws, cli_home, args.reps, report))
-        guarded("cli-big", lambda: cli_big(
-            cli_bin, big_marked, big_unmarked, cli_home, args.reps, report))
-        guarded("mcp-cells", lambda: mcp_cells(
-            mcp_bin, topo81, trace_ws, big_marked, mcp_work, args.reps, report))
-        guarded("mcp-cancel-recovery", lambda: cancel_cell(
-            mcp_bin, big_marked, mcp_work, report))
-        guarded("cli-kill-recovery", lambda: cli_kill_cell(
-            cli_bin, big_marked, mcp_work, report))
+        if args.quick:
+            guarded("cli-find-v1", lambda: cli_find_v1(
+                cli_bin, trace_ws, cli_home, args.reps, report))
+            guarded("cli-minimal", lambda: cli_minimal_cells(
+                cli_bin, trace_ws, cli_home, args.reps, report))
+            guarded("cli-trace", lambda: cli_trace(
+                cli_bin, trace_ws, cli_home, args.reps, report))
+            guarded("mcp-find-v1", lambda: mcp_find_v1(
+                mcp_bin, trace_ws, mcp_work, args.reps, report))
+            guarded("mcp-minimal", lambda: mcp_minimal_cells(
+                mcp_bin, trace_ws, mcp_work, args.reps, report))
+            guarded("mcp-cancel-minimal", lambda: cancel_cell(
+                mcp_bin, trace_ws, mcp_work, report, quick=True,
+                watch_dir=trace_ws))
+            guarded("cli-kill-minimal", lambda: cli_kill_cell(
+                cli_bin, trace_ws, mcp_work, report, quick=True,
+                symbol="caller",
+                small_args=["find", "--symbol", "caller", "--format", "json"],
+                small_marker="caller"))
+            for cell in FULL_MATRIX_CELLS:
+                report.skip(cell, "full matrix", QUICK_NOT_RUN_REASON)
+        else:
+            topologies = {}
+            for copies in (0, 1, 8, 81):
+                scale_base = base / f"scale{copies}"
+                scale_base.mkdir()
+                topologies[copies] = build_topology(scale_base, copies, fixture_env)
+            topo81 = topologies[81]
+            big_marked = build_big_tree(base, marked=True)
+            big_unmarked = build_big_tree(base, marked=False)
+            for copies in (0, 1, 8, 81):
+                guarded(f"cli-parent-reject-copies{copies}",
+                        lambda c=copies: cli_parent_reject(
+                            cli_bin, topologies[c], cli_home, args.reps, report))
+            guarded("cli-chosen", lambda: cli_chosen_find(
+                cli_bin, topo81, cli_home, args.reps, report))
+            guarded("cli-no-result", lambda: cli_no_result(
+                cli_bin, topo81, cli_home, args.reps, report))
+            guarded("cli-find-v1", lambda: cli_find_v1(
+                cli_bin, trace_ws, cli_home, args.reps, report))
+            guarded("cli-minimal", lambda: cli_minimal_cells(
+                cli_bin, trace_ws, cli_home, args.reps, report))
+            guarded("cli-trace", lambda: cli_trace(
+                cli_bin, trace_ws, cli_home, args.reps, report))
+            guarded("cli-big", lambda: cli_big(
+                cli_bin, big_marked, big_unmarked, cli_home, args.reps, report))
+            guarded("mcp-find-v1", lambda: mcp_find_v1(
+                mcp_bin, trace_ws, mcp_work, args.reps, report))
+            guarded("mcp-minimal", lambda: mcp_minimal_cells(
+                mcp_bin, trace_ws, mcp_work, args.reps, report))
+            guarded("mcp-cells", lambda: mcp_cells(
+                mcp_bin, topo81, trace_ws, big_marked, mcp_work, args.reps,
+                report))
+            guarded("mcp-cancel-recovery", lambda: cancel_cell(
+                mcp_bin, big_marked, mcp_work, report, quick=False))
+            guarded("cli-kill-recovery", lambda: cli_kill_cell(
+                cli_bin, big_marked, mcp_work, report, quick=False,
+                symbol="Journey",
+                small_args=["inspect", "--file", "pkg000/journey.go",
+                            "--format", "json"],
+                small_marker="Journey"))
 
-    record = {"env": env_block, "cells": report.cells,
-              "checks": report.checks, "harness_failures": failures,
+    env_block["duration_s"] = time.monotonic() - started_monotonic
+    env_block["finished_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    record = {"env": env_block, "mode": env_block["mode"],
+              "cells": report.cells, "checks": report.checks,
+              "not_run": report.not_run, "harness_failures": failures,
               "not_measurable": NOT_MEASURABLE}
     if args.out:
         Path(args.out).write_text(json.dumps(record, indent=1, default=str))
