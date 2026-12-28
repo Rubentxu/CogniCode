@@ -119,6 +119,82 @@ async fn cancelar_una_peticion_no_deja_cancelada_la_siguiente() {
     session.shutdown().await;
 }
 
+/// A corpus of `files` Rust sources with enough declarations each that
+/// the declaration search of `find` is still reading when the
+/// cancellation arrives.
+fn dense_search_corpus(files: usize, funcs_per_file: usize) -> (PathBuf, tempfile::TempDir) {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let ws = tmp.path().join("ws");
+    let src = ws.join("src");
+    std::fs::create_dir_all(&src).expect("create src");
+    for i in 0..files {
+        let mut text = String::new();
+        for j in 0..funcs_per_file {
+            text.push_str(&format!("pub fn sym_{i}_{j}() -> u32 {{ {j} }}\n"));
+        }
+        std::fs::write(src.join(format!("f{i}.rs")), text).expect("write source");
+    }
+    (ws, tmp)
+}
+
+/// CGH-323 (AC1, AC2): a cancellation that reaches an in-flight `find`
+/// stops the search at its next checkpoint and the client gets the
+/// completion of that request —the cut names the cancellation— before
+/// the server closes. The next query, which nobody cancelled, answers
+/// correctly over the same tree.
+#[tokio::test(flavor = "multi_thread")]
+async fn la_cancelacion_en_vuelo_de_find_detiene_la_busqueda_y_la_siguiente_consulta_responde() {
+    let (ws, _tmp) = dense_search_corpus(1500, 40);
+    let mut session = McpSession::spawn_with_flags(&ws, &["--profile", "full"])
+        .await
+        .expect("spawn");
+
+    let id = session
+        .send_request(
+            "tools/call",
+            json!({"name": "find", "arguments": {"symbol": "sym_0_0"}}),
+        )
+        .await
+        .expect("la peticion sale");
+    session
+        .notify_cancelled(id)
+        .await
+        .expect("notificacion de cancelacion");
+
+    let cancelled = session
+        .await_response(id)
+        .await
+        .expect("la respuesta de la peticion cancelada");
+    let cancelled_text = tool_text(&cancelled);
+    assert!(
+        cancelled_text.contains("cause=cancelled"),
+        "the withdrawn find has to say it was cut by the cancellation, answered: {cancelled_text}"
+    );
+    assert!(
+        !cancelled_text.contains("not in the project's symbols"),
+        "a cut search must never read as a complete absence: {cancelled_text}"
+    );
+
+    let (_next_id, after) = session
+        .request_with_id(
+            "tools/call",
+            json!({"name": "find", "arguments": {"symbol": "sym_0_0"}}),
+        )
+        .await
+        .expect("la peticion siguiente");
+    let after_text = tool_text(&after);
+    assert!(
+        !after_text.contains("cause=cancelled"),
+        "the cancellation of the request {id} poisoned the session: {after_text}"
+    );
+    assert!(
+        after_text.contains("sym_0_0"),
+        "the next find has to locate the declaration: {after_text}"
+    );
+
+    session.shutdown().await;
+}
+
 /// The cancellation reaches the request that asked for it while that
 /// request is still running.
 ///

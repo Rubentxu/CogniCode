@@ -97,6 +97,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::application::work_budget::{BudgetCut, GraphWorkBudget, WorkPhase};
 use crate::domain::value_objects::file_time::{measured_millis, seconds_of_millis};
 use crate::domain::value_objects::lexical_path::normalize_path;
 use crate::domain::value_objects::{Language, WalkFilter};
@@ -481,14 +482,41 @@ pub fn read_content(path: &Path) -> std::io::Result<Vec<u8>> {
 
 /// Walks `project_dir` and decides which files the graph is built from.
 pub fn inventory(project_dir: &Path) -> SourceInventory {
+    collect_inventory(project_dir, None).expect("a walk without a budget never cuts")
+}
+
+/// [`inventory`] within a caller's work budget.
+///
+/// The budget is consulted before the walk and at every entry the walk
+/// yields, so a withdrawal or a spent deadline stops the walk at its
+/// next step instead of after the whole tree. The entries are charged by
+/// the caller against the inventory it received, as the graph producer
+/// already does; this function only makes the walk stoppable.
+pub fn inventory_within(
+    project_dir: &Path,
+    budget: &GraphWorkBudget,
+) -> Result<SourceInventory, BudgetCut> {
+    collect_inventory(project_dir, Some(budget))
+}
+
+fn collect_inventory(
+    project_dir: &Path,
+    budget: Option<&GraphWorkBudget>,
+) -> Result<SourceInventory, BudgetCut> {
     #[cfg(test)]
     probe::record_inventory();
+    if let Some(budget) = budget {
+        budget.check(WorkPhase::Inventory)?;
+    }
     let mut files = Vec::new();
     let mut declined = Vec::new();
     let mut errors = Vec::new();
 
     let (walk, excluded) = walk_with_boundary(project_dir);
     for entry in walk {
+        if let Some(budget) = budget {
+            budget.check(WorkPhase::Inventory)?;
+        }
         // An error of the walk is not a file it left out: it is a
         // failure of the traversal, and it leaves a hole. It is kept
         // apart from the decisions so that the caller can count it.
@@ -526,13 +554,13 @@ pub fn inventory(project_dir: &Path) -> SourceInventory {
         }
     }
 
-    SourceInventory {
+    Ok(SourceInventory {
         root: project_dir.to_path_buf(),
         files,
         declined,
         errors,
         excluded_repositories: take_boundary_exclusions(&excluded),
-    }
+    })
 }
 
 /// The measurement of a file the walk yielded.

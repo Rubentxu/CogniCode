@@ -198,11 +198,24 @@ impl<'a> GoalEnvironment<'a> {
                 .cloned()
                 .unwrap_or_else(crate::application::work_budget::never_cancelled),
         );
+        self.graph_within(&budget)
+    }
+
+    /// El grafo de este goal dentro del presupuesto de trabajo dado.
+    ///
+    /// El llamante que ya decidió el presupuesto —porque sus argumentos
+    /// eligen qué trabajo hace la llamada y con qué límites— lo pasa
+    /// aquí en vez de dejar que el entorno construya otro con la misma
+    /// señal.
+    pub fn graph_within(
+        &self,
+        budget: &crate::application::work_budget::GraphWorkBudget,
+    ) -> Result<GoalGraph, String> {
         crate::interface::project_graph::goal_graph_within(
             self.workspace,
             self.cache_root,
             self.session,
-            &budget,
+            budget,
         )
     }
 }

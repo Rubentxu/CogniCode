@@ -5,6 +5,7 @@
 //! lookups like "find all definitions of symbol X" or "find all symbols in file Y".
 
 use crate::application::graph_snapshot::{UNREADABLE_CONTENT, record_manifest_entry};
+use crate::application::work_budget::{BudgetCut, GraphWorkBudget, WorkPhase};
 use crate::domain::findings::digest::sha256_hex;
 use crate::domain::graph_report::SkipReason;
 use crate::domain::value_objects::file_manifest::FileManifest;
@@ -415,6 +416,46 @@ pub fn unindexed_language_gaps(languages: impl IntoIterator<Item = Language>) ->
     gaps
 }
 
+/// Why a source-backed declaration search did not produce an answer.
+#[derive(Debug)]
+pub enum DeclarationSearchError {
+    /// The tree could not be read as a project.
+    Io(std::io::Error),
+    /// The work budget stopped the search: the caller withdrew, the
+    /// deadline ran out, or an entry, byte or per-file bound was passed.
+    Cut(BudgetCut),
+}
+
+impl std::fmt::Display for DeclarationSearchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(error) => write!(f, "{error}"),
+            Self::Cut(cut) => write!(f, "{cut}"),
+        }
+    }
+}
+
+impl std::error::Error for DeclarationSearchError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(error) => Some(error),
+            Self::Cut(_) => None,
+        }
+    }
+}
+
+impl From<std::io::Error> for DeclarationSearchError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl From<BudgetCut> for DeclarationSearchError {
+    fn from(cut: BudgetCut) -> Self {
+        Self::Cut(cut)
+    }
+}
+
 /// Finds the declarations of `name` in a cold tree, from the sources.
 ///
 /// One inventory of the tree, one content read per selected source, and
@@ -429,15 +470,33 @@ pub fn unindexed_language_gaps(languages: impl IntoIterator<Item = Language>) ->
 pub fn find_declarations<P: AsRef<Path>>(
     project_dir: P,
     name: &str,
-) -> std::io::Result<DeclarationSearch> {
+) -> Result<DeclarationSearch, DeclarationSearchError> {
+    find_declarations_within(project_dir, name, &GraphWorkBudget::unbounded())
+}
+
+/// [`find_declarations`] within a caller's work budget.
+///
+/// The budget travels with the request: the walk consults it at every
+/// entry, each selected source is charged before its content is reserved,
+/// and a file over the per-file bound is refused whole before it is read.
+/// A cut returns the cut, never a partial list that could be read as a
+/// complete absence: the answer is only assembled from a search that
+/// reached its end.
+pub fn find_declarations_within<P: AsRef<Path>>(
+    project_dir: P,
+    name: &str,
+    budget: &GraphWorkBudget,
+) -> Result<DeclarationSearch, DeclarationSearchError> {
     let project_dir = project_dir.as_ref();
     if !project_dir.is_dir() {
-        return Err(std::io::Error::new(
+        return Err(DeclarationSearchError::Io(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             format!("Directory does not exist: {}", project_dir.display()),
-        ));
+        )));
     }
-    let inventory = source_files::inventory(project_dir);
+    budget.check(WorkPhase::Inventory)?;
+    let inventory = source_files::inventory_within(project_dir, budget)?;
+    budget.charge_entries(inventory.files.len() as u64, WorkPhase::Inventory)?;
     let unindexed_gaps =
         unindexed_language_gaps(inventory.source_files().filter_map(|file| file.language));
     let mut holes = inventory.coverage_holes();
@@ -451,6 +510,12 @@ pub fn find_declarations<P: AsRef<Path>>(
         let Some(language) = file.language else {
             continue;
         };
+        let file_path = path.to_string_lossy().to_string();
+        // The next checkpoint is before this file's content is reserved:
+        // no read starts after the withdrawal is recognised, and a file
+        // over the per-file bound is refused before its bytes are read.
+        budget.check(WorkPhase::Parsing)?;
+        budget.charge_file(file.size, &file_path, WorkPhase::Parsing)?;
         let bytes = match source_files::read_content(path) {
             Ok(bytes) => bytes,
             Err(err) => {
@@ -483,7 +548,6 @@ pub fn find_declarations<P: AsRef<Path>>(
         files_examined += 1;
         bytes_examined += source.len() as u64;
 
-        let file_path = path.to_string_lossy().to_string();
         match read_file_declarations(language, &source, &file_path) {
             Ok(symbols) => {
                 for symbol in &symbols {
@@ -500,8 +564,10 @@ pub fn find_declarations<P: AsRef<Path>>(
         }
         // `source` drops here, at the end of its file's turn: the
         // search retains matches and bounded coverage, not bodies.
+        budget.check(WorkPhase::Parsing)?;
     }
 
+    budget.check(WorkPhase::Parsing)?;
     locations.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
     Ok(DeclarationSearch {
         locations,

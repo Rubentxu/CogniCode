@@ -155,6 +155,7 @@ mod language_registry_matches_its_grammar;
 mod language_symbols_goldens;
 
 mod cgh_321_extract_scope;
+mod cgh_323_find_cancellation;
 mod lsp_workspace_trust;
 mod m06_acceptance;
 mod m0_t03_graph_publishes_unconfirmed_edges;

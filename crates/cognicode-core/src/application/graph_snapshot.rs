@@ -478,7 +478,8 @@ fn decide_the_graph(
                     false
                 } else {
                     budget.check(WorkPhase::Hashing).map_err(budget_cut)?;
-                    is_manifest_stale(manifest, project_dir, &tree.files)
+                    is_manifest_stale_within(manifest, project_dir, &tree.files, budget)
+                        .map_err(budget_cut)?
                 };
                 if vouched || !stale {
                     let revision = service.current_graph_revision();
@@ -572,7 +573,8 @@ fn decide_the_graph(
                         false
                     } else {
                         budget.check(WorkPhase::Hashing).map_err(budget_cut)?;
-                        is_manifest_stale(&manifest, project_dir, &tree.files)
+                        is_manifest_stale_within(&manifest, project_dir, &tree.files, budget)
+                            .map_err(budget_cut)?
                     };
                     if vouched || !stale {
                         // Before publishing the served graph: a
@@ -704,7 +706,7 @@ fn decide_the_graph(
     // that reading, so an entries cut or a withdrawal stops the
     // decision before the tree is read a second time.
     budget.check(WorkPhase::Hashing).map_err(budget_cut)?;
-    let manifest = build_manifest(project_dir, &tree.files);
+    let manifest = build_manifest_within(project_dir, &tree.files, budget).map_err(budget_cut)?;
     service.build_project_graph_within(project_dir, budget)?;
     // The stages of THIS build, taken so that the next reading cannot be
     // attributed to it. A route that did not record stages leaves the
@@ -1101,13 +1103,32 @@ pub fn is_manifest_stale(
     project_dir: &Path,
     files: &[TreeFile],
 ) -> bool {
+    is_manifest_stale_within(manifest, project_dir, files, &GraphWorkBudget::unbounded())
+        .expect("an unbounded budget never cuts")
+}
+
+/// [`is_manifest_stale`] within a caller's work budget.
+///
+/// Each file whose content has to be compared is charged before it is
+/// read: a withdrawal, a deadline or a per-file bound stops the check at
+/// its next file instead of after hashing the whole tree.
+pub fn is_manifest_stale_within(
+    manifest: &crate::domain::value_objects::file_manifest::FileManifest,
+    project_dir: &Path,
+    files: &[TreeFile],
+    budget: &GraphWorkBudget,
+) -> Result<bool, BudgetCut> {
     if !manifest_mtimes_agree(manifest, project_dir, files) {
-        return true;
+        return Ok(true);
     }
 
     for file in files {
+        budget.check(WorkPhase::Hashing)?;
         let path = &file.path;
         let rel = path.strip_prefix(project_dir).unwrap_or(path);
+        let size = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
+        let file_name = path.to_string_lossy();
+        budget.charge_file(size, &file_name, WorkPhase::Hashing)?;
         // Mtime alone is not sufficient. A tool
         // can rewrite the file bytes while keeping the original
         // timestamp (e.g. restoring a backup, partial restore,
@@ -1124,10 +1145,10 @@ pub fn is_manifest_stale(
         // does not invalidate the snapshot by itself. What decides
         // is the content hash.
         if !content_matches_manifest(manifest, rel, path) {
-            return true;
+            return Ok(true);
         }
     }
-    false
+    Ok(false)
 }
 
 /// Whether the file at `path` still has the content the manifest recorded.
@@ -1193,11 +1214,31 @@ pub fn build_manifest(
     project_dir: &Path,
     files: &[TreeFile],
 ) -> crate::domain::value_objects::file_manifest::FileManifest {
+    build_manifest_within(project_dir, files, &GraphWorkBudget::unbounded())
+        .expect("an unbounded budget never cuts")
+}
+
+/// [`build_manifest`] within a caller's work budget.
+///
+/// Every file is charged before its content is read, so a file over the
+/// per-file bound is refused whole before it is opened and a withdrawal
+/// starts no further read.
+pub fn build_manifest_within(
+    project_dir: &Path,
+    files: &[TreeFile],
+    budget: &GraphWorkBudget,
+) -> Result<crate::domain::value_objects::file_manifest::FileManifest, BudgetCut> {
     use crate::domain::value_objects::file_manifest::FileManifest;
 
     let mut manifest = FileManifest::new(project_dir.to_path_buf());
 
     for file in files {
+        budget.check(WorkPhase::Hashing)?;
+        let size = std::fs::metadata(&file.path)
+            .map(|meta| meta.len())
+            .unwrap_or(0);
+        let file_name = file.path.to_string_lossy();
+        budget.charge_file(size, &file_name, WorkPhase::Hashing)?;
         // Content_hash must hash CONTENT, not metadata.
         // The previous mtime proxy produced identical digests for
         // different files written in the same millisecond.
@@ -1217,7 +1258,7 @@ pub fn build_manifest(
             content_hash,
         );
     }
-    manifest
+    Ok(manifest)
 }
 
 #[cfg(test)]

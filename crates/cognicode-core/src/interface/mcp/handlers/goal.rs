@@ -101,4 +101,52 @@ mod tests {
         assert!(message.contains("cause=cancelled"), "{message}");
         assert!(message.contains("phase=inventory"), "{message}");
     }
+
+    /// CGH-323 (AC1, AC2): a withdrawn `find` is cut at its next
+    /// checkpoint for both contracts —the declaration search (v2) and the
+    /// graph route (v1)— and never answers an absence. The request that
+    /// comes after, with its own flag, is answered correctly.
+    #[tokio::test]
+    async fn a_withdrawn_find_is_cut_at_its_checkpoint_and_the_next_request_answers() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        std::fs::write(
+            workspace.path().join("lib.rs"),
+            "pub fn helper() -> u32 { 1 }\n",
+        )
+        .expect("source");
+        let goal = crate::interface::goals::find("find").expect("find goal");
+
+        for arguments in [
+            serde_json::json!({ "symbol": "helper" }),
+            serde_json::json!({ "symbol": "helper", "include_graph_coverage": true }),
+        ] {
+            let cancelled = Arc::new(AtomicBool::new(true));
+            let ctx = HandlerContext::builder()
+                .with_working_dir(workspace.path())
+                .with_cancellation_token(cancelled)
+                .build();
+            let failure = handle_goal(&ctx, goal, arguments)
+                .await
+                .expect_err("a withdrawn caller does not get a find answer");
+            let message = failure.to_string();
+            assert!(message.contains("cause=cancelled"), "{message}");
+            assert!(
+                !message.contains("not in the project's symbols"),
+                "a cut search must never read as a complete absence: {message}"
+            );
+        }
+
+        // The next request carries its own flag and is served.
+        let ctx = HandlerContext::builder()
+            .with_working_dir(workspace.path())
+            .build();
+        let (alive, flag) = ctx.scoped_for_request();
+        assert!(!flag.load(std::sync::atomic::Ordering::SeqCst));
+        let answer = handle_goal(&alive, goal, serde_json::json!({ "symbol": "helper" }))
+            .await
+            .expect("the next request answers");
+        let locations = answer["locations"].as_array().expect("locations");
+        assert_eq!(locations.len(), 1, "{answer}");
+        assert_eq!(locations[0]["name"], "helper", "{answer}");
+    }
 }
