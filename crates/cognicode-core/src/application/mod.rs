@@ -42,6 +42,9 @@ pub mod error;
 pub mod evidence_backend;
 #[cfg(feature = "evidence-cli-ladybug")]
 pub mod evidence_rows;
+// Opt-in measurement counters for the FSQ-09 essay; inert unless the
+// process environment asks for them (COGNICODE_MEASURE_LOG).
+pub mod measure;
 // e69 WU3 — PolicyGate (application-layer; the only authority that
 // turns an EvidenceBundle into a structured decision).
 #[cfg(feature = "evidence-kernel")]

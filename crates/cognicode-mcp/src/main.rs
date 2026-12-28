@@ -10,6 +10,13 @@ use rmcp::transport::io::stdio;
 use std::path::PathBuf;
 use tracing::info;
 
+// Declared only when this binary is built with `measure-alloc`; the shipped
+// default build keeps the system allocator untouched.
+#[cfg(feature = "measure-alloc")]
+#[global_allocator]
+static MEASURE_GLOBAL_ALLOCATOR: cognicode_core::application::measure::CountingAlloc =
+    cognicode_core::application::measure::CountingAlloc;
+
 #[derive(Parser)]
 #[command(
     name = "cognicode-mcp",
@@ -56,6 +63,7 @@ struct Args {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    cognicode_core::application::measure::init_from_env(cfg!(feature = "measure-alloc"));
     let args = Args::parse();
 
     // `--trust-workspace` is the statement the process makes about the
