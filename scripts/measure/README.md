@@ -430,12 +430,18 @@ servidor, con contadores de llamadas al constructor, lecturas de fuentes,
 pendientes evaluados por el build, asignaciones y bytes.
 
 El modo `--quick` usa un árbol mínimo con barreras por evento (`request_start`,
-`request_end`, inotify `IN_OPEN`) y deja NOT_RUN explícitos los términos de la
-matriz completa (0/1/8/81 worktrees y >20.000 entradas), que se ejecuta sin
-`--quick` para cambios de recorrido e integración. Las pruebas del arnés
-(`test_fsq09_harness.py`) fijan la clasificación de ciclo de vida
+`request_end`, inotify `IN_OPEN`) para find/trace, y un fixture Go acotado de
+1.001 ficheros para la celda de cancelación: la retirada debe llegar a trabajo
+en vuelo, emparejar la solicitud viva y terminar en cancelación (`cancelled`);
+si la solicitud termina antes de procesar la retirada, la celda falla de forma
+explícita. Deja NOT_RUN explícitos los términos de la matriz completa
+(0/1/8/81 worktrees y >20.000 entradas), que se ejecuta sin `--quick` para
+cambios de recorrido e integración. Las pruebas del arnés
+(`test_fsq09_harness.py`) y las unitarias Rust de `measure` fijan la
+clasificación de ciclo de vida por orden temporal estricto
 (terminado/cancelado/ajeno/activo pasada la fecha límite/muerto antes de
-empezar) y la ausencia de inferencia de pendientes en v2.
+empezar/trabajo terminado con retirada emparejada tardía) y la ausencia de
+inferencia de pendientes en v2.
 
 ```sh
 export CARGO_TARGET_DIR=<shared-target>
