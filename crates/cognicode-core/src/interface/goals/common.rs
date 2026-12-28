@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::application::graph_snapshot::{TreeFile, build_manifest, source_digest};
 use crate::application::services::analyze::{Coverage, CoverageFacts};
 use crate::domain::scm::ContentDigest;
+use crate::domain::value_objects::file_manifest::FileManifest;
 use crate::infrastructure::graph::source_files::{SourceInventory, inventory};
 use crate::interface::coverage::CoverageInfo;
 use crate::interface::path_authorisation::authorise_workspace_file;
@@ -125,10 +126,19 @@ pub fn graph_basis(workspace: &Path, built: &ProjectGraph) -> Option<GoalBasis> 
 /// What is absent is the graph: this answer read the tree, it did not build
 /// a graph of it.
 pub fn tree_basis(workspace: &Path, files: &[TreeFile]) -> GoalBasis {
-    let manifest = build_manifest(workspace, files);
+    manifest_basis(workspace, &build_manifest(workspace, files))
+}
+
+/// The basis of an answer from the manifest of the bytes it read.
+///
+/// The digest is the one [`tree_basis`] and the graph route publish for
+/// the same sources: the manifest is over the relative path and content
+/// hash of every file, so a route that accumulated those hashes while
+/// reading dates itself without reading the tree a second time.
+pub fn manifest_basis(workspace: &Path, manifest: &FileManifest) -> GoalBasis {
     GoalBasis {
         workspace: canonical_workspace(workspace),
-        source_manifest_digest: source_digest(&manifest),
+        source_manifest_digest: source_digest(manifest),
         graph_source: None,
     }
 }
