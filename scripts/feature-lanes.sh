@@ -55,16 +55,21 @@
 # Every feature left in the inventory below is pure Rust.
 
 # The packages of the feature lane: the ones that declare a feature that is
-# not default. `cognicode-cli` left this list with CGH-212.04.02: its only
-# non-default feature was the `multimodal` passthrough, now retired, so the
-# CLI declares no feature the lane needs to turn on. `cognicode-domain` left
-# this list with the packaging unit (CGH-219): the crate is gone, its
+# not default. `cognicode-cli` left this list with CGH-212.04.02 when the
+# `multimodal` passthrough retired, and returned with CGH-333: the CLI
+# declares `measure-alloc`, the opt-in counting global allocator the FSQ-09
+# essay builds its instrumented binary with, and a declared feature the lane
+# does not turn on is code the gate never compiles. `cognicode-mcp`'s
+# `measure-alloc` enters the lane for the same reason: it is pure Rust and
+# only swaps the global allocator when built in.
+# `cognicode-domain` left this list with the packaging unit (CGH-219): the crate is gone, its
 # features are `cognicode-core`'s features now, and the core lanes below
 # turn them on over the merged code.
-FEATURE_LANE_PACKAGES="cognicode-core cognicode-graph-algos cognicode-mcp"
+FEATURE_LANE_PACKAGES="cognicode-cli cognicode-core cognicode-graph-algos cognicode-mcp"
 
 # The inventory: every feature that is not default and that the lane turns on.
 FEATURE_LANE_FEATURES="
+cognicode-cli:measure-alloc
 cognicode-core:contract-store
 cognicode-core:evidence-cli-ladybug
 cognicode-core:ownership
@@ -73,6 +78,7 @@ cognicode-core:test-support
 cognicode-graph-algos:petgraph-adapter
 cognicode-mcp:contract-store
 cognicode-mcp:evidence-cli-ladybug
+cognicode-mcp:measure-alloc
 cognicode-mcp:ownership
 cognicode-mcp:program-analysis-server
 "
