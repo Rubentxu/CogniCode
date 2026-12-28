@@ -188,25 +188,56 @@ fn extract_rejects_plan_when_source_no_longer_matches_the_block() {
 }
 
 #[test]
-fn refused_plan_leaves_the_file_bytes_untouched() {
-    let path = std::env::temp_dir().join(format!("cgh-321-nowrite-{}.rs", std::process::id()));
-    let original = "fn first() {\n    ping();\n}\nfn second() {\n    ping();\n}\n";
-    let modified = "fn first() {\n    pong();\n}\nfn second() {\n    ping();\n}\n";
-    std::fs::write(&path, original).unwrap();
+fn plan_guarantee_is_scoped_to_the_selected_block() {
+    let strategy = extract_strategy(Language::Rust);
     let planned = plan(range(1, 4, 11), "extracted", "ping();");
 
-    // Simulate the source changing after the plan was built.
-    std::fs::write(&path, modified).unwrap();
-    let current = std::fs::read_to_string(&path).unwrap();
-    let strategy = extract_strategy(Language::Rust);
+    // The selected block is byte-identical; only another function changed.
+    let changed_elsewhere = "fn first() {\n    ping();\n}\nfn second() {\n    pong();\n}\n";
+    let got = strategy
+        .apply_extraction(changed_elsewhere, planned)
+        .expect("changes outside the selected block are outside the plan's guarantee");
     assert!(
-        strategy.apply_extraction(&current, planned).is_err(),
-        "the stale plan must be refused"
+        got.contains("fn second() {\n    pong();\n}"),
+        "text outside the selected block stays as-is, got:\n{got}"
     );
+}
+
+#[test]
+fn execute_refusal_leaves_the_file_bytes_untouched() {
+    use cognicode_core::domain::aggregates::Symbol;
+    use cognicode_core::domain::aggregates::refactor::{
+        Refactor, RefactorKind, RefactorParameters,
+    };
+    use cognicode_core::domain::traits::refactor_strategy::RefactorStrategy;
+    use cognicode_core::domain::value_objects::SymbolKind;
+
+    let path =
+        std::env::temp_dir().join(format!("cgh-321-exec-no-write-{}.rs", std::process::id()));
+    let source = "fn first() {\n    ping();\n}\n";
+    std::fs::write(&path, source).unwrap();
+    let strategy = extract_strategy(Language::Rust);
+    let symbol = Symbol::new(
+        "first",
+        SymbolKind::Function,
+        Location::new(path.to_str().unwrap(), 0, 0),
+    );
+    // The writing path (`execute`) refuses an invalid extraction target
+    // before writing. There is no stale-plan window in this path: it reads
+    // the source once and derives the plan from those same bytes.
+    let refactor = Refactor::new(
+        RefactorKind::Extract,
+        symbol,
+        RefactorParameters::new().with_extraction_target("bad name"),
+    );
+    let err = strategy
+        .execute(&refactor)
+        .expect_err("an invalid extraction target must be refused");
+    assert!(err.to_string().contains("Validation failed"), "{err}");
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
-        modified,
-        "a refused extraction writes nothing to the file"
+        source,
+        "a refused execute writes nothing to the file"
     );
     let _ = std::fs::remove_file(&path);
 }
@@ -253,6 +284,11 @@ fn extract_preview_of_first_symbol_is_independent_of_a_second_function() {
         let response = service
             .extract_symbol_with_target(file, "first", "extract_first")
             .expect("preview must succeed");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            source,
+            "the preview path must not write the file"
+        );
         (response.description, response.change_count)
     };
 

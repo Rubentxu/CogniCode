@@ -658,9 +658,13 @@ impl ExtractStrategy {
     ///
     /// The returned edits replace exactly the selected block and insert the
     /// new function after the containing function. Planning validates the
-    /// range (bounds, UTF-8, file identity), checks that the source still
-    /// holds the planned `block_body` (a source changed after the plan is
-    /// refused, never half-applied), and rejects overlapping edits.
+    /// range (bounds, UTF-8, file identity), rejects overlapping edits, and
+    /// checks that the bytes at the planned range still equal `block_body`:
+    /// a plan whose selected block changed is refused, never half-applied.
+    ///
+    /// The identity guarantee is scoped to that range and its file: changes
+    /// elsewhere in the source (for example in another function) leave the
+    /// selected block's bytes intact and are not detected here.
     pub fn plan_extraction(
         &self,
         source: &str,
@@ -678,7 +682,7 @@ impl ExtractStrategy {
         let current_block = &source[block_range.clone()];
         if current_block != plan.block_body {
             return Err(RefactorError::PreparationFailed(format!(
-                "Extraction plan was prepared for different source bytes at {:?}: source changed",
+                "Extraction plan block bytes no longer match the source at {:?}: the selected block changed",
                 plan.block_range
             )));
         }
