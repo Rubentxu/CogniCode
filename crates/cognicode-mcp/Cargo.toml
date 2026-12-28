@@ -41,6 +41,9 @@ path = "src/bin/dump_output_contracts.rs"
 
 [features]
 default = ["persistence", "evidence-kernel"]
+# Installs the opt-in counting global allocator used by the FSQ-09 essay
+# when COGNICODE_MEASURE_LOG and COGNICODE_MEASURE_ALLOC are set.
+measure-alloc = []
 # Keep feature-gated adapter paths aligned with the core capabilities they use.
 persistence = ["cognicode-core/persistence"]
 ownership = ["cognicode-core/ownership"]

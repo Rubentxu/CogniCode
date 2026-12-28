@@ -421,7 +421,36 @@ recuperación tras cancelar— con umbrales fijados antes del ensayo. La corrida
 registrada, con sus veredictos y límites de atribución, vive en
 [`fsq09-results.md`](fsq09-results.md).
 
+La instrumentación es opt-in y no cambia el comportamiento por defecto: el
+producto solo escribe eventos JSONL cuando `COGNICODE_MEASURE_LOG` nombra un
+fichero, y el asignador contador solo se arma en binarios construidos con la
+feature `measure-alloc` y `COGNICODE_MEASURE_ALLOC=1`. Cada solicitud
+registra `request_start`, `request_cancel` y `request_end` antes de cerrar el
+servidor, con contadores de llamadas al constructor, lecturas de fuentes,
+pendientes evaluados por el build, asignaciones y bytes.
+
+El modo `--quick` usa un árbol mínimo con barreras por evento (`request_start`,
+`request_end`, inotify `IN_OPEN`) para find/trace, y un fixture Go acotado de
+1.001 ficheros para la celda de cancelación: la retirada debe llegar a trabajo
+en vuelo, emparejar la solicitud viva y terminar en cancelación (`cancelled`);
+si la solicitud termina antes de procesar la retirada, la celda falla de forma
+explícita. Deja NOT_RUN explícitos los términos de la matriz completa
+(0/1/8/81 worktrees y >20.000 entradas), que se ejecuta sin `--quick` para
+cambios de recorrido e integración. Las pruebas del arnés
+(`test_fsq09_harness.py`) y las unitarias Rust de `measure` fijan la
+clasificación de ciclo de vida por orden temporal estricto
+(terminado/cancelado/ajeno/activo pasada la fecha límite/muerto antes de
+empezar/trabajo terminado con retirada emparejada tardía) y la ausencia de
+inferencia de pendientes en v2.
+
 ```sh
-bounded cargo build --locked --release -p cognicode-cli -p cognicode-mcp
+export CARGO_TARGET_DIR=<shared-target>
+bounded cargo build --locked -p cognicode-cli -p cognicode-mcp \
+  --features cognicode-cli/measure-alloc,cognicode-mcp/measure-alloc
+python3 -m unittest scripts/measure/test_fsq09_harness.py
+python3 scripts/measure/fsq09_worktree_load.py --quick --reps 7 \
+  --cognicode <target>/debug/cognicode \
+  --mcp-bin <target>/debug/cognicode-mcp --out /tmp/fsq09-quick.json
+# matriz completa (0/1/8/81 worktrees y árbol >20.000 entradas)
 python3 scripts/measure/fsq09_worktree_load.py --reps 7 --out /tmp/fsq09.json
 ```
