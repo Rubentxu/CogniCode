@@ -82,6 +82,8 @@ pub enum SnapshotEvent {
         revision: RevisionId,
     },
 }
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::domain::aggregates::symbol::Symbol;

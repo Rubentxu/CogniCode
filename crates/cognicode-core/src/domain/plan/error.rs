@@ -28,7 +28,7 @@ pub enum PlanError {
 
     /// A plan variant requires a specific limit that is absent.
     #[error("plan is missing required limit: {0}")]
-    MissingLimit(super::PlanLimit),
+    MissingLimit(super::PlanLimitKind),
 
     /// A plan variant was constructed with an unbounded quantifier
     /// (e.g. unbounded path length).
@@ -331,7 +331,7 @@ pub enum ExecutorError {
     /// A resource limit was exceeded during execution.
     #[error("limit exceeded: {dimension} (observed: {observed})")]
     LimitExceeded {
-        dimension: super::PlanLimit,
+        dimension: super::PlanLimitKind,
         observed: u64,
     },
 
@@ -409,8 +409,8 @@ mod tests {
     /// `PlanError::MissingLimit` carries the limit variant.
     #[test]
     fn plan_error_missing_limit() {
-        use super::super::PlanLimit;
-        let err = PlanError::MissingLimit(PlanLimit::MaxDepth);
+        use super::super::PlanLimitKind;
+        let err = PlanError::MissingLimit(PlanLimitKind::MaxDepth);
         assert_eq!(err.to_string(), "plan is missing required limit: max_depth");
     }
 
@@ -573,9 +573,9 @@ mod tests {
     /// `ExecutorError::LimitExceeded` carries dimension and observed value.
     #[test]
     fn executor_error_limit_exceeded() {
-        use super::super::PlanLimit;
+        use super::super::PlanLimitKind;
         let err = ExecutorError::LimitExceeded {
-            dimension: PlanLimit::TimeMs,
+            dimension: PlanLimitKind::TimeMs,
             observed: 5001,
         };
         assert!(err.to_string().contains("time_ms"));
@@ -601,7 +601,7 @@ mod tests {
         assert!(plan_err.is_pre_execution());
 
         let limit_err = ExecutorError::LimitExceeded {
-            dimension: super::super::PlanLimit::TimeMs,
+            dimension: super::super::PlanLimitKind::TimeMs,
             observed: 100,
         };
         assert!(!limit_err.is_pre_execution());
@@ -664,7 +664,7 @@ mod tests {
     #[test]
     fn executor_error_serde_roundtrip() {
         let err = ExecutorError::LimitExceeded {
-            dimension: super::super::PlanLimit::MemoryBytes,
+            dimension: super::super::PlanLimitKind::MemoryBytes,
             observed: 1024,
         };
         let json = serde_json::to_string(&err).expect("serialize");

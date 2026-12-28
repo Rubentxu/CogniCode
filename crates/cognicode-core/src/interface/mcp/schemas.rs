@@ -1616,6 +1616,141 @@ mod tests {
         assert!(json.contains("test_func"));
         assert!(json.contains("Function"));
     }
+
+    /// CGH-335: the seven silenced private defaults removed from this module
+    /// (`default_read_mode`, `default_create_dirs`, `default_regex`,
+    /// `default_case_insensitive`, `default_search_context_lines`,
+    /// `default_list_offset`, `default_list_limit`) were never referenced by
+    /// serde or schemars. Removing them must leave the published argument
+    /// shape as it was: same nullable types, same enum and required lists, and
+    /// no `default` keyword anywhere.
+    #[test]
+    fn removing_the_silenced_private_defaults_leaves_the_argument_schema_unchanged() {
+        fn contains_default(value: &serde_json::Value) -> bool {
+            match value {
+                serde_json::Value::Object(map) => {
+                    map.contains_key("default") || map.values().any(contains_default)
+                }
+                serde_json::Value::Array(items) => items.iter().any(contains_default),
+                _ => false,
+            }
+        }
+
+        let schemas = [
+            (
+                "read_file",
+                crate::interface::schema::schema_of::<ReadFileInput>(),
+            ),
+            (
+                "write_file",
+                crate::interface::schema::schema_of::<WriteFileInput>(),
+            ),
+            (
+                "search_content",
+                crate::interface::schema::schema_of::<SearchContentInput>(),
+            ),
+            (
+                "list_files",
+                crate::interface::schema::schema_of::<ListFilesInput>(),
+            ),
+        ];
+        for (name, schema) in &schemas {
+            let value = serde_json::Value::Object(schema.clone());
+            assert!(
+                !contains_default(&value),
+                "{name}: removing the private defaults must not leave or add a `default` keyword"
+            );
+        }
+
+        let read_file = &schemas[0].1;
+        assert_eq!(
+            read_file["properties"]["mode"]["type"],
+            serde_json::json!(["string", "null"])
+        );
+        assert_eq!(
+            read_file["properties"]["mode"]["enum"],
+            serde_json::json!(["raw", "outline", "symbols", "compressed", null])
+        );
+        assert_eq!(read_file["required"], serde_json::json!(["path"]));
+
+        let write_file = &schemas[1].1;
+        assert_eq!(
+            write_file["properties"]["create_dirs"]["type"],
+            serde_json::json!(["boolean", "null"])
+        );
+        assert_eq!(
+            write_file["required"],
+            serde_json::json!(["path", "content"])
+        );
+
+        let search_content = &schemas[2].1;
+        assert_eq!(
+            search_content["properties"]["regex"]["type"],
+            serde_json::json!(["boolean", "null"])
+        );
+        assert_eq!(
+            search_content["properties"]["case_insensitive"]["type"],
+            serde_json::json!(["boolean", "null"])
+        );
+        assert_eq!(
+            search_content["properties"]["context_lines"]["type"],
+            serde_json::json!(["integer", "null"])
+        );
+        assert_eq!(search_content["required"], serde_json::json!(["pattern"]));
+
+        let list_files = &schemas[3].1;
+        assert_eq!(
+            list_files["properties"]["offset"]["type"],
+            serde_json::json!(["integer", "null"])
+        );
+        assert_eq!(
+            list_files["properties"]["limit"]["type"],
+            serde_json::json!(["integer", "null"])
+        );
+        assert!(
+            list_files.get("required").is_none(),
+            "list_files declares no required argument"
+        );
+    }
+
+    /// CGH-335 discriminant: omitted arguments and explicitly set arguments
+    /// keep deserializing as declared after the removal. Omitted stays
+    /// `None` (the handlers own the default) and an explicit value carries
+    /// the value the old private helper used to return.
+    #[test]
+    fn omitted_and_explicit_arguments_keep_their_declared_shape() {
+        let omitted: ReadFileInput = serde_json::from_str(r#"{"path":"a.rs"}"#).unwrap();
+        assert!(omitted.mode.is_none());
+        let explicit: ReadFileInput =
+            serde_json::from_str(r#"{"path":"a.rs","mode":"raw"}"#).unwrap();
+        assert_eq!(explicit.mode.as_deref(), Some("raw"));
+
+        let omitted: WriteFileInput =
+            serde_json::from_str(r#"{"path":"a.rs","content":"x"}"#).unwrap();
+        assert!(omitted.create_dirs.is_none());
+        let explicit: WriteFileInput =
+            serde_json::from_str(r#"{"path":"a.rs","content":"x","create_dirs":false}"#).unwrap();
+        assert_eq!(explicit.create_dirs, Some(false));
+
+        let omitted: SearchContentInput = serde_json::from_str(r#"{"pattern":"needle"}"#).unwrap();
+        assert!(omitted.regex.is_none());
+        assert!(omitted.case_insensitive.is_none());
+        assert!(omitted.context_lines.is_none());
+        let explicit: SearchContentInput = serde_json::from_str(
+            r#"{"pattern":"needle","regex":true,"case_insensitive":false,"context_lines":2}"#,
+        )
+        .unwrap();
+        assert_eq!(explicit.regex, Some(true));
+        assert_eq!(explicit.case_insensitive, Some(false));
+        assert_eq!(explicit.context_lines, Some(2));
+
+        let omitted: ListFilesInput = serde_json::from_str(r#"{}"#).unwrap();
+        assert!(omitted.offset.is_none());
+        assert!(omitted.limit.is_none());
+        let explicit: ListFilesInput = serde_json::from_str(r#"{"offset":0,"limit":100}"#).unwrap();
+        assert_eq!(explicit.offset, Some(0));
+        assert_eq!(explicit.limit, Some(100));
+    }
 }
 
 // ============================================================================
@@ -1959,11 +2094,6 @@ pub struct ReadFileInput {
     pub continuation_token: Option<String>,
 }
 
-#[allow(dead_code)]
-fn default_read_mode() -> String {
-    "raw".to_string()
-}
-
 /// Output for read_file tool
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ReadFileOutput {
@@ -2069,11 +2199,6 @@ pub struct WriteFileInput {
     pub expected_content_hash: Option<String>,
 }
 
-#[allow(dead_code)]
-fn default_create_dirs() -> bool {
-    false
-}
-
 /// Output for write_file tool
 #[derive(Debug, Serialize, Deserialize)]
 pub struct WriteFileOutput {
@@ -2112,21 +2237,6 @@ pub struct SearchContentInput {
 
     /// Number of matches to skip when starting without a cursor.
     pub offset: Option<usize>,
-}
-
-#[allow(dead_code)]
-fn default_regex() -> bool {
-    true
-}
-
-#[allow(dead_code)]
-fn default_case_insensitive() -> bool {
-    false
-}
-
-#[allow(dead_code)]
-fn default_search_context_lines() -> u32 {
-    2
 }
 
 /// Output for search_content tool
@@ -2183,16 +2293,6 @@ pub struct ListFilesInput {
     /// Maximum depth for recursive traversal. None means unlimited.
     /// Only effective when recursive is true.
     pub max_depth: Option<usize>,
-}
-
-#[allow(dead_code)]
-fn default_list_offset() -> usize {
-    0
-}
-
-#[allow(dead_code)]
-fn default_list_limit() -> usize {
-    100
 }
 
 /// Output for list_files tool

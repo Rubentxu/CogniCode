@@ -14,13 +14,15 @@
 //! CI gate enforced by PRF-CI-01) would fail on every push.
 //!
 //! The allow documents the structural reason: the env-resolved
-//! `write_version` / `read_version_optional` wrappers (marked
-//! `#[deprecated]` in §105) are reachable from tests that predate
-//! the H-F6-1 fix and intentionally remain a no-cargo-warning path
-//! through `#[allow(deprecated)]` at the test module level. Bin
-//! callers moved to the `*_at` variants that take an explicit
-//! `home.tracker_version()` (H-F6-1). See D34-2 for the historical
-//! decision to defer the cleanup out of the PRF program.
+//! `write_version` / `read_version` / `read_version_optional` wrappers
+//! (marked `#[deprecated]`) are kept public for compatibility and remain
+//! reachable from tests that predate the H-F6-1 fix through
+//! `#[allow(deprecated)]` at the test module level. Bin callers use the
+//! `*_at` variants with an explicit `home.tracker_version()` (H-F6-1).
+//! See D34-2 for the historical decision to defer the cleanup out of the
+//! PRF program. The public API is retained until every consumer has
+//! migrated; the substitute for each wrapper is named in its deprecation
+//! note.
 //!
 //! Historical note: an earlier revision anchored the allow to H-06
 //! (A→B upgrade cycle). H-06 closed in JOURNAL §99-§100 (2026-09-22)
@@ -40,7 +42,9 @@ use anyhow::{Result, anyhow};
 /// DEPRECATED for production use: `COGNICODE_HOME` ignores `--home`, so
 /// callers that hold a [`crate::layout::CognicodeHome`] MUST pass
 /// `home.tracker_version()` instead (H-F6-1: a single resolution of home).
-/// Kept only for tests that wire the tracker via the env var.
+/// Kept private as the resolution behind the env-only compatibility
+/// wrappers ([`write_version`], [`read_version`], [`read_version_optional`])
+/// and the tests that exercise that legacy path.
 fn default_tracker_path() -> PathBuf {
     super::layout::tracker_dir().join("version")
 }
@@ -87,6 +91,12 @@ pub fn write_version(version: &str) -> Result<()> {
     write_version_at(&default_tracker_path(), version)
 }
 
+/// Env-resolved convenience wrapper. Production code holding a
+/// `CognicodeHome` must use `read_version_at(&home.tracker_version())`.
+#[deprecated(
+    since = "0.97.4",
+    note = "env-only resolution; ignored `--home`. Use `read_version_at(&home.tracker_version())` instead (H-F6-1)."
+)]
 pub fn read_version() -> Result<String> {
     read_version_at(&default_tracker_path())
 }

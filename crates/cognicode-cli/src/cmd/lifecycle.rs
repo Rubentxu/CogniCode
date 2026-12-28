@@ -830,30 +830,16 @@ components:
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
-        // Override COGNICODE_HOME to use temp directory
-        let prev_home = std::env::var("COGNICODE_HOME").ok();
-        unsafe {
-            std::env::set_var("COGNICODE_HOME", tmp.join(".cognicode"));
-        }
+        // CGH-335: use the explicit home-resolved tracker path instead of
+        // the env-only compatibility wrappers.
+        let home = crate::layout::CognicodeHome::resolve(Some(&tmp)).unwrap();
+        let tracker_path = home.tracker_version();
 
-        // Write a version
-        tracker::write_version("0.94.1").unwrap();
-
-        // Read it back
-        let version = tracker::read_version().unwrap();
+        tracker::write_version_at(&tracker_path, "0.94.1").unwrap();
+        let version = tracker::read_version_at(&tracker_path).unwrap();
         assert_eq!(version, "0.94.1");
 
-        // Clean up
         let _ = std::fs::remove_dir_all(&tmp);
-        if let Some(prev) = prev_home {
-            unsafe {
-                std::env::set_var("COGNICODE_HOME", prev);
-            }
-        } else {
-            unsafe {
-                std::env::remove_var("COGNICODE_HOME");
-            }
-        }
     }
 
     #[test]

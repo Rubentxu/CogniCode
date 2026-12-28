@@ -1,4 +1,4 @@
-//! PlanLimits and PlanLimit — resource governance for plan execution.
+//! PlanLimits and PlanLimitKind — resource governance for plan execution.
 //!
 //! Part of e28-1-moldplan-graphplan-contracts: PR1 Foundation Phase 1.
 //!
@@ -79,7 +79,13 @@ impl PlanLimitKind {
 
 impl Sealed for PlanLimitKind {}
 
-/// Alias for backward compatibility — `PlanLimit` is now `PlanLimitKind`.
+/// Deprecated alias for backward compatibility — `PlanLimit` is now
+/// `PlanLimitKind`.
+///
+/// Internal code uses [`PlanLimitKind`] directly. The alias stays public
+/// until every consumer outside this repository has migrated (for example
+/// `cognicode-explorer` imports `cognicode_core::domain::plan::PlanLimit`);
+/// new code must use [`PlanLimitKind`].
 #[deprecated(since = "0.65.0", note = "use PlanLimitKind instead")]
 pub type PlanLimit = PlanLimitKind;
 
@@ -193,12 +199,12 @@ impl PlanLimits {
         match plan {
             GraphPlan::Subgraph { limits, .. } => {
                 if limits.max_depth.is_none() {
-                    return Err(super::PlanError::MissingLimit(PlanLimit::MaxDepth));
+                    return Err(super::PlanError::MissingLimit(PlanLimitKind::MaxDepth));
                 }
             }
             GraphPlan::Path { quantifier, .. } => {
                 if quantifier.max_hops.is_none() {
-                    return Err(super::PlanError::MissingLimit(PlanLimit::MaxHops));
+                    return Err(super::PlanError::MissingLimit(PlanLimitKind::MaxHops));
                 }
             }
             // Other variants (Neighbors, Cluster, Explain, BooleanComposition) have no additional bounds
@@ -377,11 +383,19 @@ mod tests {
         assert_eq!(PlanLimitKind::Cancellation.get(&limits), None); // not a u64 limit
     }
 
-    /// `PlanLimit` must implement `PartialEq`, `Eq`, `Hash`, `Clone`, `Copy`.
+    /// `PlanLimitKind` must implement `PartialEq`, `Eq`, `Hash`, `Clone`, `Copy`.
     #[test]
     fn plan_limit_derives() {
         fn assert_derives<T: PartialEq + Eq + std::hash::Hash + Clone + Copy>() {}
-        assert_derives::<PlanLimit>();
+        assert_derives::<PlanLimitKind>();
+    }
+
+    /// The deprecated public alias stays transparent for existing consumers.
+    #[test]
+    #[allow(deprecated)]
+    fn deprecated_plan_limit_alias_stays_an_alias_of_the_kind() {
+        let kind: super::PlanLimit = PlanLimitKind::MaxDepth;
+        assert_eq!(kind, PlanLimitKind::MaxDepth);
     }
 
     /// `PlanLimits` must derive `PartialEq`, `Default`, `Clone`, `Eq`.
@@ -517,7 +531,7 @@ mod tests {
         );
         assert!(matches!(
             result.unwrap_err(),
-            super::super::PlanError::MissingLimit(super::PlanLimit::MaxDepth)
+            super::super::PlanError::MissingLimit(super::PlanLimitKind::MaxDepth)
         ));
     }
 
@@ -569,7 +583,7 @@ mod tests {
         assert!(result.is_err(), "Path without max_hops must be rejected");
         assert!(matches!(
             result.unwrap_err(),
-            super::super::PlanError::MissingLimit(super::PlanLimit::MaxHops)
+            super::super::PlanError::MissingLimit(super::PlanLimitKind::MaxHops)
         ));
     }
 
