@@ -14,7 +14,7 @@
 //!    subset that matters — every `required` field is present and the
 //!    declared types match — which is the same assertion
 //!    `a012_structured_output::assert_object_contract_holds` makes for
-//!    the wire. The set of tools under test expands to the full 15 in
+//!    the wire. The set of tools under test expands to the full 16 in
 //!    this file (a012 only spot-checks one or two).
 //!
 //! 3. **State preservation (AAT-B2-03)**: when a handler returns an
@@ -39,6 +39,8 @@
 //! B6.W1's concern. It covers the typed DTO shape only.
 
 use cognicode_core::application::analysis_basis::{AnalysisError, OutcomeState};
+use cognicode_core::interface::hateoas::{Budget, HandleContext, envelope_for};
+use cognicode_core::interface::mcp::handlers::{BuildGraphOutput, EdgeInfo, SkippedFileDto};
 use cognicode_mcp::output_contracts::{
     compat, output_schema_for, published_output_schemas, tools_with_output_schema,
 };
@@ -127,58 +129,148 @@ fn every_published_schema_describes_an_object_with_properties() {
 fn every_published_contract_is_the_derived_one() {
     let catalog = catalog_output_schemas();
     for tool in tools_with_output_schema() {
-        let derived = output_schema_for(tool).expect("derived contract");
         let published = catalog
             .get(tool)
             .unwrap_or_else(|| panic!("{tool} publishes no contract in the catalogue"));
-        let differences = differing_paths(&Value::Object(derived), published);
+        let differences = contract_mismatches(tool, published);
         assert!(
             differences.is_empty(),
             "{tool}: the catalogue publishes a contract that differs from the \
-             derived one. These paths differ: {differences:?} — publish the \
-             derived contract, not a copy of it"
+             derived one. {} — publish the derived contract, not a copy of it",
+            format_differences(&differences)
         );
     }
 }
 
-/// The JSON paths where two schemas differ.
+/// The gate a published contract has to pass, as a pure function.
 ///
-/// A derived contract is a document with hundreds of lines, and a failure
-/// that prints both of them says nothing about what changed. This says
-/// *where* they differ, which is the only thing a reader needs to know
-/// which copy to throw away.
-fn differing_paths(left: &Value, right: &Value) -> Vec<String> {
-    let mut paths = Vec::new();
-    collect_differences(left, right, "$", &mut paths);
-    paths
+/// The tests below mutate a copy of the derived contract to prove that the
+/// gate distinguishes an incompatible shape change — a missing field, a
+/// changed type — from a rewording: the first is a shape difference, the
+/// second is descriptive. A gate that cannot tell them apart turns either
+/// every rewording red or every incompatibility green.
+fn contract_mismatches(tool: &str, observed: &Value) -> Vec<SchemaDifference> {
+    let derived =
+        output_schema_for(tool).unwrap_or_else(|| panic!("{tool} has no derived contract"));
+    describe_differences(&Value::Object(derived), observed)
 }
 
-fn collect_differences(left: &Value, right: &Value, path: &str, out: &mut Vec<String>) {
-    match (left, right) {
+/// How a difference between two contracts changes what a consumer can read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DifferenceKind {
+    /// The shape changed: a field is missing, a type moved, an enumeration
+    /// lost a value, or a required list dropped a name.
+    Shape,
+    /// Only prose changed: `description`, `title`, `$comment` or `examples`.
+    Descriptive,
+}
+
+/// One difference between two contracts, classified and located.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SchemaDifference {
+    path: String,
+    kind: DifferenceKind,
+    detail: String,
+}
+
+fn format_differences(differences: &[SchemaDifference]) -> String {
+    let shapes: Vec<&SchemaDifference> = differences
+        .iter()
+        .filter(|difference| difference.kind == DifferenceKind::Shape)
+        .collect();
+    let descriptive: Vec<&SchemaDifference> = differences
+        .iter()
+        .filter(|difference| difference.kind == DifferenceKind::Descriptive)
+        .collect();
+    format!("shape ({shapes:?}); descriptive ({descriptive:?})")
+}
+
+/// The differences between the derived contract and the observed one.
+///
+/// The left side is the contract derived from the Rust type; the right side
+/// is the document a consumer reads. A missing field is a shape change and
+/// says which field is missing; a different description is descriptive and
+/// says so. The two are never reported as the same kind of difference.
+fn describe_differences(derived: &Value, observed: &Value) -> Vec<SchemaDifference> {
+    let mut differences = Vec::new();
+    collect_differences(derived, observed, "$", &mut differences);
+    differences
+}
+
+fn descriptive_key(key: &str) -> bool {
+    matches!(key, "description" | "title" | "$comment" | "examples")
+}
+
+fn collect_differences(
+    derived: &Value,
+    observed: &Value,
+    path: &str,
+    out: &mut Vec<SchemaDifference>,
+) {
+    match (derived, observed) {
         (Value::Object(l), Value::Object(r)) => {
             let mut keys: Vec<&String> = l.keys().chain(r.keys()).collect();
             keys.sort();
             keys.dedup();
             for key in keys {
+                let child_path = format!("{path}.{key}");
                 match (l.get(key), r.get(key)) {
                     (Some(lv), Some(rv)) => {
-                        collect_differences(lv, rv, &format!("{path}.{key}"), out)
+                        if descriptive_key(key) {
+                            if lv != rv {
+                                out.push(SchemaDifference {
+                                    path: child_path,
+                                    kind: DifferenceKind::Descriptive,
+                                    detail: "descriptive text differs".to_string(),
+                                });
+                            }
+                        } else if key == "required" {
+                            compare_required(lv, rv, &child_path, out);
+                        } else if key == "properties" {
+                            compare_properties(lv, rv, &child_path, out);
+                        } else {
+                            collect_differences(lv, rv, &child_path, out);
+                        }
                     }
-                    (Some(_), None) => out.push(format!("{path}.{key} (only in the derived one)")),
-                    (None, Some(_)) => {
-                        out.push(format!("{path}.{key} (only in the published one)"))
-                    }
+                    (Some(_), None) if descriptive_key(key) => out.push(SchemaDifference {
+                        path: child_path,
+                        kind: DifferenceKind::Descriptive,
+                        detail: format!(
+                            "descriptive key `{key}` is missing from the observed contract"
+                        ),
+                    }),
+                    (None, Some(_)) if descriptive_key(key) => out.push(SchemaDifference {
+                        path: child_path,
+                        kind: DifferenceKind::Descriptive,
+                        detail: format!(
+                            "descriptive key `{key}` is present only in the observed contract"
+                        ),
+                    }),
+                    (Some(_), None) => out.push(SchemaDifference {
+                        path: child_path,
+                        kind: DifferenceKind::Shape,
+                        detail: format!("`{key}` is missing from the observed contract"),
+                    }),
+                    (None, Some(_)) => out.push(SchemaDifference {
+                        path: child_path,
+                        kind: DifferenceKind::Shape,
+                        detail: format!("`{key}` is present only in the observed contract"),
+                    }),
                     (None, None) => {}
                 }
             }
         }
         (Value::Array(l), Value::Array(r)) => {
             if l.len() != r.len() {
-                out.push(format!(
-                    "{path} (different lengths: {} and {})",
-                    l.len(),
-                    r.len()
-                ));
+                out.push(SchemaDifference {
+                    path: path.to_string(),
+                    kind: DifferenceKind::Shape,
+                    detail: format!(
+                        "different lengths: {} in the derived contract and {} observed",
+                        l.len(),
+                        r.len()
+                    ),
+                });
                 return;
             }
             for (index, (lv, rv)) in l.iter().zip(r).enumerate() {
@@ -186,10 +278,90 @@ fn collect_differences(left: &Value, right: &Value, path: &str, out: &mut Vec<St
             }
         }
         _ => {
-            if left != right {
-                out.push(path.to_string());
+            if derived != observed {
+                out.push(SchemaDifference {
+                    path: path.to_string(),
+                    kind: DifferenceKind::Shape,
+                    detail: format!("derived `{derived}` observed `{observed}`"),
+                });
             }
         }
+    }
+}
+
+fn compare_required(
+    derived: &Value,
+    observed: &Value,
+    path: &str,
+    out: &mut Vec<SchemaDifference>,
+) {
+    let (Some(l), Some(r)) = (derived.as_array(), observed.as_array()) else {
+        out.push(SchemaDifference {
+            path: path.to_string(),
+            kind: DifferenceKind::Shape,
+            detail: "the required list is not an array on both sides".to_string(),
+        });
+        return;
+    };
+    let names = |items: &[Value]| -> std::collections::BTreeSet<String> {
+        items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    };
+    let lset = names(l);
+    let rset = names(r);
+    for name in lset.difference(&rset) {
+        out.push(SchemaDifference {
+            path: format!("{path}.{name}"),
+            kind: DifferenceKind::Shape,
+            detail: format!("required field `{name}` is missing from the observed contract"),
+        });
+    }
+    for name in rset.difference(&lset) {
+        out.push(SchemaDifference {
+            path: format!("{path}.{name}"),
+            kind: DifferenceKind::Shape,
+            detail: format!("required field `{name}` is present only in the observed contract"),
+        });
+    }
+}
+
+fn compare_properties(
+    derived: &Value,
+    observed: &Value,
+    path: &str,
+    out: &mut Vec<SchemaDifference>,
+) {
+    let (Value::Object(l), Value::Object(r)) = (derived, observed) else {
+        if derived != observed {
+            out.push(SchemaDifference {
+                path: path.to_string(),
+                kind: DifferenceKind::Shape,
+                detail: "the properties map is not an object on both sides".to_string(),
+            });
+        }
+        return;
+    };
+    let lkeys: std::collections::BTreeSet<&String> = l.keys().collect();
+    let rkeys: std::collections::BTreeSet<&String> = r.keys().collect();
+    for name in lkeys.difference(&rkeys) {
+        out.push(SchemaDifference {
+            path: format!("{path}.{name}"),
+            kind: DifferenceKind::Shape,
+            detail: format!("property `{name}` is missing from the observed contract"),
+        });
+    }
+    for name in rkeys.difference(&lkeys) {
+        out.push(SchemaDifference {
+            path: format!("{path}.{name}"),
+            kind: DifferenceKind::Shape,
+            detail: format!("property `{name}` is present only in the observed contract"),
+        });
+    }
+    for name in lkeys.intersection(&rkeys) {
+        collect_differences(&l[*name], &r[*name], &format!("{path}.{name}"), out);
     }
 }
 
@@ -215,12 +387,12 @@ fn the_capture_carries_the_derived_contracts() {
         let published = capture
             .get(tool)
             .unwrap_or_else(|| panic!("{tool} carries no contract in the capture"));
-        let differences = differing_paths(&derived, published);
+        let differences = describe_differences(&derived, published);
         assert!(
             differences.is_empty(),
             "{tool}: the capture carries a contract that differs from the \
-             derived one. These paths differ: {differences:?} — refresh the \
-             capture with the derived contracts"
+             derived one. {} — refresh the capture with the derived contracts",
+            format_differences(&differences)
         );
     }
 }
@@ -512,19 +684,92 @@ fn unknown_response_carries_no_payload() {
 /// the same `assert_object_contract_holds` validator A-012 uses for the
 /// wire. A schema that fails on a known-valid value is broken; a value
 /// that fails a known-valid schema is the regression B2.W3 prevents.
+/// The producer's own complete answer, built from the DTO it serialises.
+///
+/// A hand-written example is a second description of the shape, and the
+/// second description is the one that omits a field the producer already
+/// sends — `budget`, here. Building the example from `BuildGraphOutput`
+/// means it carries every field the type carries, and the envelope it is
+/// wrapped in is the one the boundary publishes (`envelope_for`), not a
+/// copy of it.
+fn complete_build_graph_output() -> BuildGraphOutput {
+    BuildGraphOutput {
+        success: true,
+        status: "complete".to_string(),
+        symbols_found: 2,
+        relationships_found: 1,
+        edges: vec![EdgeInfo {
+            from: "a".to_string(),
+            to: "b".to_string(),
+            relation_id: "relation:a->b".to_string(),
+        }],
+        message: "ok".to_string(),
+        skipped_files: Some(Vec::new()),
+        pending_references: Some(Vec::new()),
+        rejected_relationships: Some(Vec::new()),
+        basis: None,
+        budget: Budget {
+            omitted: Some(0),
+            reason: None,
+            page: None,
+        },
+        next_continuation_token: None,
+    }
+}
+
+/// The producer's own partial answer, built from the DTO it serialises.
+fn partial_build_graph_output() -> BuildGraphOutput {
+    BuildGraphOutput {
+        success: false,
+        status: "partial".to_string(),
+        symbols_found: 1,
+        relationships_found: 0,
+        edges: Vec::new(),
+        message: "1 file skipped".to_string(),
+        skipped_files: Some(vec![SkippedFileDto {
+            path: "broken.rs".to_string(),
+            reason_kind: "parse",
+            reason: "syntax error".to_string(),
+        }]),
+        pending_references: Some(Vec::new()),
+        rejected_relationships: Some(Vec::new()),
+        basis: None,
+        budget: Budget {
+            omitted: Some(1),
+            reason: Some("skipped_files".to_string()),
+            page: None,
+        },
+        next_continuation_token: None,
+    }
+}
+
+fn envelope_of(tool: &str, result: &BuildGraphOutput) -> Value {
+    let result_value = serde_json::to_value(result).expect("BuildGraphOutput serialises");
+    let envelope = envelope_for(
+        tool,
+        &Map::new(),
+        &result_value,
+        &HandleContext {
+            workspace: "ws".to_string(),
+            snapshot: "snapshot".to_string(),
+        },
+    );
+    serde_json::to_value(envelope).expect("the envelope serialises")
+}
+
 #[test]
 fn a_complete_response_payload_satisfies_its_advertised_schema() {
     let schema =
         output_schema_for("build_graph").expect("build_graph must publish an output_schema");
-    let payload = serde_json::json!({
-        "success": true,
-        "status": "complete",
-        "symbols_found": 2,
-        "relationships_found": 1,
-        "edges": [{"from": "a", "to": "b"}],
-        "message": "ok",
-    });
-    assert_object_contract_holds(&result_schema_of(&schema), &payload, "build_graph");
+    let envelope = envelope_of("build_graph", &complete_build_graph_output());
+    assert_eq!(envelope["state"], "complete");
+    assert_eq!(envelope["schema_version"], 1);
+    assert_object_contract_holds(&schema, &envelope, "build_graph");
+    assert_object_contract_holds(
+        &result_schema_of(&schema),
+        &envelope["result"],
+        "build_graph",
+    );
 }
 
 /// A `Partial` response payload MUST still satisfy the advertised
@@ -539,18 +784,159 @@ fn a_complete_response_payload_satisfies_its_advertised_schema() {
 fn a_partial_response_payload_still_satisfies_the_typed_schema() {
     let schema =
         output_schema_for("build_graph").expect("build_graph must publish an output_schema");
-    let payload = serde_json::json!({
-        "success": false,
-        "status": "partial",
-        "symbols_found": 1,
-        "relationships_found": 0,
-        "edges": [],
-        "message": "1 file skipped",
-        "skipped_files": [
-            {"path": "broken.rs", "reason_kind": "parse", "reason": "syntax error"}
-        ],
-    });
-    assert_object_contract_holds(&result_schema_of(&schema), &payload, "build_graph");
+    let envelope = envelope_of("build_graph", &partial_build_graph_output());
+    assert_eq!(envelope["state"], "partial");
+    let skipped = envelope["result"]["skipped_files"]
+        .as_array()
+        .expect("the partial answer carries its holes");
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(skipped[0]["path"], "broken.rs");
+    assert_object_contract_holds(&schema, &envelope, "build_graph");
+    assert_object_contract_holds(
+        &result_schema_of(&schema),
+        &envelope["result"],
+        "build_graph",
+    );
+}
+
+/// An external consumer's sample of the v1 contract still validates.
+///
+/// The fixture is written by a consumer, not derived from the DTO: it is
+/// the smallest sample an adopter pinned to `v1` would hold. Keeping it
+/// under the current contract proves the wire shape is still the one the
+/// external sample was written against, instead of only proving the DTO
+/// agrees with itself.
+#[test]
+fn the_external_compatibility_sample_still_satisfies_the_v1_contract() {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/output_contract_v1_compat.json");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+    let sample: Value = serde_json::from_str(&text).expect("the compatibility sample is JSON");
+    let schema =
+        output_schema_for("build_graph").expect("build_graph must publish an output_schema");
+    assert_eq!(sample["schema_version"], 1);
+    assert_eq!(compat::CURRENT_SCHEMA_VERSION, "v1");
+    assert_object_contract_holds(&schema, &sample, "build_graph");
+    assert_object_contract_holds(&result_schema_of(&schema), &sample["result"], "build_graph");
+}
+
+// ---------------------------------------------------------------------------
+// The gate distinguishes a missing field from different text
+// ---------------------------------------------------------------------------
+
+/// A missing field is a shape difference and says which field is missing.
+///
+/// Removing `budget` from the observed contract is the exact regression the
+/// hand-written examples used to hide: the type still carries the field and
+/// the published shape stopped promising it. The gate has to call that a
+/// shape difference, not a prose difference.
+#[test]
+fn a_missing_field_is_reported_as_a_shape_difference() {
+    let derived = Value::Object(
+        output_schema_for("build_graph").expect("build_graph must publish an output_schema"),
+    );
+    let mut observed = derived.clone();
+    let result = observed["properties"]["result"]
+        .as_object_mut()
+        .expect("the result schema is an object");
+    result["properties"]
+        .as_object_mut()
+        .expect("the result publishes properties")
+        .remove("budget");
+    result["required"]
+        .as_array_mut()
+        .expect("the result publishes required fields")
+        .retain(|field| field != "budget");
+
+    let differences = describe_differences(&derived, &observed);
+    assert!(
+        !differences.is_empty(),
+        "removing a field from the observed contract must be seen"
+    );
+    assert!(
+        differences
+            .iter()
+            .all(|difference| difference.kind == DifferenceKind::Shape),
+        "a missing field is a shape difference, not prose: {differences:?}"
+    );
+    assert!(
+        differences
+            .iter()
+            .any(|difference| { difference.detail.contains("property `budget` is missing") }),
+        "the gate names the missing field: {differences:?}"
+    );
+    assert!(
+        differences.iter().any(|difference| {
+            difference
+                .detail
+                .contains("required field `budget` is missing")
+        }),
+        "the gate names the required field that was dropped: {differences:?}"
+    );
+}
+
+/// Different text is a descriptive difference and never a shape change.
+#[test]
+fn a_different_description_is_reported_as_descriptive() {
+    let derived = Value::Object(
+        output_schema_for("build_graph").expect("build_graph must publish an output_schema"),
+    );
+    let mut reworded = derived.clone();
+    reworded["$defs"]["EdgeInfo"]["properties"]["relation_id"]["description"] =
+        Value::String("A reworded description from another copy".to_string());
+
+    let differences = describe_differences(&derived, &reworded);
+    assert!(
+        !differences.is_empty(),
+        "a reworded description must still be reported"
+    );
+    assert!(
+        differences
+            .iter()
+            .all(|difference| difference.kind == DifferenceKind::Descriptive),
+        "different text is descriptive, not shape: {differences:?}"
+    );
+    assert!(
+        differences
+            .iter()
+            .all(|difference| difference.kind != DifferenceKind::Shape),
+        "changing text must not be reported as a shape change"
+    );
+}
+
+/// A deliberate incompatible change in the observed contract turns the gate red.
+///
+/// This is the gate the catalogue and the capture answer to. Removing a
+/// field from the observed contract has to fail it with a shape difference;
+/// the check is not allowed to pass because the JSON is still valid.
+#[test]
+fn a_deliberate_incompatible_change_turns_the_contract_gate_red() {
+    let derived = Value::Object(
+        output_schema_for("build_graph").expect("build_graph must publish an output_schema"),
+    );
+    let mut incompatible = derived.clone();
+    let result = incompatible["properties"]["result"]
+        .as_object_mut()
+        .expect("the result schema is an object");
+    result["properties"]
+        .as_object_mut()
+        .expect("the result publishes properties")
+        .remove("budget");
+
+    let differences = contract_mismatches("build_graph", &incompatible);
+    assert!(
+        differences
+            .iter()
+            .any(|difference| difference.kind == DifferenceKind::Shape),
+        "a missing field must put the gate red as a shape difference: {differences:?}"
+    );
+
+    // The healthy control: the derived contract itself is clean.
+    assert!(
+        contract_mismatches("build_graph", &derived).is_empty(),
+        "the derived contract must pass its own gate"
+    );
 }
 
 // ---------------------------------------------------------------------------

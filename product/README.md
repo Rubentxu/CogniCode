@@ -100,8 +100,14 @@ Five of the tools that a default build hides are gated by three features:
 (`list_evidence` and `search_evidence`) and `contract-store`
 (`generate_contract` and `validate_contract`). Build with all three, or the
 capture comes up short and the catalog stops describing the surface the
-runtime publishes. Measured 2026-11-06: a default build reports 74 tools,
-and a build with the three features reports the 88 the catalog publishes.
+runtime publishes. Measured 2026-12-28: a build with the three features
+publishes 96 tools, the same 96 the master catalog publishes. The server is
+read-only by default, so that surface hides the four mutating tools and
+announces 92; `--allow-write` is what makes the full 96 reachable. The
+capture that proves the master is taken with `--allow-write` because the
+catalogue covers every profile, developer included; the read-only posture is
+still the one the default server enforces and the one the discriminant tests
+run against.
 
 ## The surfaces (`--profile`)
 
@@ -111,7 +117,7 @@ announced in `tools/list`. TASK-84 added three:
 | profile   | what it announces                                                        |
 |-----------|--------------------------------------------------------------------------|
 | `default` | the five goals that answer before the analysis (`status`, `context`, `find`, `inspect`, `trace`) — measured 4.350 bytes for the list over the wire |
-| `full`    | every goal and every tool: the 88 entries the master publishes           |
+| `full`    | every goal and every tool: the 96 entries the master publishes           |
 | `legacy`  | the 78 tools, each with the notice that names the goal that replaces it  |
 
 `--profile` is **not** the install profile (`core`, `reviewer`, `developer`,
@@ -136,8 +142,15 @@ cargo build -p cognicode-mcp \
   --method tools/list \
   --server-binary /var/home/rubentxu/cargo-targets/debug/cognicode-mcp \
   --server-profile full \
+  --server-allow-write \
   > product/tool-catalog-runtime.json
 ```
+
+`--server-allow-write` is not optional for this capture: without it the
+read-only server hides `change`, `edit_file`, `reparse_on_edit` and
+`write_file`, and the capture would lose four tools the master publishes.
+The capture describes the union of profiles; the read-only profiles are the
+default and are the surface the tests exercise.
 
 The capture is the runtime's own answer, so it carries what the runtime
 publishes: the input schema, the derived output contract and the behaviour
@@ -184,6 +197,28 @@ contract rather than a hand-written copy of it. A copy is a second
 description of a shape, and the copy is the one that rots —
 `crates/cognicode-mcp/tests/it/b2_w3_output_schema_contract.rs` compares
 the two byte for byte so they cannot drift apart unnoticed.
+
+### Per-profile authorization is explicit
+
+`public_profiles` is derived from the runtime metadata by
+`scripts/product/generate_tool_catalog.py`, and authorization is checked
+before stability:
+
+| Metadata the runtime publishes | `public_profiles` |
+| --- | --- |
+| `authority` is `mutating`, `execute` or `network`, or `mutates_workspace: true` | `["developer"]` |
+| any other tool with `stability` `experimental` or `gated` | `["experimental"]` |
+| a stable tool whose category is `file`, `navigation`, `search` or `view` | `["core", "reviewer"]` |
+| any other stable tool | `["reviewer"]` |
+
+The invariant is checked against `product/profiles.json`: a tool whose
+operation mutates the workspace may only be published under a profile whose
+posture has `mutating: true` — today that is `developer` alone. The
+variation is observable over the wire too: a default, read-only server
+announces the non-mutating subset (92 of the 96 published tools); the
+`developer` posture adds the four mutating operations. `change` and
+`reparse_on_edit` are mutating even when their stability is `stable` or
+`experimental`, so stability never overrides authorization.
 
 ### The output contract is derived, not written
 
