@@ -1,0 +1,242 @@
+{
+  "corpus_version": 1,
+  "description": "CIB-04 (CGH-349): pilot split of CIB-03 (CIB-Q05..Q08, two prompt replicas each = 8 prompt-cases) measured with profiles A/B/C/D, 32 sessions, seed 349. Prompts only; no gold in this file. Trees point at sibling checkouts pinned at each question commit (see cib04_preregistro.json).",
+  "base_revision": null,
+  "repo": ".",
+  "trees": [
+    {
+      "id": "guard-root",
+      "path": "../cognicode-guard",
+      "label": "cognicode-guard tree for CIB-Q05 at pinned commit c9499a33028ca5208d2825e1ed08f7043e17293e",
+      "language": "rust"
+    },
+    {
+      "id": "explorer-root",
+      "path": "../cognicode-explorer",
+      "label": "cognicode-explorer tree for CIB-Q06 at pinned commit 9a9cdd6196b7e95dd384aca6397814a0afa3c703",
+      "language": "rust"
+    },
+    {
+      "id": "cogni-app",
+      "path": "../CogniCode/crates/cognicode-core/src/application",
+      "label": "CogniCode tree for CIB-Q07 at pinned commit 6c838c56ee587ff5d64b9d417859581da1694b62",
+      "language": "rust"
+    },
+    {
+      "id": "guard-domain",
+      "path": "../cognicode-guard/crates/guard-domain",
+      "label": "cognicode-guard tree for CIB-Q08 at pinned commit c9499a33028ca5208d2825e1ed08f7043e17293e",
+      "language": "rust"
+    }
+  ],
+  "cases": [
+    {
+      "id": "CIB-Q05-r1",
+      "tree": "guard-root",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "Describe guard's path from adoption decision to authorized result, including the self-authorisation refusal and the default when no verifier is wired.",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "tests": [],
+      "note": "CIB-04 pilot prompt-case. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib04_preregistro.md), so no gold fact can leak into a session.",
+      "cib04": {
+        "question_id": "CIB-Q05",
+        "replica_index": 1,
+        "split": "pilot",
+        "difficulty": "medium",
+        "family": "decision-contract",
+        "repo": "cognicode-guard",
+        "pinned_commit": "c9499a33028ca5208d2825e1ed08f7043e17293e",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q05-r2",
+      "tree": "guard-root",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "How does guard keep 'a probe ran' separate from 'this was authorized', and which component refuses by default without approval configuration?",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "tests": [],
+      "note": "CIB-04 pilot prompt-case. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib04_preregistro.md), so no gold fact can leak into a session.",
+      "cib04": {
+        "question_id": "CIB-Q05",
+        "replica_index": 2,
+        "split": "pilot",
+        "difficulty": "medium",
+        "family": "decision-contract",
+        "repo": "cognicode-guard",
+        "pinned_commit": "c9499a33028ca5208d2825e1ed08f7043e17293e",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q06-r1",
+      "tree": "explorer-root",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "From explorer commit 9a9cdd6, list the port, adapter and callers involved in the streaming line-count change and what materialisation it eliminates.",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "tests": [],
+      "note": "CIB-04 pilot prompt-case. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib04_preregistro.md), so no gold fact can leak into a session.",
+      "cib04": {
+        "question_id": "CIB-Q06",
+        "replica_index": 1,
+        "split": "pilot",
+        "difficulty": "medium",
+        "family": "decision-contract",
+        "repo": "cognicode-explorer",
+        "pinned_commit": "9a9cdd6196b7e95dd384aca6397814a0afa3c703",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q06-r2",
+      "tree": "explorer-root",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "Which explorer components had to change together for streaming line counting, according to the pinned commit diff?",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "tests": [],
+      "note": "CIB-04 pilot prompt-case. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib04_preregistro.md), so no gold fact can leak into a session.",
+      "cib04": {
+        "question_id": "CIB-Q06",
+        "replica_index": 2,
+        "split": "pilot",
+        "difficulty": "medium",
+        "family": "decision-contract",
+        "repo": "cognicode-explorer",
+        "pinned_commit": "9a9cdd6196b7e95dd384aca6397814a0afa3c703",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q07-r1",
+      "tree": "cogni-app",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "Name a CogniCode core module that mixes distinct responsibilities and a neighbouring module that does not, citing the operations each contains.",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "tests": [],
+      "note": "CIB-04 pilot prompt-case. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib04_preregistro.md), so no gold fact can leak into a session.",
+      "cib04": {
+        "question_id": "CIB-Q07",
+        "replica_index": 1,
+        "split": "pilot",
+        "difficulty": "hard",
+        "family": "responsibility",
+        "repo": "CogniCode",
+        "pinned_commit": "6c838c56ee587ff5d64b9d417859581da1694b62",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q07-r2",
+      "tree": "cogni-app",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "Which CogniCode service bundles several unrelated operations, and which nearby component is a clean counterexample? Give evidence.",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "tests": [],
+      "note": "CIB-04 pilot prompt-case. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib04_preregistro.md), so no gold fact can leak into a session.",
+      "cib04": {
+        "question_id": "CIB-Q07",
+        "replica_index": 2,
+        "split": "pilot",
+        "difficulty": "hard",
+        "family": "responsibility",
+        "repo": "CogniCode",
+        "pinned_commit": "6c838c56ee587ff5d64b9d417859581da1694b62",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q08-r1",
+      "tree": "guard-domain",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "Check guard-domain at the pinned commit for real filesystem usage: what did the ADR-001 refactor remove, and what filesystem code remains today?",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "tests": [],
+      "note": "CIB-04 pilot prompt-case. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib04_preregistro.md), so no gold fact can leak into a session.",
+      "cib04": {
+        "question_id": "CIB-Q08",
+        "replica_index": 1,
+        "split": "pilot",
+        "difficulty": "hard",
+        "family": "evidence-at-sha",
+        "repo": "cognicode-guard",
+        "pinned_commit": "c9499a33028ca5208d2825e1ed08f7043e17293e",
+        "negative_design": true
+      }
+    },
+    {
+      "id": "CIB-Q08-r2",
+      "tree": "guard-domain",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "Is 'guard-domain performs no filesystem I/O' true at the pinned SHA? Separate the resolved historical part from any current counterexamples.",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "tests": [],
+      "note": "CIB-04 pilot prompt-case. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib04_preregistro.md), so no gold fact can leak into a session.",
+      "cib04": {
+        "question_id": "CIB-Q08",
+        "replica_index": 2,
+        "split": "pilot",
+        "difficulty": "hard",
+        "family": "evidence-at-sha",
+        "repo": "cognicode-guard",
+        "pinned_commit": "c9499a33028ca5208d2825e1ed08f7043e17293e",
+        "negative_design": true
+      }
+    }
+  ]
+}
