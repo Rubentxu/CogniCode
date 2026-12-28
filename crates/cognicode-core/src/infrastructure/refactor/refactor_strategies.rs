@@ -49,6 +49,18 @@ impl RefactorStrategies for TreeSitterRefactorStrategies {
         strategy.find_extractable_blocks(source, file_path)
     }
 
+    fn extractable_blocks_in_function(
+        &self,
+        language: Language,
+        source: &str,
+        file_path: &str,
+        function_name: &str,
+    ) -> Result<Vec<ExtractableBlock>, RefactorError> {
+        let parser = self.parser_for(language)?;
+        let strategy = ExtractStrategy::new(parser, self.safety_gate.as_ref().clone());
+        strategy.find_extractable_blocks_in_function(source, file_path, function_name)
+    }
+
     fn function_definition(
         &self,
         language: Language,
