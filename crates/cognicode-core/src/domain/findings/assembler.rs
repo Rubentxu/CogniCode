@@ -14,6 +14,7 @@ use std::fmt;
 use super::admission::AdmittedDetector;
 use super::binding::EvidenceBindings;
 use super::detector_ir::DetectorExecutionRef;
+use super::digest::sha256_short;
 use super::finding::{CausalStep, EvidenceClass, Finding, FindingError, FindingId, FindingOrigin};
 use super::outcome::{DetectorMatch, DetectorOutcome};
 use crate::domain::kernel_ids::EvidenceId;
@@ -144,10 +145,16 @@ impl FindingAssembler {
             causal_chain.push(causal);
         }
 
+        // The ordinal alone is not an identity: two different matches can sit
+        // at the same ordinal in different runs. The id carries the subject
+        // anchor beside it so identical ordinals over different subjects do
+        // not collide; the project, path and content revision are bound by
+        // the explanation reference the interface publishes.
         let execution_key = execution.execution_id().map(|e| e.get()).unwrap_or(0);
+        let subject_anchor = subject_anchor(m);
         let id = FindingId::new(format!(
-            "{}:exec{}:m{}",
-            admitted.definition.id, execution_key, match_index
+            "{}:exec{}:s{}:m{}",
+            admitted.definition.id, execution_key, subject_anchor, match_index
         ))
         .map_err(AssemblyError::Invalid)?;
 
@@ -175,6 +182,24 @@ impl FindingAssembler {
         finding.validate().map_err(AssemblyError::Invalid)?;
         Ok(finding)
     }
+}
+
+/// A deterministic discriminator for the subject a match concerns.
+///
+/// A grounded causal step names the kernel entity it rests on; otherwise the
+/// anchor is the digest of the first causal detail (or the message when the
+/// chain is empty), so two matches of the same ordinal over different
+/// subjects never share an id.
+fn subject_anchor(m: &DetectorMatch) -> String {
+    if let Some(subject) = m.causal.iter().find_map(|obs| obs.subject) {
+        return format!("e{}", subject.get());
+    }
+    let detail = m
+        .causal
+        .first()
+        .map(|obs| obs.detail.as_str())
+        .unwrap_or(m.message.as_str());
+    sha256_short(detail.as_bytes())
 }
 
 /// Why assembly failed.
@@ -351,7 +376,14 @@ mod tests {
             FindingAssembler::assemble(permit.admitted(), &execution, &outcome, &bindings).unwrap();
         assert_eq!(findings.len(), 1);
         let f = &findings[0];
-        assert_eq!(f.id.as_str(), "security.weak_hash:exec5:m0");
+        assert_eq!(
+            f.id.as_str(),
+            format!(
+                "security.weak_hash:exec5:s{}:m0",
+                sha256_short(b"md5 usage")
+            ),
+            "the id carries the subject anchor beside the ordinal"
+        );
         assert_eq!(f.evidence, vec![EvidenceId::new(11)]);
         assert_eq!(
             f.evidence_class,
@@ -367,6 +399,32 @@ mod tests {
             "a causal step's fact comes from the evidence binding, not the backend"
         );
         assert!(f.validate().is_ok());
+    }
+
+    #[test]
+    fn same_ordinal_over_different_subjects_does_not_share_an_id() {
+        let permit = permit();
+        let execution = permit.execution_ref(Some(test_context(5))).unwrap();
+        let bindings = grounded(1);
+
+        let mut first = outcome_with(EvidenceKind::AstMatch);
+        first.matches[0].causal[0].subject = Some(crate::domain::kernel_ids::EntityId::new(3));
+        let mut second = outcome_with(EvidenceKind::AstMatch);
+        second.matches[0].causal[0].subject = Some(crate::domain::kernel_ids::EntityId::new(4));
+
+        let a =
+            FindingAssembler::assemble(permit.admitted(), &execution, &first, &bindings).unwrap();
+        let b =
+            FindingAssembler::assemble(permit.admitted(), &execution, &second, &bindings).unwrap();
+        assert_eq!(a.len(), 1);
+        assert_eq!(b.len(), 1);
+        assert_ne!(
+            a[0].id.as_str(),
+            b[0].id.as_str(),
+            "the ordinal is not the whole identity"
+        );
+        assert!(a[0].id.as_str().contains(":se3:m0"), "{}", a[0].id);
+        assert!(b[0].id.as_str().contains(":se4:m0"), "{}", b[0].id);
     }
 
     #[test]
