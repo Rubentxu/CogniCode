@@ -1,0 +1,70 @@
+{
+  "corpus_version": 1,
+  "description": "CIB-02 (CGH-347): the same two fixed questions as CIB-01, frozen against the CIB-02 runner revision, measured with profiles A (shell), B (shell+LSP), C (shell+LSP+CogniCode) and D (C + read-only Guard). Ground-truth lines are declaration lines in the pinned tree.",
+  "base_revision": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+  "repo": ".",
+  "trees": [
+    {
+      "id": "app",
+      "path": "crates/cognicode-core/src/application",
+      "label": "the application layer of cognicode-core: the use cases, the services and the context pack",
+      "language": "rust"
+    }
+  ],
+  "cases": [
+    {
+      "id": "cib01-single-flight",
+      "tree": "app",
+      "task_type": "locate",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "single flight",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {
+            "name": "SingleFlight",
+            "file": "single_flight.rs",
+            "lines": [
+              65,
+              67
+            ]
+          }
+        ],
+        "required": [
+          "SingleFlight"
+        ]
+      },
+      "tests": [],
+      "note": "The request is in words; the identifier that answers it is SingleFlight, declared at single_flight.rs:65 in the pinned revision."
+    },
+    {
+      "id": "cib01-file-facts-cache",
+      "tree": "app",
+      "task_type": "diagnose",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "file facts cache",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {
+            "name": "FileFactsCache",
+            "file": "services/file_facts_cache.rs",
+            "lines": [
+              66,
+              68
+            ]
+          }
+        ],
+        "required": [
+          "FileFactsCache"
+        ]
+      },
+      "tests": [],
+      "note": "The cache of the facts read per file; FileFactsCache is declared at services/file_facts_cache.rs:66 in the pinned revision."
+    }
+  ]
+}
