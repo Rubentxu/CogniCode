@@ -4,7 +4,7 @@
 //! in this module opens a file or walks a tree, so what it answers depends on
 //! the text and the pattern alone.
 //!
-//! A pattern is compiled once ([`ContentPattern::new`]) and matched against
+//! A pattern is compiled once (`ContentPattern::new`) and matched against
 //! every file, and a match is reported where it is in the original line: its
 //! column and its text are those of the file, including when the comparison
 //! ignored case on text that does not lowercase to the same number of bytes.

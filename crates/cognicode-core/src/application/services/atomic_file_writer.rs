@@ -44,7 +44,7 @@
 //! And the publication is **a new file**: it carries the permission bits
 //! it is given, and nothing else. Not the owner, not access control
 //! lists, not extended attributes.
-//! [`AtomicFileWriter::carried_permissions`] says what of an existing
+//! `AtomicFileWriter::carried_permissions` says what of an existing
 //! file can be carried and what cannot.
 //!
 //! # The level of durability

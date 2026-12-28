@@ -16,11 +16,12 @@
 //!
 //! * the walk of the tree ([`source_files`], the owner of "which files
 //!   are the project"),
-//! * the facts of every file ([`semantic_layer`]),
-//! * the relations of the graph ([`per_file_graph`], [`reuse`],
-//!   [`pending`]),
-//! * the ledger of what the last build proved ([`reuse`]),
-//! * the cache of what each file declared ([`FileFactsCache`]).
+//! * the facts of every file ([`semantic_layer`](crate::infrastructure::graph::semantic_layer)),
+//! * the relations of the graph ([`per_file_graph`](crate::infrastructure::graph::per_file_graph),
+//!   [`reuse`](crate::infrastructure::graph::reuse),
+//!   [`pending`](crate::infrastructure::graph::pending)),
+//! * the ledger of what the last build proved ([`reuse`](crate::infrastructure::graph::reuse)),
+//! * the cache of what each file declared (`FileFactsCache`).
 //!
 //! The application layer asks for the result of a build and publishes it;
 //! it does not know how the build was made, and it has no second copy of

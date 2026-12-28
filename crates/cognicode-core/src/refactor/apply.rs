@@ -11,7 +11,7 @@
 //!   1. Validate the `AuthorizationToken` (separate channel; not derived
 //!      from the plan; AAT-B5-03).
 //!   2. For every path of the plan: judge it with the workspace path rules
-//!      ([`PathRules`]) BEFORE reading a byte — `..` and symlinks are
+//!      (`PathRules`) BEFORE reading a byte — `..` and symlinks are
 //!      refused, and so is anything whose canonical form leaves the
 //!      workspace.
 //!   3. Recompute the `workspace_state_digest` from the files of the plan

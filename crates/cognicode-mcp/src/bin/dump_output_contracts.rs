@@ -13,9 +13,11 @@
 //! (`scripts/product/sync_tool_catalog_with_the_capture.py`) mirrors them
 //! into the published document and into the runtime capture.
 //!
-//!     cargo run -p cognicode-mcp --bin dump_output_contracts > contracts.json
-//!     python3 scripts/product/sync_tool_catalog_with_the_capture.py \
-//!         --output-contracts contracts.json
+//! ```text
+//! cargo run -p cognicode-mcp --bin dump_output_contracts > contracts.json
+//! python3 scripts/product/sync_tool_catalog_with_the_capture.py \
+//!     --output-contracts contracts.json
+//! ```
 //!
 //! The contract that watches the result is
 //! `crates/cognicode-mcp/tests/it/b2_w3_output_schema_contract.rs`: it

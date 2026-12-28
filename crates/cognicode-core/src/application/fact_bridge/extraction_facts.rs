@@ -34,6 +34,42 @@ const PRODUCER: ProducerKind = ProducerKind::DeterministicAnalyzer;
 /// Failed extractions contribute nothing (error isolation, ADR-023); edge
 /// kinds outside the canonical mapping are skipped so the bridge never
 /// emits a predicate outside the registered `core:*` set (design D2).
+///
+/// # Example
+///
+/// ```rust
+/// use std::path::PathBuf;
+///
+/// use cognicode_core::application::fact_bridge::extraction_facts::collect;
+/// use cognicode_core::application::fact_bridge::FactBatchBuilder;
+/// use cognicode_core::application::ingest::types::ExtractionResult;
+/// use cognicode_core::domain::aggregates::{GraphNode, NodeId};
+/// use cognicode_core::domain::evidence_kernel::ids::SnapshotId;
+/// use cognicode_core::domain::value_objects::{NodeKind, SymbolKind};
+///
+/// let node = GraphNode::builder(
+///     NodeId::new("src/lib.rs:helper:1"),
+///     NodeKind::Symbol(SymbolKind::Function),
+/// )
+/// .label("helper")
+/// .build();
+/// let result = ExtractionResult::ok(
+///     PathBuf::from("src/lib.rs"),
+///     "content-hash".to_string(),
+///     vec![node],
+///     vec![],
+/// );
+///
+/// let mut builder = FactBatchBuilder::new(SnapshotId::new(1));
+/// collect(&mut builder, &result);
+/// let facts = builder.finish();
+///
+/// assert_eq!(facts.len(), 1);
+/// ```
+///
+/// The obsolete path `application::fact_bridge::tree_sitter_facts`
+/// re-exports this function for consumers that still spell it; new code
+/// should name this module.
 pub fn collect(builder: &mut FactBatchBuilder, result: &ExtractionResult) {
     if result.error.is_some() {
         return;

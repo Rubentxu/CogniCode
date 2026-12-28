@@ -9,7 +9,7 @@
 //! The published port is kept here, with the published shape, so that a
 //! consumer that implements it keeps compiling. The port is a name and a
 //! contract: the method it declares, its signature and its
-//! [`async_trait`](async_trait) form are the published ones.
+//! `#[async_trait]` form are the published ones.
 
 use async_trait::async_trait;
 

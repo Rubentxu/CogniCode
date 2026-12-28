@@ -71,7 +71,8 @@
 //! other.
 //!
 //! A pruned repository is an *exclusion*, recorded on
-//! [`SourceInventory::excluded_repositories`]. It is not a hole in the
+//! [`SourceInventory::excluded_repositories`](crate::infrastructure::graph::source_files::SourceInventory::excluded_repositories).
+//! It is not a hole in the
 //! coverage — nothing behind the boundary was ever declared inside the
 //! scope, so its absence is predicated of nothing — and it is not a
 //! deletion: a file that disappears from the inventory because its

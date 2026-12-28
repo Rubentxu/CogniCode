@@ -3564,7 +3564,7 @@
     {
       "name": "find",
       "title": "Dónde está un símbolo",
-      "description": "Dónde está declarado un nombre, con fichero, línea e `id`. Por defecto, sin grafo: busca en las fuentes (v2) y publica alcance, huecos e identidad del árbol, con la cobertura de grafo no evaluada; exígela con `include_graph_coverage: true` (v1). Dice cómo comparó el nombre (`exact`/`case-insensitive`), como lo lee cada lenguaje. Ejemplos: `cognicode find --symbol helper`, `cognicode find --symbol helper --format json`.",
+      "description": "Dónde se declara un nombre (fichero, línea, `id`). v2: declaraciones sin grafo, alcance y huecos (`coverage`: parcial = no está en lo leído; sin huecos = ausencia medida), grafo no evaluado (`graph_coverage_evaluated: false`). `include_graph_coverage: true` da v1: grafo, cobertura y origen; se retira si nadie exige cobertura. Compara `exact`/`case-insensitive`. Ejemplos: `cognicode find --symbol helper`.",
       "category": "goal",
       "authority": "read",
       "stability": "stable",
@@ -3614,7 +3614,7 @@
         "symbol"
       ],
       "limitations": [
-        "El goal se monta sobre el dueño que ya calcula esto: su respuesta no añade un cálculo nuevo."
+        "Default contract (v2) inventories once, reads each source at most once, builds no graph and writes no snapshot; an empty answer over holes is a partial search, not an absence. Graph facts stay unevaluated (`graph_coverage_evaluated: false`), never a measured zero, and a withdrawn request or an over-budget, unreadable or ambiguous scope fails with an error, never a partial list. The opt-in v1 route (`include_graph_coverage: true`) builds or serves the graph with measured coverage and origin (`graph_source`) and retires only when no consumer requires graph coverage."
       ]
     },
     {
