@@ -322,7 +322,7 @@ mod tests {
         let err = result.unwrap_err();
         assert!(matches!(
             err,
-            super::super::PlanError::MissingLimit(super::super::PlanLimit::MaxDepth)
+            super::super::PlanError::MissingLimit(super::super::PlanLimitKind::MaxDepth)
         ));
     }
 

@@ -16,7 +16,7 @@ use std::fmt;
 
 // Types from sibling modules.
 use super::filter::{PlanFilter, PlanFilterOp};
-use super::limits::{PlanLimit, PlanLimits, PlanLimitsBuilder};
+use super::limits::{PlanLimits, PlanLimitsBuilder};
 use super::value::TypedValue;
 use super::version::{PlanHash, PlanMetadata, PlanVersion};
 

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 // Types from sibling modules.
-use super::limits::{PlanLimit, PlanLimits};
+use super::limits::PlanLimits;
 use super::value::TypedValue;
 use super::version::{PlanHash, PlanMetadata, PlanVersion};
 use crate::domain::value_objects::DependencyType;

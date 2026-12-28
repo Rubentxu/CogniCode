@@ -108,9 +108,9 @@ mod tests {
         // Verify the types we define satisfy these bounds.
         // If a type contains a non-Send/non-Sync/non-'static field, this fails to compile.
         use super::super::{
-            CancellationToken, ConstructId, ExecutorError, Path, PlanError, PlanHash, PlanLimit,
-            PlanLimits, PlanMetadata, PlanVersion, ResultSet, SourceLocation, TypedValue,
-            UnsupportedConstruct,
+            CancellationToken, ConstructId, ExecutorError, Path, PlanError, PlanHash,
+            PlanLimitKind, PlanLimits, PlanMetadata, PlanVersion, ResultSet, SourceLocation,
+            TypedValue, UnsupportedConstruct,
         };
         assert_send::<PlanVersion>();
         assert_sync::<PlanVersion>();
@@ -124,6 +124,9 @@ mod tests {
         assert_send::<PlanLimits>();
         assert_sync::<PlanLimits>();
         assert_static::<PlanLimits>();
+        assert_send::<PlanLimitKind>();
+        assert_sync::<PlanLimitKind>();
+        assert_static::<PlanLimitKind>();
         assert_send::<TypedValue>();
         assert_sync::<TypedValue>();
         assert_static::<TypedValue>();

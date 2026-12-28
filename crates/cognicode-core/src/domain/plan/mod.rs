@@ -5,7 +5,7 @@
 //! ## Module structure
 //!
 //! - `version.rs` — `PlanVersion`, `PlanHash`, `PlanMetadata`
-//! - `limits.rs`  — `PlanLimits`, `PlanLimit`
+//! - `limits.rs`  — `PlanLimits`, `PlanLimitKind` (deprecated public alias `PlanLimit`)
 //! - `value.rs`   — `TypedValue`, `ValueError`
 //! - `result.rs`  — `ResultSet`, `TruncationMarker`, `SemanticsViolation`, `Path`, `assert_equivalent`, `assert_approx_equal`
 //! - `error.rs`   — `PlanError`, `ExecutorError`, `UnsupportedConstruct`, `ConstructId`, `SourceLocation`, `CancellationToken`, `ProvenanceSource`
