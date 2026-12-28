@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "state": "complete",
+  "result": {
+    "success": true,
+    "status": "complete",
+    "symbols_found": 2,
+    "relationships_found": 1,
+    "edges": [
+      {
+        "from": "a",
+        "to": "b",
+        "relation_id": "relation:a->b"
+      }
+    ],
+    "message": "ok",
+    "budget": {
+      "omitted": 0,
+      "reason": null,
+      "page": null
+    }
+  },
+  "basis": {
+    "coverage": {
+      "status": "complete",
+      "skipped_files": 0,
+      "pending_references": 0,
+      "rejected_relationships": 0
+    },
+    "freshness": {
+      "workspace": "/workspace",
+      "snapshot": "snapshot",
+      "graph_source": "built"
+    },
+    "lsp_confirmed_edges": null
+  },
+  "budget": {
+    "omitted": 0,
+    "reason": null,
+    "page": null
+  },
+  "_links": []
+}

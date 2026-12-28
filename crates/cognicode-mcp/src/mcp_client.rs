@@ -59,6 +59,13 @@ struct Args {
     /// that answer before the analysis.
     #[arg(long, default_value = "default")]
     server_profile: String,
+
+    /// Let the server run the tools that mutate the workspace (passed to it
+    /// as `--allow-write`). Without it the server is read-only and hides the
+    /// mutating tools from `tools/list`, so capturing the whole published
+    /// catalogue needs this flag.
+    #[arg(long, default_value_t = false)]
+    server_allow_write: bool,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -115,6 +122,9 @@ async fn main() -> anyhow::Result<()> {
     let mut cmd = tokio::process::Command::new(&server_bin);
     cmd.arg("--cwd").arg(&args.workspace);
     cmd.arg("--profile").arg(&args.server_profile);
+    if args.server_allow_write {
+        cmd.arg("--allow-write");
+    }
 
     // Connect via rmcp using TokioChildProcess (handles length-prefixed framing)
     let client = ().serve(TokioChildProcess::new(cmd)?).await?;

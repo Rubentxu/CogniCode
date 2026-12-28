@@ -17,6 +17,7 @@ mod b6_w1_mcp_robustness;
 mod c30_capabilities_declare_the_languages_the_registry_reads;
 mod cgh_185_the_git_directory_is_never_written;
 mod cgh_185_the_server_serves_only_what_it_announces;
+mod cgh_326_catalog_matches_the_runtime;
 mod cr07_metrics_exposition_contract;
 mod explain_finding_answers_why;
 mod find_usages_compat_0_97;
