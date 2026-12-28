@@ -33,7 +33,7 @@ pub(crate) fn is_independently_well_formed(language: Language, source: &str) -> 
 ///
 /// The reader is not the grammar: it is another reader of the language, and
 /// only its verdict on well-formedness counts. The core reads Rust itself
-/// (see [`is_independently_well_formed`]); this port carries the readers of
+/// (see `is_independently_well_formed`); this port carries the readers of
 /// the languages whose reader is a toolchain.
 ///
 /// `accepts` answers `true` only when the reader parsed the whole file. It

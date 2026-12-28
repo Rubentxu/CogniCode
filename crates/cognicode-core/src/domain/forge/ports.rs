@@ -16,7 +16,7 @@
 //! [`ForgeDiagnostic::CapabilityUnsupported`](super::ForgeDiagnostic)
 //! for the merged-result mode while the PR-diff mode keeps working. No
 //! adapter exists for such a forge until one is needed; the conforming
-//! fake in [`super::fake`] is the executable form of this contract.
+//! fake in `super::fake` is the executable form of this contract.
 
 use crate::domain::scm::RevisionHandle;
 

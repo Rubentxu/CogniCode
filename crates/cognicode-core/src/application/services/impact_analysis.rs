@@ -1,5 +1,5 @@
 //! Application-layer service that answers graph-aware impact queries over
-//! the canonical [`CallGraph`] aggregate.
+//! the canonical [`CallGraph`](crate::domain::aggregates::CallGraph) aggregate.
 //!
 //! `ImpactAnalysisService` is a **stateless** coordinator: it holds no
 //! fields, exposes a `new()` constructor, and reads from a

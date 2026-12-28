@@ -1,7 +1,7 @@
 //! The real `git` behind the hooks port.
 //!
 //! [`SystemGit`] implements the application layer's
-//! [`CommandRunner`](crate::application::change_tracking::hooks::CommandRunner):
+//! [`CommandRunner`]:
 //! the application asks a question ("where is the hooks directory?"),
 //! and this adapter answers it by running Git.
 //!

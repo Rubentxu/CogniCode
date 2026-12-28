@@ -163,7 +163,7 @@ fn is_known_external_rust_inherit(reference: &PendingReference) -> bool {
 ///
 /// One reference that names no declaration is not a hole: an `inherits`
 /// reference to a trait of the Rust standard library or of `serde` —
-/// [`KNOWN_EXTERNAL_RUST_TRAITS`]— names a declaration that lives outside
+/// `KNOWN_EXTERNAL_RUST_TRAITS`— names a declaration that lives outside
 /// the project by construction. Such a reference is classified as
 /// external and leaves no pending behind; no declaration is fabricated
 /// for it, and none is needed.
