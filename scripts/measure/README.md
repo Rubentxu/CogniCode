@@ -269,6 +269,73 @@ python3 -I scripts/measure/pack_agent_flow.py \
   --out crates/cognicode-core/testdata/pack_eval/reports/pack_agent_flow.json
 ```
 
+### CIB-01: dos preguntas idénticas, con y sin contexto semántico (CGH-346)
+
+`--cib01` corre el mismo runner con dos brazos sobre dos preguntas fijadas
+en una revisión exacta (`cib01_corpus.json`, `base_revision` =
+`a1a814ef8f84175d1cd6bdc0964bd944937a0281`): «single flight» →
+`SingleFlight` y «file facts cache» → `FileFactsCache`, con sus líneas de
+declaración en esa revisión.
+
+| Brazo | Superficie |
+| --- | --- |
+| `A` | Shell: `rg_search`, `git_grep`, `find_files`, `read_file` en la raíz del árbol, con timeout y tope de salida. |
+| `C` | La misma shell más LSP (`lsp_definition`, `lsp_references` sobre rust-analyzer) más las herramientas de recuperación de CogniCode sobre una sesión MCP real. Sin ninguna herramienta de Guard. |
+
+Cada run arranca limpio (contadores del modelo, sesión MCP y servidor LSP
+nuevos) y comparte modelo, prompt de sistema, plantilla de pregunta,
+presupuesto (`--max-calls`, `--max-tokens`), timeouts y acceso de lectura.
+El receipt (`cib01_receipt.json`, generado por este comando) trae el
+manifiesto de versión —revisión fijada y de HEAD, sha256 del corpus,
+versiones de `rg`/`git`/`find`/`cognicode-mcp`/`rust-analyzer`/Python,
+binarios, comando exacto y presupuesto— y los cuatro runs.
+
+Por run, sin mezclarlos nunca: el **uso del proveedor** tal como lo
+suministró (input, output, caché leída y creada, razonamiento si lo
+suministra —`null` si no, nunca un cero inventado— y los campos vistos),
+por llamada y en total; el **I/O de herramientas** en bytes con los tokens
+estimados aparte y su método nombrado (con `tiktoken` o el heurístico
+bytes/4 declarado: una estimación nunca es facturación y nunca se suma al
+uso del proveedor); la **latencia por fase** (modelo, herramientas por
+tipo —shell/lsp/cogni—, preparación de sesión y total); los timeouts; la
+respuesta redactada; y la **evaluación** contra la fuente fijada: hecho
+(los símbolos requeridos están nombrados), ubicación (una cita
+`fichero:línea` que aún apunta al símbolo en su fichero de verdad terreno;
+la cita al fichero correcto en una línea que ya no lo contiene es `stale`,
+a otro fichero `wrong_file`, a nada `missing_file`) y revisión (el checkout
+medido es el commit fijado). Veredicto: `correct`, `wrong_answer`,
+`stale_citation`, `missing_citation` o `revision_mismatch`.
+
+Una consulta caída (error del modelo, timeout, presupuesto agotado, fallo
+de sesión) conserva su registro —traza parcial, uso gastado hasta el
+momento, respuesta parcial y veredicto sobre lo que haya— y no desaparece.
+Un run que no puede arrancar (proveedor sin configurar, binario ausente)
+queda `NOT_RUN` con su causa, y el receipt se escribe igual.
+
+```sh
+python3 -I scripts/measure/pack_agent_flow.py --cib01 --arms A,C \
+  --corpus scripts/measure/cib01_corpus.json --repo . \
+  --server <cognicode-mcp> --lsp-server <rust-analyzer> \
+  --max-calls 8 --max-tokens 1200 \
+  --out scripts/measure/cib01_receipt.json
+python3 -m unittest discover -s scripts/measure -p 'test_pack_agent_flow_cib01.py'
+```
+
+Notas del receipt registrado: los cuatro runs completaron y en los
+cuatro el hecho es correcto (el símbolo requerido está nombrado); la
+ubicación varía —un `correct` en C («single flight», con una cita vigente
+a la línea de declaración junto a otras no vigentes), dos
+`missing_citation` en A (nombran símbolo y fichero, sin línea) y un
+`stale_citation` en C («file facts cache», todas sus citas a otro
+fichero)—. El modelo eligió la shell también en el brazo C (0 llamadas
+LSP y 0 de CogniCode en esta registrada; en una corrida previa sí usó
+`codebase_map`), así que el coste LSP de estos runs es cero por elección
+del agente, no por el instrumento —el adaptador LSP se ejercita aparte en
+los tests y sondeó una definición real de rust-analyzer—. El agente no es
+determinista: corridas previas del mismo comando dieron un
+`budget_exhausted` conservado en A y otros veredictos por brazo, así que
+el receipt es una muestra fechada, no una constante.
+
 
 ## Pack de un cambio frente a `git diff` y leer ficheros
 
