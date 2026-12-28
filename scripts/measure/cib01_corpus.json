@@ -1,0 +1,60 @@
+{
+  "corpus_version": 1,
+  "description": "CIB-01 (CGH-346): two fixed questions frozen against one exact revision, measured with arm A (shell) and arm C (shell + LSP + CogniCode). The ground-truth lines are the declaration lines in the tree at base_revision; the evaluator checks them against the checkout under measurement, so a drifted line range reads stale, not correct.",
+  "base_revision": "a1a814ef8f84175d1cd6bdc0964bd944937a0281",
+  "repo": ".",
+  "trees": [
+    {
+      "id": "app",
+      "path": "crates/cognicode-core/src/application",
+      "label": "the application layer of cognicode-core: the use cases, the services and the context pack",
+      "language": "rust"
+    }
+  ],
+  "cases": [
+    {
+      "id": "cib01-single-flight",
+      "tree": "app",
+      "task_type": "locate",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "single flight",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {
+            "name": "SingleFlight",
+            "file": "single_flight.rs",
+            "lines": [65, 67]
+          }
+        ],
+        "required": ["SingleFlight"]
+      },
+      "tests": [],
+      "note": "The request is in words; the identifier that answers it is SingleFlight, declared at single_flight.rs:65 in the pinned revision."
+    },
+    {
+      "id": "cib01-file-facts-cache",
+      "tree": "app",
+      "task_type": "diagnose",
+      "style": "identifier",
+      "mode": "diagnose",
+      "query": "file facts cache",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [
+          {
+            "name": "FileFactsCache",
+            "file": "services/file_facts_cache.rs",
+            "lines": [66, 68]
+          }
+        ],
+        "required": ["FileFactsCache"]
+      },
+      "tests": [],
+      "note": "The cache of the facts read per file; FileFactsCache is declared at services/file_facts_cache.rs:66 in the pinned revision."
+    }
+  ]
+}
