@@ -419,13 +419,13 @@ pub fn cmd_latest(
     Ok(())
 }
 
-/// Resolve a published release for `requested_version` and stage its
-/// BundleManifest at `home.bundle_yaml_path()`.
+/// Resolve a release for `requested_version` and enforce that the resolved
+/// release is the one that was asked for.
 ///
-/// e87.1 WU1: extracted verbatim from the pre-e87.1 body of `cmd_update` so
-/// that `cmd_install` and `cmd_update` share ONE resolve-and-stage path and
-/// cannot drift. `run_install` remains a primitive that consumes an already
-/// staged manifest — no networking moves inside `InstallerTransaction`.
+/// This is the single validation gate shared by `cogh install` and
+/// `cogh update` (dry-run and install share the same validated plan). A
+/// frozen `--staging` fixture can hold an unrelated release; the mismatch
+/// must fail closed rather than announce a version the caller did not request.
 ///
 /// Version consistency (e87.1 invariant): when an explicit version is
 /// requested, `requested == resolved.version` is enforced here — fail closed
@@ -436,8 +436,7 @@ pub fn cmd_latest(
 /// `base_url` mirror `Command::Update`'s flags; `None`/`None` hits the real
 /// GitHub API. This seam is the Layer-1 resolver seam and is deliberately
 /// independent of install.sh's `COGNICODE_RELEASE_BASE_URL` bootstrap seam.
-fn resolve_and_stage_manifest(
-    home: &CognicodeHome,
+fn resolve_release_checked(
     requested_version: &str,
     channel: crate::lifecycle_resolver::Channel,
     base_url: Option<String>,
@@ -464,7 +463,18 @@ fn resolve_and_stage_manifest(
         }
     }
 
-    // Download the manifest to ~/.cognicode/bundle.yaml.
+    Ok(resolved)
+}
+
+/// Download the manifest for an already-resolved release to
+/// `~/.cognicode/bundle.yaml`.
+///
+/// Resolution and staging are split so dry-run and install can consume the
+/// same validated plan without re-resolving.
+fn stage_manifest(
+    home: &CognicodeHome,
+    resolved: &crate::lifecycle_resolver::ResolvedRelease,
+) -> Result<()> {
     let bundle_yaml_path = home.bundle_yaml_path();
     let bearer = crate::lifecycle_resolver::bearer_from_env();
     let manifest_yaml =
@@ -480,6 +490,23 @@ fn resolve_and_stage_manifest(
     }
     std::fs::write(&bundle_yaml_path, &manifest_yaml)
         .with_context(|| format!("write bundle manifest {}", bundle_yaml_path.display()))?;
+    Ok(())
+}
+
+/// Resolve a published release for `requested_version` and stage its
+/// BundleManifest at `home.bundle_yaml_path()`.
+///
+/// `run_install` remains a primitive that consumes an already staged
+/// manifest — no networking moves inside `InstallerTransaction`.
+fn resolve_and_stage_manifest(
+    home: &CognicodeHome,
+    requested_version: &str,
+    channel: crate::lifecycle_resolver::Channel,
+    base_url: Option<String>,
+    staging: Option<PathBuf>,
+) -> Result<crate::lifecycle_resolver::ResolvedRelease> {
+    let resolved = resolve_release_checked(requested_version, channel, base_url, staging)?;
+    stage_manifest(home, &resolved)?;
     Ok(resolved)
 }
 
@@ -562,34 +589,163 @@ fn active_install_matches_profile(home: &CognicodeHome, version: &str, profile: 
     !expected.is_empty() && expected == actual
 }
 
-pub fn cmd_update(
-    home: &CognicodeHome,
+/// A typed `cogh update` request.
+///
+/// The CLI boundary builds it from flags plus the project's `.cognicode.lock`;
+/// resolution and execution never read the lockfile or the environment again.
+#[derive(Debug, Clone)]
+pub struct UpdateRequest {
+    /// Optional plugin selector. `None` targets the whole bundle.
+    pub plugin: Option<String>,
+    pub channel: crate::lifecycle_resolver::Channel,
+    pub base_url: Option<String>,
+    pub staging: Option<PathBuf>,
+    pub profile: String,
+    /// Version pinned by the project lockfile for the selected target.
+    pub pinned_version: Option<String>,
+}
+
+/// The single validated plan produced from an [`UpdateRequest`].
+///
+/// Dry-run and install consume the same plan: they differ only in whether the
+/// plan is printed or executed.
+#[derive(Debug)]
+pub struct UpdatePlan {
+    pub plugin: Option<String>,
+    pub requested_version: String,
+    pub pinned_version: Option<String>,
+    pub profile: String,
+    pub resolved: crate::lifecycle_resolver::ResolvedRelease,
+}
+
+/// Path of the per-project `.cognicode.lock` in the current working directory.
+fn project_lockfile_path() -> PathBuf {
+    match std::env::current_dir() {
+        Ok(dir) => dir.join(".cognicode.lock"),
+        Err(_) => PathBuf::from(".cognicode.lock"),
+    }
+}
+
+/// Build an [`UpdateRequest`] from CLI flags and the project lockfile at
+/// `lockfile_path`.
+///
+/// Pins are target-scoped: a named plugin uses its own pin; an unqualified
+/// `cogh update` uses the pins declared in the lockfile when they agree on one
+/// version, and refuses to guess when they disagree. A malformed lockfile is
+/// an error instead of a silent "no pin".
+pub fn build_update_request(
     plugin: Option<String>,
     channel: crate::lifecycle_resolver::Channel,
     base_url: Option<String>,
     staging: Option<PathBuf>,
     profile: String,
-    dry_run: bool,
-) -> Result<()> {
-    let _ = plugin;
+    lockfile_path: &Path,
+) -> Result<UpdateRequest> {
+    let lockfile = crate::lockfile::Lockfile::read_or_default(lockfile_path)?;
+    let pinned_version = match &plugin {
+        Some(name) => lockfile.get(name).map(str::to_string),
+        None => {
+            let mut pins: Vec<&str> = lockfile.plugins.values().map(String::as_str).collect();
+            pins.sort_unstable();
+            pins.dedup();
+            match pins.as_slice() {
+                [] => None,
+                [version] => Some((*version).to_string()),
+                _ => {
+                    let rendered = lockfile
+                        .plugins
+                        .iter()
+                        .map(|(name, version)| format!("{name}={version}"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    return Err(anyhow!(
+                        "conflicting plugin pins in {} ({rendered}); a CogniCode update installs one bundle version, so the lockfile must pin them to the same version",
+                        lockfile_path.display()
+                    ));
+                }
+            }
+        }
+    };
+    Ok(UpdateRequest {
+        plugin,
+        channel,
+        base_url,
+        staging,
+        profile,
+        pinned_version,
+    })
+}
+
+/// Validate the request and resolve the release it targets.
+///
+/// The plan is resolution + validation only: no manifest download and no
+/// installation. Unknown plugins are rejected explicitly instead of being
+/// silently ignored; a pinned version must resolve to that exact release or
+/// the request fails with an actionable error.
+pub fn resolve_update_plan(home: &CognicodeHome, request: UpdateRequest) -> Result<UpdatePlan> {
+    if let Some(plugin) = &request.plugin
+        && !crate::bundled::is_bundled_plugin(plugin)
+    {
+        let known = crate::bundled::bundled_plugin_names()
+            .collect::<Vec<_>>()
+            .join(", ");
+        let installed = home.plugin(plugin).join("plugin.yaml").is_file();
+        if installed {
+            return Err(anyhow!(
+                "individual plugin update is not supported: '{plugin}' is not part of the CogniCode bundle (bundled plugins: {known})"
+            ));
+        }
+        return Err(anyhow!(
+            "unknown plugin '{plugin}': cogh update only manages the CogniCode bundle (known, bundled plugins: {known}); a named plugin can only select its lockfile pin"
+        ));
+    }
+
+    let requested_version = request
+        .pinned_version
+        .clone()
+        .unwrap_or_else(|| "latest".to_string());
+    let resolved = resolve_release_checked(
+        &requested_version,
+        request.channel,
+        request.base_url,
+        request.staging,
+    )
+    .map_err(|e| match &request.pinned_version {
+        Some(pin) => anyhow!(
+            "pinned version {pin} for {} is not available: {e}",
+            request
+                .plugin
+                .as_deref()
+                .map(|name| format!("plugin '{name}'"))
+                .unwrap_or_else(|| "the project lockfile".to_string())
+        ),
+        None => e,
+    })?;
+
+    Ok(UpdatePlan {
+        plugin: request.plugin,
+        requested_version,
+        pinned_version: request.pinned_version,
+        profile: request.profile,
+        resolved,
+    })
+}
+
+/// Execute a validated [`UpdatePlan`].
+///
+/// `dry_run` prints the plan without touching the filesystem. A real run
+/// stages the plan's manifest and hands it to the single install pipeline,
+/// after the same-version coherence no-op check.
+pub fn execute_update_plan(home: &CognicodeHome, plan: &UpdatePlan, dry_run: bool) -> Result<()> {
     if dry_run {
-        let req = crate::lifecycle_resolver::ResolveRequest {
-            host_platform: platform_adapter::detect_host_platform(),
-            channel,
-            requested_version: "latest".to_string(),
-            base_url,
-            staging_dir: staging,
-        };
-        let resolved = crate::lifecycle_resolver::resolve_release(&req)
-            .map_err(|e| anyhow!("failed to resolve latest release: {e}"))?;
         println!(
             "would install {} from {}",
-            resolved.version, resolved.manifest_url
+            plan.resolved.version, plan.resolved.manifest_url
         );
         return Ok(());
     }
 
-    let resolved = resolve_and_stage_manifest(home, "latest", channel, base_url, staging)?;
+    stage_manifest(home, &plan.resolved)?;
 
     // lifecycle-F3: A -> A is a semantic no-op, not a lifecycle
     // transition. A no-op must not create a NEW rollback capability
@@ -600,20 +756,36 @@ pub fn cmd_update(
     // A broken same-version install falls through to the real install
     // pipeline (repair path) instead of being hidden by the equality.
     if crate::tracker::read_version_optional_at(&home.tracker_version()).as_deref()
-        == Some(resolved.version.as_str())
-        && active_install_is_coherent(home, &resolved.version)
-        && active_install_matches_profile(home, &resolved.version, &profile)
+        == Some(plan.resolved.version.as_str())
+        && active_install_is_coherent(home, &plan.resolved.version)
+        && active_install_matches_profile(home, &plan.resolved.version, &plan.profile)
     {
         println!(
             "already current: {} is installed and coherent (no transition performed)",
-            resolved.version
+            plan.resolved.version
         );
         return Ok(());
     }
 
     // Delegate to the existing single install pipeline.
-    let _manifest_path = crate::install::run_install(home, &profile)?;
+    let _manifest_path = crate::install::run_install(home, &plan.profile)?;
     Ok(())
+}
+
+pub fn cmd_update(
+    home: &CognicodeHome,
+    plugin: Option<String>,
+    channel: crate::lifecycle_resolver::Channel,
+    base_url: Option<String>,
+    staging: Option<PathBuf>,
+    profile: String,
+    dry_run: bool,
+) -> Result<()> {
+    let lockfile_path = project_lockfile_path();
+    let request =
+        build_update_request(plugin, channel, base_url, staging, profile, &lockfile_path)?;
+    let plan = resolve_update_plan(home, request)?;
+    execute_update_plan(home, &plan, dry_run)
 }
 
 /// lifecycle-F3: minimal coherence check for the ACTIVE installation.
@@ -1088,11 +1260,9 @@ pub fn cmd_plugin_list(home: &CognicodeHome) -> Result<()> {
 }
 
 pub fn cmd_plugin_update(_home: &CognicodeHome, plugin: &str) -> Result<()> {
-    println!(
-        "Plugin update not yet implemented: {} (git pull for --from-url plugins not yet supported)",
-        plugin
-    );
-    Ok(())
+    Err(anyhow!(
+        "plugin update is not supported: '{plugin}' cannot be updated independently; cogh updates the CogniCode bundle as a single release (run `cogh update`, optionally with a lockfile pin)"
+    ))
 }
 
 /// Shared test support for tests that need an isolated `COGNICODE_HOME`.
@@ -1720,6 +1890,303 @@ mod tests {
             "dry-run must not write bundle.yaml, found {}",
             bundle_path.display()
         );
+    }
+
+    // ----- update respects the lockfile pin and the plugin selector -----
+
+    fn write_lockfile(dir: &std::path::Path, json: &str) -> std::path::PathBuf {
+        let path = dir.join(".cognicode.lock");
+        std::fs::write(&path, json).expect("write .cognicode.lock");
+        path
+    }
+
+    #[test]
+    #[serial]
+    fn update_without_pin_keeps_latest_selection() {
+        let home_dir = tempfile::TempDir::new().unwrap();
+        let staging_dir = tempfile::TempDir::new().unwrap();
+        let asset_name = bundle_manifest_filename("0.95.0", Platform::LinuxX86_64);
+        std::fs::write(
+            staging_dir.path().join("releases.json"),
+            staging_release_json("0.95.0", &asset_name),
+        )
+        .unwrap();
+        let lockfile_path = write_lockfile(home_dir.path(), r#"{"plugins":{}}"#);
+        let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
+
+        let request = build_update_request(
+            Some("mcp-server".to_string()),
+            Channel::Stable,
+            None,
+            Some(staging_dir.path().to_path_buf()),
+            "core".to_string(),
+            &lockfile_path,
+        )
+        .expect("build request without pin");
+        assert_eq!(request.pinned_version, None);
+        let plan = resolve_update_plan(&home, request).expect("resolve plan");
+        assert_eq!(plan.resolved.version, "0.95.0");
+    }
+
+    #[test]
+    #[serial]
+    fn update_pinned_unavailable_version_is_rejected_for_dry_run_and_install() {
+        let home_dir = tempfile::TempDir::new().unwrap();
+        let staging_dir = tempfile::TempDir::new().unwrap();
+        let asset_name = bundle_manifest_filename("0.95.0", Platform::LinuxX86_64);
+        std::fs::write(
+            staging_dir.path().join("releases.json"),
+            staging_release_json("0.95.0", &asset_name),
+        )
+        .unwrap();
+        let lockfile_path =
+            write_lockfile(home_dir.path(), r#"{"plugins":{"mcp-server":"0.94.0"}}"#);
+        let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
+
+        let run_update = |dry_run: bool| -> Result<()> {
+            let request = build_update_request(
+                Some("mcp-server".to_string()),
+                Channel::Stable,
+                None,
+                Some(staging_dir.path().to_path_buf()),
+                "core".to_string(),
+                &lockfile_path,
+            )?;
+            let plan = resolve_update_plan(&home, request)?;
+            execute_update_plan(&home, &plan, dry_run)
+        };
+        for dry_run in [true, false] {
+            let err =
+                run_update(dry_run).expect_err("a pin to an unavailable version must be rejected");
+            let msg = format!("{err:#}");
+            assert!(msg.contains("0.94.0"), "error must name the pin: {msg}");
+            assert!(
+                !home.bundle_yaml_path().exists(),
+                "rejected update must not stage a manifest (dry_run={dry_run})"
+            );
+            assert!(
+                !home.tracker_version().exists(),
+                "rejected update must not pin the tracker (dry_run={dry_run})"
+            );
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn update_pinned_available_version_wins_over_newer_release() {
+        let home_dir = tempfile::TempDir::new().unwrap();
+        let staging_dir = tempfile::TempDir::new().unwrap();
+        let new_manifest = bundle_manifest_filename("0.95.0", Platform::LinuxX86_64);
+        let old_manifest = bundle_manifest_filename("0.94.0", Platform::LinuxX86_64);
+        let json = format!(
+            r#"[
+  {{ "tag_name": "v0.95.0", "draft": false, "prerelease": false,
+     "assets": [{{ "name": "{new_manifest}", "browser_download_url": "https://example.invalid/{new_manifest}" }}] }},
+  {{ "tag_name": "v0.94.0", "draft": false, "prerelease": false,
+     "assets": [{{ "name": "{old_manifest}", "browser_download_url": "https://example.invalid/{old_manifest}" }}] }}
+]"#
+        );
+        std::fs::write(staging_dir.path().join("releases.json"), json).unwrap();
+        let lockfile_path =
+            write_lockfile(home_dir.path(), r#"{"plugins":{"mcp-server":"0.94.0"}}"#);
+        let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
+
+        let request = build_update_request(
+            Some("mcp-server".to_string()),
+            Channel::Stable,
+            None,
+            Some(staging_dir.path().to_path_buf()),
+            "core".to_string(),
+            &lockfile_path,
+        )
+        .unwrap();
+        let plan = resolve_update_plan(&home, request).unwrap();
+        assert_eq!(plan.resolved.version, "0.94.0");
+        assert_eq!(plan.requested_version, "0.94.0");
+    }
+
+    #[test]
+    #[serial]
+    fn update_unknown_plugin_is_rejected_not_announced() {
+        let home_dir = tempfile::TempDir::new().unwrap();
+        let staging_dir = tempfile::TempDir::new().unwrap();
+        let asset_name = bundle_manifest_filename("0.95.0", Platform::LinuxX86_64);
+        std::fs::write(
+            staging_dir.path().join("releases.json"),
+            staging_release_json("0.95.0", &asset_name),
+        )
+        .unwrap();
+        let lockfile_path = write_lockfile(home_dir.path(), r#"{"plugins":{}}"#);
+        let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
+
+        let request = build_update_request(
+            Some("absent-plugin-example".to_string()),
+            Channel::Stable,
+            None,
+            Some(staging_dir.path().to_path_buf()),
+            "core".to_string(),
+            &lockfile_path,
+        )
+        .unwrap();
+        let err = resolve_update_plan(&home, request)
+            .expect_err("an unknown plugin must be rejected explicitly");
+        let msg = format!("{err:#}");
+        assert!(
+            msg.contains("absent-plugin-example"),
+            "must name the plugin: {msg}"
+        );
+        assert!(
+            msg.contains("unknown plugin"),
+            "must say unknown plugin: {msg}"
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn update_installed_non_bundled_plugin_is_rejected_as_unsupported() {
+        let home_dir = tempfile::TempDir::new().unwrap();
+        let staging_dir = tempfile::TempDir::new().unwrap();
+        let asset_name = bundle_manifest_filename("0.95.0", Platform::LinuxX86_64);
+        std::fs::write(
+            staging_dir.path().join("releases.json"),
+            staging_release_json("0.95.0", &asset_name),
+        )
+        .unwrap();
+        let lockfile_path = write_lockfile(home_dir.path(), r#"{"plugins":{}}"#);
+        let home = CognicodeHome::resolve(Some(home_dir.path())).unwrap();
+        let plugin_dir = home.plugin("my-test-plugin");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        std::fs::write(plugin_dir.join("plugin.yaml"), "name: my-test-plugin\n").unwrap();
+
+        let request = build_update_request(
+            Some("my-test-plugin".to_string()),
+            Channel::Stable,
+            None,
+            Some(staging_dir.path().to_path_buf()),
+            "core".to_string(),
+            &lockfile_path,
+        )
+        .unwrap();
+        let err = resolve_update_plan(&home, request)
+            .expect_err("individual plugin update must be rejected explicitly");
+        let msg = format!("{err:#}");
+        assert!(
+            msg.contains("individual plugin update is not supported"),
+            "must reject individual updates explicitly: {msg}"
+        );
+        assert!(
+            msg.contains("my-test-plugin"),
+            "must name the plugin: {msg}"
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn update_uses_the_same_plan_for_dry_run_and_install() {
+        use crate::release_test_support::ResolverFixture;
+
+        let _home = test_support::TempCognicodeHome::new();
+        let lock_dir = tempfile::TempDir::new().unwrap();
+        let fx = ResolverFixture::build("0.95.0").expect("build resolver fixture");
+        let _base = test_support::TempBaseUrl::set(&fx.release.base_url);
+        let _opencode = test_support::TempOpenCodeConfig::disable();
+        let lockfile_path = write_lockfile(lock_dir.path(), r#"{"plugins":{}}"#);
+        let home = CognicodeHome::resolve(Some(_home.path())).expect("resolve home");
+        home.init().expect("home.init");
+
+        let request = build_update_request(
+            Some("mcp-server".to_string()),
+            Channel::Stable,
+            None,
+            Some(fx.staging_dir.clone()),
+            "core".to_string(),
+            &lockfile_path,
+        )
+        .unwrap();
+        let plan = resolve_update_plan(&home, request).unwrap();
+        assert_eq!(plan.resolved.version, "0.95.0");
+
+        // Simulation consumes the plan without mutating the home.
+        execute_update_plan(&home, &plan, true).unwrap();
+        assert!(!home.bundle_yaml_path().exists());
+        assert!(!home.tracker_version().exists());
+
+        // Installation consumes the same plan and pins exactly its version.
+        execute_update_plan(&home, &plan, false).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(home.tracker_version())
+                .unwrap()
+                .trim(),
+            plan.resolved.version
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn update_all_rejects_conflicting_lockfile_pins() {
+        let home_dir = tempfile::TempDir::new().unwrap();
+        let lockfile_path = write_lockfile(
+            home_dir.path(),
+            r#"{"plugins":{"mcp-server":"0.94.0","skills-cognicode-core":"0.93.0"}}"#,
+        );
+        let err = build_update_request(
+            None,
+            Channel::Stable,
+            None,
+            None,
+            "core".to_string(),
+            &lockfile_path,
+        )
+        .expect_err("conflicting pins must not be silently ignored");
+        let msg = format!("{err:#}");
+        assert!(
+            msg.contains("conflicting plugin pins"),
+            "unexpected error: {msg}"
+        );
+        assert!(
+            msg.contains("0.94.0") && msg.contains("0.93.0"),
+            "must name pins: {msg}"
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn update_rejects_malformed_lockfile_instead_of_ignoring_it() {
+        let home_dir = tempfile::TempDir::new().unwrap();
+        let lockfile_path = write_lockfile(home_dir.path(), "{not json");
+        let err = build_update_request(
+            Some("mcp-server".to_string()),
+            Channel::Stable,
+            None,
+            None,
+            "core".to_string(),
+            &lockfile_path,
+        )
+        .expect_err("a malformed lockfile must fail closed");
+        assert!(
+            format!("{err:#}").contains("parse lockfile"),
+            "unexpected error: {err:#}"
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn update_unqualified_uses_uniform_lockfile_pin() {
+        let home_dir = tempfile::TempDir::new().unwrap();
+        let lockfile_path = write_lockfile(
+            home_dir.path(),
+            r#"{"plugins":{"mcp-server":"0.94.0","skills-cognicode-core":"0.94.0"}}"#,
+        );
+        let request = build_update_request(
+            None,
+            Channel::Stable,
+            None,
+            None,
+            "core".to_string(),
+            &lockfile_path,
+        )
+        .expect("uniform pins are usable without a plugin selector");
+        assert_eq!(request.pinned_version.as_deref(), Some("0.94.0"));
     }
 
     // ----- e86 T7: cmd_rollback happy path and "nothing to roll back" -----

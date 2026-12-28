@@ -856,6 +856,14 @@ pub fn mcp_descriptor(goal: &GoalSpec) -> ToolDescriptor {
 /// comprueba `a012_structured_output`.
 pub fn tools_json_entry(goal: &GoalSpec) -> Value {
     let mutates = goal.authority == GoalAuthority::Mutating;
+    // A mutating goal is authorized only in the mutating install profile.
+    // Listing it under a read-only profile would promise an operation that
+    // profile's posture refuses to honour.
+    let public_profiles: &[&str] = if mutates {
+        &["developer"]
+    } else {
+        &["core", "reviewer"]
+    };
     let mut entry = serde_json::json!({
         "name": goal.name,
         "title": goal.title,
@@ -871,7 +879,7 @@ pub fn tools_json_entry(goal: &GoalSpec) -> Value {
             "network": null
         },
         "requirements_status": "not_declared",
-        "public_profiles": ["core", "reviewer"],
+        "public_profiles": public_profiles,
         "runtime_metadata": {
             "stability": "stable",
             "category": "goal",

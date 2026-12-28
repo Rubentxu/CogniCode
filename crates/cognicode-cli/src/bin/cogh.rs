@@ -174,9 +174,9 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Update a plugin to the latest version (respects .cognicode.lock)
+    /// Update the installed CogniCode bundle (respects .cognicode.lock)
     Update {
-        /// Plugin name (omit for all)
+        /// Optional plugin selector whose lockfile pin governs the target version
         plugin: Option<String>,
         /// Channel selector (stable by default; preview not yet published)
         #[arg(long, default_value = "stable")]
@@ -190,7 +190,7 @@ pub enum Command {
         /// Profile to install (default: preserve the active installed profile)
         #[arg(long)]
         profile: Option<String>,
-        /// Resolve the latest release but do not download or install
+        /// Resolve the target release but do not download or install
         #[arg(long)]
         dry_run: bool,
     },
@@ -273,7 +273,7 @@ pub enum PluginAction {
     Remove { name: String },
     /// List registered plugins
     List,
-    /// Update a plugin's source repository
+    /// Update a plugin's source repository (unsupported; exits with an error)
     Update { name: String },
 }
 

@@ -34,7 +34,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -75,7 +75,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -102,7 +102,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -159,21 +159,38 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
   {
     "name": "build_graph",
-    "description": "Build the call graph for a project directory. Must be called before get_call_hierarchy, analyze_impact, or check_architecture.",
+    "description": "Build the call graph for a project directory. Must be called before get_call_hierarchy, analyze_impact, or check_architecture. The graph is persisted as a durable snapshot in the user cache: a later process over an unchanged tree serves it (graph_source=cache) instead of rebuilding, and the served coverage names the holes measured against the tree as it is now. basis.graph_source says which happened.",
     "inputSchema": {
       "additionalProperties": false,
       "description": "Input for build_graph\n\nUnknown arguments are a typed error, never silently ignored (a misspelled\n`directory` must not silently rebuild the default workspace).",
       "properties": {
+        "continuation_token": {
+          "default": null,
+          "description": "Signed cursor from a previous page's `budget.page`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "directory": {
           "description": "Path to project directory to analyze (default: current working directory)",
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": null,
+          "description": "Page size for the published edges (default: `DEFAULT_PAGE_SIZE`,\nmaximum: `MAX_PAGE_SIZE`). The counts always describe the whole\ngraph; only the edge list is paged.",
+          "minimum": 0,
+          "type": [
+            "integer",
             "null"
           ]
         }
@@ -351,13 +368,18 @@
             "from": {
               "type": "string"
             },
+            "relation_id": {
+              "description": "The stable identity of this edge, minted by\n`CallGraph::relation_id` from its ordered endpoint ids and\ndependency type: the same id the call hierarchy publishes for\nthe same edge.",
+              "type": "string"
+            },
             "to": {
               "type": "string"
             }
           },
           "required": [
             "from",
-            "to"
+            "to",
+            "relation_id"
           ],
           "type": "object"
         },
@@ -575,6 +597,10 @@
               ],
               "description": "Identity of what the graph was built from.\n`None` only when identity cannot be established at all;\notherwise present with `complete: false` when any component\n(workspace canonicalization, manifest digest) is unavailable, or\nwhen the workspace had nothing to analyze."
             },
+            "budget": {
+              "$ref": "#/$defs/Budget",
+              "description": "What this page left out and the signed cursor that resumes it.\n`omitted` is the exact count of edges not in this page."
+            },
             "edges": {
               "items": {
                 "$ref": "#/$defs/EdgeInfo"
@@ -583,6 +609,13 @@
             },
             "message": {
               "type": "string"
+            },
+            "next_continuation_token": {
+              "description": "Cursor for the next page of edges, when one exists.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "pending_references": {
               "description": "The references the graph could not tie to a declaration.\n\nA file can be read and still state a relation the project cannot\nprove: the reference names something nobody declares, or names\nseveral things and the graph cannot tell which one it means.\nThose are facts about the code, and they travel with the answer\nnext to the relations that were resolved.\n\n`Some([])` when every reference was tied. An answer served from\nthe cache publishes the references of the graph it serves, and a\ngraph is only persisted when it was built with none of them.",
@@ -638,7 +671,8 @@
             "symbols_found",
             "relationships_found",
             "edges",
-            "message"
+            "message",
+            "budget"
           ],
           "title": "BuildGraphOutput",
           "type": "object"
@@ -680,7 +714,8 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3",
+        "work_budget_ms": 600000
       }
     }
   },
@@ -724,7 +759,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -832,7 +867,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -879,7 +914,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -913,7 +948,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -1039,6 +1074,17 @@
         "CoverageInfo": {
           "description": "What an answer covers, in the shape every consumer reads it.\n\nThe word is the coverage's, not the consumer's: it is the word the\nowner of the coverage publishes, so the CLI, the MCP and the SDK say\nthe same thing about the same tree. The three lists are the three\nholes a build can leave open, and they travel together because a\nconsumer that reads one of them and not the others reads half the\ntruth.",
           "properties": {
+            "pending_breakdown": {
+              "$ref": "#/$defs/PendingBreakdown",
+              "default": {
+                "by_kind": [],
+                "by_kind_and_reason": [],
+                "by_reason": [],
+                "top_targets": [],
+                "total": 0
+              },
+              "description": "The composition of `pending_references`, counted from that same list:\nper kind, per reason and per pair, plus the most frequent targets.\nIts `total` is the length of the list, so the parts reconcile with\nthe reported pending count by construction."
+            },
             "pending_references": {
               "description": "The references the graph could not tie to a declaration.",
               "items": {
@@ -1208,6 +1254,98 @@
           ],
           "type": "object"
         },
+        "PendingBreakdown": {
+          "description": "The composition of the pending references of a coverage.\n\nA graph of a real project leaves tens of thousands of references\nunresolved, and a sample of them says nothing about what the rest is:\nhow much is a trait the standard library owns, how much is a call the\ndispatch could not tie down. This breakdown is counted from the same\npending list the coverage publishes — never from a second walk of the\ngraph — so its parts reconcile with that list by construction: the\ncounts of `by_kind`, of `by_reason` and of `by_kind_and_reason` each\nadd up to `total`, the length of the list they were counted from.\n`top_targets` is the one partial view: the most frequent targets, up\nto [`PENDING_TOP_TARGETS`], ties at the cut broken by name.\n\nEvery list is ordered deterministically — count descending, then name\nascending — so two answers over the same snapshot read the same.",
+          "properties": {
+            "by_kind": {
+              "default": [],
+              "description": "Pending references per kind. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingKindCount"
+              },
+              "type": "array"
+            },
+            "by_kind_and_reason": {
+              "default": [],
+              "description": "Pending references per `(kind, reason)` pair. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingKindReasonCount"
+              },
+              "type": "array"
+            },
+            "by_reason": {
+              "default": [],
+              "description": "Pending references per reason. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingReasonCount"
+              },
+              "type": "array"
+            },
+            "top_targets": {
+              "default": [],
+              "description": "The most frequent targets, up to [`PENDING_TOP_TARGETS`]. A partial\nview by design: it does not add up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingTargetCount"
+              },
+              "type": "array"
+            },
+            "total": {
+              "description": "How many pending references the breakdown was counted over: the\nlength of the pending list it derives from.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total"
+          ],
+          "type": "object"
+        },
+        "PendingKindCount": {
+          "description": "How many pending references carry one kind.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this kind.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "description": "What the reference is.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "count"
+          ],
+          "type": "object"
+        },
+        "PendingKindReasonCount": {
+          "description": "How many pending references carry one `(kind, reason)` pair.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this pair.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "description": "What the reference is.",
+              "type": "string"
+            },
+            "reason": {
+              "$ref": "#/$defs/PendingReason",
+              "description": "Why the far end could not be identified."
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "count"
+          ],
+          "type": "object"
+        },
         "PendingReason": {
           "description": "Why the far end of a reference could not be identified.",
           "oneOf": [
@@ -1222,6 +1360,26 @@
               "type": "string"
             }
           ]
+        },
+        "PendingReasonCount": {
+          "description": "How many pending references carry one reason.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this reason.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "$ref": "#/$defs/PendingReason",
+              "description": "Why the far end could not be identified."
+            }
+          },
+          "required": [
+            "reason",
+            "count"
+          ],
+          "type": "object"
         },
         "PendingReferenceInfo": {
           "description": "A reference the graph could not tie to a declaration.",
@@ -1266,6 +1424,26 @@
             "target",
             "kind",
             "reason"
+          ],
+          "type": "object"
+        },
+        "PendingTargetCount": {
+          "description": "How many pending references name one target.",
+          "properties": {
+            "count": {
+              "description": "How many pending references name this target, across kinds and reasons.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "target": {
+              "description": "The name the references name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "count"
           ],
           "type": "object"
         },
@@ -1425,7 +1603,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -1458,7 +1636,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -1498,7 +1676,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -1533,7 +1711,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -1566,7 +1744,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -1620,7 +1798,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -1736,7 +1914,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -1830,7 +2008,7 @@
                     ]
                   },
                   "id": {
-                    "description": "The identity of the symbol in the snapshot it was delivered from.",
+                    "description": "The positional locator of the symbol in the snapshot it was\ndelivered from: `file:simple-name:line`, the grammar every\nproducer emits today (`SymbolFqn`).\n\nA locator is not a revision-stable identity. Equality across two\nsnapshots says only that a declaration of the same simple name\nstands at the same position in both; which declaration it is must\nbe demonstrated from the census and the held items (see\n`match_head`), never assumed from the locator alone. A locator\nwhose occupant cannot be demonstrated to be this declaration\nstays pending: no identity advances on it.",
                     "type": "string"
                   },
                   "name": {
@@ -1881,7 +2059,7 @@
                   },
                   "signature_digest": {
                     "default": "",
-                    "description": "The digest of the signature the item was delivered with.\n\nThe body digest covers the signature and the body together, so it\ncannot say which of the two changed. This one can: it is what\nproves that a declaration the session holds is still the same\ndeclaration in the head.",
+                    "description": "The digest of the signature the item was delivered with.\n\nThe body digest covers the signature and the body together, so it\ncannot say which of the two changed. This one can: it separates a\nsignature change from a body change. It is not identity evidence:\nhomonyms routinely declare identical headers, and a body digest\nwould be no better —neither hash says *which* declaration stands\nin the head, only what text it carries.",
                     "type": "string"
                   },
                   "source_digest": {
@@ -2059,7 +2237,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -2150,7 +2328,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -2272,7 +2450,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -2319,7 +2497,7 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -2365,7 +2543,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -2399,7 +2577,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -2507,7 +2685,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -2570,7 +2748,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -2851,7 +3029,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -2924,16 +3102,21 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
   {
     "name": "find",
-    "description": "Resuelve un nombre de símbolo a los sitios donde está declarado, con su fichero y su línea. El nombre se compara como lo lee el lenguaje de cada declaración: en un lenguaje que distingue mayúsculas, `Ok` y `ok` son dos nombres, y en uno que las pliega —PHP, PowerShell y Fortran— son el mismo. La respuesta dice con qué comparación encontró las declaraciones: `exact` cuando todas están escritas como el nombre buscado, y `case-insensitive` cuando alguna contesta sólo porque el lenguaje que la escribió pliega la grafía. Es la pregunta que se hace un homónimo: el mismo nombre puede estar en dos ficheros. Ejemplos: `cognicode find --symbol helper`, `cognicode find --symbol helper --format json`.",
+    "description": "Dónde está declarado un nombre, con fichero, línea e `id`. Por defecto, sin grafo: busca en las fuentes (v2) y publica alcance, huecos e identidad del árbol, con la cobertura de grafo no evaluada; exígela con `include_graph_coverage: true` (v1). Dice cómo comparó el nombre (`exact`/`case-insensitive`), como lo lee cada lenguaje. Ejemplos: `cognicode find --symbol helper`, `cognicode find --symbol helper --format json`.",
     "inputSchema": {
       "description": "Input for the `find` goal",
       "properties": {
+        "include_graph_coverage": {
+          "default": false,
+          "description": "Graph-coverage contract (v1) with measured coverage and origin.\nDefault (false): declaration search, no graph (v2).",
+          "type": "boolean"
+        },
         "symbol": {
           "description": "The name of the symbol to find",
           "type": "string"
@@ -2956,10 +3139,10 @@
         "category": "goal",
         "estimated_latency_ms": 30,
         "mutates_workspace": false,
-        "requires_graph": true,
+        "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3000,7 +3183,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3050,7 +3233,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3061,13 +3244,18 @@
       "description": "Input for the `impact` goal",
       "properties": {
         "symbol": {
-          "description": "The name of the symbol whose impact is asked for",
+          "default": "",
+          "description": "The name of the symbol whose impact is asked for. A name several\nsymbols carry is refused as ambiguous; give `symbol_id` instead\nto ask for one declaration among homonyms.",
           "type": "string"
+        },
+        "symbol_id": {
+          "description": "The qualified identity of one declaration whose impact is asked\nfor instead of a name: the id the graph publishes for that\nsymbol. Mutually exclusive with `symbol`.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
-      "required": [
-        "symbol"
-      ],
       "type": "object"
     },
     "annotations": {
@@ -3085,7 +3273,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3097,7 +3285,7 @@
       "properties": {
         "file": {
           "default": null,
-          "description": "The file to inspect, relative to the workspace or absolute. Exactly one of\n`file` and `revision` is required.",
+          "description": "File to inspect (relative or absolute). Exactly one of\n`file`/`revision`.",
           "type": [
             "string",
             "null"
@@ -3105,7 +3293,7 @@
         },
         "revision": {
           "default": null,
-          "description": "A Git revision to inspect instead: the facts assembled for it, their\ncoverage and the files left without facts. Exactly one of `file` and\n`revision` is required.",
+          "description": "A Git revision to inspect instead (assembled facts, coverage,\nfiles without facts). Exactly one of `file`/`revision`.",
           "type": [
             "string",
             "null"
@@ -3129,7 +3317,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3156,7 +3344,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3207,7 +3395,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3255,7 +3443,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3295,7 +3483,7 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "gated",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3308,6 +3496,14 @@
           "default": false,
           "description": "Return compressed natural language summary instead of JSON (default: false)",
           "type": "boolean"
+        },
+        "continuation_token": {
+          "default": null,
+          "description": "Signed cursor from a previous page's `budget.page`.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "depth": {
           "default": 1,
@@ -3328,6 +3524,15 @@
           "default": false,
           "description": "Include external dependencies (crates/packages)",
           "type": "boolean"
+        },
+        "limit": {
+          "default": null,
+          "description": "Page size for the published calls (default: 200, maximum: 1000).",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "symbol_name": {
           "description": "Fully qualified name (e.g., 'module::function' or 'Class.method')",
@@ -3355,7 +3560,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3396,7 +3601,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3407,8 +3612,68 @@
       "properties": {
         "compressed": {
           "default": false,
-          "description": "Return compressed natural language summary instead of JSON (default: false)",
+          "description": "Answer with counts by kind instead of the list (default: false).\nThe total still describes the filtered set; the list comes back\nempty and `summary` carries the counts.",
           "type": "boolean"
+        },
+        "continuation_token": {
+          "default": null,
+          "description": "Signed cursor from a previous page's `budget.page`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "executable_only": {
+          "default": null,
+          "description": "Keep only callable roots (function, method, constructor).\nDefault: true, so an unfiltered answer holds executable roots\nonly. Pass false for every root, whatever its kind.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "include_non_production": {
+          "default": null,
+          "description": "Include roots under `.worktrees/`, `testdata/` or `fixtures/`\npaths. Default: false — they are excluded unless named.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "kinds": {
+          "default": null,
+          "description": "Keep only these symbol kinds, by display name (e.g. \"function\",\n\"variable\"). Unknown names are refused, not ignored.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": null,
+          "description": "Page size for the published entry points (default: 200, maximum: 1000\n— the agreed bounds `handlers::DEFAULT_PAGE_SIZE`/`MAX_PAGE_SIZE`).",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name_contains": {
+          "default": null,
+          "description": "Keep only symbols whose name contains this text (case-insensitive).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path_contains": {
+          "default": null,
+          "description": "Keep only symbols whose file path contains this text.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -3428,7 +3693,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3472,7 +3737,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3511,7 +3776,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -3803,7 +4068,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -4076,7 +4341,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -4108,7 +4373,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -4388,7 +4653,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -4422,7 +4687,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -4469,7 +4734,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -4776,7 +5041,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -4822,7 +5087,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -4868,7 +5133,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -5161,7 +5426,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -5195,7 +5460,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -5237,7 +5502,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -5264,7 +5529,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -5394,6 +5659,17 @@
         "CoverageInfo": {
           "description": "What an answer covers, in the shape every consumer reads it.\n\nThe word is the coverage's, not the consumer's: it is the word the\nowner of the coverage publishes, so the CLI, the MCP and the SDK say\nthe same thing about the same tree. The three lists are the three\nholes a build can leave open, and they travel together because a\nconsumer that reads one of them and not the others reads half the\ntruth.",
           "properties": {
+            "pending_breakdown": {
+              "$ref": "#/$defs/PendingBreakdown",
+              "default": {
+                "by_kind": [],
+                "by_kind_and_reason": [],
+                "by_reason": [],
+                "top_targets": [],
+                "total": 0
+              },
+              "description": "The composition of `pending_references`, counted from that same list:\nper kind, per reason and per pair, plus the most frequent targets.\nIts `total` is the length of the list, so the parts reconcile with\nthe reported pending count by construction."
+            },
             "pending_references": {
               "description": "The references the graph could not tie to a declaration.",
               "items": {
@@ -5583,6 +5859,98 @@
           ],
           "type": "object"
         },
+        "PendingBreakdown": {
+          "description": "The composition of the pending references of a coverage.\n\nA graph of a real project leaves tens of thousands of references\nunresolved, and a sample of them says nothing about what the rest is:\nhow much is a trait the standard library owns, how much is a call the\ndispatch could not tie down. This breakdown is counted from the same\npending list the coverage publishes — never from a second walk of the\ngraph — so its parts reconcile with that list by construction: the\ncounts of `by_kind`, of `by_reason` and of `by_kind_and_reason` each\nadd up to `total`, the length of the list they were counted from.\n`top_targets` is the one partial view: the most frequent targets, up\nto [`PENDING_TOP_TARGETS`], ties at the cut broken by name.\n\nEvery list is ordered deterministically — count descending, then name\nascending — so two answers over the same snapshot read the same.",
+          "properties": {
+            "by_kind": {
+              "default": [],
+              "description": "Pending references per kind. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingKindCount"
+              },
+              "type": "array"
+            },
+            "by_kind_and_reason": {
+              "default": [],
+              "description": "Pending references per `(kind, reason)` pair. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingKindReasonCount"
+              },
+              "type": "array"
+            },
+            "by_reason": {
+              "default": [],
+              "description": "Pending references per reason. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingReasonCount"
+              },
+              "type": "array"
+            },
+            "top_targets": {
+              "default": [],
+              "description": "The most frequent targets, up to [`PENDING_TOP_TARGETS`]. A partial\nview by design: it does not add up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingTargetCount"
+              },
+              "type": "array"
+            },
+            "total": {
+              "description": "How many pending references the breakdown was counted over: the\nlength of the pending list it derives from.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total"
+          ],
+          "type": "object"
+        },
+        "PendingKindCount": {
+          "description": "How many pending references carry one kind.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this kind.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "description": "What the reference is.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "count"
+          ],
+          "type": "object"
+        },
+        "PendingKindReasonCount": {
+          "description": "How many pending references carry one `(kind, reason)` pair.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this pair.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "description": "What the reference is.",
+              "type": "string"
+            },
+            "reason": {
+              "$ref": "#/$defs/PendingReason",
+              "description": "Why the far end could not be identified."
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "count"
+          ],
+          "type": "object"
+        },
         "PendingReason": {
           "description": "Why the far end of a reference could not be identified.",
           "oneOf": [
@@ -5597,6 +5965,26 @@
               "type": "string"
             }
           ]
+        },
+        "PendingReasonCount": {
+          "description": "How many pending references carry one reason.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this reason.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "$ref": "#/$defs/PendingReason",
+              "description": "Why the far end could not be identified."
+            }
+          },
+          "required": [
+            "reason",
+            "count"
+          ],
+          "type": "object"
         },
         "PendingReferenceInfo": {
           "description": "A reference the graph could not tie to a declaration.",
@@ -5641,6 +6029,26 @@
             "target",
             "kind",
             "reason"
+          ],
+          "type": "object"
+        },
+        "PendingTargetCount": {
+          "description": "How many pending references name one target.",
+          "properties": {
+            "count": {
+              "description": "How many pending references name this target, across kinds and reasons.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "target": {
+              "description": "The name the references name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "count"
           ],
           "type": "object"
         },
@@ -5810,7 +6218,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -5837,7 +6245,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -5870,7 +6278,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -5897,7 +6305,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -5936,7 +6344,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -6081,6 +6489,17 @@
         "CoverageInfo": {
           "description": "What an answer covers, in the shape every consumer reads it.\n\nThe word is the coverage's, not the consumer's: it is the word the\nowner of the coverage publishes, so the CLI, the MCP and the SDK say\nthe same thing about the same tree. The three lists are the three\nholes a build can leave open, and they travel together because a\nconsumer that reads one of them and not the others reads half the\ntruth.",
           "properties": {
+            "pending_breakdown": {
+              "$ref": "#/$defs/PendingBreakdown",
+              "default": {
+                "by_kind": [],
+                "by_kind_and_reason": [],
+                "by_reason": [],
+                "top_targets": [],
+                "total": 0
+              },
+              "description": "The composition of `pending_references`, counted from that same list:\nper kind, per reason and per pair, plus the most frequent targets.\nIts `total` is the length of the list, so the parts reconcile with\nthe reported pending count by construction."
+            },
             "pending_references": {
               "description": "The references the graph could not tie to a declaration.",
               "items": {
@@ -6318,6 +6737,98 @@
           ],
           "type": "object"
         },
+        "PendingBreakdown": {
+          "description": "The composition of the pending references of a coverage.\n\nA graph of a real project leaves tens of thousands of references\nunresolved, and a sample of them says nothing about what the rest is:\nhow much is a trait the standard library owns, how much is a call the\ndispatch could not tie down. This breakdown is counted from the same\npending list the coverage publishes — never from a second walk of the\ngraph — so its parts reconcile with that list by construction: the\ncounts of `by_kind`, of `by_reason` and of `by_kind_and_reason` each\nadd up to `total`, the length of the list they were counted from.\n`top_targets` is the one partial view: the most frequent targets, up\nto [`PENDING_TOP_TARGETS`], ties at the cut broken by name.\n\nEvery list is ordered deterministically — count descending, then name\nascending — so two answers over the same snapshot read the same.",
+          "properties": {
+            "by_kind": {
+              "default": [],
+              "description": "Pending references per kind. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingKindCount"
+              },
+              "type": "array"
+            },
+            "by_kind_and_reason": {
+              "default": [],
+              "description": "Pending references per `(kind, reason)` pair. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingKindReasonCount"
+              },
+              "type": "array"
+            },
+            "by_reason": {
+              "default": [],
+              "description": "Pending references per reason. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingReasonCount"
+              },
+              "type": "array"
+            },
+            "top_targets": {
+              "default": [],
+              "description": "The most frequent targets, up to [`PENDING_TOP_TARGETS`]. A partial\nview by design: it does not add up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingTargetCount"
+              },
+              "type": "array"
+            },
+            "total": {
+              "description": "How many pending references the breakdown was counted over: the\nlength of the pending list it derives from.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total"
+          ],
+          "type": "object"
+        },
+        "PendingKindCount": {
+          "description": "How many pending references carry one kind.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this kind.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "description": "What the reference is.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "count"
+          ],
+          "type": "object"
+        },
+        "PendingKindReasonCount": {
+          "description": "How many pending references carry one `(kind, reason)` pair.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this pair.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "description": "What the reference is.",
+              "type": "string"
+            },
+            "reason": {
+              "$ref": "#/$defs/PendingReason",
+              "description": "Why the far end could not be identified."
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "count"
+          ],
+          "type": "object"
+        },
         "PendingReason": {
           "description": "Why the far end of a reference could not be identified.",
           "oneOf": [
@@ -6332,6 +6843,26 @@
               "type": "string"
             }
           ]
+        },
+        "PendingReasonCount": {
+          "description": "How many pending references carry one reason.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this reason.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "$ref": "#/$defs/PendingReason",
+              "description": "Why the far end could not be identified."
+            }
+          },
+          "required": [
+            "reason",
+            "count"
+          ],
+          "type": "object"
         },
         "PendingReferenceInfo": {
           "description": "A reference the graph could not tie to a declaration.",
@@ -6376,6 +6907,26 @@
             "target",
             "kind",
             "reason"
+          ],
+          "type": "object"
+        },
+        "PendingTargetCount": {
+          "description": "How many pending references name one target.",
+          "properties": {
+            "count": {
+              "description": "How many pending references name this target, across kinds and reasons.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "target": {
+              "description": "The name the references name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "count"
           ],
           "type": "object"
         },
@@ -6580,7 +7131,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -6766,6 +7317,17 @@
         "CoverageInfo": {
           "description": "What an answer covers, in the shape every consumer reads it.\n\nThe word is the coverage's, not the consumer's: it is the word the\nowner of the coverage publishes, so the CLI, the MCP and the SDK say\nthe same thing about the same tree. The three lists are the three\nholes a build can leave open, and they travel together because a\nconsumer that reads one of them and not the others reads half the\ntruth.",
           "properties": {
+            "pending_breakdown": {
+              "$ref": "#/$defs/PendingBreakdown",
+              "default": {
+                "by_kind": [],
+                "by_kind_and_reason": [],
+                "by_reason": [],
+                "top_targets": [],
+                "total": 0
+              },
+              "description": "The composition of `pending_references`, counted from that same list:\nper kind, per reason and per pair, plus the most frequent targets.\nIts `total` is the length of the list, so the parts reconcile with\nthe reported pending count by construction."
+            },
             "pending_references": {
               "description": "The references the graph could not tie to a declaration.",
               "items": {
@@ -7025,6 +7587,98 @@
           ],
           "type": "object"
         },
+        "PendingBreakdown": {
+          "description": "The composition of the pending references of a coverage.\n\nA graph of a real project leaves tens of thousands of references\nunresolved, and a sample of them says nothing about what the rest is:\nhow much is a trait the standard library owns, how much is a call the\ndispatch could not tie down. This breakdown is counted from the same\npending list the coverage publishes — never from a second walk of the\ngraph — so its parts reconcile with that list by construction: the\ncounts of `by_kind`, of `by_reason` and of `by_kind_and_reason` each\nadd up to `total`, the length of the list they were counted from.\n`top_targets` is the one partial view: the most frequent targets, up\nto [`PENDING_TOP_TARGETS`], ties at the cut broken by name.\n\nEvery list is ordered deterministically — count descending, then name\nascending — so two answers over the same snapshot read the same.",
+          "properties": {
+            "by_kind": {
+              "default": [],
+              "description": "Pending references per kind. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingKindCount"
+              },
+              "type": "array"
+            },
+            "by_kind_and_reason": {
+              "default": [],
+              "description": "Pending references per `(kind, reason)` pair. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingKindReasonCount"
+              },
+              "type": "array"
+            },
+            "by_reason": {
+              "default": [],
+              "description": "Pending references per reason. Adds up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingReasonCount"
+              },
+              "type": "array"
+            },
+            "top_targets": {
+              "default": [],
+              "description": "The most frequent targets, up to [`PENDING_TOP_TARGETS`]. A partial\nview by design: it does not add up to `total`.",
+              "items": {
+                "$ref": "#/$defs/PendingTargetCount"
+              },
+              "type": "array"
+            },
+            "total": {
+              "description": "How many pending references the breakdown was counted over: the\nlength of the pending list it derives from.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "total"
+          ],
+          "type": "object"
+        },
+        "PendingKindCount": {
+          "description": "How many pending references carry one kind.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this kind.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "description": "What the reference is.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "count"
+          ],
+          "type": "object"
+        },
+        "PendingKindReasonCount": {
+          "description": "How many pending references carry one `(kind, reason)` pair.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this pair.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "description": "What the reference is.",
+              "type": "string"
+            },
+            "reason": {
+              "$ref": "#/$defs/PendingReason",
+              "description": "Why the far end could not be identified."
+            }
+          },
+          "required": [
+            "kind",
+            "reason",
+            "count"
+          ],
+          "type": "object"
+        },
         "PendingReason": {
           "description": "Why the far end of a reference could not be identified.",
           "oneOf": [
@@ -7039,6 +7693,26 @@
               "type": "string"
             }
           ]
+        },
+        "PendingReasonCount": {
+          "description": "How many pending references carry one reason.",
+          "properties": {
+            "count": {
+              "description": "How many pending references carry this reason.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "$ref": "#/$defs/PendingReason",
+              "description": "Why the far end could not be identified."
+            }
+          },
+          "required": [
+            "reason",
+            "count"
+          ],
+          "type": "object"
         },
         "PendingReferenceInfo": {
           "description": "A reference the graph could not tie to a declaration.",
@@ -7083,6 +7757,26 @@
             "target",
             "kind",
             "reason"
+          ],
+          "type": "object"
+        },
+        "PendingTargetCount": {
+          "description": "How many pending references name one target.",
+          "properties": {
+            "count": {
+              "description": "How many pending references name this target, across kinds and reasons.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "target": {
+              "description": "The name the references name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "target",
+            "count"
           ],
           "type": "object"
         },
@@ -7300,7 +7994,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -7327,7 +8021,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -7368,7 +8062,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -7395,7 +8089,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -7435,7 +8129,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -7481,7 +8175,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -7809,7 +8503,7 @@
         "requires_graph": true,
         "requires_persistence": true,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -7883,7 +8577,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -7910,7 +8604,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -7947,7 +8641,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -7988,7 +8682,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -8359,7 +9053,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -8702,7 +9396,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -8743,7 +9437,8 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3",
+        "work_budget_ms": 600000
       }
     }
   },
@@ -8823,7 +9518,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -8858,7 +9553,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -8906,7 +9601,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -8977,7 +9672,7 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -9028,7 +9723,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0",
+        "tool_version": "0.110.3",
         "work_budget_ms": 50000
       }
     }
@@ -9317,13 +10012,13 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
   {
     "name": "safe_refactor",
-    "description": "Perform safe refactoring with validation and preview.",
+    "description": "Preview a safe refactoring with validation. Only rename publishes verified edits; extract, inline, move and change_signature answer Unsupported (no applicable edits are generated for them). A preview never writes files.",
     "inputSchema": {
       "additionalProperties": false,
       "description": "Read-only refactor request.\n\n`deny_unknown_fields` is the AAT-B5-03 guarantee, and it is load-bearing:\nthis is the *preview* input, the one that crosses the read-only MCP\nboundary, and `apply` takes its `AuthorizationToken` over a separate\nchannel. Without it, serde silently drops an `authorization_token` field\na caller sent — the preview would accept a write-authority field and\nignore it, and the caller would believe it had done something.\n\nThe test that pins this (`b5_w3_apply_with_authority::\nread_only_mcp_tool_cannot_acquire_write_authority`) was written before the\nattribute was here. It never reported the gap because it lives in\n`core-unrestricted-evidence-kernel`, which had never completed a run.",
@@ -9368,7 +10063,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -9413,7 +10108,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -9508,7 +10203,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0",
+        "tool_version": "0.110.3",
         "work_budget_files": 50000,
         "work_budget_ms": 10000
       }
@@ -9618,7 +10313,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -9726,7 +10421,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -9770,7 +10465,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -9803,7 +10498,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -9829,7 +10524,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -9937,7 +10632,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -9948,7 +10643,7 @@
       "description": "Input for the `trace` goal",
       "properties": {
         "budget": {
-          "description": "Spend at most this many fact visits (one per edge examined). A trace\nthat reaches the ceiling stops and says it is partial.",
+          "description": "At most this many fact visits (one per edge examined);\nreaching it stops the trace as partial.",
           "minimum": 0,
           "type": [
             "integer",
@@ -9963,22 +10658,61 @@
         },
         "direction": {
           "default": "both",
-          "description": "Which side to follow: `callers`, `callees`, `both`, `implementors`,\n`contracts` or `dependents`",
-          "type": "string"
+          "description": "Which side to follow",
+          "oneOf": [
+            {
+              "const": "callers",
+              "description": "Who calls the symbol.",
+              "type": "string"
+            },
+            {
+              "const": "callees",
+              "description": "What the symbol calls.",
+              "type": "string"
+            },
+            {
+              "const": "both",
+              "description": "Both sides (the default).",
+              "type": "string"
+            },
+            {
+              "const": "implementors",
+              "description": "Who implements the symbol (a trait).",
+              "type": "string"
+            },
+            {
+              "const": "contracts",
+              "description": "The contracts the symbol implements.",
+              "type": "string"
+            },
+            {
+              "const": "dependents",
+              "description": "What depends on the symbol.",
+              "type": "string"
+            }
+          ]
         },
         "module": {
-          "description": "List only the symbols declared in this module (a directory, matched\nby path suffix). It restricts what is listed, not what is followed.",
+          "description": "List only symbols declared in this module (directory, matched\nby path suffix); restricts listing, not following.",
           "type": [
             "string",
             "null"
           ]
         },
         "symbol": {
-          "description": "The name of the symbol to trace",
+          "default": "",
+          "description": "Name to trace. Refused as ambiguous if several symbols carry\nit; give `symbol_id` for one declaration.",
           "type": "string"
         },
+        "symbol_id": {
+          "description": "Qualified id of one declaration to trace (the id `find`\npublishes). Mutually exclusive with `symbol`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "top_k": {
-          "description": "List only the best `top_k` neighbours: nearest first, then the most\ntrusted edge",
+          "description": "List only the best `top_k` neighbours (nearest, then most\ntrusted edge)",
           "minimum": 0,
           "type": [
             "integer",
@@ -9986,9 +10720,6 @@
           ]
         }
       },
-      "required": [
-        "symbol"
-      ],
       "type": "object"
     },
     "annotations": {
@@ -10006,7 +10737,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -10057,7 +10788,7 @@
         "requires_graph": true,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -10105,7 +10836,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -10159,7 +10890,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -10267,7 +10998,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -10302,7 +11033,7 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -10344,7 +11075,7 @@
         "requires_graph": false,
         "requires_persistence": true,
         "stability": "stable",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   },
@@ -10579,8 +11310,41 @@
               "const": "not_reported",
               "description": "The pipeline ran and reported findings, but not the one that was\nasked for.",
               "type": "string"
+            },
+            {
+              "const": "stale",
+              "description": "The id that was asked for refers to an earlier revision, another path\nor subject of this project, or is a legacy id that carries no content\nrevision. It no longer designates any object at the current content.\n\nRecoverable: ask again for the file's findings and use the id returned\nnow.",
+              "type": "string"
             }
           ]
+        },
+        "ExplanationVerification": {
+          "description": "What the explanation verified, and what it does not imply.",
+          "properties": {
+            "grounding_verified": {
+              "description": "Whether the grounding of every explained finding was verified.",
+              "type": "boolean"
+            },
+            "guard_admission": {
+              "description": "Whether this answer is or implies a Guard admission decision.\n\nAlways `false`: explaining a finding never admits it to Guard.",
+              "type": "boolean"
+            },
+            "identity_verified": {
+              "description": "Whether the finding identity was recomputed from the project, path,\ncontent revision, detector and subject and matched.",
+              "type": "boolean"
+            },
+            "statement": {
+              "description": "One line stating what was verified and what the answer does not grant.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "identity_verified",
+            "grounding_verified",
+            "guard_admission",
+            "statement"
+          ],
+          "type": "object"
         },
         "FindingCoverage": {
           "description": "What the run looked at.",
@@ -10638,7 +11402,7 @@
               "description": "The grounding behind the finding."
             },
             "id": {
-              "description": "The finding's id, as the pipeline minted it.",
+              "description": "The finding's public id, derived from its reference: project, path,\ncontent revision, detector, subject and match ordinal. The same bytes\nin the same project always produce the same id; another object never\ninherits it.",
               "type": "string"
             },
             "kind": {
@@ -10648,6 +11412,10 @@
             "message": {
               "description": "The human-readable message the detector produced.",
               "type": "string"
+            },
+            "reference": {
+              "$ref": "#/$defs/FindingReferenceExplanation",
+              "description": "The reference the id was derived from."
             },
             "risk": {
               "description": "Evaluated risk.",
@@ -10664,6 +11432,7 @@
           },
           "required": [
             "id",
+            "reference",
             "kind",
             "severity",
             "risk",
@@ -10674,6 +11443,39 @@
             "detector",
             "grounding",
             "gateable"
+          ],
+          "type": "object"
+        },
+        "FindingReferenceExplanation": {
+          "description": "The reference that identifies the finding this explanation is about.\n\nThe finding's `id` is derived from this reference; the ordinal of the\nmatch is only a disambiguator, never the whole public identity.",
+          "properties": {
+            "detector": {
+              "description": "The detector that produced the finding.",
+              "type": "string"
+            },
+            "path": {
+              "description": "The source path, relative to the project.",
+              "type": "string"
+            },
+            "project": {
+              "description": "The project (workspace root) the finding belongs to.",
+              "type": "string"
+            },
+            "revision": {
+              "description": "The content revision that was analysed (`sha256:<hex>`).",
+              "type": "string"
+            },
+            "subject": {
+              "description": "The subject the match concerns.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "project",
+            "path",
+            "revision",
+            "detector",
+            "subject"
           ],
           "type": "object"
         },
@@ -10830,9 +11632,20 @@
               "description": "The file the answer is about, as it was asked for.",
               "type": "string"
             },
+            "reason": {
+              "description": "Why the requested finding was not explained, when it was not.\n\n`None` when the answer explained the finding(s) or the file had no\nfindings. When present, the reason says how to recover: ask again for\nthe file's findings and use the id returned now.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "summary": {
               "description": "One line saying what the answer says.",
               "type": "string"
+            },
+            "verification": {
+              "$ref": "#/$defs/ExplanationVerification",
+              "description": "What the answer verified and what it does not claim."
             }
           },
           "required": [
@@ -10840,6 +11653,7 @@
             "path",
             "findings",
             "summary",
+            "verification",
             "coverage"
           ],
           "title": "ExplainFindingOutput",
@@ -10882,7 +11696,7 @@
         "requires_graph": false,
         "requires_persistence": false,
         "stability": "experimental",
-        "tool_version": "0.107.0"
+        "tool_version": "0.110.3"
       }
     }
   }

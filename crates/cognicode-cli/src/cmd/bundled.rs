@@ -25,6 +25,16 @@ pub const PLUGIN_MANIFESTS: &[(&str, &str)] = &[
     ("codex", include_str!("bundled/codex.yaml")),
 ];
 
+/// Canonical names of the plugins bundled with `cogh`, in declaration order.
+pub fn bundled_plugin_names() -> impl Iterator<Item = &'static str> {
+    PLUGIN_MANIFESTS.iter().map(|(name, _)| *name)
+}
+
+/// Whether `name` is a plugin bundled with `cogh`.
+pub fn is_bundled_plugin(name: &str) -> bool {
+    PLUGIN_MANIFESTS.iter().any(|(bundled, _)| *bundled == name)
+}
+
 /// Install all bundled plugins into `~/.cognicode/plugins/<name>/`.
 pub fn install_bundled_plugins(home: &std::path::Path) -> anyhow::Result<usize> {
     use anyhow::Context;

@@ -65,6 +65,35 @@ async fn explain(session: &mut McpSession, path: &str) -> Result<Value, String> 
     serde_json::from_str(&text).map_err(|e| format!("the answer is not JSON ({e}): {text}"))
 }
 
+/// Ask the tool about one file, optionally naming a finding id.
+async fn explain_with(
+    session: &mut McpSession,
+    path: &str,
+    finding_id: Option<&str>,
+) -> Result<Value, String> {
+    let mut arguments = json!({"path": path});
+    if let Some(id) = finding_id {
+        arguments["finding_id"] = json!(id);
+    }
+    let response = session
+        .request(
+            "tools/call",
+            json!({
+                "name": "explain_finding",
+                "arguments": arguments,
+            }),
+        )
+        .await?;
+    let text = response["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if response["result"]["isError"].as_bool().unwrap_or(false) {
+        return Err(text);
+    }
+    serde_json::from_str(&text).map_err(|e| format!("the answer is not JSON ({e}): {text}"))
+}
+
 /// A workspace with the corpus file in it.
 fn workspace_with_the_corpus() -> tempfile::TempDir {
     let workspace = tempfile::tempdir().expect("tempdir");
@@ -369,6 +398,316 @@ async fn the_tool_is_advertised_with_its_output_contract() {
         advertised.get("type").and_then(|t| t.as_str()),
         Some("object"),
         "the contract describes an object: {advertised}"
+    );
+
+    session.shutdown().await;
+}
+
+// ============================================================================
+// CGH-324 — the explanation is bound to the identity of the object it explains
+// ============================================================================
+
+const A_SOURCE: &str = "pub fn original() {}\n";
+
+fn workspace_with_source(path: &str, source: &str) -> tempfile::TempDir {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    if let Some(parent) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(workspace.path().join(parent)).expect("parent dir");
+    }
+    std::fs::write(workspace.path().join(path), source).expect("source written");
+    workspace
+}
+
+async fn spawn_full(workspace: &std::path::Path) -> McpSession {
+    McpSession::spawn_with_flags(workspace, &["--profile", "full"])
+        .await
+        .expect("spawn")
+}
+
+#[tokio::test]
+async fn a_repeated_read_returns_the_same_identity_and_evidence() {
+    let workspace = workspace_with_source("a.rs", A_SOURCE);
+    let mut session = spawn_full(workspace.path()).await;
+
+    let first = explain_with(&mut session, "a.rs", None)
+        .await
+        .expect("the tool answers");
+    assert_eq!(first["outcome"], "explained", "{first}");
+    let initial = &first["findings"][0];
+    let id = initial["id"].as_str().expect("an id").to_string();
+    let evidence_before = initial["grounding"]["evidence"].clone();
+    let facts_before = initial["grounding"]["facts"].clone();
+
+    // The reference names the project, path, content revision, detector and
+    // subject, not just an ordinal.
+    let reference = &initial["reference"];
+    for field in ["project", "path", "revision", "detector", "subject"] {
+        assert!(
+            !reference[field].as_str().unwrap_or_default().is_empty(),
+            "the reference declares `{field}`: {initial}"
+        );
+    }
+    assert_eq!(reference["path"], "a.rs", "{initial}");
+    assert!(
+        reference["revision"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("sha256:"),
+        "the reference pins the content revision: {initial}"
+    );
+
+    // The explanation declares what was verified and that it is not a Guard
+    // admission decision.
+    assert_eq!(
+        first["verification"]["identity_verified"], true,
+        "a matched id is a verified identity: {first}"
+    );
+    assert_eq!(
+        first["verification"]["guard_admission"], false,
+        "explaining a finding does not admit it to Guard: {first}"
+    );
+    assert!(
+        first["verification"]["statement"]
+            .as_str()
+            .unwrap_or_default()
+            .to_lowercase()
+            .contains("guard"),
+        "the statement says what was verified and disclaims Guard admission: {first}"
+    );
+
+    // A second read of the same bytes returns the same id and its evidence.
+    let again = explain_with(&mut session, "a.rs", Some(&id))
+        .await
+        .expect("the tool answers");
+    assert_eq!(again["outcome"], "explained", "{again}");
+    let repeated = &again["findings"][0];
+    assert_eq!(repeated["id"], id, "the id is stable across reads: {again}");
+    assert_eq!(
+        repeated["grounding"]["evidence"], evidence_before,
+        "the evidence is stable across reads: {again}"
+    );
+    assert_eq!(
+        repeated["grounding"]["facts"], facts_before,
+        "the facts are stable across reads: {again}"
+    );
+
+    session.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_renamed_function_never_inherits_the_previous_id() {
+    let workspace = workspace_with_source("a.rs", A_SOURCE);
+    let mut session = spawn_full(workspace.path()).await;
+
+    let first = explain_with(&mut session, "a.rs", None)
+        .await
+        .expect("the tool answers");
+    let old_id = first["findings"][0]["id"]
+        .as_str()
+        .expect("an id")
+        .to_string();
+
+    // Same line, different function.
+    std::fs::write(workspace.path().join("a.rs"), "pub fn replaced() {}\n").expect("rewrite");
+
+    let stale = explain_with(&mut session, "a.rs", Some(&old_id))
+        .await
+        .expect("the tool answers");
+    assert_ne!(
+        stale["outcome"], "explained",
+        "the id of the old function must not explain the new one: {stale}"
+    );
+    assert!(
+        stale["findings"]
+            .as_array()
+            .map(|a| a.is_empty())
+            .unwrap_or(true),
+        "no finding may be returned under the old id: {stale}"
+    );
+    assert!(
+        !stale["reason"].as_str().unwrap_or_default().is_empty(),
+        "the refusal carries a recoverable reason: {stale}"
+    );
+
+    let fresh = explain_with(&mut session, "a.rs", None)
+        .await
+        .expect("the tool answers");
+    let new_id = fresh["findings"][0]["id"].as_str().expect("an id");
+    assert_ne!(
+        new_id, old_id,
+        "the new content has a new identity: {fresh}"
+    );
+
+    session.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_shifted_definition_never_inherits_the_previous_id() {
+    let workspace = workspace_with_source("a.rs", A_SOURCE);
+    let mut session = spawn_full(workspace.path()).await;
+
+    let first = explain_with(&mut session, "a.rs", None)
+        .await
+        .expect("the tool answers");
+    let old_id = first["findings"][0]["id"]
+        .as_str()
+        .expect("an id")
+        .to_string();
+
+    // Same function, moved down the file (displaced).
+    let mut displaced = String::from("\n\n");
+    displaced.push_str(A_SOURCE);
+    std::fs::write(workspace.path().join("a.rs"), displaced).expect("rewrite");
+
+    let stale = explain_with(&mut session, "a.rs", Some(&old_id))
+        .await
+        .expect("the tool answers");
+    assert_ne!(
+        stale["outcome"], "explained",
+        "the old id must not explain a displaced definition: {stale}"
+    );
+    assert!(
+        stale["findings"]
+            .as_array()
+            .map(|a| a.is_empty())
+            .unwrap_or(true),
+        "no finding may be returned under the old id: {stale}"
+    );
+    assert!(
+        !stale["reason"].as_str().unwrap_or_default().is_empty(),
+        "the refusal carries a recoverable reason: {stale}"
+    );
+
+    session.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_moved_file_never_inherits_the_previous_id() {
+    let workspace = workspace_with_source("a.rs", A_SOURCE);
+    let mut session = spawn_full(workspace.path()).await;
+
+    let first = explain_with(&mut session, "a.rs", None)
+        .await
+        .expect("the tool answers");
+    let old_id = first["findings"][0]["id"]
+        .as_str()
+        .expect("an id")
+        .to_string();
+
+    std::fs::rename(workspace.path().join("a.rs"), workspace.path().join("b.rs")).expect("move");
+
+    let moved = explain_with(&mut session, "b.rs", None)
+        .await
+        .expect("the tool answers");
+    let moved_id = moved["findings"][0]["id"]
+        .as_str()
+        .expect("an id")
+        .to_string();
+    assert_ne!(
+        moved_id, old_id,
+        "the same bytes at another path are another object: {moved}"
+    );
+
+    let stale = explain_with(&mut session, "b.rs", Some(&old_id))
+        .await
+        .expect("the tool answers");
+    assert_ne!(
+        stale["outcome"], "explained",
+        "the previous path's id must not explain the moved finding: {stale}"
+    );
+    assert!(
+        stale["findings"]
+            .as_array()
+            .map(|a| a.is_empty())
+            .unwrap_or(true),
+        "no finding may be returned under the old id: {stale}"
+    );
+    assert!(
+        !stale["reason"].as_str().unwrap_or_default().is_empty(),
+        "the refusal carries a recoverable reason: {stale}"
+    );
+
+    session.shutdown().await;
+}
+
+#[tokio::test]
+async fn another_worktree_does_not_share_the_identity() {
+    let main = workspace_with_source("a.rs", A_SOURCE);
+    let other = workspace_with_source("a.rs", A_SOURCE);
+    assert_ne!(main.path(), other.path());
+
+    let mut main_session = spawn_full(main.path()).await;
+    let main_answer = explain_with(&mut main_session, "a.rs", None)
+        .await
+        .expect("the tool answers");
+    let main_id = main_answer["findings"][0]["id"]
+        .as_str()
+        .expect("an id")
+        .to_string();
+
+    let mut other_session = spawn_full(other.path()).await;
+    let other_answer = explain_with(&mut other_session, "a.rs", None)
+        .await
+        .expect("the tool answers");
+    let other_id = other_answer["findings"][0]["id"]
+        .as_str()
+        .expect("an id")
+        .to_string();
+    assert_ne!(
+        other_id, main_id,
+        "the same bytes and path in another worktree are another object: {other_answer}"
+    );
+
+    let foreign = explain_with(&mut other_session, "a.rs", Some(&main_id))
+        .await
+        .expect("the tool answers");
+    assert_ne!(
+        foreign["outcome"], "explained",
+        "another worktree's id must not explain this worktree's finding: {foreign}"
+    );
+    assert!(
+        foreign["findings"]
+            .as_array()
+            .map(|a| a.is_empty())
+            .unwrap_or(true),
+        "no finding may be returned under another worktree's id: {foreign}"
+    );
+    assert!(
+        !foreign["reason"].as_str().unwrap_or_default().is_empty(),
+        "the refusal carries a recoverable reason: {foreign}"
+    );
+
+    main_session.shutdown().await;
+    other_session.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_legacy_id_is_rejected_with_a_recoverable_reason() {
+    let workspace = workspace_with_source("a.rs", A_SOURCE);
+    let mut session = spawn_full(workspace.path()).await;
+
+    // The pre-CGH-324 public shape (`<detector>:exec<n>:m<n>`); the ordinal
+    // was the whole public identity and carried no content revision.
+    let legacy = "structure.function_definition:exec1:m0";
+    let answer = explain_with(&mut session, "a.rs", Some(legacy))
+        .await
+        .expect("the tool answers");
+
+    assert_eq!(
+        answer["outcome"], "stale",
+        "a legacy id cannot be revalidated against the current content: {answer}"
+    );
+    assert!(
+        answer["findings"]
+            .as_array()
+            .map(|a| a.is_empty())
+            .unwrap_or(true),
+        "a legacy id must not explain the current finding: {answer}"
+    );
+    let reason = answer["reason"].as_str().unwrap_or_default();
+    assert!(
+        reason.to_lowercase().contains("legacy"),
+        "the refusal names the legacy id and how to recover: {answer}"
     );
 
     session.shutdown().await;
