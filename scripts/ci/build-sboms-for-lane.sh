@@ -11,6 +11,21 @@
 # `crates/cognicode-cli/src/cmd/release_contract.rs`) and
 # `<rust-target-triple>` is e.g. `x86_64-unknown-linux-gnu`.
 #
+# Generator provisioning:
+#
+#   The generator (`cargo-cyclonedx`) is provisioned once by
+#   `scripts/ci/provision-sbom-generator.sh` at the version pinned in
+#   `scripts/ci/cargo-cyclonedx.version`. This script never installs the
+#   tool: absence fails fast with exit 2 and a version discrepancy exits 3,
+#   so the delivery lane stops instead of racing implicit installs from
+#   tests. The prepared version is printed as `version=<pin>`.
+#
+#   Each distinct crate directory is generated once even when it backs
+#   several published components (`cogh` and `cognicode` share
+#   `cognicode-cli`), so a run invokes the generator once per crate rather
+#   than once per component. Execution time is printed separately from the
+#   provision stage as `execution_ms=<n>`.
+#
 # Background:
 #
 # `cargo cyclonedx --format json` from the workspace root produces no
@@ -37,9 +52,11 @@
 #   - We also rename any pre-existing per-crate `*.cdx.json` files
 #     for the published crate, so a previous in-tree commit does not
 #     survive into the upload.
-#   - We fail loudly if any expected SBOM is missing after generation,
-#     so a future drift in `cargo-cyclonedx` output naming cannot
-#     silently ship a release with no SBOM.
+#   - We validate every expected SBOM exists before moving any into the
+#     canonical layout and fail loudly if one is missing, so a defective
+#     generator run cannot leave a partially staged release and a future
+#     drift in `cargo-cyclonedx` output naming cannot silently ship a
+#     release with no SBOM.
 #
 # Side effects (relative to the workspace root):
 #   - writes/overwrites `crates/<crate>/<bin>_bin.cdx.json` (cargo-cyclonedx output)
@@ -59,6 +76,10 @@ if [[ -z "${RUST_TARGET}" ]]; then
   exit 1
 fi
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/ci/sbom-generator-lib.sh
+source "${SCRIPT_DIR}/sbom-generator-lib.sh"
+
 # Crate and binary mapping for the published components. The
 # `published_components()` set is the single source of truth in the
 # release_contract; this table mirrors it explicitly so the build
@@ -71,14 +92,11 @@ COMPONENT_MAP=(
   "cognicode-mcp|cognicode-mcp|cognicode-mcp"
 )
 
-# Ensure cargo-cyclonedx is installed. The binary is not committed to
-# the repo because installing it is the only way to pin its exact
-# version per CI run.
-if ! command -v cargo-cyclonedx >/dev/null 2>&1; then
-  echo "::group::Installing cargo-cyclonedx"
-  cargo install cargo-cyclonedx --locked
-  echo "::endgroup::"
-fi
+# The generator must have been prepared by the lane provision stage.
+# Never install it here: absence (exit 2) and version discrepancy (exit 3)
+# are distinct fast failures so the lane stops with a precise diagnostic.
+GENERATOR_VERSION="$(sbom_require_generator)" || exit $?
+EXECUTION_START_MS="$(sbom_now_ms)"
 
 # Clean up any stale per-crate SBOM files for the published crates,
 # otherwise the upload would carry a stale `cognicode-cli.cdx.json`
@@ -91,17 +109,25 @@ for entry in "${COMPONENT_MAP[@]}"; do
   fi
 done
 
-# Generate per-binary SBOMs in each published crate. `--target` pins
-# the target triple embedded inside each SBOM metadata block, which
+# Generate per-binary SBOMs once per distinct crate directory. `--target`
+# pins the target triple embedded inside each SBOM metadata block, which
 # is what downstream consumers rely on.
+GENERATED_CRATES=()
 for entry in "${COMPONENT_MAP[@]}"; do
-  IFS='|' read -r stem crate_dir bin <<<"${entry}"
+  IFS='|' read -r _stem crate_dir _bin <<<"${entry}"
+  if [[ " ${GENERATED_CRATES[*]:-} " == *" ${crate_dir} "* ]]; then
+    continue
+  fi
+  GENERATED_CRATES+=("${crate_dir}")
+done
+
+for crate_dir in "${GENERATED_CRATES[@]}"; do
   crate_root="${WORKSPACE_ROOT}/crates/${crate_dir}"
   if [[ ! -d "${crate_root}" ]]; then
     echo "::error::crate directory missing: ${crate_root}" >&2
     exit 1
   fi
-  echo "::group::cargo-cyclonedx for ${crate_dir} (target=${RUST_TARGET})"
+  echo "::group::cargo-cyclonedx for ${crate_dir} (target=${RUST_TARGET}, version=${GENERATOR_VERSION})"
   (
     cd "${crate_root}"
     cargo cyclonedx --format json --describe binaries --target "${RUST_TARGET}"
@@ -109,23 +135,17 @@ for entry in "${COMPONENT_MAP[@]}"; do
   echo "::endgroup::"
 done
 
-# Rename / move each per-bin SBOM to the canonical contract name and
-# location the flatten script consumes. Also validates that the
-# expected SBOM files actually exist after generation; if a future
-# version of cargo-cyclonedx renames its output we fail here with a
-# precise error rather than shipping a release with no SBOMs.
+# Validate that every expected per-binary SBOM exists before moving any
+# file into the canonical layout. A defective generator run must not leave
+# a partially staged SBOM set that looks publishable.
 MISSING=()
 for entry in "${COMPONENT_MAP[@]}"; do
-  IFS='|' read -r stem crate_dir bin <<<"${entry}"
+  IFS='|' read -r _stem crate_dir bin <<<"${entry}"
   crate_root="${WORKSPACE_ROOT}/crates/${crate_dir}"
   generated="${crate_root}/${bin}_bin.cdx.json"
-  canonical="${WORKSPACE_ROOT}/crates/${stem}-${RUST_TARGET}.cdx.json"
   if [[ ! -f "${generated}" ]]; then
     MISSING+=("${generated}")
-    continue
   fi
-  mv -f -- "${generated}" "${canonical}"
-  echo "staged ${canonical}"
 done
 
 if (( ${#MISSING[@]} > 0 )); then
@@ -137,6 +157,17 @@ if (( ${#MISSING[@]} > 0 )); then
   echo "       or a published crate lost one of its [[bin]] targets." >&2
   exit 1
 fi
+
+# Rename / move each per-bin SBOM to the canonical contract name and
+# location the flatten script consumes.
+for entry in "${COMPONENT_MAP[@]}"; do
+  IFS='|' read -r stem crate_dir bin <<<"${entry}"
+  crate_root="${WORKSPACE_ROOT}/crates/${crate_dir}"
+  generated="${crate_root}/${bin}_bin.cdx.json"
+  canonical="${WORKSPACE_ROOT}/crates/${stem}-${RUST_TARGET}.cdx.json"
+  mv -f -- "${generated}" "${canonical}"
+  echo "staged ${canonical}"
+done
 
 # Defensive cleanup: any `*_bin.cdx.json` file left behind (in any
 # crate, not just the published ones) belongs to a bin that is NOT
@@ -157,4 +188,6 @@ for s in "${stray[@]}"; do
   rm -f -- "${s}"
 done
 
-echo "build-sboms-for-lane: OK  target=${RUST_TARGET} components=$(printf '%s ' "${COMPONENT_MAP[@]%%|*}")"
+EXECUTION_MS=$(( $(sbom_now_ms) - EXECUTION_START_MS ))
+echo "build-sboms-for-lane: timing execution_ms=${EXECUTION_MS}"
+echo "build-sboms-for-lane: OK  target=${RUST_TARGET} version=${GENERATOR_VERSION} components=$(printf '%s ' "${COMPONENT_MAP[@]%%|*}")"
