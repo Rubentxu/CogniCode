@@ -58,6 +58,18 @@ where
         .expect("spawn cogh binary")
 }
 
+/// Run `cogh --home <home> <args...>` with a project directory as cwd, so
+/// `.cognicode.lock` resolves inside that temporary project.
+fn run_cogh_in(dir: &Path, home: &Path, args: &[&str]) -> Output {
+    Command::new(cogh())
+        .current_dir(dir)
+        .arg("--home")
+        .arg(home)
+        .args(args)
+        .output()
+        .expect("spawn cogh binary")
+}
+
 /// Run `cogh init --home <home>` to populate the home layout with
 /// bundled plugins.
 fn init_home(home: &Path) -> Output {
@@ -293,5 +305,173 @@ fn cogh_current_reports_unpinned_state_on_initialised_home_without_tracker() {
     assert_eq!(
         trimmed, "(no version pinned)",
         "expected `(no version pinned)` after init without a tracker file; got: {trimmed:?}"
+    );
+}
+
+// ============================================================================
+// `cogh update` pin and plugin selection
+// ============================================================================
+
+/// Build a local staging directory. One release produces a single-object
+/// `releases.json`; several produce the list form.
+fn staging_with_releases(versions: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("staging dir");
+    let items: Vec<String> = versions
+        .iter()
+        .map(|version| {
+            let asset = format!("bundle-{version}-x86_64-unknown-linux-gnu.yaml");
+            format!(
+                r#"{{
+  "tag_name": "v{version}",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+    {{ "name": "{asset}", "browser_download_url": "https://example.invalid/{asset}" }}
+  ]
+}}"#
+            )
+        })
+        .collect();
+    let json = if items.len() == 1 {
+        items[0].clone()
+    } else {
+        format!("[{}]", items.join(","))
+    };
+    fs::write(dir.path().join("releases.json"), json).expect("write releases.json");
+    dir
+}
+
+#[test]
+fn cogh_update_dry_run_respects_lockfile_pin_offline() {
+    let project = tempfile::tempdir().expect("project dir");
+    let home = tempfile::tempdir().expect("cogh home");
+    let staging = staging_with_releases(&["0.95.0"]);
+    let staging_arg = staging.path().to_str().unwrap();
+
+    // Control: without a pin, the current valid selection is preserved.
+    let control = run_cogh_in(
+        project.path(),
+        home.path(),
+        &[
+            "update",
+            "mcp-server",
+            "--staging",
+            staging_arg,
+            "--dry-run",
+        ],
+    );
+    assert!(
+        control.status.success(),
+        "unpinned preview must succeed; stderr: {}",
+        String::from_utf8_lossy(&control.stderr)
+    );
+    assert!(
+        stdout(&control).contains("would install 0.95.0"),
+        "unpinned preview must announce the staging release; got: {}",
+        stdout(&control)
+    );
+
+    // Pinned to 0.94.0 while only 0.95.0 is staged: the pin governs.
+    fs::write(
+        project.path().join(".cognicode.lock"),
+        r#"{"plugins":{"mcp-server":"0.94.0"}}"#,
+    )
+    .expect("write lockfile");
+    let locked = run_cogh_in(
+        project.path(),
+        home.path(),
+        &[
+            "update",
+            "mcp-server",
+            "--staging",
+            staging_arg,
+            "--dry-run",
+        ],
+    );
+    assert!(
+        !locked.status.success(),
+        "a pin to an unavailable version must be rejected; stdout: {}",
+        stdout(&locked)
+    );
+    assert!(
+        String::from_utf8_lossy(&locked.stderr).contains("0.94.0"),
+        "error must name the pinned version; stderr: {}",
+        String::from_utf8_lossy(&locked.stderr)
+    );
+    assert!(
+        !stdout(&locked).contains("would install"),
+        "rejected preview must not announce an installation; stdout: {}",
+        stdout(&locked)
+    );
+    assert!(
+        !stdout(&locked).contains("0.95.0"),
+        "rejected preview must not announce the wrong version; stdout: {}",
+        stdout(&locked)
+    );
+
+    // Unknown plugin: rejected explicitly, no success announcement.
+    let unknown = run_cogh_in(
+        project.path(),
+        home.path(),
+        &[
+            "update",
+            "absent-plugin-example",
+            "--staging",
+            staging_arg,
+            "--dry-run",
+        ],
+    );
+    assert!(
+        !unknown.status.success(),
+        "unknown plugin must not succeed; stdout: {}",
+        stdout(&unknown)
+    );
+    assert!(
+        !stdout(&unknown).contains("would install"),
+        "unknown plugin must not announce success; stdout: {}",
+        stdout(&unknown)
+    );
+    let unknown_err = String::from_utf8_lossy(&unknown.stderr);
+    assert!(
+        unknown_err.contains("unknown plugin") || unknown_err.contains("absent-plugin-example"),
+        "error must identify the unknown plugin; stderr: {unknown_err}"
+    );
+}
+
+#[test]
+fn cogh_update_dry_run_honours_available_pin_from_two_version_staging() {
+    let project = tempfile::tempdir().expect("project dir");
+    let home = tempfile::tempdir().expect("cogh home");
+    let staging = staging_with_releases(&["0.95.0", "0.94.0"]);
+    fs::write(
+        project.path().join(".cognicode.lock"),
+        r#"{"plugins":{"mcp-server":"0.94.0"}}"#,
+    )
+    .expect("write lockfile");
+
+    let out = run_cogh_in(
+        project.path(),
+        home.path(),
+        &[
+            "update",
+            "mcp-server",
+            "--staging",
+            staging.path().to_str().unwrap(),
+            "--dry-run",
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "an available pin must resolve; stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let body = stdout(&out);
+    assert!(
+        body.contains("would install 0.94.0"),
+        "announced version must be the pin; got: {body}"
+    );
+    assert!(
+        !body.contains("would install 0.95.0"),
+        "newer release must not override the pin; got: {body}"
     );
 }

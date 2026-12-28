@@ -238,3 +238,28 @@ fn cogh_plugin_add_unknown_name_without_url_is_rejected() {
         "expected stderr to mention `not bundled` or `--from-url`; got: {combined}"
     );
 }
+
+// ============================================================================
+// Unsupported individual plugin update is rejected explicitly
+// ============================================================================
+
+#[test]
+fn cogh_plugin_update_is_rejected_explicitly() {
+    let home = tempfile::tempdir().expect("temp home");
+    let out = run_cogh(home.path(), ["plugin", "update", "mcp-server"]);
+    assert!(
+        !out.status.success(),
+        "unsupported plugin update must exit non-zero; got {:?}\nstdout: {}",
+        out.status,
+        stdout(&out)
+    );
+    let combined = format!("{}{}", stdout(&out), stderr(&out));
+    assert!(
+        combined.contains("not supported"),
+        "expected an explicit unsupported error; got: {combined}"
+    );
+    assert!(
+        !combined.contains("not yet implemented"),
+        "must not claim success while printing a placeholder; got: {combined}"
+    );
+}

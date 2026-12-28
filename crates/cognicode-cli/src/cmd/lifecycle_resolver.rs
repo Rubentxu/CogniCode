@@ -203,7 +203,7 @@ pub fn resolve_release(req: &ResolveRequest) -> Result<ResolvedRelease, Installe
     }
 
     let release = if let Some(dir) = &req.staging_dir {
-        load_release_from_staging(dir)?
+        load_release_from_staging(dir, &req.requested_version)?
     } else if req.requested_version == "latest" {
         fetch_release_latest(req)?
     } else {
@@ -345,7 +345,10 @@ fn http_get(url: &str) -> Result<String, InstallerError> {
 // Staging (test fixture)
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn load_release_from_staging(dir: &Path) -> Result<GhRelease, InstallerError> {
+fn load_release_from_staging(
+    dir: &Path,
+    requested_version: &str,
+) -> Result<GhRelease, InstallerError> {
     let path = dir.join("releases.json");
     if !path.exists() {
         return Err(InstallerError::ResolveFailed(format!(
@@ -355,26 +358,61 @@ fn load_release_from_staging(dir: &Path) -> Result<GhRelease, InstallerError> {
     }
     let text = std::fs::read_to_string(&path)
         .map_err(|e| InstallerError::ResolveFailed(format!("read staging: {e}")))?;
+
     // Two shapes are accepted: a single release object, or a list of releases.
+    // For an explicit requested version the frozen fixture must honour the tag
+    // it was asked for; silently returning whichever release happens to be
+    // first would let a pinned version announce a different one.
     if let Ok(single) = serde_json::from_str::<GhRelease>(&text) {
-        return Ok(single);
+        if requested_version == "latest" {
+            return Ok(single);
+        }
+        let wanted = normalise_tag(requested_version);
+        if single.tag_name == wanted {
+            return Ok(single);
+        }
+        return Err(InstallerError::ResolveFailed(format!(
+            "version mismatch: requested release {wanted} is not available in staging {} (available: {})",
+            path.display(),
+            single.tag_name
+        )));
     }
+
     let list: Vec<GhListRelease> = serde_json::from_str(&text)
         .map_err(|e| InstallerError::ResolveFailed(format!("parse staging list: {e}")))?;
+
+    let to_release = |r: GhListRelease| GhRelease {
+        tag_name: r.tag_name,
+        draft: r.draft,
+        prerelease: r.prerelease,
+        assets: r.assets,
+        published_at: r.published_at,
+        html_url: r.html_url,
+    };
+
+    if requested_version == "latest" {
+        return list
+            .into_iter()
+            .find(|r| !r.draft && !r.prerelease)
+            .map(to_release)
+            .ok_or_else(|| {
+                InstallerError::ResolveFailed(
+                    "staging list has no non-draft, non-prerelease release".to_string(),
+                )
+            });
+    }
+
+    let wanted = normalise_tag(requested_version);
+    let available: Vec<String> = list.iter().map(|r| r.tag_name.clone()).collect();
     list.into_iter()
-        .find(|r| !r.draft && !r.prerelease)
-        .map(|r| GhRelease {
-            tag_name: r.tag_name,
-            draft: r.draft,
-            prerelease: r.prerelease,
-            assets: r.assets,
-            published_at: r.published_at,
-            html_url: r.html_url,
-        })
+        .find(|r| r.tag_name == wanted)
+        .map(to_release)
         .ok_or_else(|| {
-            InstallerError::ResolveFailed(
-                "staging list has no non-draft, non-prerelease release".to_string(),
-            )
+            InstallerError::ResolveFailed(format!(
+                "version mismatch: requested release {wanted} is not available in staging {} (available: {})",
+                path.display(),
+                available.join(", ")
+            ))
         })
 }
 
@@ -698,6 +736,50 @@ mod tests {
         write_staging_release(tmp.path(), &json);
         let r = resolve_release(&req_with_staging(tmp.path(), Platform::LinuxX86_64)).unwrap();
         assert_eq!(r.version, "0.95.0");
+    }
+
+    // ---- SC-LR-11: staging honours an explicit requested version ----
+    #[test]
+    fn sc_lr_11_staging_honors_explicit_requested_version() {
+        let tmp = TempDir::new().unwrap();
+        let new_manifest = bundle_manifest_filename("0.95.0", Platform::LinuxX86_64);
+        let old_manifest = bundle_manifest_filename("0.94.0", Platform::LinuxX86_64);
+        let json = format!(
+            r#"[
+  {{ "tag_name": "v0.95.0", "draft": false, "prerelease": false,
+     "assets": [{{ "name": "{new_manifest}", "browser_download_url": "https://x/{new_manifest}" }}] }},
+  {{ "tag_name": "v0.94.0", "draft": false, "prerelease": false,
+     "assets": [{{ "name": "{old_manifest}", "browser_download_url": "https://x/{old_manifest}" }}] }}
+]"#
+        );
+        write_staging_release(tmp.path(), &json);
+        let mut req = req_with_staging(tmp.path(), Platform::LinuxX86_64);
+        req.requested_version = "0.94.0".to_string();
+        let r = resolve_release(&req).expect("matching release must be selected");
+        assert_eq!(r.version, "0.94.0");
+        assert_eq!(r.tag, "v0.94.0");
+        assert!(r.manifest_url.ends_with(&old_manifest));
+    }
+
+    // ---- SC-LR-12: explicit unavailable version is rejected with the available set ----
+    #[test]
+    fn sc_lr_12_staging_rejects_unavailable_requested_version() {
+        let tmp = TempDir::new().unwrap();
+        let manifest_name = bundle_manifest_filename("0.95.0", Platform::LinuxX86_64);
+        write_staging_release(
+            tmp.path(),
+            &sample_release_with_assets("0.95.0", false, &[&manifest_name]),
+        );
+        let mut req = req_with_staging(tmp.path(), Platform::LinuxX86_64);
+        req.requested_version = "0.94.0".to_string();
+        let err = resolve_release(&req).expect_err("unavailable explicit version must fail");
+        match err {
+            InstallerError::ResolveFailed(msg) => {
+                assert!(msg.contains("v0.94.0"), "must name requested: {msg}");
+                assert!(msg.contains("v0.95.0"), "must name available: {msg}");
+            }
+            other => panic!("expected ResolveFailed, got {other:?}"),
+        }
     }
 
     // ---- SC-LR-10: --json output shape ----
