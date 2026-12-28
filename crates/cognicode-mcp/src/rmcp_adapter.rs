@@ -861,7 +861,7 @@ impl ServerHandler for CogniCodeHandler {
             // The registration lives as long as the request does. When the
             // request ends, its entry leaves the registry and a late
             // notification finds nobody to mark.
-            let _registration = cancellations.register(request_id, flag.clone());
+            let registration = cancellations.register(request_id, flag.clone());
 
             // The name is needed after the request is consumed: it says
             // which answer is being published.
@@ -908,9 +908,30 @@ impl ServerHandler for CogniCodeHandler {
             let arguments = request.arguments.clone().unwrap_or_default();
 
             let result = call_tool_handler(&request_ctx, request).await;
+            // The request stops being live when its work ends: a
+            // cancellation arriving after this point finds nobody to mark
+            // and is recorded unmatched, so the essay can tell a
+            // withdrawal that reached a live request from a late one.
+            drop(registration);
+            let cancelled_at_end = flag.load(Ordering::SeqCst);
+            let outcome = match &result {
+                Ok(_) => observed_outcome(cancelled_at_end, None),
+                Err(e) => observed_outcome(cancelled_at_end, Some(&e.to_string())),
+            };
 
             match result {
                 Ok(output) => {
+                    if cancelled_at_end {
+                        // A withdrawal observed while the request was live
+                        // is not hidden behind a successful answer.
+                        let cancelled =
+                            cognicode_core::interface::mcp::error::InterfaceError::InvalidInput(
+                                "work stopped cause=cancelled: withdrawal observed before the answer"
+                                    .to_string(),
+                            );
+                        request_measure.finish("cancelled", true);
+                        return Ok(crate::tool_response::error_result(&cancelled));
+                    }
                     let answered = crate::tool_response::success_result(
                         &tool_name,
                         output,
@@ -918,17 +939,11 @@ impl ServerHandler for CogniCodeHandler {
                         &handle_context,
                     );
                     crate::link_trace::record(&tool_name, &arguments, &answered);
-                    request_measure.finish("ok", flag.load(Ordering::SeqCst));
+                    request_measure.finish("ok", false);
                     Ok(answered)
                 }
                 Err(e) => {
-                    let error_text = e.to_string();
-                    let cancelled =
-                        flag.load(Ordering::SeqCst) && error_text.to_lowercase().contains("cancel");
-                    request_measure.finish(
-                        if cancelled { "cancelled" } else { "error" },
-                        flag.load(Ordering::SeqCst),
-                    );
+                    request_measure.finish(outcome, cancelled_at_end);
                     Ok(crate::tool_response::error_result(&e))
                 }
             }
@@ -950,6 +965,21 @@ impl ServerHandler for CogniCodeHandler {
             matched,
         );
         std::future::ready(())
+    }
+}
+
+/// Classifies the outcome of one tool call for the measurement log.
+///
+/// A withdrawal flag observed by the time the call ended turns either a
+/// cancellation error or an otherwise successful answer into "cancelled":
+/// the caller withdrew a live request, so the work is not reported as a
+/// normal success.
+fn observed_outcome(cancelled_flag: bool, error_text: Option<&str>) -> &'static str {
+    match (cancelled_flag, error_text) {
+        (true, None) => "cancelled",
+        (true, Some(text)) if text.to_lowercase().contains("cancel") => "cancelled",
+        (_, Some(_)) => "error",
+        (false, None) => "ok",
     }
 }
 
@@ -995,6 +1025,18 @@ mod tests {
     // pub(crate)) and would have panicked with `unimplemented!()` if
     // ever un-ignored. Reintroducing them requires a test helper from
     // rmcp itself or moving them to a sibling integration test crate.
+
+    #[test]
+    fn observed_outcomes_classify_withdrawal_and_errors() {
+        assert_eq!(observed_outcome(true, None), "cancelled");
+        assert_eq!(
+            observed_outcome(true, Some("work stopped cause=cancelled")),
+            "cancelled"
+        );
+        assert_eq!(observed_outcome(true, Some("invalid input: bad")), "error");
+        assert_eq!(observed_outcome(false, Some("internal: boom")), "error");
+        assert_eq!(observed_outcome(false, None), "ok");
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn test_concurrent_handler_creation() {
