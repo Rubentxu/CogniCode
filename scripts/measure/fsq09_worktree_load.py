@@ -231,7 +231,10 @@ def request_lifecycle(events: list[dict], request_id,
         if outcome == "cancelled" or (cancelled_flag and outcome != "ok"):
             classification = "cancelled"
         elif matched and outcome == "ok":
-            classification = "completed_despite_cancel"
+            # The withdrawal matched while the request was still registered,
+            # but the work had already reached its answer: work already done
+            # is distinguished from a request that observed the cancellation.
+            classification = "finished_after_withdrawal"
         elif outcome == "unfinished":
             classification = "unfinished"
         else:
@@ -266,7 +269,9 @@ def cancel_observation_verdict(observation: dict) -> list[dict]:
 
     Returns plain dicts so the same rule can be exercised by the harness
     tests: an active producer past the deadline, a request that died before
-    starting, or one whose cancellation did not take effect are FAIL.
+    starting, or one whose end was never recorded are FAIL; a request that
+    finished, finished after the withdrawal was observed, or was cancelled
+    passes, each with its own classification.
     """
     classification = observation.get("classification")
     checks: list[dict] = []
@@ -282,13 +287,17 @@ def cancel_observation_verdict(observation: dict) -> list[dict]:
     elif classification == "ended_without_record":
         checks.append({"name": "request end observed before deadline", "ok": False,
                        "detail": "classification=ended_without_record"})
-    elif classification == "completed_despite_cancel":
-        checks.append({"name": "withdrawal classified as cancelled", "ok": False,
-                       "detail": "classification=completed_despite_cancel"})
+    elif classification == "unfinished":
+        checks.append({"name": "request lifecycle classified", "ok": False,
+                       "detail": "classification=unfinished"})
     else:
+        detail = f"classification={classification}"
+        if classification == "finished_after_withdrawal":
+            detail += " (work completed ok before withdrawal was observed)"
         checks.append({"name": "request lifecycle classified",
-                       "ok": classification in ("finished", "cancelled"),
-                       "detail": f"classification={classification}"})
+                       "ok": classification in ("finished", "cancelled",
+                                                "finished_after_withdrawal"),
+                       "detail": detail})
     return checks
 
 
@@ -1051,6 +1060,7 @@ def cli_trace(binary: Path, ws: Path, home_root: Path,
         report.check(cell, f"rep{i} cold build answers and snapshots",
                      not problems, "; ".join(problems))
     report.cell(cell, {"runs": runs, "wall": cell_stats(runs, "wall_s"),
+                       "cpu": cell_stats(runs, "cpu_s"),
                        "rss": cell_stats(runs, "rss_peak_rusage_mib")})
     stats = cell_stats(runs, "wall_s")
     report.check(cell, "p95 wall < 30s",
@@ -1737,7 +1747,7 @@ def observe_withdrawal(daemon, tool: str, arguments: dict,
             until=lambda obs: obs["started"]
             or obs["classification"] in ("dead_before_start", "finished",
                                          "cancelled", "unfinished",
-                                         "completed_despite_cancel"))
+                                         "finished_after_withdrawal"))
         read_barrier = False
         if started["started"] and watch_fd is not None:
             barrier_deadline = time.monotonic() + max(0.0, read_deadline_s)

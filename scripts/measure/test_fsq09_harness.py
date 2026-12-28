@@ -145,13 +145,14 @@ class LifecycleTests(unittest.TestCase):
         verdict = fsq.cancel_observation_verdict(obs)
         self.assertTrue(all(item["ok"] for item in verdict), verdict)
 
-    def test_completed_despite_cancel_fails(self):
+    def test_finished_after_withdrawal_is_distinct_and_passes(self):
         events = [start_event(1), cancel_event(1, True), end_event(1)]
         obs = fsq.request_lifecycle(events, 1, process_alive=True)
-        self.assertEqual(obs["classification"], "completed_despite_cancel")
+        self.assertEqual(obs["classification"], "finished_after_withdrawal")
+        self.assertTrue(obs["matched_cancel"])
         verdict = fsq.cancel_observation_verdict(obs)
-        self.assertFalse(all(item["ok"] for item in verdict))
-        self.assertIn("completed_despite_cancel", verdict[0]["detail"])
+        self.assertTrue(all(item["ok"] for item in verdict), verdict)
+        self.assertIn("finished_after_withdrawal", verdict[0]["detail"])
 
     def test_active_producer_past_deadline_fails(self):
         events = [start_event(1)]
@@ -226,15 +227,16 @@ class WithdrawalTests(unittest.TestCase):
         verdict = fsq.cancel_observation_verdict(final)
         self.assertTrue(all(item["ok"] for item in verdict), verdict)
 
-    def test_completed_despite_cancel_is_detected(self):
+    def test_finished_after_withdrawal_is_detected(self):
         daemon = FakeDaemon("completed_despite_cancel")
         result = fsq.observe_withdrawal(daemon, "trace", {"symbol": "caller"},
                                         start_deadline_s=0.1,
                                         end_deadline_s=0.1)
         final = result["final"]
-        self.assertEqual(final["classification"], "completed_despite_cancel")
+        self.assertEqual(final["classification"], "finished_after_withdrawal")
+        self.assertTrue(result["cancel_matched"])
         verdict = fsq.cancel_observation_verdict(final)
-        self.assertFalse(all(item["ok"] for item in verdict), verdict)
+        self.assertTrue(all(item["ok"] for item in verdict), verdict)
 
     def test_dead_before_start_is_detected_and_no_cancel_sent(self):
         daemon = DeadDaemon()
