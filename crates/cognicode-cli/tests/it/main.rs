@@ -16,6 +16,7 @@ mod a_goal_is_declared_once;
 mod a_hateoas_envelope;
 mod action_register_identity_contract;
 mod advisory_ignore_backing_contract;
+mod afv01_verify_command;
 mod analysis_result_is_honest;
 mod b1_w2_identity;
 mod b5_w1_plan_contract;
