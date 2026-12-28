@@ -29,13 +29,17 @@ def title_from_description(description: str) -> str:
 
 
 def public_profiles(metadata: dict[str, Any]) -> list[str]:
-    """Map declared runtime metadata to the documented public profiles."""
+    """Map declared runtime metadata to the documented public profiles.
+
+    Authorization comes before stability: a mutating operation cannot be
+    published under a read-only profile, whatever its stability bracket.
+    """
     stability = metadata["stability"]
     authority = metadata.get("authority")
-    if stability in {"experimental", "gated"}:
-        return ["experimental"]
     if authority == "mutating" or metadata.get("mutates_workspace") is True:
         return ["developer"]
+    if stability in {"experimental", "gated"}:
+        return ["experimental"]
     if metadata["category"] in CORE_CATEGORIES:
         return ["core", "reviewer"]
     return ["reviewer"]
