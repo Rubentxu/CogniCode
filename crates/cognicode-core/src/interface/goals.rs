@@ -334,7 +334,7 @@ json`.",
 pub const FIND: GoalSpec = GoalSpec {
     name: "find",
     title: "Dónde está un símbolo",
-    description: "Dónde está declarado un nombre, con fichero, línea e `id`. Por defecto, sin grafo: busca en las fuentes (v2) y publica alcance, huecos e identidad del árbol, con la cobertura de grafo no evaluada; exígela con `include_graph_coverage: true` (v1). Dice cómo comparó el nombre (`exact`/`case-insensitive`), como lo lee cada lenguaje. Ejemplos: `cognicode find --symbol helper`, `cognicode find --symbol helper --format json`.",
+    description: "Dónde se declara un nombre (fichero, línea, `id`). v2: declaraciones sin grafo, alcance y huecos (`coverage`: parcial = no está en lo leído; sin huecos = ausencia medida), grafo no evaluado (`graph_coverage_evaluated: false`). `include_graph_coverage: true` da v1: grafo, cobertura y origen; se retira si nadie exige cobertura. Compara `exact`/`case-insensitive`. Ejemplos: `cognicode find --symbol helper`.",
     examples: &[
         "cognicode find --symbol helper",
         "cognicode find --symbol helper --format json",
@@ -995,6 +995,11 @@ fn limitations(goal: &GoalSpec) -> Vec<String> {
     } else if goal.name == "trace" {
         vec![
             "Go dispatch through function values is not linked: a handler registered in a table and invoked through a function-typed field, map element or variable (`c.run(args)`) has no edge from the dispatcher and no caller from the registration, so `trace` lists only the direct calls the dispatcher writes. Interface calls are tied by bare name, not by the receiver's type. Precision is `ast-heuristic`: direct calls link; the values a call flows through do not."
+                .to_string(),
+        ]
+    } else if goal.name == "find" {
+        vec![
+            "Default contract (v2) inventories once, reads each source at most once, builds no graph and writes no snapshot; an empty answer over holes is a partial search, not an absence, and only an empty answer adds the `not indexed` note for languages whose declaration kinds the index does not read. Graph facts stay unevaluated (`graph_coverage_evaluated: false`), never a measured zero. A source that cannot be read (I/O error, invalid UTF-8 or a failed parse) is a coverage hole: the call answers `Ok` with `coverage` partial and a summary that says the search is partial, never a silently complete list. Scope admission (ambiguous nested repository, entry or byte limit), a withdrawn request and an over-budget source fail with an error before reading, never as a partial list. The opt-in v1 route (`include_graph_coverage: true`) builds or serves the graph with measured coverage and origin (`graph_source`) and retires only when no consumer requires graph coverage."
                 .to_string(),
         ]
     } else {

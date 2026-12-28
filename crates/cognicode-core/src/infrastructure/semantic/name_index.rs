@@ -2,12 +2,12 @@
 //!
 //! Two pieces, because they change for different reasons:
 //!
-//! * the **rules** — [`classify`] decides whether a lowercase name matches a
+//! * the **rules** — `classify` decides whether a lowercase name matches a
 //!   lowercase query and how well. There is one copy of them: the table
 //!   below only narrows *which* names are worth asking, the rules still
 //!   judge each one, so a candidate that was narrowed in wrongly is dropped
 //!   and never reported;
-//! * the **table** — [`NameTerms`] groups the entries of the index by their
+//! * the **table** — `NameTerms` groups the entries of the index by their
 //!   lowercase name, keeps those names ordered (an exact name is a lookup, a
 //!   prefix is a range) and keeps one 64-bit signature per name (the
 //!   characters it contains) so that a substring or subsequence query only

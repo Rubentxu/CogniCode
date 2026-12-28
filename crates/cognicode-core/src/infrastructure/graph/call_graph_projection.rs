@@ -14,13 +14,13 @@
 //!   same pair of symbols (e.g. `Calls` + `Imports`) are kept distinct by
 //!   `StableGraph`.
 //! - A side-lookup `HashMap<SymbolId, Symbol>` retains the full
-//!   [`Symbol`](crate::domain::aggregates::Symbol) record for each node so
+//!   [`Symbol`] record for each node so
 //!   callers can resolve the original aggregate data without touching the
 //!   domain object directly.
 //!
 //! ## Confidence handling
 //!
-//! `f64` confidence values are normalized through [`sanitize_confidence`]
+//! `f64` confidence values are normalized through `sanitize_confidence`
 //! before they reach any algorithm: non-finite values become `1.0` and
 //! in-range values are clamped to `[0.0, 1.0]`. This is the **only** place
 //! where raw edge confidences are interpreted, so all algorithms below see a
@@ -151,7 +151,7 @@ impl CallGraphProjection {
     ///   inserted in the order of source symbol id, target symbol id and
     ///   dependency type.
     /// - The side-lookup maps every `SymbolId` to its full
-    ///   [`Symbol`](crate::domain::aggregates::Symbol).
+    ///   [`Symbol`].
     ///
     /// Parallel edges between the same `(source, target)` pair with
     /// different `DependencyType`s are preserved — `StableGraph` keeps them
@@ -250,7 +250,7 @@ impl CallGraphProjection {
         self.unresolved_edges
     }
 
-    /// Look up the [`Symbol`](crate::domain::aggregates::Symbol) for a
+    /// Look up the [`Symbol`] for a
     /// given `SymbolId` from the side-lookup.
     pub fn resolve_symbol(&self, id: &SymbolId) -> Option<&Symbol> {
         self.symbol_lookup.get(id)

@@ -31,7 +31,7 @@
 //! would reopen that edge. So the seam lives **above the layers**, at
 //! the crate root, where the architecture model has no layer to
 //! classify: `LayerId::from_module_path` resolves `compat` to
-//! [`LayerId::Unknown`], and the CR-06 rules fire only on the layers
+//! [`LayerId::Unknown`](crate::domain::architecture::LayerId::Unknown), and the CR-06 rules fire only on the layers
 //! they name. The published paths re-export from here, so the recorded
 //! dependency of the application layer is `compat`, not `infrastructure`,
 //! and the CR-06 inventory stays at zero.

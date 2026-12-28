@@ -1,30 +1,63 @@
-//! El goal `find`: dónde está un símbolo.
+//! The `find` goal: where a symbol is declared.
 //!
-//! Resuelve un nombre a los sitios donde está declarado. Es la pregunta del
-//! homónimo: el mismo nombre puede estar en dos ficheros, y un goal que
-//! devolviera sólo uno publicaría media verdad.
+//! It resolves a name to the places that declare it. The same name may be
+//! declared in two files, and a goal that returned only one would publish
+//! half the truth.
 //!
-//! ## Dos contratos, un goal (CGH-314, FSQ-05)
+//! ## Two contracts, one goal (CGH-314, FSQ-05)
 //!
-//! La invocación ordinaria responde desde la **búsqueda de declaraciones**
-//! sobre las fuentes (`find_declarations`): inventaría el árbol una vez, lee
-//! cada fuente elegida una vez, conserva sólo las coincidencias y no
-//! construye grafo, no escribe snapshot y no toca la sesión. Publica el
-//! contrato v2: el alcance de declaraciones examinado, los huecos de esa
-//! búsqueda como cobertura de declaraciones y la identidad de los bytes que
-//! produjeron las declaraciones (el mismo digest que publica la ruta de
-//! grafo para ese árbol) con `graph_source` ausente, porque no hay grafo
-//! que nombrar. Los
-//! hechos de grafo (referencias sin declarar, relaciones rechazadas) no se
-//! evalúan en esta ruta y así se declara (`graph_coverage_evaluated`):
-//! jamás como un cero medido.
+//! The ordinary invocation answers from the **declaration search** over the
+//! sources (`find_declarations`): it inventories the tree once, reads each
+//! selected source once, keeps only the matches, builds no graph, writes no
+//! snapshot and does not touch the session. It publishes contract v2: the
+//! declaration scope examined (`declarations`: files and bytes), the holes
+//! of that search as declaration coverage (`coverage`: complete, or
+//! partial with the unreadable files and their reasons), and the identity of
+//! the bytes that produced the declarations
+//! (`basis.source_manifest_digest`, the same digest the graph route
+//! publishes for that tree) with `graph_source` absent because there is no
+//! graph to name. Graph facts (references without a declaration, refused
+//! relations) are not evaluated on this route and are declared as such
+//! (`graph_coverage_evaluated: false`): never as a measured zero.
+//! `truncated` is `false` because this contract applies no cap; a future
+//! budget that truncates must set it.
 //!
-//! Quien exige la cobertura de grafo del contrato anterior pide
-//! `include_graph_coverage: true` y recibe exactamente la respuesta v1:
-//! el grafo construido o servido, su cobertura medida y su origen. Es la
-//! vía compatible documentada para los consumidores del formato anterior;
-//! el consumidor nuevo lee v2 y distingue «no declarado en lo leído» de
-//! «declarado en ninguna parte» por la cobertura publicada.
+//! Whoever requires the graph coverage of the previous contract asks for
+//! `include_graph_coverage: true` and receives exactly the previous (v1)
+//! answer: the built or served graph, its measured coverage and its origin
+//! (`graph_source: built | cache | daemon`), with `declarations` absent.
+//! That is the documented compatible route for consumers of the previous
+//! format; the new consumer reads v2 and tells "not declared in what was
+//! read" from "declared nowhere" by the published coverage.
+//!
+//! ## Gaps, absences and errors
+//!
+//! An empty answer over holes says "not in the part of the tree that was
+//! read" (a partial search); an empty answer with no holes is a measured
+//! absence over the tree that was read, and the summary states which one it
+//! is. Only an empty answer adds the note for languages with declaration
+//! kinds the index does not read (`not indexed`); a non-empty answer does
+//! not hedge. A source that cannot be read (I/O error, invalid UTF-8 or a
+//! failed parse) does not fail the call: it is recorded as a hole
+//! (`source_files::unreadable`) and the answer is `Ok` with a partial
+//! `coverage` and a summary that says the search is partial — never a
+//! silently complete list. Admission of the scope (an ambiguous nested
+//! repository, entry or byte limit), a withdrawn request and an over-budget
+//! source fail with an error (`budget.charge_file` cuts before the read),
+//! and the search checks withdrawal before starting each read; a failed
+//! scope admission or a cut never becomes a partial list read as absence.
+//!
+//! ## Retirement conditions
+//!
+//! The v1 compatibility route (`include_graph_coverage: true`,
+//! `cognicode.goal.find/v1`) stays until no consumer requires measured
+//! graph coverage; when that consumer set is empty, the flag and the v1
+//! schema retire together. The v2 marker `graph_coverage_evaluated` retires
+//! only when graph facts are evaluated or are absent from every consumer
+//! contract; while an unevaluated graph fact may be published, the marker
+//! keeps its empty list from reading as a proven zero. The v2 schema and
+//! its `declarations` scope are the default contract and do not depend on
+//! the compatibility route.
 
 mod scope;
 

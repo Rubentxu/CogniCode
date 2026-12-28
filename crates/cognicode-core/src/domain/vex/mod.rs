@@ -5,11 +5,11 @@
 //! could not see. The module is pure domain — no I/O, no clock, no
 //! network — and it holds three things:
 //!
-//! - [`model`]: the vocabulary itself, and the rule that decides what a
+//! - [`model`](crate::domain::vex::model) — the vocabulary itself, and the rule that decides what a
 //!   proposal may say.
-//! - [`reachability`]: how the reach is decided, and how the code of a
+//! - [`reachability`](crate::domain::vex::reachability) — how the reach is decided, and how the code of a
 //!   package is found in the analysed tree.
-//! - [`openvex`] and [`cyclonedx`]: the two documents a proposal is
+//! - [`openvex`](crate::domain::vex::openvex) and [`cyclonedx`](crate::domain::vex::cyclonedx) — the two documents a proposal is
 //!   published as. Both are candidates, both carry no signature, and both
 //!   are identified by the digest of their content.
 //!

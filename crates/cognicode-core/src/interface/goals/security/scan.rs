@@ -2,7 +2,7 @@
 //! pack run over them.
 //!
 //! Files are found through the project's one walk
-//! ([`real_files`](crate::infrastructure::graph::source_files::real_files)).
+//! ([`real_files`]).
 //! Each Terraform root and each chart is then read by its own loader, so the
 //! goal does not interpret either format.
 

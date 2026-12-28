@@ -1,7 +1,7 @@
 //! Service for detecting cycles in call graphs.
 //!
 //! The strongly connected components are computed by
-//! [`cognicode_graph_algos::condensation`], the one implementation of the
+//! [`cognicode_graph_algos::condensation()`], the one implementation of the
 //! algorithm: iterative, so the depth of a call chain is bounded by the heap
 //! and not by the stack of the thread that asks, and mutation-tested in its
 //! own crate. This service decides what a *cycle* is for the product — a
