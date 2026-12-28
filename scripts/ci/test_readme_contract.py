@@ -343,8 +343,10 @@ CLI_SRC = ROOT / "crates" / "cognicode-cli" / "src"
 # binary -> (sources defining its clap surface, enum holding its subcommands)
 BINARY_SURFACES = {
     "cognicode": ([CLI_SRC / "main.rs", *sorted((CLI_SRC / "cli").glob("*.rs"))], "CliCommand"),
-    "cogh": ([CLI_SRC / "bin" / "cogh.rs", *sorted((CLI_SRC / "cmd").glob("*.rs"))], "Command"),
-    "cognicode-release": ([CLI_SRC / "bin" / "release.rs"], "Command"),
+    # CGH-334: the clap surfaces live in the crate library; the bin files are
+    # thin wrappers, and the shared command modules live once under cmd/.
+    "cogh": ([CLI_SRC / "cogh.rs", *sorted((CLI_SRC / "cmd").glob("*.rs"))], "Command"),
+    "cognicode-release": ([CLI_SRC / "release.rs"], "Command"),
     "cognicode-mcp": ([ROOT / "crates" / "cognicode-mcp" / "src" / "main.rs"], None),
 }
 ARG_ATTR = re.compile(r"#\[(?:arg|clap)\(([^\]]*?)\)\]\s*(?:pub\s+)?(\w+)\s*:", re.S)
@@ -512,10 +514,23 @@ def tool_table_gaps(text: str, names: set[str]) -> tuple[int, list[str]]:
 
 
 MCP_MAIN = ROOT / "crates" / "cognicode-mcp" / "src" / "main.rs"
+MCP_TELEMETRY = ROOT / "crates" / "cognicode-mcp" / "src" / "telemetry.rs"
 SURFACE_RS = ROOT / "crates" / "cognicode-core" / "src" / "interface" / "surface.rs"
 MCP_GUIDE = ROOT / "docs" / "distribution" / "INSTALL.md"
 MCP_SECTION = "Registering cognicode-mcp in an MCP client"
 IMPLICIT_FLAGS = {"--help", "-h", "--version", "-V"}
+
+
+def mcp_env_vars() -> set[str]:
+    """COGNICODE_* variables the MCP binary reads, wherever the source declares them.
+
+    CGH-334 moved the telemetry opt-in filter into telemetry.rs as a named
+    constant; the contract reads both files so it keeps seeing the variable.
+    """
+    names = set(re.findall(r'var\("(COGNICODE_\w+)"\)', MCP_MAIN.read_text(encoding="utf-8")))
+    telemetry = MCP_TELEMETRY.read_text(encoding="utf-8")
+    names |= set(re.findall(r'TELEMETRY_ENV: &str = "(COGNICODE_\w+)"', telemetry))
+    return names
 
 
 def guide_section(text: str, title: str) -> str | None:
@@ -993,7 +1008,7 @@ class ReadmeContract(unittest.TestCase):
     def test_the_install_guide_explains_how_to_register_the_mcp_server(self):
         flags = clap_flags([MCP_MAIN])
         profiles = set(re.findall(r'"(\w+)" => Some\(SurfaceProfile::', SURFACE_RS.read_text(encoding="utf-8")))
-        env = set(re.findall(r'var\("(COGNICODE_\w+)"\)', MCP_MAIN.read_text(encoding="utf-8")))
+        env = mcp_env_vars()
         self.assertTrue({"--cwd", "--read-only", "--profile"} <= flags, "clap flags not read")
         self.assertTrue(profiles and env, "profiles or environment not read: the check would be vacuous")
         body = guide_section(MCP_GUIDE.read_text(encoding="utf-8"), MCP_SECTION)
@@ -1154,7 +1169,7 @@ class ReadmeContract(unittest.TestCase):
         # and the flag that lifts it. A README that documents one and
         # leaves the other unsaid does not describe the posture.
         flags = {"--read-only", "--allow-write"} & clap_flags([MCP_MAIN])
-        env = set(re.findall(r'var\("(COGNICODE_\w+)"\)', MCP_MAIN.read_text(encoding="utf-8")))
+        env = mcp_env_vars()
         env.add(re.search(r'LINK_TRACE_VARIABLE: &str = "(\w+)"', LINK_TRACE_RS.read_text(encoding="utf-8")).group(1))
         self.assertTrue(flags and len(env) >= 2, "flags or environment not read: the check would be vacuous")
         for readme, heading in SECURITY_HEADINGS.items():
@@ -1180,11 +1195,21 @@ class ReadmeContract(unittest.TestCase):
         main = MCP_MAIN.read_text(encoding="utf-8")
         link = re.search(r'LINK_TRACE_VARIABLE: &str = "(\w+)"', LINK_TRACE_RS.read_text(encoding="utf-8")).group(1)
         endpoint = re.search(r"Default endpoint: (http\S+?) ", main).group(1)
-        telemetry = re.search(r'var\("(COGNICODE_TELEMETRY)"\)\.as_deref\(\) == Ok\("(\w+)"\)', main)
+        telemetry_src = MCP_TELEMETRY.read_text(encoding="utf-8")
+        telemetry = re.search(r'TELEMETRY_ENV: &str = "(COGNICODE_TELEMETRY)"', telemetry_src)
+        telemetry_value = re.search(r'TELEMETRY_ENABLED_VALUE: &str = "(\w+)"', telemetry_src)
         otel = "OTEL_EXPORTER_OTLP_ENDPOINT"
         level = re.search(r'EnvFilter::new\("(\w+)"\)', main).group(1)
-        self.assertTrue(telemetry and otel in main and level, "sources not read: the check would be vacuous")
-        expected = {"RUST_LOG": level, otel: endpoint, telemetry.group(1): f"{telemetry.group(1)}={telemetry.group(2)}", link: None}
+        self.assertTrue(
+            telemetry and telemetry_value and otel in main and level,
+            "sources not read: the check would be vacuous",
+        )
+        expected = {
+            "RUST_LOG": level,
+            otel: endpoint,
+            telemetry.group(1): f"{telemetry.group(1)}={telemetry_value.group(1)}",
+            link: None,
+        }
         for readme, heading in ENV_HEADINGS.items():
             with self.subTest(readme=readme.name):
                 body = subsection(readme.read_text(encoding="utf-8"), heading)

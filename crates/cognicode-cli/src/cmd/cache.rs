@@ -20,7 +20,7 @@ use std::path::Path;
 #[allow(unused_imports)]
 // `InstallerError` will become the return-type carrier once
 // `partial_download_cleanup` integrates with the rollback journal.
-use crate::error::InstallerError;
+use crate::cmd::error::InstallerError;
 
 /// Clean up any stale `.part` partial downloads in the cache directory.
 ///

@@ -2,7 +2,7 @@
 //!
 //! `cogh setup` is the first command a new operator runs, and its whole
 //! promise is one sentence: **install, then diagnose the happy path**.
-//! `run_setup` in `src/bin/cogh.rs` does `cmd_init` → `cmd_install` →
+//! `run_setup` in `src/cogh.rs` does `cmd_init` → `cmd_install` →
 //! `run_doctor`, and fails when the doctor report is unhealthy.
 //!
 //! That implementation existed before this file, and nothing in the
@@ -43,7 +43,7 @@ use common::repo_root;
 /// the health check while keeping the words in a comment.
 #[test]
 fn setup_installs_then_diagnoses_and_fails_when_unhealthy() {
-    let src = repo_root().join("crates/cognicode-cli/src/bin/cogh.rs");
+    let src = repo_root().join("crates/cognicode-cli/src/cogh.rs");
     let text = std::fs::read_to_string(&src)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", src.display()));
 

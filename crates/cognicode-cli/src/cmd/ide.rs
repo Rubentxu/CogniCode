@@ -47,7 +47,7 @@ use anyhow::{Context, Result, anyhow};
 use cognicode_core::application::services::atomic_file_writer::AtomicFileWriter;
 use serde_json::{Value, json};
 
-use crate::platform_adapter;
+use crate::cmd::platform_adapter;
 
 /// A step in an integrate / uninstall recipe.
 #[derive(Debug, Clone)]
@@ -467,7 +467,7 @@ pub fn integrate_zcode(
     //
     // DEBT-2: the SkillBundleId comes from the bundle manifest's
     // `skill_bundles[]` declaration, resolved canonically by
-    // `crate::bundle_manifest::declared_skill_bundle_dirs` against the
+    // `crate::cmd::bundle_manifest::declared_skill_bundle_dirs` against the
     // version's canonical `skills/` root. The retired heuristic
     // (`<root>/versions/<v>/<plugin>/skills/`, ADR-IDENTITY-MAP
     // §9.4-11) is gone: a bundle not declared in the manifest is never
@@ -476,7 +476,7 @@ pub fn integrate_zcode(
     // `&CognicodeHome`) so the `cognicode-release` binary — which does
     // not link `layout.rs` — can keep calling this function with a
     // borrowed path.
-    let skills_sources = crate::bundle_manifest::declared_skill_bundle_dirs(
+    let skills_sources = crate::cmd::bundle_manifest::declared_skill_bundle_dirs(
         &home.join("versions").join(version).join("skills"),
         &home.join("versions").join(version).join("manifest.yaml"),
         "core",
@@ -588,7 +588,7 @@ pub fn integrate_claude(
 ) -> Result<()> {
     // 1. Skill copy.
     //
-    let skills_sources = crate::bundle_manifest::declared_skill_bundle_dirs(
+    let skills_sources = crate::cmd::bundle_manifest::declared_skill_bundle_dirs(
         &home.join("versions").join(version).join("skills"),
         &home.join("versions").join(version).join("manifest.yaml"),
         "core",
@@ -720,7 +720,7 @@ pub fn integrate_codex(
 ) -> Result<()> {
     // 1. Skill copy.
     //
-    let skills_sources = crate::bundle_manifest::declared_skill_bundle_dirs(
+    let skills_sources = crate::cmd::bundle_manifest::declared_skill_bundle_dirs(
         &home.join("versions").join(version).join("skills"),
         &home.join("versions").join(version).join("manifest.yaml"),
         "core",
@@ -876,9 +876,9 @@ pub fn cmd_ide_install(
     // The plugin manifest is the source of truth; if the plugin
     // declares no binaries, fail loudly.
     let mcp_binary_name =
-        crate::manifest::plugin_mcp_binary_name(&home.plugin(plugin).join("plugin.yaml"))?;
+        crate::cmd::manifest::plugin_mcp_binary_name(&home.plugin(plugin).join("plugin.yaml"))?;
     let installed_manifest = home.version_manifest(version);
-    let declared_name = crate::bundle_manifest::daemon_cli_binary_name(&installed_manifest)
+    let declared_name = crate::cmd::bundle_manifest::daemon_cli_binary_name(&installed_manifest)
         .with_context(|| format!(
             "MCP unavailable in version {version}: install --profile reviewer before IDE integration"
         ))?;
@@ -888,12 +888,10 @@ pub fn cmd_ide_install(
         );
     }
     let actual_binary =
-        crate::installer_transaction::locate_component_binary(home, version, &declared_name)
+        crate::cmd::installer_transaction::locate_component_binary(home, version, &declared_name)
             .ok_or_else(|| {
-                anyhow!(
-                    "installed MCP binary missing for version {version}; repair reviewer profile"
-                )
-            })?;
+            anyhow!("installed MCP binary missing for version {version}; repair reviewer profile")
+        })?;
     let shim = home.shim_path(&declared_name);
     if !shim.is_file() {
         anyhow::bail!(
@@ -917,7 +915,7 @@ pub fn cmd_ide_install(
             // `home.skills_root(version)` — the retired
             // `<plugin>/skills` construction (ADR-IDENTITY-MAP
             // §9.4-11, site :737) is gone.
-            let skill_sources = crate::bundle_manifest::declared_skill_bundle_dirs(
+            let skill_sources = crate::cmd::bundle_manifest::declared_skill_bundle_dirs(
                 &home.skills_root(version),
                 &home.version_manifest(version),
                 "reviewer",
@@ -953,18 +951,17 @@ pub fn cmd_ide_uninstall(home: &CognicodeHomeSup, ide: &str, version: &str) -> R
     // path so they remove the right JSON/TOML/file entry rather
     // than blindly targeting a hardcoded `"cognicode-mcp"` key.
     let manifest_path = home.version_manifest(version);
-    let installed = crate::bundle_manifest::BundleManifest::from_path(&manifest_path)?;
-    let binary_name = if installed
-        .components
-        .iter()
-        .any(|component| component.kind == crate::release_contract::ArtifactKind::DaemonCli)
-    {
-        Some(crate::bundle_manifest::daemon_cli_binary_name(
-            &manifest_path,
-        )?)
-    } else {
-        None
-    };
+    let installed = crate::cmd::bundle_manifest::BundleManifest::from_path(&manifest_path)?;
+    let binary_name =
+        if installed.components.iter().any(|component| {
+            component.kind == crate::cmd::release_contract::ArtifactKind::DaemonCli
+        }) {
+            Some(crate::cmd::bundle_manifest::daemon_cli_binary_name(
+                &manifest_path,
+            )?)
+        } else {
+            None
+        };
     match ide {
         "opencode" => {
             let steps = uninstall_opencode(version, binary_name.as_deref())?;
@@ -985,7 +982,7 @@ pub fn cmd_ide_uninstall(home: &CognicodeHomeSup, ide: &str, version: &str) -> R
 }
 
 // Re-export the home type so we don't have to import from layout.
-pub type CognicodeHomeSup = crate::layout::CognicodeHome;
+pub type CognicodeHomeSup = crate::cmd::layout::CognicodeHome;
 
 #[cfg(test)]
 mod tests {
@@ -1116,7 +1113,7 @@ mod tests {
         let past = filetime::FileTime::from_unix_time(1_000_000_000, 0);
         filetime::set_file_mtime(&target, past).unwrap();
         let meta_before = std::fs::metadata(&target).unwrap();
-        let sha_before = crate::release_contract::sha256_file(&target).unwrap();
+        let sha_before = crate::cmd::release_contract::sha256_file(&target).unwrap();
 
         let steps = integrate_opencode(
             &tmp.path().join("skills"),
@@ -1139,7 +1136,7 @@ mod tests {
         }
 
         let meta_after = std::fs::metadata(&target).unwrap();
-        let sha_after = crate::release_contract::sha256_file(&target).unwrap();
+        let sha_after = crate::cmd::release_contract::sha256_file(&target).unwrap();
         assert_eq!(
             sha_before, sha_after,
             "DEBT-1: semantic no-op must not change file content"
@@ -2521,7 +2518,7 @@ mod prf_dist_04_survival_tests {
     #[test]
     #[serial]
     fn prf_dist_04_zcode_preexisting_config_survives_uninstall() {
-        let _lock = crate::lifecycle::ENV_LOCK
+        let _lock = crate::cmd::lifecycle::ENV_LOCK
             .lock()
             .expect("ENV_LOCK poisoned");
         let tmp = tempfile::tempdir().unwrap();
@@ -2579,7 +2576,7 @@ mod prf_dist_04_survival_tests {
     #[test]
     #[serial]
     fn prf_dist_04_claude_preexisting_mcp_servers_survive_uninstall() {
-        let _lock = crate::lifecycle::ENV_LOCK
+        let _lock = crate::cmd::lifecycle::ENV_LOCK
             .lock()
             .expect("ENV_LOCK poisoned");
         let tmp = tempfile::tempdir().unwrap();
@@ -2645,7 +2642,7 @@ mod prf_dist_04_survival_tests {
     #[test]
     #[serial]
     fn prf_dist_04_codex_preexisting_mcp_servers_survive_uninstall() {
-        let _lock = crate::lifecycle::ENV_LOCK
+        let _lock = crate::cmd::lifecycle::ENV_LOCK
             .lock()
             .expect("ENV_LOCK poisoned");
         let tmp = tempfile::tempdir().unwrap();

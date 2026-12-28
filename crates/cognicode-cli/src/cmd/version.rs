@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 
-use crate::layout::CognicodeHome;
+use crate::cmd::layout::CognicodeHome;
 
 const COGH_VERSION: &str = env!("CARGO_PKG_VERSION");
 

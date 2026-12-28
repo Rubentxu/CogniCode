@@ -40,7 +40,7 @@ use anyhow::{Result, anyhow};
 /// Default tracker path from the process environment.
 ///
 /// DEPRECATED for production use: `COGNICODE_HOME` ignores `--home`, so
-/// callers that hold a [`crate::layout::CognicodeHome`] MUST pass
+/// callers that hold a [`crate::cmd::layout::CognicodeHome`] MUST pass
 /// `home.tracker_version()` instead (H-F6-1: a single resolution of home).
 /// Kept private as the resolution behind the env-only compatibility
 /// wrappers ([`write_version`], [`read_version`], [`read_version_optional`])
@@ -147,7 +147,7 @@ mod tests {
 #[cfg(test)]
 mod h_f6_1_tests {
     use super::*;
-    use crate::layout::CognicodeHome;
+    use crate::cmd::layout::CognicodeHome;
     use serial_test::serial;
 
     /// H-F6-1 regression: `*_at` functions must resolve strictly via the

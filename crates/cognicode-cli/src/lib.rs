@@ -12,15 +12,26 @@
 //! it here puts the presenter on the same crate as the bin
 //! that actually emits output.
 //!
+//! CGH-334: the shared command modules (`cmd`), and the `cogh` / `release`
+//! entry logic, live in this library too. The two auxiliary binaries are thin
+//! wrappers over `cogh::main` and `release::main`; no test source is compiled
+//! once per entry point.
+//!
 //! Public surface (intentionally minimal):
 //! - `presenter`: text + JSON dispatch for `CommandOutput`.
 //! - `cli`: the command line (arguments, commands, results, doctor).
 //! - `identity`: B1.W2 — version + source SHA + compiled features.
+//! - `cmd`: shared command modules compiled once for both auxiliary binaries.
+//! - `cogh`: `cogh` clap surface and dispatch.
+//! - `release`: `cognicode-release` clap surface and dispatch.
 
 pub use cognicode_core;
 
 pub mod cli;
+pub mod cmd;
+pub mod cogh;
 pub mod identity;
 pub mod lifecycle;
 pub mod presenter;
+pub mod release;
 pub mod skills;

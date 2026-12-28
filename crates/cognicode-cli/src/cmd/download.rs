@@ -18,7 +18,7 @@ use std::time::Duration;
 use reqwest::Url;
 use reqwest::blocking::{Client, Response};
 
-use crate::error::InstallerError;
+use crate::cmd::error::InstallerError;
 
 /// The most redirects a single download follows.
 ///

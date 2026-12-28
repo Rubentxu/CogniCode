@@ -40,7 +40,7 @@ pub fn install_bundled_plugins(home: &std::path::Path) -> anyhow::Result<usize> 
     use anyhow::Context;
     let mut count = 0;
     for (name, yaml) in PLUGIN_MANIFESTS {
-        let _ = crate::manifest::PluginManifest::from_str(yaml)
+        let _ = crate::cmd::manifest::PluginManifest::from_str(yaml)
             .with_context(|| format!("built-in manifest for {name}"))?;
         let plugin_dir = home.join("plugins").join(name);
         std::fs::create_dir_all(&plugin_dir)
@@ -60,7 +60,7 @@ mod tests {
     #[test]
     fn bundled_manifests_parse() {
         for (name, yaml) in PLUGIN_MANIFESTS {
-            let m = crate::manifest::PluginManifest::from_str(yaml)
+            let m = crate::cmd::manifest::PluginManifest::from_str(yaml)
                 .unwrap_or_else(|e| panic!("{name} failed: {e}"));
             assert_eq!(m.name, *name, "manifest name mismatch");
         }

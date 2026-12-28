@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use thiserror::Error;
 
-use crate::bundle_manifest::Platform;
+use crate::cmd::bundle_manifest::Platform;
 
 /// Bundle manifest parse or validation error (wraps anyhow::Error).
 #[derive(Debug, Error)]

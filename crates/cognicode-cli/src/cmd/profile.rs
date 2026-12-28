@@ -5,7 +5,7 @@
 //! field which was parsed but never read, and which disagreed with the component
 //! side; it was removed in e85.
 
-use crate::bundle_manifest::{BundleComponent, BundleManifest};
+use crate::cmd::bundle_manifest::{BundleComponent, BundleManifest};
 
 /// Filter components by profile.
 ///

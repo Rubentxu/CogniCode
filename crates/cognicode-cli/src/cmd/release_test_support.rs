@@ -4,7 +4,7 @@
 //! artifact language" is *proven* rather than asserted. Nothing here mocks the
 //! contract: the payloads are real tar.gz archives with canonical names, the
 //! manifest is produced by the real
-//! [`crate::release_factory::generate_release`], and the digest the installer
+//! [`crate::cmd::release_factory::generate_release`], and the digest the installer
 //! verifies is the digest of the bytes actually served over HTTP.
 //!
 //! The only thing that is local is the *origin*: the manifest carries canonical
@@ -19,12 +19,12 @@ use std::process::{Child, Command};
 
 use anyhow::{Context, Result};
 
-use crate::bundle_manifest::Platform;
-use crate::installer_transaction::{ENV_ASSET_BASE_URL, ENV_BUNDLE_MANIFEST};
-use crate::release_contract::{
+use crate::cmd::bundle_manifest::Platform;
+use crate::cmd::installer_transaction::{ENV_ASSET_BASE_URL, ENV_BUNDLE_MANIFEST};
+use crate::cmd::release_contract::{
     artifact_filename, published_components, published_skill_bundles, skill_bundle_filename,
 };
-use crate::release_factory::generate_release;
+use crate::cmd::release_factory::generate_release;
 
 /// A generated, locally served release.
 pub struct LocalRelease {
@@ -191,7 +191,7 @@ pub fn local_release(version: &str) -> Result<LocalRelease> {
     // Wait for the server to accept connections.
     wait_for_server(&base_url);
 
-    let manifest_path = dir.join(crate::release_contract::bundle_manifest_filename(
+    let manifest_path = dir.join(crate::cmd::release_contract::bundle_manifest_filename(
         version,
         Platform::LinuxX86_64,
     ));
@@ -329,7 +329,7 @@ impl ResolverFixture {
         // `serve_root/v{version}/`. Without this copy, `cmd_update` would
         // 404 the manifest and abort.
         let manifest_name =
-            crate::release_contract::bundle_manifest_filename(version, Platform::LinuxX86_64);
+            crate::cmd::release_contract::bundle_manifest_filename(version, Platform::LinuxX86_64);
         let served_manifest = release
             .serve_root
             .join(format!("v{version}"))
@@ -381,8 +381,8 @@ impl ResolverFixture {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bundle_manifest::Platform;
-    use crate::lifecycle_resolver::{Channel, ResolveRequest, resolve_release};
+    use crate::cmd::bundle_manifest::Platform;
+    use crate::cmd::lifecycle_resolver::{Channel, ResolveRequest, resolve_release};
 
     #[test]
     #[serial_test::serial]
@@ -430,7 +430,7 @@ mod tests {
     // a parse error instead of a draft-rejection — that is itself
     // informative.
 
-    use crate::error::InstallerError;
+    use crate::cmd::error::InstallerError;
 
     fn staging_dir_with_json(json: &str) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");

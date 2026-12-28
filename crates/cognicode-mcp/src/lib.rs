@@ -16,6 +16,8 @@
 //!   start, and on which address.
 //! - [`request_limits`] — the ceiling and the deadline the HTTP transport
 //!   reads a request body under.
+//! - [`telemetry`] — the exact opt-in filter and initialization decision for
+//!   the OTLP exporter.
 
 pub mod auth;
 pub mod authority;
@@ -33,6 +35,7 @@ pub mod rmcp_adapter;
 pub mod robustness;
 pub mod status;
 pub mod surface_tools;
+pub mod telemetry;
 pub mod tool_response;
 
 #[cfg(test)]

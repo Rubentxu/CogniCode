@@ -8,7 +8,7 @@
 //! version on rollback) and JSON serialise / deserialise so a committed
 //! install can be reversed later by a separate `cogh rollback` invocation.
 
-use crate::error::InstallerError;
+use crate::cmd::error::InstallerError;
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt as stdfmt;

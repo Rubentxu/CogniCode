@@ -14,9 +14,12 @@
 //! A published path is a *possible flow under the analyser model*, not a
 //! demonstrated exploitable vulnerability.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use cognicode_core::application::findings::M5DataflowBackend;
 use cognicode_core::application::program_analysis::ProgramAnalysisService;
@@ -44,13 +47,76 @@ struct Resolved {
     results: usize,
 }
 
-/// Run the `go/types` oracle over the fixture (compiled fresh, stdlib only).
+/// The oracle result for one immutable fixture, prepared once per test
+/// binary. The key includes the fixture bytes so a changed fixture cannot
+/// silently reuse the previous answer; an unchanged fixture compiles `go`
+/// and runs the oracle exactly once even when the four cases call it.
 fn oracle() -> BTreeMap<u64, Resolved> {
-    let dir = fixture_dir();
-    // One binary per call, never per process: the tests of this file run
-    // in parallel threads of one test binary, and a pid-only name made
-    // concurrent `go build -o` writes and the cleanup remove collide
-    // (CGH-271). The temp file cleans itself up even on panic.
+    oracle_for(&fixture_dir())
+}
+
+/// Cache key: the fixture directory plus a digest of its immutable inputs.
+fn fixture_key(dir: &Path) -> Result<(PathBuf, u64), String> {
+    let mut hasher = DefaultHasher::new();
+    dir.hash(&mut hasher);
+    for rel in ["fixture.go", "oracle/main.go"] {
+        let path = dir.join(rel);
+        let bytes = std::fs::read(&path)
+            .map_err(|e| format!("cannot read fixture input {}: {e}", path.display()))?;
+        bytes.hash(&mut hasher);
+    }
+    Ok((dir.to_path_buf(), hasher.finish()))
+}
+
+/// Report a missing real prerequisite as BLOCKED instead of skipping the
+/// check silently or presenting an infrastructure gap as a product pass.
+fn require_go_compiler() -> Result<(), String> {
+    match Command::new("go").arg("version").output() {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(format!(
+            "go compiler is installed but `go version` failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        )),
+        Err(error) => Err(format!(
+            "go compiler is not available on PATH (build and run the fixture oracle): {error}"
+        )),
+    }
+}
+
+type OracleCacheKey = (PathBuf, u64);
+type OracleCacheValue = Arc<Result<BTreeMap<u64, Resolved>, String>>;
+type OracleCache = OnceLock<Mutex<HashMap<OracleCacheKey, OracleCacheValue>>>;
+
+fn oracle_for(dir: &Path) -> BTreeMap<u64, Resolved> {
+    static ORACLE_CACHE: OracleCache = OnceLock::new();
+
+    let key = match fixture_key(dir) {
+        Ok(key) => key,
+        Err(reason) => panic!("BLOCKED: {reason}"),
+    };
+    let cache = ORACLE_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    // Hold the lock across the first preparation so parallel test threads
+    // share one `go build` and one oracle run (CGH-271 and CGH-334).
+    let mut guard = cache.lock().expect("oracle cache poisoned");
+    let entry = guard
+        .entry(key)
+        .or_insert_with(|| Arc::new(prepare_oracle(dir)))
+        .clone();
+    drop(guard);
+
+    match entry.as_ref() {
+        Ok(resolved) => resolved.clone(),
+        Err(reason) => panic!("BLOCKED: {reason}"),
+    }
+}
+
+fn prepare_oracle(dir: &Path) -> Result<BTreeMap<u64, Resolved>, String> {
+    require_go_compiler()?;
+
+    // One private binary per preparation: the tests run in parallel threads
+    // of one test binary, and a pid-only name made concurrent `go build -o`
+    // writes and the cleanup remove collide (CGH-271). The temp file cleans
+    // itself up even on panic.
     let bin_file = tempfile::Builder::new()
         .prefix("cgh259-oracle-")
         .tempfile()
@@ -60,7 +126,7 @@ fn oracle() -> BTreeMap<u64, Resolved> {
         .args(["build", "-o"])
         .arg(&bin)
         .arg("oracle/main.go")
-        .current_dir(&dir)
+        .current_dir(dir)
         .output()
         .expect("go build (oracle) must run");
     assert!(
@@ -72,7 +138,7 @@ fn oracle() -> BTreeMap<u64, Resolved> {
         .arg(dir.join("fixture.go"))
         .output()
         .expect("oracle binary must run");
-    let _ = std::fs::remove_file(&bin);
+    drop(bin_file);
     assert!(
         run.status.success(),
         "oracle failed: {}",
@@ -111,7 +177,7 @@ fn oracle() -> BTreeMap<u64, Resolved> {
             },
         );
     }
-    out
+    Ok(out)
 }
 
 fn val(uses: &[&str]) -> CallArg {

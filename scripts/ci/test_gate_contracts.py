@@ -88,6 +88,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SELECTOR = REPO / "scripts" / "gate_scope.py"
 GATE = REPO / "scripts" / "test-gate.sh"
+VERIFIER = REPO / "scripts" / "ci" / "require-publish-certification.sh"
 RUNNER = REPO / "scripts/mem-capped-runner.sh"
 
 # The owner of the budget: one file, so the numbers that decide how much
@@ -2614,6 +2615,366 @@ def test_an_empty_half_passes_and_a_radius_without_tests_fails() -> None:
                     "el radio sin tests sale en rojo, pero no por la guarda "
                     f"del radio: {proc.stdout.strip().splitlines()[-3:]}",
                 )
+
+def test_the_selection_explains_dependency_paths_and_blocks_missing_prerequisites() -> None:
+    """CGH-334: the selection says WHY each package is in the radius, and a
+    missing real prerequisite is classified as BLOCKED instead of being
+    silently dropped or reported as a product pass."""
+    with tempfile.TemporaryDirectory(prefix="gate-scope-") as tmp:
+        root = Path(tmp)
+        base, _ = _fixture(root)
+        answer, rc = _radius(root, "--base", base, "--affordable", "alpha")
+        check(rc == 0, f"el selector no pudo decidir el radio: {answer.get('reason')}")
+        reasons = answer.get("test-scope-reasons", "")
+        check(
+            "alpha <- touched" in reasons and "beta <- alpha -> beta" in reasons,
+            f"la seleccion no explica las dependencias del radio: {reasons!r}",
+        )
+        check(
+            "gamma <-" not in reasons,
+            f"la explicacion nombra un paquete fuera del radio: {reasons!r}",
+        )
+        check(
+            answer.get("blocked") in ("true", "false")
+            and "blocked-reasons" in answer
+            and "prerequisite-status" in answer,
+            "la seleccion no clasifica prerrequisitos ni declara bloqueos",
+        )
+
+        publish, publish_rc = _radius(
+            root,
+            "--base",
+            base,
+            "--affordable",
+            "alpha",
+            "--calendar-crate",
+            "beta",
+            "--certification",
+            "publish",
+        )
+        check(
+            publish_rc == 0,
+            f"la certificacion de publicacion no pudo decidir: {publish.get('reason')}",
+        )
+        check(
+            publish.get("test-scope") == "alpha beta gamma",
+            f"publicar acoto el radio de tests: {publish.get('test-scope')!r}",
+        )
+        check(
+            publish.get("test-scope-full") == "true",
+            "publicar no mantuvo la certificacion completa del workspace",
+        )
+        check(
+            publish.get("mutant-mode") == "full"
+            and set(publish.get("mutant-scope", "").split()) == {"alpha", "beta", "gamma"},
+            "publicar no midio los mutantes de todo el workspace: "
+            f"{publish.get('mutant-scope')!r}",
+        )
+        check(
+            publish.get("workspace") == "alpha beta gamma",
+            f"la seleccion no declara el workspace completo: {publish.get('workspace')!r}",
+        )
+        check(
+            publish.get("certification") == "complete"
+            and "publicar" in publish.get("reason", ""),
+            "la seleccion no declara la certificacion completa antes de publicar",
+        )
+        check(
+            "gamma <- certificacion completa" in publish.get("test-scope-reasons", ""),
+            f"la explicacion de publicacion no declara el modo completo: "
+            f"{publish.get('test-scope-reasons')!r}",
+        )
+
+    module = _selector()
+    check(
+        "cognicode-core" in module.REQUIRED_PREREQUISITES
+        and "go-compiler" in module.REQUIRED_PREREQUISITES["cognicode-core"],
+        "la seleccion no declara el compilador Go como prerrequisito de cognicode-core",
+    )
+    status, blocked, blocked_packages = module.evaluate_prerequisites(
+        {"cognicode-core"},
+        lambda prereq, package: (
+            prereq != "go-compiler",
+            "go compiler is not available on PATH" if prereq == "go-compiler" else "",
+        ),
+    )
+    check(
+        any(
+            entry.startswith("cognicode-core:go-compiler=blocked") for entry in status
+        )
+        and any("go-compiler" in reason for reason in blocked)
+        and blocked_packages == ["cognicode-core"],
+        f"un prerrequisito ausente no se clasifico como BLOCKED: "
+        f"{status!r} {blocked!r} {blocked_packages!r}",
+    )
+    status_none, blocked_none, packages_none = module.evaluate_prerequisites(
+        {"alpha"}, lambda prereq, package: (False, "should never be probed")
+    )
+    check(
+        not status_none and not blocked_none and not packages_none,
+        "la seleccion invento prerrequisitos para un paquete que no los declara",
+    )
+    gate_text = GATE.read_text()
+    check(
+        "${GATE_CERTIFICATION:-}" in gate_text and "--certification" in gate_text,
+        "scripts/test-gate.sh no permite pedir la certificacion completa antes de publicar",
+    )
+
+
+def _gate_shell_function_sources(names: list[str]) -> dict[str, str]:
+    sources = {}
+    for name in names:
+        source = _gate_function(name)
+        if source is None:
+            raise RuntimeError(f"scripts/test-gate.sh no tiene la funcion {name}")
+        sources[name] = source
+    return sources
+
+
+def _run_gate_driver(functions: dict[str, str], tail: str) -> subprocess.CompletedProcess[str]:
+    driver = "\n".join(
+        [
+            "set -uo pipefail",
+            "overall_rc=0",
+            *(source for source in functions.values()),
+            tail,
+        ]
+    )
+    return subprocess.run(
+        ["bash", "-c", driver], capture_output=True, text=True, timeout=60
+    )
+
+
+def test_a_missing_prerequisite_blocks_the_package_and_the_verdict_is_rc3() -> None:
+    """CGH-334: a missing real prerequisite excludes the package from the
+    executable selection and classifies the gate as BLOCKED (rc=3), while a
+    real failure on an executable package keeps rc=1 (FAIL)."""
+    try:
+        functions = _gate_shell_function_sources(
+            [
+                "package_is_blocked",
+                "runnable_packages",
+                "report_blocked_step",
+                "build_test_selection",
+                "gate_verdict",
+            ]
+        )
+    except RuntimeError as error:
+        check(False, str(error))
+        return
+
+    partial = _run_gate_driver(
+        functions,
+        "\n".join(
+            [
+                'R_TEST="cognicode-core cognicode-graph-algos cognicode-mcp"',
+                "R_TEST_FULL=false",
+                'R_BLOCKED_PACKAGES="cognicode-core"',
+                'R_BLOCKED_REASONS="cognicode-core: go-compiler: missing"',
+                'R_BLOCKED="true"',
+                "build_test_selection",
+                'printf \'available=%s\\n\' "$TEST_SELECTION_AVAILABLE"',
+                'printf \'pkgs=%s\\n\' "${TEST_PKG_ARGS[*]}"',
+            ]
+        ),
+    )
+    check(
+        partial.returncode == 0
+        and "available=true" in partial.stdout
+        and "pkgs=-p cognicode-graph-algos -p cognicode-mcp" in partial.stdout,
+        "un paquete bloqueado no se excluyo de la seleccion ejecutable: "
+        f"{partial.stdout!r} {partial.stderr!r}",
+    )
+
+    all_blocked = _run_gate_driver(
+        functions,
+        "\n".join(
+            [
+                'R_TEST="cognicode-core"',
+                "R_TEST_FULL=false",
+                'R_BLOCKED_PACKAGES="cognicode-core"',
+                'R_BLOCKED_REASONS="cognicode-core: go-compiler: missing"',
+                'R_BLOCKED="true"',
+                "build_test_selection",
+                'report_blocked_step "unit tests"',
+                'printf \'available=%s\\n\' "$TEST_SELECTION_AVAILABLE"',
+                'printf \'step_rc=%s\\n\' "$overall_rc"',
+                "gate_verdict",
+            ]
+        ),
+    )
+    check(
+        all_blocked.returncode == 3,
+        f"un radio enteramente bloqueado no sale rc=3: rc={all_blocked.returncode} "
+        f"{all_blocked.stdout!r} {all_blocked.stderr!r}",
+    )
+    combined = all_blocked.stdout + all_blocked.stderr
+    check(
+        "available=false" in all_blocked.stdout
+        and "step_rc=0" in all_blocked.stdout
+        and "BLOCKED (rc=3): unit tests" in all_blocked.stdout
+        and "=== test-gate rc=3 ===" in combined,
+        f"el paso bloqueado no se clasifico como BLOCKED: {combined!r}",
+    )
+
+    real_fail = _run_gate_driver(
+        functions,
+        "\n".join(
+            [
+                'R_BLOCKED_PACKAGES="cognicode-core"',
+                'R_BLOCKED_REASONS="cognicode-core: go-compiler: missing"',
+                'R_BLOCKED="true"',
+                "overall_rc=1",
+                "gate_verdict",
+            ]
+        ),
+    )
+    check(
+        real_fail.returncode == 1
+        and "BLOCKED: prerequisitos ausentes" in real_fail.stderr
+        and "=== test-gate rc=1 ===" in real_fail.stdout,
+        "un FAIL real con prerequisito ausente se enmascaró como BLOCKED: "
+        f"rc={real_fail.returncode} {real_fail.stdout!r} {real_fail.stderr!r}",
+    )
+
+    clean = _run_gate_driver(
+        functions,
+        '\n'.join(
+            [
+                'R_BLOCKED_PACKAGES=""',
+                'R_BLOCKED_REASONS=""',
+                'R_BLOCKED="false"',
+                "overall_rc=0",
+                "gate_verdict",
+            ]
+        ),
+    )
+    check(
+        clean.returncode == 0
+        and "BLOCKED:" not in (clean.stdout + clean.stderr)
+        and "=== test-gate rc=0 ===" in clean.stdout,
+        f"un gate sano no sale rc=0: rc={clean.returncode} {clean.stdout!r} {clean.stderr!r}",
+    )
+
+
+def test_publication_paths_require_the_complete_certification() -> None:
+    """CGH-334: every publication path forces and verifies the complete
+    certification before making anything public, and blocks when it is
+    incomplete or a declared prerequisite is missing."""
+    check(VERIFIER.is_file(), "falta scripts/ci/require-publish-certification.sh")
+    if not VERIFIER.is_file():
+        return
+
+    with tempfile.TemporaryDirectory(prefix="gate-publish-") as tmp:
+        root = Path(tmp)
+        _fixture(root)
+        ready_env = dict(os.environ)
+        ready_env["GATE_CERTIFICATION"] = "publish"
+        ready = subprocess.run(
+            ["bash", str(VERIFIER), "--repo-root", str(root)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=ready_env,
+        )
+        check(
+            ready.returncode == 0 and "CERTIFIED" in ready.stdout,
+            "una seleccion de publicacion completa no fue certificada: "
+            f"rc={ready.returncode} {ready.stdout!r} {ready.stderr!r}",
+        )
+
+        missing_env = dict(ready_env)
+        missing_env.pop("GATE_CERTIFICATION", None)
+        missing = subprocess.run(
+            ["bash", str(VERIFIER), "--repo-root", str(root)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=missing_env,
+        )
+        check(
+            missing.returncode != 0
+            and "BLOCKED" in (missing.stdout + missing.stderr)
+            and "GATE_CERTIFICATION=publish" in (missing.stdout + missing.stderr),
+            "el verificador de publicacion no exige GATE_CERTIFICATION=publish: "
+            f"rc={missing.returncode} {missing.stdout!r} {missing.stderr!r}",
+        )
+
+    with tempfile.TemporaryDirectory(prefix="gate-publish-blocked-") as tmp:
+        root = Path(tmp) / "repo"
+        _write(
+            root / "Cargo.toml",
+            '[workspace]\nmembers = ["cognicode-cli"]\nresolver = "2"\n',
+        )
+        _write(
+            root / "cognicode-cli" / "Cargo.toml",
+            '[package]\nname = "cognicode-cli"\nversion = "0.1.0"\nedition = "2021"\n',
+        )
+        _write(root / "cognicode-cli" / "src" / "lib.rs", "pub fn value() {}\n")
+        _git(root, "init", "-q", "-b", "main")
+        _commit(root, "chore: base")
+        empty_release = Path(tmp) / "empty-release"
+        empty_release.mkdir()
+        blocked_env = dict(os.environ)
+        blocked_env["GATE_CERTIFICATION"] = "publish"
+        blocked_env["COGNICODE_RELEASE_BIN_DIR"] = str(empty_release)
+        blocked = subprocess.run(
+            ["bash", str(VERIFIER), "--repo-root", str(root)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=blocked_env,
+        )
+        check(
+            blocked.returncode == 3
+            and "BLOCKED" in (blocked.stdout + blocked.stderr)
+            and "release-binaries" in (blocked.stdout + blocked.stderr),
+            "un prerrequisito ausente no bloquea la certificacion de publicacion: "
+            f"rc={blocked.returncode} {blocked.stdout!r} {blocked.stderr!r}",
+        )
+
+    just_text = (REPO / "justfile").read_text(encoding="utf-8")
+    start = just_text.find("release-publish tag=")
+    check(start >= 0, "el justfile no tiene la receta release-publish")
+    if start >= 0:
+        section = just_text[start:]
+        for token in (
+            "GATE_CERTIFICATION=publish",
+            "require-publish-certification.sh",
+            "gh release edit",
+        ):
+            check(token in section, f"release-publish no invoca {token!r}")
+        if all(
+            token in section
+            for token in (
+                "GATE_CERTIFICATION=publish",
+                "require-publish-certification.sh",
+                "gh release edit",
+            )
+        ):
+            check(
+                section.index("require-publish-certification.sh")
+                < section.index("gh release edit"),
+                "release-publish publica antes de verificar la certificacion",
+            )
+
+    preflight_text = (
+        REPO / "scripts" / "distribution" / "preflight-sdk-publish.sh"
+    ).read_text(encoding="utf-8")
+    check(
+        "GATE_CERTIFICATION=publish" in preflight_text
+        and "require-publish-certification.sh" in preflight_text,
+        "preflight-sdk-publish.sh no exige la certificacion completa antes de publicar",
+    )
+    publish_text = (REPO / "scripts" / "distribution" / "publish-sdk.sh").read_text(
+        encoding="utf-8"
+    )
+    check(
+        "GATE_CERTIFICATION=publish" in publish_text
+        and "preflight-sdk-publish.sh" in publish_text,
+        "publish-sdk.sh no fuerza GATE_CERTIFICATION=publish en su preflight",
+    )
+
 
 def main() -> int:
     for name, fn in sorted(globals().items()):
