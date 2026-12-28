@@ -4,7 +4,10 @@
 //! to their locations without storing graph edges. It's optimized for quick
 //! lookups like "find all definitions of symbol X" or "find all symbols in file Y".
 
+use crate::application::graph_snapshot::{UNREADABLE_CONTENT, record_manifest_entry};
+use crate::domain::findings::digest::sha256_hex;
 use crate::domain::graph_report::SkipReason;
+use crate::domain::value_objects::file_manifest::FileManifest;
 use crate::infrastructure::graph::per_file_graph::SkippedFile;
 use crate::infrastructure::graph::semantic_layer::read_file_declarations;
 use crate::infrastructure::graph::source_files;
@@ -343,22 +346,40 @@ impl Default for LightweightIndex {
     }
 }
 
-/// What a source-backed declaration search found, and what it could
-/// not see.
+/// What a source-backed declaration search found, what it could not
+/// see, and the immutable base the answer is dated with.
 ///
 /// The matches are the only declarations retained: the search reads
-/// each selected source, keeps the declarations that answer to the
+/// each selected source once, keeps the declarations that answer to the
 /// name, and drops the source before reading the next — no file body
-/// outlives its file, and no graph is built to answer. What the
-/// search could not cover travels as holes with their reasons, and
-/// the examined counts tie the answer to the bytes actually read:
-/// an empty `locations` over a tree with holes is "not found in what
-/// was read", never "does not exist".
+/// outlives its file, and no graph is built to answer. What the search
+/// could not cover travels as holes with their reasons, and the base
+/// binds the answer to the bytes actually read: an empty `locations`
+/// over a tree with holes is "not found in what was read", never "does
+/// not exist".
 #[derive(Debug, Clone)]
 pub struct DeclarationSearch {
     /// The declarations that answer to the searched name, in path
     /// order — the same answer on every disk.
     pub locations: Vec<SymbolLocation>,
+    /// The immutable base of the answer: scope, holes, unread
+    /// languages and the fingerprint of the bytes that produced the
+    /// declarations.
+    pub base: DeclarationBase,
+}
+
+/// The immutable base of a declaration answer.
+///
+/// Built while reading the selected sources, once, and never touching
+/// the disk again: the manifest hashes the bytes that produced the
+/// declarations (or marks a source whose read failed), and the gaps
+/// name the unread declaration kinds of the languages the original
+/// inventory saw.
+#[derive(Debug, Clone)]
+pub struct DeclarationBase {
+    /// The manifest of the selected sources read by this search, with
+    /// the content hash of the bytes actually read for each one.
+    pub manifest: FileManifest,
     /// What the search did not cover, with the reason each hole
     /// carries: a declined symlink, a directory it could not open, a
     /// source it could not read, a grammar that is missing, a tree
@@ -369,21 +390,42 @@ pub struct DeclarationSearch {
     /// How many bytes those sources held: the temporal base of the
     /// answer, tied to the bytes actually examined.
     pub bytes_examined: u64,
-    /// The selected sources of the single inventory this search read,
-    /// in the shape the manifest is built from: the answer can date
-    /// itself with the same digest the graph route publishes, over
-    /// exactly the files it examined, without a second walk.
-    pub tree_files: Vec<crate::application::graph_snapshot::TreeFile>,
+    /// The languages, with the declaration kinds the index does not
+    /// read, that the original inventory saw. Derived from that
+    /// inventory so a negative answer does not walk the tree a second
+    /// time.
+    pub unindexed_gaps: Vec<String>,
+}
+
+/// The languages that declare kinds the symbol index does not read.
+///
+/// One list, derived from the inventory the route already walked: a
+/// negative answer names these gaps so it does not read as a complete
+/// absence, without inventing the tree again to find them.
+pub fn unindexed_language_gaps(languages: impl IntoIterator<Item = Language>) -> Vec<String> {
+    let mut gaps: Vec<String> = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for language in languages {
+        let kinds = language.unread_class_kinds();
+        if kinds.is_empty() || !seen.insert(language.name()) {
+            continue;
+        }
+        gaps.push(format!("{} ({})", language.name(), kinds.join(", ")));
+    }
+    gaps
 }
 
 /// Finds the declarations of `name` in a cold tree, from the sources.
 ///
-/// One inventory of the tree, one read per selected source, and the
-/// declarations read the way the product reads them — no call graph
+/// One inventory of the tree, one content read per selected source, and
+/// the declarations read the way the product reads them — no call graph
 /// is constructed, no call is resolved, and no snapshot is written.
-/// A name nobody declares answers empty with the examined counts
-/// still standing, and that negative answer comes from the same
-/// single pass: the inventory is not repeated to say "nothing".
+/// Each file's content hash is accumulated during that one read, so the
+/// base returned alongside the matches dates the answer with the bytes
+/// that produced the declarations; a later edit cannot slip another
+/// tree's identity into the answer. A name nobody declares answers
+/// empty with the same single pass: the inventory is not repeated to
+/// say "nothing".
 pub fn find_declarations<P: AsRef<Path>>(
     project_dir: P,
     name: &str,
@@ -395,28 +437,46 @@ pub fn find_declarations<P: AsRef<Path>>(
             format!("Directory does not exist: {}", project_dir.display()),
         ));
     }
-
     let inventory = source_files::inventory(project_dir);
+    let unindexed_gaps =
+        unindexed_language_gaps(inventory.source_files().filter_map(|file| file.language));
     let mut holes = inventory.coverage_holes();
     let mut locations = Vec::new();
     let mut files_examined = 0usize;
     let mut bytes_examined = 0u64;
-    let mut tree_files = Vec::new();
+    let mut manifest = FileManifest::new(project_dir.to_path_buf());
 
     for file in inventory.source_files() {
         let path = file.path.as_path();
         let Some(language) = file.language else {
             continue;
         };
-        tree_files.push(crate::application::graph_snapshot::TreeFile {
-            path: file.path.clone(),
-            language,
-            mtime_millis: file.mtime_millis,
-        });
-        let source = match std::fs::read_to_string(path) {
-            Ok(s) => s,
+        let bytes = match source_files::read_content(path) {
+            Ok(bytes) => bytes,
             Err(err) => {
+                record_manifest_entry(
+                    &mut manifest,
+                    project_dir,
+                    path,
+                    file.mtime_millis,
+                    UNREADABLE_CONTENT.to_string(),
+                );
                 holes.push(source_files::unreadable(path, &err));
+                continue;
+            }
+        };
+        record_manifest_entry(
+            &mut manifest,
+            project_dir,
+            path,
+            file.mtime_millis,
+            sha256_hex(&bytes),
+        );
+        let source = match String::from_utf8(bytes) {
+            Ok(source) => source,
+            Err(error) => {
+                let error = std::io::Error::new(std::io::ErrorKind::InvalidData, error);
+                holes.push(source_files::unreadable(path, &error));
                 continue;
             }
         };
@@ -445,10 +505,13 @@ pub fn find_declarations<P: AsRef<Path>>(
     locations.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
     Ok(DeclarationSearch {
         locations,
-        holes,
-        files_examined,
-        bytes_examined,
-        tree_files,
+        base: DeclarationBase {
+            manifest,
+            holes,
+            files_examined,
+            bytes_examined,
+            unindexed_gaps,
+        },
     })
 }
 
@@ -659,20 +722,23 @@ mod tests {
             !found.locations[0].id.is_empty(),
             "the match carries the identity its reader gave it"
         );
-        assert_eq!(found.files_examined, 2, "both sources were examined");
-        assert!(found.bytes_examined > 0, "the answer is tied to bytes read");
+        assert_eq!(found.base.files_examined, 2, "both sources were examined");
         assert!(
-            found.holes.is_empty(),
+            found.base.bytes_examined > 0,
+            "the answer is tied to bytes read"
+        );
+        assert!(
+            found.base.holes.is_empty(),
             "nothing was left out: {:?}",
-            found.holes
+            found.base.holes
         );
 
         // Go tells `Journey` from `journey`: the negative answer is
         // empty, with the same examined base — read once, not twice.
         let absent = find_declarations(dir.path(), "journey").expect("lookup");
         assert!(absent.locations.is_empty());
-        assert_eq!(absent.files_examined, 2);
-        assert!(absent.holes.is_empty());
+        assert_eq!(absent.base.files_examined, 2);
+        assert!(absent.base.holes.is_empty());
     }
 
     /// FSQ-04 (CGH-313): a declaration is named with the identity its

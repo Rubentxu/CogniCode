@@ -93,7 +93,8 @@ pub use checkpoint::{CheckpointId, VersionedGraphCache};
 pub use generic_graph_projection::FactGenericGraphProjection;
 pub use graph_cache::{DEFAULT_RETENTION, GraphCache};
 pub use lightweight_index::{
-    DeclarationSearch, LightweightIndex, SymbolLocation, find_declarations,
+    DeclarationBase, DeclarationSearch, LightweightIndex, SymbolLocation, find_declarations,
+    unindexed_language_gaps,
 };
 pub use on_demand_graph::{CallHierarchyResult, HierarchyEntry, OnDemandGraphBuilder};
 pub use per_file_graph::PerFileGraphCache;

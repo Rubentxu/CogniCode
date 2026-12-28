@@ -1154,12 +1154,36 @@ pub fn content_matches_manifest(
     sha256_hex(&bytes) == entry.content_hash
 }
 
-/// Builds a FileManifest for the given project directory.
 /// La marca de un fichero que se enumero pero no se pudo leer.
 ///
 /// No puede coincidir con un digest real, porque un digest hexadecimal no
 /// lleva letras fuera de `a`..`f`.
-const UNREADABLE_CONTENT: &str = "unreadable";
+pub(crate) const UNREADABLE_CONTENT: &str = "unreadable";
+
+/// Records one file in a manifest under its path relative to `project_dir`.
+///
+/// The one place that decides the key and shape of a manifest entry, so the
+/// route that hashes bytes on disk and the route that hashes the bytes it
+/// read agree on the manifest and its digest.
+pub(crate) fn record_manifest_entry(
+    manifest: &mut crate::domain::value_objects::file_manifest::FileManifest,
+    project_dir: &Path,
+    path: &Path,
+    mtime_millis: Option<i64>,
+    content_hash: String,
+) {
+    use crate::domain::value_objects::file_manifest::FileEntry;
+
+    let relative = path.strip_prefix(project_dir).unwrap_or(path).to_path_buf();
+    let _ = manifest.entries.insert(
+        relative,
+        FileEntry {
+            content_hash,
+            mtime: mtime_millis,
+            symbol_count: 0,
+        },
+    );
+}
 
 /// The manifest of the tree, from the files the walk found.
 ///
@@ -1169,16 +1193,11 @@ pub fn build_manifest(
     project_dir: &Path,
     files: &[TreeFile],
 ) -> crate::domain::value_objects::file_manifest::FileManifest {
-    use crate::domain::value_objects::file_manifest::{FileEntry, FileManifest};
+    use crate::domain::value_objects::file_manifest::FileManifest;
 
     let mut manifest = FileManifest::new(project_dir.to_path_buf());
 
     for file in files {
-        let rel = file
-            .path
-            .strip_prefix(project_dir)
-            .unwrap_or(&file.path)
-            .to_path_buf();
         // Content_hash must hash CONTENT, not metadata.
         // The previous mtime proxy produced identical digests for
         // different files written in the same millisecond.
@@ -1187,16 +1206,15 @@ pub fn build_manifest(
         // then is the mark of not having read it, which no real digest
         // can collide with; the freshness of the snapshot is decided by
         // the real hash, when the file can be read.
-        let content_hash = std::fs::read(&file.path)
+        let content_hash = crate::infrastructure::graph::source_files::read_content(&file.path)
             .map(|bytes| sha256_hex(&bytes))
             .unwrap_or_else(|_| UNREADABLE_CONTENT.to_string());
-        let _ = manifest.entries.insert(
-            rel,
-            FileEntry {
-                content_hash,
-                mtime: file.mtime_millis,
-                symbol_count: 0,
-            },
+        record_manifest_entry(
+            &mut manifest,
+            project_dir,
+            &file.path,
+            file.mtime_millis,
+            content_hash,
         );
     }
     manifest

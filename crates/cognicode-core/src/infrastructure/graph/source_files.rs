@@ -422,8 +422,67 @@ pub fn unreadable(path: &Path, error: &std::io::Error) -> SkippedFile {
     }
 }
 
+/// Test-only observation of how many inventories and content openings a
+/// route performed on this thread. Lets a contract test pin "one
+/// inventory, one open per selected source" without a filesystem race or
+/// a timing barrier.
+#[cfg(test)]
+pub(crate) mod probe {
+    use std::cell::{Cell, RefCell};
+    use std::path::{Path, PathBuf};
+
+    thread_local! {
+        static INVENTORIES: Cell<usize> = const { Cell::new(0) };
+        static CONTENT_READS: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(crate) fn record_inventory() {
+        INVENTORIES.with(|count| count.set(count.get() + 1));
+    }
+
+    pub(crate) fn record_content_read(path: &Path) {
+        CONTENT_READS.with(|reads| reads.borrow_mut().push(path.to_path_buf()));
+    }
+
+    pub(crate) fn reset() {
+        INVENTORIES.with(|count| count.set(0));
+        CONTENT_READS.with(|reads| reads.borrow_mut().clear());
+    }
+
+    pub(crate) fn inventories() -> usize {
+        INVENTORIES.with(|count| count.get())
+    }
+
+    pub(crate) fn content_reads() -> Vec<PathBuf> {
+        CONTENT_READS.with(|reads| reads.borrow().clone())
+    }
+
+    pub(crate) fn content_reads_of(path: &Path) -> usize {
+        CONTENT_READS.with(|reads| {
+            reads
+                .borrow()
+                .iter()
+                .filter(|read| read.as_path() == path)
+                .count()
+        })
+    }
+}
+
+/// Opens one selected source for its content.
+///
+/// The single place a tree route reads a file body, so a route that reads
+/// a source once cannot leave another reading hidden behind a second
+/// helper. Tests observe the openings through the probe above.
+pub fn read_content(path: &Path) -> std::io::Result<Vec<u8>> {
+    #[cfg(test)]
+    probe::record_content_read(path);
+    std::fs::read(path)
+}
+
 /// Walks `project_dir` and decides which files the graph is built from.
 pub fn inventory(project_dir: &Path) -> SourceInventory {
+    #[cfg(test)]
+    probe::record_inventory();
     let mut files = Vec::new();
     let mut declined = Vec::new();
     let mut errors = Vec::new();
