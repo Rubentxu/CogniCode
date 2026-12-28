@@ -163,6 +163,18 @@ pub trait RefactorStrategies: Send + Sync {
         file_path: &str,
     ) -> Result<Vec<ExtractableBlock>, RefactorError>;
 
+    /// The blocks `source` could be extracted into inside `function_name`.
+    ///
+    /// The preview of extracting one symbol counts only its own blocks;
+    /// blocks of sibling functions are not part of that symbol's plan.
+    fn extractable_blocks_in_function(
+        &self,
+        language: Language,
+        source: &str,
+        file_path: &str,
+        function_name: &str,
+    ) -> Result<Vec<ExtractableBlock>, RefactorError>;
+
     /// The definition of `name` in `source`, when it declares one.
     fn function_definition(
         &self,

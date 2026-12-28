@@ -2,6 +2,7 @@
 // e30.1 clippy baseline reset: pre-existing lint debt (see fix/e30.1-clippy-baseline-reset)
 #![allow(clippy::needless_range_loop)]
 
+use super::source_edits::{SourceEdit, apply_edits, byte_range};
 use crate::domain::aggregates::refactor::{Refactor, RefactorKind, RefactorParameters};
 use crate::domain::safety::{OperationType, SafetyGate, SafetyOperation};
 use crate::domain::traits::refactor_strategy::{
@@ -69,6 +70,58 @@ impl ExtractStrategy {
         let mut blocks = Vec::new();
         self.find_statement_blocks(tree.root_node(), source, file_path, &mut blocks);
         Ok(blocks)
+    }
+
+    /// Analyzes the source code to find extractable blocks inside `function_name`.
+    ///
+    /// The file-wide walk above is kept for callers that offer every block;
+    /// extraction of a selected symbol uses this scoped walk so it never
+    /// picks a block from another function.
+    pub fn find_extractable_blocks_in_function(
+        &self,
+        source: &str,
+        file_path: &str,
+        function_name: &str,
+    ) -> Result<Vec<ExtractableBlock>, RefactorError> {
+        let tree = self
+            .parser
+            .parse_tree(source)
+            .map_err(|e| RefactorError::PreparationFailed(format!("Parse failed: {}", e)))?;
+
+        let mut blocks = Vec::new();
+        if let Some(function) = self.find_named_function(tree.root_node(), source, function_name) {
+            self.find_statement_blocks(function, source, file_path, &mut blocks);
+        }
+        Ok(blocks)
+    }
+
+    /// Finds the first function node called `function_name`.
+    fn find_named_function<'tree>(
+        &self,
+        node: tree_sitter::Node<'tree>,
+        source: &str,
+        function_name: &str,
+    ) -> Option<tree_sitter::Node<'tree>> {
+        let language = self.parser.language();
+        if language.is_function_kind(node.kind()) {
+            let name = naming::declaration_name(
+                &node,
+                source.as_bytes(),
+                &language.name_rule(),
+                language.symbols().class_types,
+            );
+            if name.as_deref() == Some(function_name) {
+                return Some(node);
+            }
+        }
+        for i in 0..node.child_count() {
+            if let Some(child) = node.child(i)
+                && let Some(found) = self.find_named_function(child, source, function_name)
+            {
+                return Some(found);
+            }
+        }
+        None
     }
 
     /// Recursively finds statement blocks that could be extracted
@@ -601,6 +654,59 @@ impl ExtractStrategy {
         }
     }
 
+    /// Plans the extraction edits over the original source bytes.
+    ///
+    /// The returned edits replace exactly the selected block and insert the
+    /// new function after the containing function. Planning validates the
+    /// range (bounds, UTF-8, file identity), rejects overlapping edits, and
+    /// checks that the bytes at the planned range still equal `block_body`:
+    /// a plan whose selected block changed is refused, never half-applied.
+    ///
+    /// The identity guarantee is scoped to that range and its file: changes
+    /// elsewhere in the source (for example in another function) leave the
+    /// selected block's bytes intact and are not detected here.
+    pub fn plan_extraction(
+        &self,
+        source: &str,
+        plan: &ExtractionPlan,
+    ) -> Result<Vec<SourceEdit>, RefactorError> {
+        let language = self.parser.language();
+        if !language.has_refactor_templates() {
+            return Err(RefactorError::PreparationFailed(format!(
+                "extract is not supported for {:?}: no source templates for that language",
+                language
+            )));
+        }
+
+        let block_range = byte_range(source, &plan.block_range)?;
+        let current_block = &source[block_range.clone()];
+        if current_block != plan.block_body {
+            return Err(RefactorError::PreparationFailed(format!(
+                "Extraction plan block bytes no longer match the source at {:?}: the selected block changed",
+                plan.block_range
+            )));
+        }
+
+        let new_function = self.generate_function_snippet(
+            &plan.new_function_name,
+            &plan.free_variables,
+            plan.block_body.trim(),
+            plan.has_return_value,
+            plan.return_type_hint.as_deref(),
+        );
+        let replacement_call = self.generate_function_call(
+            &plan.new_function_name,
+            &plan.free_variables,
+            plan.return_variable.as_deref(),
+        );
+        let insertion_point = self.find_containing_function_end_byte(source, &block_range)?;
+
+        Ok(vec![
+            SourceEdit::new(block_range, replacement_call),
+            SourceEdit::new(insertion_point..insertion_point, new_function),
+        ])
+    }
+
     /// Applies the extraction to the source code
     ///
     /// Takes source code and an extraction plan, returns the modified source with:
@@ -611,114 +717,15 @@ impl ExtractStrategy {
         source: &str,
         plan: ExtractionPlan,
     ) -> Result<String, RefactorError> {
-        let _language = self.parser.language();
-        if !_language.has_refactor_templates() {
-            return Err(RefactorError::PreparationFailed(format!(
-                "extract is not supported for {:?}: no source templates for that language",
-                _language
-            )));
-        }
-        let mut result = source.to_string();
-
-        // Step 1: Generate the new function body
-        let new_function = self.generate_function_snippet(
-            &plan.new_function_name,
-            &plan.free_variables,
-            plan.block_body.trim(),
-            plan.has_return_value,
-            plan.return_type_hint.as_deref(),
-        );
-
-        // Step 2: Generate the replacement call
-        let replacement_call = self.generate_function_call(
-            &plan.new_function_name,
-            &plan.free_variables,
-            plan.return_variable.as_deref(),
-        );
-
-        // Step 3: Find the containing function's end position to insert the new function
-        let insertion_point = self.find_function_end_position(&result, &plan.block_range)?;
-
-        // Step 4: Insert the new function after the containing function
-        result.insert_str(insertion_point, &new_function);
-
-        // Step 5: Replace the extracted block with the call
-        // We need to recalculate positions after insertion
-        let block_text = self.extract_text_at_range(source, &plan.block_range)?;
-        result = result.replace(&block_text, &replacement_call);
-
-        Ok(result)
+        let edits = self.plan_extraction(source, &plan)?;
+        apply_edits(source, &edits)
     }
 
-    /// Extracts text at a given source range from the original source
-    fn extract_text_at_range(
+    /// Finds the end byte offset of the innermost function containing `block`.
+    fn find_containing_function_end_byte(
         &self,
         source: &str,
-        range: &SourceRange,
-    ) -> Result<String, RefactorError> {
-        let lines: Vec<&str> = source.lines().collect();
-        let start_line = range.start().line() as usize;
-        let end_line = range.end().line() as usize;
-        let start_col = range.start().column() as usize;
-        let end_col = range.end().column() as usize;
-
-        if start_line >= lines.len() || end_line >= lines.len() {
-            return Err(RefactorError::PreparationFailed(
-                "Range out of bounds".to_string(),
-            ));
-        }
-
-        if start_line == end_line {
-            // Single line
-            let line = lines[start_line];
-            let end = if end_col > line.len() {
-                line.len()
-            } else {
-                end_col
-            };
-            if start_col > end {
-                return Err(RefactorError::PreparationFailed(
-                    "Invalid column range".to_string(),
-                ));
-            }
-            Ok(line[start_col..end].to_string())
-        } else {
-            // Multi-line: collect from start_col of start_line to end_col of end_line
-            let mut text = String::new();
-
-            // First line: from start_col to end of line
-            let first_line = lines[start_line];
-            if start_col < first_line.len() {
-                text.push_str(&first_line[start_col..]);
-            }
-            text.push('\n');
-
-            // Middle lines (if any)
-            for line_idx in (start_line + 1)..end_line {
-                text.push_str(lines[line_idx]);
-                text.push('\n');
-            }
-
-            // Last line: from start to end_col
-            let last_line = lines[end_line];
-            let end = if end_col > last_line.len() {
-                last_line.len()
-            } else {
-                end_col
-            };
-            if end > 0 {
-                text.push_str(&last_line[..end]);
-            }
-
-            Ok(text)
-        }
-    }
-
-    /// Finds the end position of the function containing a block (after the closing brace)
-    fn find_function_end_position(
-        &self,
-        source: &str,
-        _block_range: &SourceRange,
+        block: &std::ops::Range<usize>,
     ) -> Result<usize, RefactorError> {
         let tree = self
             .parser
@@ -726,15 +733,18 @@ impl ExtractStrategy {
             .map_err(|e| RefactorError::PreparationFailed(format!("Parse failed: {}", e)))?;
 
         let language = self.parser.language();
-
-        // Find the outermost function node's end byte offset
-        let end_byte = self.find_function_end_byte(tree.root_node(), language, 0);
-
-        if end_byte > 0 {
-            return Ok(end_byte);
+        let mut best: Option<(usize, usize)> = None;
+        collect_containing_function_end(
+            tree.root_node(),
+            language,
+            block.start,
+            block.end,
+            &mut best,
+        );
+        if let Some((_, end)) = best {
+            return Ok(end);
         }
 
-        // Fallback: find the last closing brace in the file
         if let Some(last_brace) = source.rfind('}') {
             Ok(last_brace + 1)
         } else {
@@ -743,49 +753,29 @@ impl ExtractStrategy {
             ))
         }
     }
+}
 
-    /// Finds the end byte offset of the outermost function node
-    fn find_function_end_byte(
-        &self,
-        node: tree_sitter::Node,
-        language: Language,
-        current_end: usize,
-    ) -> usize {
-        let mut max_end = current_end;
-
-        if language.is_function_kind(node.kind()) {
-            let start_row = node.start_position().row;
-
-            // Check if this is outermost (or if current_end is 0)
-            if current_end == 0 || start_row < self.find_node_start_row(node.parent(), language) {
-                // Calculate byte offset for end position
-                // This is a simplification - we use the node's byte extent directly
-                return node.byte_range().end;
+/// Records the end byte of the smallest function node containing `block_start..block_end`.
+fn collect_containing_function_end(
+    node: tree_sitter::Node,
+    language: Language,
+    block_start: usize,
+    block_end: usize,
+    best: &mut Option<(usize, usize)>,
+) {
+    if language.is_function_kind(node.kind()) {
+        let range = node.byte_range();
+        if range.start <= block_start && block_end <= range.end {
+            let size = range.end - range.start;
+            if best.is_none_or(|(current, _)| size <= current) {
+                *best = Some((size, range.end));
             }
         }
-
-        // Check children
-        for i in 0..node.child_count() {
-            if let Some(child) = node.child(i) {
-                let child_end = self.find_function_end_byte(child, language, max_end);
-                if child_end > max_end {
-                    max_end = child_end;
-                }
-            }
-        }
-
-        max_end
     }
-
-    /// Helper to get start row of a node's parent function
-    fn find_node_start_row(&self, node: Option<tree_sitter::Node>, language: Language) -> usize {
-        if let Some(n) = node {
-            if language.is_function_kind(n.kind()) {
-                return n.start_position().row;
-            }
-            return self.find_node_start_row(n.parent(), language);
+    for i in 0..node.child_count() {
+        if let Some(child) = node.child(i) {
+            collect_containing_function_end(child, language, block_start, block_end, best);
         }
-        usize::MAX
     }
 }
 
@@ -879,7 +869,8 @@ impl RefactorStrategy for ExtractStrategy {
             .map_err(|e| RefactorError::IoError(format!("Failed to read file: {}", e)))?;
 
         // Find extractable blocks
-        let blocks = self.find_extractable_blocks(&source, file_path)?;
+        let blocks =
+            self.find_extractable_blocks_in_function(&source, file_path, target_symbol.name())?;
 
         if blocks.is_empty() {
             return Ok(PreparedEdits::empty());
@@ -955,7 +946,8 @@ impl RefactorStrategy for ExtractStrategy {
             .map_err(|e| RefactorError::IoError(format!("Failed to read file: {}", e)))?;
 
         // Find extractable blocks
-        let blocks = self.find_extractable_blocks(&source, file_path)?;
+        let blocks =
+            self.find_extractable_blocks_in_function(&source, file_path, target_symbol.name())?;
 
         if blocks.is_empty() {
             return Ok(

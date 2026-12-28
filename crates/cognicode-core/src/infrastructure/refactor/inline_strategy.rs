@@ -4,6 +4,7 @@
 // The allows below scope the lints that this file's own shape provokes.
 #![allow(clippy::len_zero, clippy::needless_range_loop)]
 
+use super::source_edits::{SourceEdit, apply_edits, byte_range, extract_text_at_range};
 use crate::domain::aggregates::refactor::{Refactor, RefactorKind, RefactorParameters};
 use crate::domain::safety::{OperationType, SafetyGate, SafetyOperation};
 use crate::domain::traits::refactor_strategy::{
@@ -345,9 +346,10 @@ impl InlineStrategy {
         source: &str,
         plan: InliningPlan,
     ) -> Result<String, RefactorError> {
-        let mut result = source.to_string();
+        let mut edits = Vec::new();
 
-        // For each call site, substitute arguments and replace the call with the body
+        // For each call site, substitute arguments and plan the replacement of
+        // that exact byte range (never a textual search that could hit foreign text).
         for call_site in &plan.call_sites {
             // Extract parameter names from the function definition
             let func_def = self.find_function_definition(
@@ -374,84 +376,16 @@ impl InlineStrategy {
             let inlined_body =
                 self.substitute_arguments(&plan.function_body, &param_names, &call_site.arguments);
 
-            // Extract the call expression text and replace with inlined body
-            let call_text = self.extract_text_at_range(source, &call_site.range)?;
-
-            // If there's a return type, we need to handle assignment context
+            let call_range = byte_range(source, &call_site.range)?;
             let replacement = inlined_body.trim().to_string();
-
-            result = result.replace(&call_text, &replacement);
+            edits.push(SourceEdit::new(call_range, replacement));
         }
 
-        // Remove the original function definition
-        let func_text = self.extract_text_at_range(source, &plan.function_range)?;
-        result = result.replace(&func_text, "");
+        // Remove the original function definition by its exact byte range.
+        let function_range = byte_range(source, &plan.function_range)?;
+        edits.push(SourceEdit::new(function_range, String::new()));
 
-        Ok(result)
-    }
-
-    /// Extracts text at a given source range from the original source
-    fn extract_text_at_range(
-        &self,
-        source: &str,
-        range: &SourceRange,
-    ) -> Result<String, RefactorError> {
-        let lines: Vec<&str> = source.lines().collect();
-        let start_line = range.start().line() as usize;
-        let end_line = range.end().line() as usize;
-        let start_col = range.start().column() as usize;
-        let end_col = range.end().column() as usize;
-
-        if start_line >= lines.len() || end_line >= lines.len() {
-            return Err(RefactorError::PreparationFailed(
-                "Range out of bounds".to_string(),
-            ));
-        }
-
-        if start_line == end_line {
-            // Single line
-            let line = lines[start_line];
-            let end = if end_col > line.len() {
-                line.len()
-            } else {
-                end_col
-            };
-            if start_col > end {
-                return Err(RefactorError::PreparationFailed(
-                    "Invalid column range".to_string(),
-                ));
-            }
-            Ok(line[start_col..end].to_string())
-        } else {
-            // Multi-line: collect from start_col of start_line to end_col of end_line
-            let mut text = String::new();
-
-            // First line: from start_col to end of line
-            let first_line = lines[start_line];
-            if start_col < first_line.len() {
-                text.push_str(&first_line[start_col..]);
-            }
-            text.push('\n');
-
-            // Middle lines (if any)
-            for line_idx in (start_line + 1)..end_line {
-                text.push_str(lines[line_idx]);
-                text.push('\n');
-            }
-
-            // Last line: from start to end_col
-            let last_line = lines[end_line];
-            let end = if end_col > last_line.len() {
-                last_line.len()
-            } else {
-                end_col
-            };
-            if end > 0 {
-                text.push_str(&last_line[..end]);
-            }
-
-            Ok(text)
-        }
+        apply_edits(source, &edits)
     }
 
     /// Extracts the function name from a call site
@@ -461,7 +395,7 @@ impl InlineStrategy {
         call_site: &CallSite,
     ) -> Result<String, RefactorError> {
         // Get the call text and extract the function name from it
-        let call_text = self.extract_text_at_range(source, &call_site.range)?;
+        let call_text = extract_text_at_range(source, &call_site.range)?;
 
         // For simplicity, extract the first identifier from the call
         let words: Vec<&str> = call_text

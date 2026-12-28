@@ -7,6 +7,7 @@ pub mod move_strategy;
 pub mod refactor_parser;
 pub mod refactor_strategies;
 pub mod rename_strategy;
+pub mod source_edits;
 
 pub use change_signature_strategy::ChangeSignatureStrategy;
 pub use extract_strategy::ExtractStrategy;
