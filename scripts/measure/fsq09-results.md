@@ -174,3 +174,121 @@ bounded cargo test --locked -p cognicode-cli --test it -- \
 
 The harness exits non-zero if any a-priori threshold fails, and prints the
 same tables this record summarises.
+
+## CGH-333 — opt-in instrumentation, event-barrier quick suite
+
+The instrumentation added in this branch is inert unless the process
+environment asks for it: no event is written without
+`COGNICODE_MEASURE_LOG`; the counting allocator is only installed by the
+`measure-alloc` feature and armed by `COGNICODE_MEASURE_ALLOC=1`. Each
+request appends `request_start`, `request_cancel` (with `matched`) and
+`request_end` (outcome, `cancelled_flag`, counter deltas) before the server
+closes. Counters: constructor calls, source files read, pending references
+evaluated by the build, allocation count and bytes.
+
+### Quick suite (`--quick --reps 7`)
+
+- Worktree revision measured by the harness: `f56d1baaa09e68ca222e8e8b751517b81e8c4d6f`
+- Binaries: debug profile built with
+  `--features cognicode-cli/measure-alloc,cognicode-mcp/measure-alloc`,
+  sha256 `49fea11819fe0bd8be465bd3ecc87c263e5974527a3ae6717e64236c7ab57a94` (cognicode) /
+  `797d43ce8baec131c33ce38aee2d78e4fcba10f5fd40141be59450cf0bb21d4e` (cognicode-mcp)
+- Environment: Linux-7.3.9-ogc1.1.fc45.x86_64-x86_64-with-glibc2.44, 64 CPUs,
+  94.2 GiB RAM, python 3.15.3; shared machine
+- Started 2026-12-28T16:44:44+0100, duration 14.61 s; N=7 per timed cell;
+  181 checks, 0 failures, exit 0
+- `NOT_RUN` (19 explicit entries): the 16 full-matrix cells
+  (0/1/8/81 worktrees and >20,000-entry tree) are kept for integration and
+  traversal changes and are not run in quick mode; v2 pending evaluated is
+  NOT_RUN because the contract declares `graph_coverage_evaluated=false`
+  (never reported as zero).
+- Statistics describe the recorded N only: p50 is the median, p95 is
+  nearest-rank (= the maximum at N=7), max published with N. No
+  tail-stability claim is made at this N.
+
+| cell | N | median p50 (s) | p95 (s) | max (s) | CPU p50 (s) | RSS p95 (MiB) | constructor calls | source reads | pending evaluated | allocs | alloc MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cli-find-v1-cold-graph | 7 | 0.048 | 0.048 | 0.048 | 0.116 | 37.6 | 7 | 14 | 0 | 125776 | 17.9 |
+| cli-find-v1-warm-graph | 7 | 0.037 | 0.042 | 0.042 | 0.056 | 35.1 | 0 | 7 | 0 | 117138 | 14.0 |
+| cli-find-v2-minimal | 7 | 0.037 | 0.042 | 0.042 | 0.054 | 33.7 | 0 | 7 | NOT_RUN | 116067 | 13.9 |
+| cli-find-v2-distinct-query | 7 | 0.037 | 0.048 | 0.048 | 0.055 | 33.6 | 0 | 7 | NOT_RUN | 115878 | 13.9 |
+| cli-trace-cold-nocache | 7 | 0.048 | 0.048 | 0.048 | 0.117 | 37.7 | 7 | 14 | 0 | 127953 | 17.8 |
+| cli-trace-warm-cache | 7 | 0.037 | 0.048 | 0.048 | 0.055 | 35.1 | 0 | 7 | 0 | 119315 | 13.9 |
+| cli-trace-version-change | 7 | 0.048 | 0.048 | 0.048 | 0.116 | 37.6 | 7 | 14 | 0 | 129927 | 18.2 |
+| mcp-find-v1-cold-graph | 7 | 0.125 | 0.159 | 0.159 | 0.130 | 50.1 | 7 | 14 | 0 | 1052454 | 117.0 |
+| mcp-find-v1-warm-graph | 7 | 0.025 | 0.031 | 0.031 | 0.030 | 54.3 | 0 | 7 | 0 | 210093 | 24.2 |
+| mcp-find-v2-minimal | 7 | 0.025 | 0.119 | 0.119 | 0.020 | 52.6 | 0 | 7 | NOT_RUN | 329594 | 37.3 |
+| mcp-trace-cold-minimal | 7 | 0.123 | 0.131 | 0.131 | 0.130 | 50.4 | 7 | 14 | 0 | 1052731 | 116.7 |
+| mcp-trace-warm-minimal | 7 | 0.029 | 0.033 | 0.033 | 0.030 | 54.6 | 0 | 7 | 0 | 210499 | 23.9 |
+
+Reading the counters: find v1 (`include_graph_coverage: true`) builds the
+graph once on cold (7 constructor calls over 7 runs, 2 source reads per
+run) and serves warm with 0 constructor calls and 1 freshness read per run;
+ordinary find v2 calls the constructor 0 times, creates no snapshot, reads
+the single source once per run and leaves pending NOT_RUN; trace separates
+cold (constructor 1/run), warm (constructor 0, snapshot untouched) and
+version change (constructor 1/run rebuilding the tampered snapshot); v1
+pending is evaluated (empty pending list on the 1-file tree, reported 0 as
+evaluated, not inferred).
+
+### Lifecycle observation (AC1)
+
+- `mcp-cancel-minimal`: `request_start` observed before the withdrawal,
+  inotify IN_OPEN barrier saw `a.rs`,
+  `request_cancel` recorded `matched=true`,
+  classification `cancelled` (outcome `cancelled`),
+  end observed in 0.107 s, no stray reads after end,
+  counters build=1,
+  files_read=1,
+  pending_evaluated=0,
+  allocs=133853 (14.8 MiB);
+  follow-up query correct in 0.044 s; RSS baseline
+  33.8 MiB, peak 52.6 MiB (temporary
+  +18.8 MiB), settled 52.6 MiB
+  (retained +18.8 MiB, within the +1 GiB bound).
+- `mcp-cancel-minimal-foreign`: an unknown request id and a late cancel for
+  an already ended request are both recorded `matched=false`; the next
+  request answers `ok` without inheriting a cancellation.
+- `cli-kill-minimal`: start event observed before SIGTERM, kill while running
+  (rc -15), lifecycle `ended_without_record`, group empty after stop
+  (0 live members), follow-up query correct in
+  0.038 s.
+
+### Discriminant controls and mutation (DoD)
+
+- Healthy control: the quick suite above (181 checks, 0 failures) and an
+  uninstrumented run without `COGNICODE_MEASURE_LOG`: ordinary find returns
+  the v2 answer with no log file; with the log but without
+  `COGNICODE_MEASURE_ALLOC=1`, `alloc_instrumented=false` and the allocation
+  counters are omitted rather than reported as measured.
+- Mutation / case that used to escape: `python3 -m unittest -v
+  scripts/measure/test_fsq09_harness.py` (26 tests, OK). A fake producer
+  that ignores the withdrawal stays `active` past the deadline and the
+  verdict FAILs (`test_active_producer_past_deadline_is_detected`); a process
+  that died before starting FAILs `dead_before_start` and is never sent a
+  cancellation (`test_dead_before_start_is_detected_and_no_cancel_sent`).
+  Work finished before the withdrawal is `finished`; a withdrawal that
+  matches a live request which already produced its answer is distinguished
+  as `finished_after_withdrawal`; a foreign/late cancel is recorded
+  unmatched and passes.
+- `cancelar.py` on a 2,501-file Go workspace against the built
+  `cognicode-mcp`: exit 0, `idle_files=0, first_files=1, during_grace=0,
+  later_unique_files=0, inspect_ms=27.4, inspect_ok=true`, find reply
+  `cause=cancelled`.
+- Rust validation: `cargo clippy` on the three touched packages with the
+  measure-alloc features reported no warnings; `cargo test --locked -p
+  cognicode-mcp --lib` passed 164 tests; rustfmt --check on the touched
+  files was clean.
+
+### NOT_RUN and limits in this run
+
+- Full matrix cells (0/1/8/81 worktrees, >20,000 entries) are NOT_RUN in
+  quick mode by design; run `fsq09_worktree_load.py --reps 7` without
+  `--quick` for integration/traversal changes.
+- v2 pending evaluated is NOT_RUN (contract does not evaluate it).
+- MCP per-request CPU is a process-wide delta over sequential requests; MCP
+  peak RSS is sampled every 10 ms; allocations require `measure-alloc`.
+- Quick-run numbers come from debug binaries and are not comparable to the
+  release baseline above; thresholds were unchanged and all passed.
+- Independent supervision review is outside this worker and remains pending.
+
