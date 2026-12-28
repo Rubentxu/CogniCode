@@ -258,6 +258,7 @@ test-ignored:
 # Run all lifecycle tests (single-threaded to avoid lock contention)
 test-lifecycle:
     @echo "🧪 Running lifecycle tests..."
+    bld rust cargo build -p cognicode-cli --bin cogh
     bld rust cargo test -p cognicode-cli --lib lifecycle -- --test-threads=1
 
 # ─── Fast lane ────────────────────────────────────────────────────────────────
@@ -565,6 +566,9 @@ release-draft tag="{{version}}":
 
 # Publish an existing draft release
 release-publish tag="{{version}}":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    GATE_CERTIFICATION=publish bash scripts/ci/require-publish-certification.sh
     gh release edit "{{ tag }}" --draft=false
 
 # ─── E2E tests ────────────────────────────────────────────────────────────────

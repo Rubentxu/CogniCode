@@ -478,17 +478,21 @@ class PrerequisiteProbe:
         return True, ""
 
 
-def evaluate_prerequisites(packages: set[str], check) -> tuple[list[str], list[str]]:
-    """Return (status lines, blocked reasons) for the selected packages."""
+def evaluate_prerequisites(
+    packages: set[str], check
+) -> tuple[list[str], list[str], list[str]]:
+    """Return (status lines, blocked reasons, blocked packages) for the selection."""
     status: list[str] = []
     blocked: list[str] = []
+    blocked_packages: set[str] = set()
     for package in sorted(packages):
         for prerequisite in REQUIRED_PREREQUISITES.get(package, ()):
             ok, reason = check(prerequisite, package)
             status.append(f"{package}:{prerequisite}={'ok' if ok else 'blocked'}")
             if not ok:
                 blocked.append(f"{package}: {prerequisite}: {reason}")
-    return status, blocked
+                blocked_packages.add(package)
+    return status, blocked, sorted(blocked_packages)
 
 
 def _scope_explanations(
@@ -1079,8 +1083,12 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
         # affordable crates without touching them, so their mutants are
         # measured whole, not only on the lines of the diff (CGH-236).
         # Publishing requires the complete certification, so a publish
-        # selection never narrows the test scope or the mutant mode either.
-        mutant_scope |= affordable
+        # selection never narrows the test scope, the mutant scope or the
+        # mutant mode: every package of the workspace is mutated whole.
+        if publish_certification:
+            mutant_scope |= set(roots)
+        else:
+            mutant_scope |= affordable
         if publish_certification:
             reason = "certificacion completa antes de publicar: no se acota el radio"
             if calendar_reason:
@@ -1102,7 +1110,9 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
         else "full"
     )
     probe = PrerequisiteProbe(repo)
-    prerequisite_status, blocked_reasons = evaluate_prerequisites(test_scope, probe.check)
+    prerequisite_status, blocked_reasons, blocked_packages = evaluate_prerequisites(
+        test_scope, probe.check
+    )
     return {
         "status": "ok",
         "base": base,
@@ -1127,6 +1137,7 @@ def decide(args: argparse.Namespace) -> dict[str, object]:
         "prerequisite-status": "; ".join(prerequisite_status),
         "blocked": bool(blocked_reasons),
         "blocked-reasons": "; ".join(blocked_reasons),
+        "blocked-packages": blocked_packages,
         "reason": reason,
     }
 
@@ -1142,12 +1153,18 @@ def _whole_gate(args: argparse.Namespace, reason: str) -> dict[str, object]:
     roots, _ = _workspace(repo)
     affordable = {name for name in (args.affordable or "").split(",") if name}
     affordable = affordable & set(roots)
-    mutant_scope = set(affordable)
-    if args.calendar_crate and args.calendar_crate in roots:
-        mutant_scope.add(args.calendar_crate)
-    probe = PrerequisiteProbe(repo)
-    prerequisite_status, blocked_reasons = evaluate_prerequisites(set(roots), probe.check)
     certification = getattr(args, "certification", "task")
+    publish_certification = certification == "publish"
+    if publish_certification:
+        mutant_scope = set(roots)
+    else:
+        mutant_scope = set(affordable)
+        if args.calendar_crate and args.calendar_crate in roots:
+            mutant_scope.add(args.calendar_crate)
+    probe = PrerequisiteProbe(repo)
+    prerequisite_status, blocked_reasons, blocked_packages = evaluate_prerequisites(
+        set(roots), probe.check
+    )
     return {
         "status": "undetermined",
         "base": "",
@@ -1171,10 +1188,11 @@ def _whole_gate(args: argparse.Namespace, reason: str) -> dict[str, object]:
             "la cobertura del impacto termina en todo el workspace "
             "(fallback conservador): el radio no pudo determinarse"
         ),
-        "certification": "complete" if certification == "publish" else "radius",
+        "certification": "complete" if publish_certification else "radius",
         "prerequisite-status": "; ".join(prerequisite_status),
         "blocked": bool(blocked_reasons),
         "blocked-reasons": "; ".join(blocked_reasons),
+        "blocked-packages": blocked_packages,
         "reason": reason,
     }
 
@@ -1225,6 +1243,7 @@ def main() -> int:
             "status",
             "base",
             "touched",
+            "workspace",
             "test-scope",
             "test-scope-full",
             "test-scope-reasons",
@@ -1239,6 +1258,7 @@ def main() -> int:
             "prerequisite-status",
             "blocked",
             "blocked-reasons",
+            "blocked-packages",
         ],
         help="un unico campo, separado por espacios, para consumo del shell",
     )
@@ -1294,6 +1314,7 @@ def main() -> int:
                 print(f"    - {entry}")
         if result["blocked"]:
             print(f"  bloqueos:       {result['blocked-reasons']}")
+            print(f"  bloqueados:     {', '.join(result['blocked-packages'])}")
         else:
             print("  bloqueos:       (ninguno)")
         if result["certification"] == "complete":
@@ -1317,6 +1338,7 @@ def main() -> int:
     print(f"status={result['status']}")
     print(f"base={result['base']}")
     print(f"touched={' '.join(result['touched'])}")
+    print(f"workspace={' '.join(result['workspace'])}")
     print(f"test-scope={' '.join(result['test-scope'])}")
     print(f"test-scope-full={'true' if result['test-scope-full'] else 'false'}")
     print(f"test-scope-reasons={result['test-scope-reasons']}")
@@ -1334,6 +1356,7 @@ def main() -> int:
     print(f"prerequisite-status={result['prerequisite-status']}")
     print(f"blocked={'true' if result['blocked'] else 'false'}")
     print(f"blocked-reasons={result['blocked-reasons']}")
+    print(f"blocked-packages={' '.join(result['blocked-packages'])}")
     print(f"reason={result['reason']}")
     return 0 if result["status"] == "ok" else 1
 

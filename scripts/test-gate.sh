@@ -267,6 +267,7 @@ R_CALENDAR="$(radius_field calendar)"
 R_CERT="$(radius_field certification)"
 R_BLOCKED="$(radius_field blocked)"
 R_BLOCKED_REASONS="$(radius_field blocked-reasons)"
+R_BLOCKED_PACKAGES="$(radius_field blocked-packages)"
 # The turn of the calendar that is not repeated: the selector decides it, the
 # gate only reports which commit it was compared with (or why it was not).
 R_CALENDAR_ANCHOR="$(radius_field calendar-anchor)"
@@ -290,6 +291,7 @@ if [ -z "${R_STATUS}" ]; then
   R_CERT="radius"
   R_BLOCKED="false"
   R_BLOCKED_REASONS=""
+  R_BLOCKED_PACKAGES=""
   R_CALENDAR_ANCHOR=""
   R_SKIP_REFUSED=""
   R_REASON="el selector del radio no respondio (rc=${RADIUS_RC}): ${RADIUS}"
@@ -312,14 +314,63 @@ if [ "${R_MUTANT_MODE}" != "diff" ]; then
 fi
 
 # The scope of the two test steps: the whole workspace when the radius could
-# not be narrowed, and the closure of the touched crates when it could.
-if [ "${R_TEST_FULL}" = "true" ]; then
-  TEST_PKG_ARGS=(--workspace)
-else
+# not be narrowed, and the closure of the touched crates when it could. A
+# package with a missing real prerequisite is excluded from the executable
+# selection: its absence is a BLOCKED condition, never a product failure.
+package_is_blocked() {
+  case " ${R_BLOCKED_PACKAGES:-} " in
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+runnable_packages() {
+  local pkg
+  for pkg in "$@"; do
+    if ! package_is_blocked "${pkg}"; then
+      printf '%s\n' "${pkg}"
+    fi
+  done
+}
+
+report_blocked_step() {
+  local label="$1"
+  printf '\n--- %s ---\n' "${label}"
+  printf 'BLOCKED (rc=3): %s — prerequisitos ausentes: %s\n' \
+    "${label}" "${R_BLOCKED_REASONS:-prerequisite missing}"
+}
+
+build_test_selection() {
   TEST_PKG_ARGS=()
+  TEST_SELECTION_AVAILABLE=true
+  TEST_SELECTION_NOTE=""
+  if [ "${R_TEST_FULL}" = "true" ] && [ -z "${R_BLOCKED_PACKAGES}" ]; then
+    TEST_PKG_ARGS=(--workspace)
+    return 0
+  fi
+  if [ -z "${R_TEST}" ]; then
+    TEST_PKG_ARGS=(--workspace)
+    return 0
+  fi
+  local runnable="" pkg
   for pkg in ${R_TEST}; do
+    if ! package_is_blocked "${pkg}"; then
+      runnable="${runnable}${runnable:+ }${pkg}"
+    fi
+  done
+  if [ -z "${runnable}" ]; then
+    TEST_SELECTION_AVAILABLE=false
+    TEST_SELECTION_NOTE="todos los paquetes del radio estan bloqueados por prerequisitos ausentes: ${R_BLOCKED_REASONS}"
+    return 0
+  fi
+  for pkg in ${runnable}; do
     TEST_PKG_ARGS+=(-p "${pkg}")
   done
+}
+
+build_test_selection
+if [ "${TEST_SELECTION_AVAILABLE}" = "false" ]; then
+  printf '\nseleccion de tests: BLOCKED — %s\n' "${TEST_SELECTION_NOTE}"
 fi
 
 printf '\n=== radio ===\n'
@@ -334,6 +385,7 @@ fi
 printf 'dependencias: %s\n' "${R_DEPS:-(ninguna)}"
 if [ "${R_BLOCKED}" = "true" ]; then
   printf 'bloqueos:    %s\n' "${R_BLOCKED_REASONS}"
+  printf 'bloqueados:  %s\n' "${R_BLOCKED_PACKAGES}"
 else
   printf 'bloqueos:    (ninguno)\n'
 fi
@@ -458,14 +510,26 @@ if ! source "${REPO_ROOT}/scripts/feature-lanes.sh"; then
 fi
 
 FEATURE_LANE_PKG_ARGS=()
-for pkg in ${FEATURE_LANE_PACKAGES}; do
+FEATURE_LANE_RUNNABLE_PACKAGES="$(runnable_packages ${FEATURE_LANE_PACKAGES})"
+FEATURE_LANE_BLOCKED_ALL=false
+if [ -n "${FEATURE_LANE_PACKAGES}" ] && [ -z "${FEATURE_LANE_RUNNABLE_PACKAGES}" ]; then
+  FEATURE_LANE_BLOCKED_ALL=true
+fi
+for pkg in ${FEATURE_LANE_RUNNABLE_PACKAGES}; do
   FEATURE_LANE_PKG_ARGS+=(-p "${pkg}")
 done
 
 FEATURE_LANE_FEATURE_ARGS=""
 FEATURE_LANE_FEATURE_COUNT=0
+FEATURE_LANE_DECLARED=false
+if [ -n "${FEATURE_LANE_PACKAGES}" ] || [ -n "${FEATURE_LANE_FEATURES}" ]; then
+  FEATURE_LANE_DECLARED=true
+fi
 for entry in ${FEATURE_LANE_FEATURES}; do
   FEATURE_LANE_PKG="${entry%%:*}"
+  if package_is_blocked "${FEATURE_LANE_PKG}"; then
+    continue
+  fi
   FEATURE_LANE_FEATURE="${entry##*:}"
   if [ -n "${FEATURE_LANE_FEATURE_ARGS}" ]; then
     FEATURE_LANE_FEATURE_ARGS="${FEATURE_LANE_FEATURE_ARGS},"
@@ -473,6 +537,9 @@ for entry in ${FEATURE_LANE_FEATURES}; do
   FEATURE_LANE_FEATURE_ARGS="${FEATURE_LANE_FEATURE_ARGS}${FEATURE_LANE_PKG}/${FEATURE_LANE_FEATURE}"
   FEATURE_LANE_FEATURE_COUNT=$((FEATURE_LANE_FEATURE_COUNT + 1))
 done
+if [ -n "${FEATURE_LANE_FEATURES}" ] && [ -z "${FEATURE_LANE_FEATURE_ARGS}" ]; then
+  FEATURE_LANE_BLOCKED_ALL=true
+fi
 
 printf '\n=== feature lane ===\n'
 printf 'packages:   %s\n' "${FEATURE_LANE_PACKAGES:-(none)}"
@@ -483,7 +550,9 @@ printf 'features:   %s turned on\n' "${FEATURE_LANE_FEATURE_COUNT}"
 if $RUN_UNIT || $RUN_INTEGRATION; then
   run_step "feature check (all features)" cargo check --workspace --all-features --all-targets
 
-  if [ "${#FEATURE_LANE_PKG_ARGS[@]}" -gt 0 ] && [ -n "${FEATURE_LANE_FEATURE_ARGS}" ]; then
+  if [ "${FEATURE_LANE_BLOCKED_ALL}" = "true" ]; then
+    report_blocked_step "tests (features)"
+  elif [ "${#FEATURE_LANE_PKG_ARGS[@]}" -gt 0 ] && [ -n "${FEATURE_LANE_FEATURE_ARGS}" ]; then
     run_step "tests (features)" cargo nextest run --profile gate "${FEATURE_LANE_PKG_ARGS[@]}" --features "${FEATURE_LANE_FEATURE_ARGS}" --tests --no-tests=fail
   else
     printf '\n--- tests (features) ---\n'
@@ -497,7 +566,11 @@ fi
 #    libraries and the binaries — one unit, in isolation, no process and no
 #    network.
 if $RUN_UNIT; then
-  run_test_half "unit tests" cargo nextest run --profile gate "${TEST_PKG_ARGS[@]}" --tests -E 'not kind(test)' --no-tests=fail
+  if [ "${TEST_SELECTION_AVAILABLE:-true}" = "false" ]; then
+    report_blocked_step "unit tests"
+  else
+    run_test_half "unit tests" cargo nextest run --profile gate "${TEST_PKG_ARGS[@]}" --tests -E 'not kind(test)' --no-tests=fail
+  fi
 fi
 
 # The release-flow suites execute release-profile bytes on purpose: a debug
@@ -524,17 +597,31 @@ fi
 # 2. Integration tests: every target under `tests/` — several real pieces
 #    working together, with the edges mocked.
 if $RUN_INTEGRATION; then
-  run_test_half "integration tests" cargo nextest run --profile gate "${TEST_PKG_ARGS[@]}" --tests -E 'kind(test)' --no-tests=fail
+  if [ "${TEST_SELECTION_AVAILABLE:-true}" = "false" ]; then
+    report_blocked_step "integration tests"
+  else
+    run_test_half "integration tests" cargo nextest run --profile gate "${TEST_PKG_ARGS[@]}" --tests -E 'kind(test)' --no-tests=fail
+  fi
 fi
-if $RUN_UNIT && $RUN_INTEGRATION; then
+if $RUN_UNIT && $RUN_INTEGRATION && [ "${TEST_SELECTION_AVAILABLE:-true}" != "false" ]; then
   require_a_test_in_the_radius
 fi
 
 # 3. Mutants. A mutant is a deliberate defect injected into the source; a
 #    mutant that survives is a hole in the suite that no amount of passing
 #    tests would have revealed.
-if $RUN_MUTANTS; then
+MUTANT_SCOPE_REQUESTED="${R_MUTANT}"
+MUTANT_BLOCKED_BY_PREREQ=false
+if [ -n "${MUTANT_SCOPE_REQUESTED}" ]; then
+  R_MUTANT="$(runnable_packages ${MUTANT_SCOPE_REQUESTED} | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
   if [ -z "${R_MUTANT}" ]; then
+    MUTANT_BLOCKED_BY_PREREQ=true
+  fi
+fi
+if $RUN_MUTANTS; then
+  if [ "${MUTANT_BLOCKED_BY_PREREQ}" = "true" ]; then
+    report_blocked_step "mutants"
+  elif [ -z "${R_MUTANT}" ]; then
     # An empty radius here does NOT mean "nothing to check": it means that this
     # batch touched no crate that is affordable to mutate, and that the crate
     # of the calendar is not in its turn. The gate says so, loudly, because a
@@ -724,15 +811,19 @@ run_step "tree witness" python3 scripts/ci/tree_witness.py compare "${TREE_WITNE
 
 # A missing real prerequisite is a BLOCKED classification, not a PASS and not
 # a product failure. The selection names every missing prerequisite in
-# `blocked-reasons`; if the measured steps themselves stayed green, the gate
-# exits 3 (BLOCKED) instead of 0. A step that failed is still rc=1 (FAIL),
-# with the BLOCKED line printed alongside it.
-if [ "${R_BLOCKED}" = "true" ]; then
-  printf '\nBLOCKED: prerequisitos ausentes en la seleccion del radio: %s\n' "${R_BLOCKED_REASONS}" >&2
-  if [ "$overall_rc" -eq 0 ]; then
-    overall_rc=3
+# `blocked-reasons` and excludes those packages from the executable steps;
+# if the measured steps themselves stayed green, the gate exits 3 (BLOCKED)
+# instead of 0. A step that failed on an executable package is still rc=1
+# (FAIL), with the BLOCKED line printed alongside it.
+gate_verdict() {
+  if [ "${R_BLOCKED}" = "true" ]; then
+    printf '\nBLOCKED: prerequisitos ausentes en la seleccion del radio: %s\n' "${R_BLOCKED_REASONS}" >&2
+    if [ "$overall_rc" -eq 0 ]; then
+      overall_rc=3
+    fi
   fi
-fi
-
-printf '\n=== test-gate rc=%d ===\n' "$overall_rc"
-exit "$overall_rc"
+  printf '\n=== test-gate rc=%d ===\n' "$overall_rc"
+  return "$overall_rc"
+}
+gate_verdict
+exit "$?"

@@ -15,6 +15,7 @@ than passing because there was nothing to compare.
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -547,7 +548,27 @@ class SdkSurfaceContract(unittest.TestCase):
     def _preflight(self, env_extra, tmp):
         script = ROOT / "scripts" / "distribution" / "preflight-sdk-publish.sh"
         self.assertTrue(script.is_file(), "missing scripts/distribution/preflight-sdk-publish.sh")
-        env = {"PATH": os.environ["PATH"], "HOME": tmp, "CARGO_HOME": tmp}
+        # The preflight demands the complete certification: every declared
+        # prerequisite must be present. The fixture provides a real release
+        # directory with executable stubs and a go compiler stub on PATH so
+        # the certification check measures the fixture, not the host.
+        fake_bin = Path(tmp) / "bin"
+        fake_bin.mkdir(exist_ok=True)
+        go_stub = fake_bin / "go"
+        go_stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        go_stub.chmod(0o755)
+        release = Path(tmp) / "release"
+        release.mkdir(exist_ok=True)
+        for name in ("cognicode", "cogh", "cognicode-release"):
+            stub = release / name
+            stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            stub.chmod(0o755)
+        env = {
+            "PATH": f"{fake_bin}:{os.environ['PATH']}",
+            "HOME": tmp,
+            "CARGO_HOME": tmp,
+            "COGNICODE_RELEASE_BIN_DIR": str(release),
+        }
         env.update(env_extra)
         return subprocess.run(
             ["bash", str(script), "--skip-registry", "--skip-git"], capture_output=True, text=True, timeout=60, env=env
@@ -569,6 +590,25 @@ class SdkSurfaceContract(unittest.TestCase):
         self.assertIn("READY", done.stdout)
         self.assertNotIn(secret, done.stdout + done.stderr)
 
+    def test_publish_preflight_blocks_when_the_complete_certification_is_missing(self):
+        secret = "cio-not-a-real-token-0123456789"
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_release = Path(tmp) / "empty-release"
+            empty_release.mkdir()
+            done = self._preflight(
+                {
+                    "CARGO_REGISTRY_TOKEN": secret,
+                    "COGNICODE_RELEASE_BIN_DIR": str(empty_release),
+                },
+                tmp,
+            )
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("BLOCKED", done.stdout)
+        self.assertNotIn("READY", done.stdout)
+        self.assertIn("certification", done.stdout)
+        self.assertIn("release-binaries", done.stdout)
+        self.assertNotIn(secret, done.stdout + done.stderr)
+
     def test_publish_preflight_never_publishes_or_logs_in(self):
         script = ROOT / "scripts" / "distribution" / "preflight-sdk-publish.sh"
         self.assertTrue(script.is_file(), "missing scripts/distribution/preflight-sdk-publish.sh")
@@ -578,6 +618,8 @@ class SdkSurfaceContract(unittest.TestCase):
         for name in library_packages():
             with self.subTest(crate=name):
                 self.assertIn(name, text)
+        self.assertIn("GATE_CERTIFICATION=publish", text)
+        self.assertIn("require-publish-certification.sh", text)
         mode = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True, timeout=30)
         self.assertEqual(mode.returncode, 0, mode.stderr)
 
@@ -600,7 +642,16 @@ class SdkSurfaceContract(unittest.TestCase):
             fake = Path(tmp) / "bin"
             fake.mkdir()
             marker = Path(tmp) / "cargo-was-called"
-            (fake / "cargo").write_text(f"#!/bin/sh\ntouch {marker}\nexit 0\n", encoding="utf-8")
+            real_cargo = shutil.which("cargo") or "cargo"
+            (fake / "cargo").write_text(
+                "#!/bin/sh\n"
+                'case "$1" in\n'
+                f'  metadata) exec {real_cargo} "$@" ;;\n'
+                f"  publish|login) touch {marker} ;;\n"
+                "esac\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
             (fake / "cargo").chmod(0o755)
             env = {"PATH": f"{fake}:{os.environ['PATH']}", "HOME": tmp, "CARGO_HOME": tmp,
                    "SDK_PUBLISH_PREFLIGHT_ARGS": "--skip-registry --skip-git"}
@@ -614,6 +665,7 @@ class SdkSurfaceContract(unittest.TestCase):
         text = self._runner_path().read_text(encoding="utf-8")
         self.assertNotIn("cargo login", text)
         self.assertIn("preflight-sdk-publish.sh", text)
+        self.assertIn("GATE_CERTIFICATION=publish", text)
         self.assertIn("verify-sdk-consumer.sh", text)
         self.assertIn("--confirm-published", text)
         self.assertRegex(text, r"cargo publish --locked -p")

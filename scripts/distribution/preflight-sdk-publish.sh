@@ -13,6 +13,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
+# A publication is never scoped by the batch: the preflight forces the
+# complete certification the gate selector demands (whole test scope, whole
+# mutant scope and every declared prerequisite present).
+GATE_CERTIFICATION=publish
+export GATE_CERTIFICATION
+
 skip_registry=0
 skip_git=0
 for arg in "$@"; do
@@ -62,6 +68,15 @@ if [ "$skip_git" -eq 0 ]; then
   if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main 2>/dev/null || echo none)" ]; then
     blocked+=("HEAD is not origin/main")
   fi
+fi
+
+# 4. Complete certification: whole workspace, whole mutant scope and every
+#    declared prerequisite present. Publication never narrows the gate.
+certification_rc=0
+certification_message="$(bash scripts/ci/require-publish-certification.sh 2>&1)" || certification_rc=$?
+if [ "${certification_rc}" -ne 0 ]; then
+  certification_line="$(printf '%s\n' "${certification_message}" | tail -n 1)"
+  blocked+=("publication certification incomplete: ${certification_line}")
 fi
 
 echo "SDK publish preflight: version ${version:-unknown}, order: ${crates[*]}"

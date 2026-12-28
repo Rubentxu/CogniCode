@@ -41,6 +41,11 @@ is_published() {
     "https://crates.io/api/v1/crates/$1" | grep -q "\"num\":\"$version\""
 }
 
+# Publication is never scoped by the batch: force the complete certification
+# and let the preflight block when any prerequisite or scope is missing.
+GATE_CERTIFICATION=publish
+export GATE_CERTIFICATION
+
 # shellcheck disable=SC2086
 preflight_args="${SDK_PUBLISH_PREFLIGHT_ARGS:-}"
 if [ "$resume" -eq 1 ]; then
