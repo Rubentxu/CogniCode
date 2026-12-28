@@ -1172,6 +1172,7 @@ pub fn content_matches_manifest(
     let Ok(bytes) = std::fs::read(path) else {
         return false;
     };
+    crate::application::measure::record_file_read();
     sha256_hex(&bytes) == entry.content_hash
 }
 
@@ -1248,7 +1249,10 @@ pub fn build_manifest_within(
         // can collide with; the freshness of the snapshot is decided by
         // the real hash, when the file can be read.
         let content_hash = crate::infrastructure::graph::source_files::read_content(&file.path)
-            .map(|bytes| sha256_hex(&bytes))
+            .map(|bytes| {
+                crate::application::measure::record_file_read();
+                sha256_hex(&bytes)
+            })
             .unwrap_or_else(|_| UNREADABLE_CONTENT.to_string());
         record_manifest_entry(
             &mut manifest,

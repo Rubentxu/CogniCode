@@ -8,8 +8,16 @@ use cognicode_cli::cli::{ParsedCli, parse_cli};
 use rayon::ThreadPoolBuilder;
 use tracing::info;
 
+// Declared only when this binary is built with `measure-alloc`; the shipped
+// default build keeps the system allocator untouched.
+#[cfg(feature = "measure-alloc")]
+#[global_allocator]
+static MEASURE_GLOBAL_ALLOCATOR: cognicode_core::application::measure::CountingAlloc =
+    cognicode_core::application::measure::CountingAlloc;
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    cognicode_core::application::measure::init_from_env(cfg!(feature = "measure-alloc"));
     // Parse command line arguments.
     //
     // The goals of the registry live next to the commands of the enum, and
@@ -33,12 +41,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 unsafe { std::env::set_var("RUST_LOG", "debug") };
             }
             let workspace = std::env::current_dir()?;
+            let request = cognicode_core::application::measure::begin_request(None, goal.name);
             let output =
-                CommandExecutor::execute_goal(goal, &arguments, &workspace, format).await?;
+                match CommandExecutor::execute_goal(goal, &arguments, &workspace, format).await {
+                    Ok(output) => output,
+                    Err(error) => {
+                        request.finish("error", false);
+                        return Err(error);
+                    }
+                };
             let mut stdout = std::io::stdout();
             cognicode_cli::presenter::present_output(&output, format, &mut stdout)?;
             use std::io::Write;
             stdout.flush()?;
+            request.finish("ok", false);
             return Ok(());
         }
     };

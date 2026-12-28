@@ -659,9 +659,18 @@ impl AnalysisService {
         include_dirs: &[&Path],
         budget: &GraphWorkBudget,
     ) -> AppResult<crate::domain::graph_report::BuildReport> {
+        crate::application::measure::record_graph_build();
         let outcome = self
             .graph_build
             .build_within(project_dir, include_dirs, budget)?;
+        if let Some(coverage) = &outcome.coverage {
+            crate::application::measure::record_files_read(coverage.parsed_files as u64);
+        }
+        if let crate::domain::graph_report::BuildStatus::Partial { pending, .. } =
+            &outcome.report.status
+        {
+            crate::application::measure::record_pending_evaluated(pending.len() as u64);
+        }
         if let Some(coverage) = outcome.coverage {
             *self.coverage_metrics.lock().unwrap() = Some(coverage);
         }

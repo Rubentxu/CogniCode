@@ -847,6 +847,7 @@ impl ServerHandler for CogniCodeHandler {
             // request, and a shared flag is what made one cancellation
             // reach the requests that came after it.
             let (request_ctx, flag) = ctx.scoped_for_request();
+            let measure_id = Some(request_id.clone().into_json_value());
 
             // The transport already knows whether this request was
             // cancelled, and it knows it before the notification reaches
@@ -860,11 +861,15 @@ impl ServerHandler for CogniCodeHandler {
             // The registration lives as long as the request does. When the
             // request ends, its entry leaves the registry and a late
             // notification finds nobody to mark.
-            let _registration = cancellations.register(request_id, flag);
+            let _registration = cancellations.register(request_id, flag.clone());
 
             // The name is needed after the request is consumed: it says
             // which answer is being published.
             let tool_name = request.name.to_string();
+            // Opt-in per-request observation (FSQ-09); inert unless the
+            // process environment asked for it.
+            let request_measure =
+                cognicode_core::application::measure::begin_request(measure_id, &tool_name);
 
             // The authority of the server: the tool has to be published by
             // the active surface and permitted by the posture. The check
@@ -875,6 +880,7 @@ impl ServerHandler for CogniCodeHandler {
                 self.profile,
                 self.ctx.is_read_only(),
             ) {
+                request_measure.finish("refused", false);
                 return Ok(crate::tool_response::error_result(&refusal));
             }
 
@@ -893,6 +899,7 @@ impl ServerHandler for CogniCodeHandler {
             {
                 let mut refused = CallToolResult::error(vec![Content::text(error.to_string())]);
                 refused.structured_content = serde_json::to_value(&error).ok();
+                request_measure.finish("error", false);
                 return Ok(refused);
             }
 
@@ -911,9 +918,19 @@ impl ServerHandler for CogniCodeHandler {
                         &handle_context,
                     );
                     crate::link_trace::record(&tool_name, &arguments, &answered);
+                    request_measure.finish("ok", flag.load(Ordering::SeqCst));
                     Ok(answered)
                 }
-                Err(e) => Ok(crate::tool_response::error_result(&e)),
+                Err(e) => {
+                    let error_text = e.to_string();
+                    let cancelled =
+                        flag.load(Ordering::SeqCst) && error_text.to_lowercase().contains("cancel");
+                    request_measure.finish(
+                        if cancelled { "cancelled" } else { "error" },
+                        flag.load(Ordering::SeqCst),
+                    );
+                    Ok(crate::tool_response::error_result(&e))
+                }
             }
         }
     }
@@ -927,7 +944,11 @@ impl ServerHandler for CogniCodeHandler {
         // The cancellation belongs to the request that asked for it. If
         // that request has already ended, its entry is gone and there is
         // nobody to mark: the next request starts clean.
-        self.cancellations.cancel(&notification.request_id);
+        let matched = self.cancellations.cancel(&notification.request_id);
+        cognicode_core::application::measure::record_cancel(
+            notification.request_id.clone().into_json_value(),
+            matched,
+        );
         std::future::ready(())
     }
 }

@@ -546,6 +546,7 @@ pub fn find_declarations_within<P: AsRef<Path>>(
             }
         };
         files_examined += 1;
+        crate::application::measure::record_file_read();
         bytes_examined += source.len() as u64;
 
         match read_file_declarations(language, &source, &file_path) {
