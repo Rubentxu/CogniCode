@@ -33,6 +33,7 @@ mod adaptive_pack_evaluation;
 mod adaptive_pack_real_tree;
 mod adaptive_pack_storage;
 mod adaptive_pack_world;
+mod afv01_scalar_verification;
 #[cfg(feature = "persistence")]
 mod an_edited_file_is_read_once;
 mod an_external_qualifier_does_not_join_a_project_symbol;

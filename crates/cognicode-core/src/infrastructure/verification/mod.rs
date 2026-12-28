@@ -2,7 +2,45 @@
 //!
 //! This module provides the concrete implementation for code verification,
 //! including the RustVerifier which uses rustc for compilation checks.
+//!
+//! AFV-01 additions: the `syn`-based Rust scalar frontend, the
+//! in-process Z3 solver behind the `smt-z3` feature (absent by
+//! default; the honest [`UnsupportedSolver`] stands in), a factory
+//! selecting between them, and the detector backend that advertises
+//! `SymbolicFeasibility` only over a real solver.
 
 pub mod rust_verifier;
+pub mod scalar_backend;
+pub mod scalar_frontend;
+pub mod unsupported_solver;
+#[cfg(feature = "smt-z3")]
+pub mod z3_solver;
 
 pub use rust_verifier::RustVerifier;
+pub use scalar_backend::ScalarSymbolicBackend;
+pub use scalar_frontend::RustScalarBodyProvider;
+pub use unsupported_solver::UnsupportedSolver;
+#[cfg(feature = "smt-z3")]
+pub use z3_solver::Z3InProcessSolver;
+
+use crate::domain::verification::port::SmtSolver;
+
+/// Build the SMT solver for this build: real Z3 in-process under the
+/// `smt-z3` feature, honest capability-missing backend otherwise.
+#[must_use]
+pub fn default_solver() -> Box<dyn SmtSolver> {
+    #[cfg(feature = "smt-z3")]
+    {
+        Box::new(Z3InProcessSolver::new(5_000))
+    }
+    #[cfg(not(feature = "smt-z3"))]
+    {
+        Box::new(UnsupportedSolver)
+    }
+}
+
+/// Whether this build carries a real SMT backend.
+#[must_use]
+pub fn has_real_solver() -> bool {
+    cfg!(feature = "smt-z3")
+}
