@@ -9,7 +9,7 @@
 //!   it. A repository whose `.git/config` somebody else wrote would
 //!   therefore run that command inside this process: a READ would
 //!   EXECUTE. The constructor switches the monitor off for every
-//!   invocation (`-c core.fsmonitor=false`), so no read path can reach
+//!   invocation (environment configuration, see below), so no read path can reach
 //!   it.
 //! * **A read must not take a lock.** `GIT_OPTIONAL_LOCKS=0` tells Git
 //!   not to refresh the index while reading it.
@@ -42,10 +42,17 @@ use std::io;
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
 
-/// The configuration that switches the filesystem monitor off. It is a
-/// command-line configuration, so it travels BEFORE the subcommand:
-/// `git -c core.fsmonitor=false -C <repo> status`.
-const DISABLE_FSMONITOR: &str = "core.fsmonitor=false";
+/// The configuration that switches the filesystem monitor off. It
+/// travels in the ENVIRONMENT (`GIT_CONFIG_COUNT` et al.), never in
+/// argv: the argv this constructor builds starts with `-C <repo>`, so
+/// the repository a call reads is the first thing any intermediary
+/// that resolves the repository from argv — a wrapper script, a hook
+/// runner — can see. An option pair before `-C` (a `-c` and its value)
+/// is read by such parsers as the subcommand, the repository they
+/// resolve is the caller's cwd, and the read silently lands on the
+/// wrong repository (CGH-377).
+const DISABLE_FSMONITOR_KEY: &str = "core.fsmonitor";
+const DISABLE_FSMONITOR_VALUE: &str = "false";
 
 /// The environment variable that tells Git not to take optional locks
 /// (such as refreshing the index) while reading.
@@ -111,9 +118,7 @@ impl GitCommand {
 
     /// The arguments this constructor spawns, after the program.
     fn argv(&self, args: &[&str], separator: Option<&str>, data: &[&str]) -> Vec<OsString> {
-        let mut argv: Vec<OsString> = Vec::with_capacity(args.len() + data.len() + 4);
-        argv.push(OsString::from("-c"));
-        argv.push(OsString::from(DISABLE_FSMONITOR));
+        let mut argv: Vec<OsString> = Vec::with_capacity(args.len() + data.len() + 2);
         if let Some(repo) = &self.repo {
             argv.push(OsString::from("-C"));
             argv.push(repo.clone().into_os_string());
@@ -134,10 +139,29 @@ impl GitCommand {
             .env(NO_OPTIONAL_LOCKS, "0")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        self.disable_fsmonitor_in_env(&mut command);
         if let Some(dir) = &self.dir {
             command.current_dir(dir);
         }
         command
+    }
+
+    /// Appends `core.fsmonitor=false` to the caller-environment
+    /// configuration (`GIT_CONFIG_COUNT`/`KEY`/`VALUE`): the same
+    /// precedence a `-c` carries, without putting the pair in argv.
+    /// A caller's own entries keep their indices; ours takes the next.
+    fn disable_fsmonitor_in_env(&self, command: &mut Command) {
+        let existing = std::env::var("GIT_CONFIG_COUNT")
+            .ok()
+            .and_then(|count| count.parse::<usize>().ok())
+            .unwrap_or(0);
+        command
+            .env("GIT_CONFIG_COUNT", (existing + 1).to_string())
+            .env(format!("GIT_CONFIG_KEY_{existing}"), DISABLE_FSMONITOR_KEY)
+            .env(
+                format!("GIT_CONFIG_VALUE_{existing}"),
+                DISABLE_FSMONITOR_VALUE,
+            );
     }
 
     /// Runs `git <args>` and captures its output. Every argument is

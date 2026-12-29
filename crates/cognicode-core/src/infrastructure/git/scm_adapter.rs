@@ -332,8 +332,8 @@ impl GitScmAdapter {
     }
 
     /// The ONE place argv is built: the hardened constructor builds
-    /// `git -c core.fsmonitor=false -C repo <args>` (no shell, no
-    /// optional locks, and every caller string behind
+    /// `git -C repo <args>` (no shell, the fsmonitor switched off
+    /// through the environment, no optional locks, and every caller string behind
     /// `--end-of-options`), and this method only reads the bounded
     /// capture. `code` is always available; a spawn failure is the
     /// named `ProviderFailure`, never a status the caller could

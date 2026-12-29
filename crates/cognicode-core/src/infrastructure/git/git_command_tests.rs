@@ -145,6 +145,33 @@ fn no_read_path_runs_the_configured_filesystem_monitor() {
     );
 }
 
+/// CGH-377 — a read named for a repository reads THAT repository,
+/// wherever the process runs. The test process runs inside this
+/// repository's tree, so a constructor whose `-C` is not the first
+/// thing in argv (an option pair before it) is read by intermediaries
+/// that resolve the repository from argv as belonging to the cwd —
+/// and the read silently answers for the wrong repository: deletes
+/// refused, facts of another tree, a complete side that was never
+/// read. The named repository's HEAD must answer here.
+#[test]
+fn a_read_named_for_a_repository_reads_that_repository_not_the_cwd() {
+    let repo = repository();
+    let named_head = git(repo.path(), &["rev-parse", "HEAD"]);
+    let named_head = named_head.trim();
+
+    let output = GitCommand::new()
+        .in_repo(repo.path())
+        .output(&["rev-parse", "HEAD"])
+        .expect("git runs");
+    assert!(output.status.success(), "git rev-parse failed");
+    let answered = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(
+        answered.trim(),
+        named_head,
+        "the constructor answered for the cwd's repository, not the named one"
+    );
+}
+
 /// AC3 — a revision that looks like an option is rejected, and it does
 /// not write the file it names.
 #[test]
