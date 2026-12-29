@@ -19,6 +19,20 @@ from the same line or the three following lines. Both paths are
 exercised by test_normalize.py against SYNTHETIC captures: the
 real 0.69.0 output schema is not validated until Kani is actually
 installed and run (lane status NOT_RUN until then, by design).
+
+Real 0.69.0 reconciliation (first real run, CGH-360 parity
+closure): standalone `kani <file>` (no `verify` subcommand, no
+`--output-format json`) in the default `regular` format prints
+per-check blocks `Check N: <id>` / `Status:` / `Description:` /
+`Location:`, with cover properties reported as `SATISFIED`. The
+text matcher therefore parses those blocks first (status read
+from the block itself, not the following lines) and only falls
+back to the legacy same-line window for block-less text. The
+`-Z export-json` file the lane stores as evidence omits
+descriptions of passing checks, so it is not a normalization
+input. A lane timeout marker (`UNKNOWN timeout ...` appended by
+run-kani-parity.sh to the capture's .err) classifies the
+harness obligations `unknown` instead of `not_run`.
 """
 
 import argparse
@@ -35,6 +49,13 @@ def classify_text(text: str) -> str | None:
     up = text.upper()
     if "UNSUPPORTED" in up or "NOT SUPPORTED" in up:
         return "unsupported"
+    # Real 0.69.0 cover verdicts: SATISFIED (reached) vs
+    # UNSATISFIABLE (not reached). Check the negative form first:
+    # it contains the positive substring.
+    if "UNSATISFIED" in up or "UNSATISFIABLE" in up:
+        return "assertion_failure"
+    if "SATISFIED" in up:
+        return "pass"
     if "UNWIND" in up and any(t in up for t in FAIL_TOKENS):
         return "unwinding_assertion"
     if "UNKNOWN" in up:
@@ -110,7 +131,58 @@ def match_json_records(records, obligations):
     return verdicts, len(records) - len(matched_records)
 
 
+def parse_check_blocks(text: str):
+    """Parse real Kani 0.69.0 `regular` output check blocks.
+
+    Shape per block:
+        Check 1: check_prefix.panic.1
+             - Status: SUCCESS
+             - Description: "assertion failed: x1 <= limit"
+             - Location: <file>:<line>:<col> in function <fn>
+    Returns [{id, status, description, location}] in file order.
+    """
+    blocks = []
+    current = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("Check ") and ": " in line:
+            if current is not None:
+                blocks.append(current)
+            current = {
+                "id": line.split(": ", 1)[1].strip(),
+                "status": "",
+                "description": "",
+                "location": "",
+            }
+        elif current is not None:
+            if line.startswith("- Status:"):
+                current["status"] = line[len("- Status:"):].strip()
+            elif line.startswith("- Description:"):
+                current["description"] = line[len("- Description:"):].strip().strip('"')
+            elif line.startswith("- Location:"):
+                current["location"] = line[len("- Location:"):].strip()
+    if current is not None:
+        blocks.append(current)
+    return [b for b in blocks if b["status"] or b["description"]]
+
+
 def match_text_capture(text: str, obligations):
+    blocks = parse_check_blocks(text)
+    if blocks:
+        verdicts = {}
+        for ob in obligations:
+            for block in blocks:
+                desc = block["description"]
+                if any(kw.lower() in desc.lower() for kw in ob["match"]):
+                    verdict = classify_text(f"{block['status']} {desc}")
+                    if verdict is not None:
+                        detail = (
+                            f"{block['id']} {block['status']} {desc!r} "
+                            f"at {block['location']}"
+                        )
+                        verdicts[ob["id"]] = (verdict, detail[:300])
+                    break
+        return verdicts
     lines = text.splitlines()
     verdicts = {}
     for ob in obligations:
@@ -161,10 +233,15 @@ def main() -> int:
         verdicts = {}
         unmatched = 0
         capture_lines = []
-        # Several variants share a harness name (check_prefix /
-        # check_step); captures are keyed by variant__harness, with
-        # a bare harness name accepted for hand-built captures.
-        keys = [f"{entry.get('variant', '')}__{harness}", harness]
+        # Captures are keyed by fixture file stem (unique per
+        # manifest row; variants share harness names across files).
+        # variant__harness and bare harness keys remain accepted
+        # for hand-built captures (test_normalize.py).
+        keys = [
+            Path(entry["file"]).stem,
+            f"{entry.get('variant', '')}__{harness}",
+            harness,
+        ]
         for suffix in (".json", ".out", ".err"):
             path = next(
                 (args.captures / f"{k}{suffix}" for k in keys
@@ -179,17 +256,29 @@ def main() -> int:
                     if records:
                         v, unmatched = match_json_records(records, obligations)
                         verdicts.update(v)
-        if not verdicts and capture_lines:
-            verdicts = match_text_capture("\n".join(capture_lines), obligations)
+        if capture_lines:
+            for ob_id, kv in match_text_capture(
+                "\n".join(capture_lines), obligations
+            ).items():
+                verdicts.setdefault(ob_id, kv)
+        timed_out = any("UNKNOWN timeout" in t for t in capture_lines)
         harness_decided = bool(verdicts)
         rows = []
         for ob in obligations:
             if ob["kind"] == "assumption":
-                verdict = "assumed" if harness_decided else "not_run"
-                detail = "harness decided; assumption accepted" if harness_decided else "no capture"
+                if harness_decided:
+                    verdict, detail = "assumed", "harness decided; assumption accepted"
+                elif timed_out:
+                    verdict, detail = "unknown", "lane timeout (UNKNOWN marker in capture .err)"
+                else:
+                    verdict, detail = "not_run", "no capture"
                 kv = (verdict, detail)
+            elif ob["id"] in verdicts:
+                kv = verdicts[ob["id"]]
+            elif timed_out:
+                kv = ("unknown", "lane timeout (UNKNOWN marker in capture .err); no retry")
             else:
-                kv = verdicts.get(ob["id"], ("not_run", "no matching obligation record"))
+                kv = ("not_run", "no matching obligation record")
             verdict, detail = kv
             if verdict != "not_run":
                 decided += 1

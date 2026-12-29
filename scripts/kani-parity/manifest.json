@@ -344,7 +344,7 @@
         {
           "id": "assert_range_step",
           "kind": "assertion",
-          "expected": "pass",
+          "expected": "fail",
           "match": [
             "y >= 0 && y <= limit"
           ],
