@@ -115,7 +115,10 @@ seven evidence logs are unchanged; their verdicts reproduced
 in this run (accepted: good/range, good/progress, idle/range;
 rejected: edge/range, edge/progress, idle/progress,
 real-queuepolicy-admits as `FluxRejectedNotEstablished` — see
-the AFV-03 record).
+the AFV-03 record). The three `inf-*` verdicts above are
+unchanged under the CGH-376 flags; the real sheet has since
+become `Accepted` there (CGH-376, std extern specs resolved) —
+see the AFV-03 record for the updated denominator.
 
 New cases (all three Flux-rejected as stated; each rejection
 classified with the existing `classify_rejection` /

@@ -319,6 +319,7 @@ fn flux_lane_is_prepared_and_honestly_not_run() {
     for sheet in &sheets {
         assert_eq!(sheet.flux_status, "not_run", "{}", sheet.id);
         assert_eq!(sheet.options.check_overflow, "strict", "{}", sheet.id);
+        assert!(sheet.options.std_extern_specs, "{}", sheet.id);
         assert!(sheet.options.trusted.is_empty() && sheet.options.ignore.is_empty());
         assert!(
             Contract::parse(&sheet.pre, &sheet.post).is_ok(),

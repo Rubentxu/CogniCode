@@ -1,4 +1,4 @@
-    Checking flux-parity-lab-edge-progress v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-flux361/fixtures/flux-parity/lab-edge-progress)
+    Checking flux-parity-lab-edge-progress v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-376flux/fixtures/flux-parity/lab-edge-progress)
 error[E0999]: refinement type error
  --> src/lib.rs:7:24
   |

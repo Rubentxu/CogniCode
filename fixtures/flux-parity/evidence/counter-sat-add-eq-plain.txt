@@ -1,0 +1,26 @@
+    Checking flux-parity-counter-sat-add-eq-plain v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-376flux/fixtures/flux-parity/counter-sat-add-eq-plain)
+error[E0999]: refinement type error
+  --> src/lib.rs:14:22
+   |
+14 |     a.saturating_add(b)
+   |                      ^ a postcondition cannot be proved
+   |
+note: this is the condition that cannot be proved
+  --> src/lib.rs:12:50
+   |
+12 | #[flux::sig(fn(usize[@a], usize[@b]) -> usize{v: v == a + b})]
+   |                                                  ^^^^^^^^^^
+
+error[E0999]: refinement type error
+  --> src/lib.rs:19:22
+   |
+19 |     a.saturating_sub(b)
+   |                      ^ a postcondition cannot be proved
+   |
+note: this is the condition that cannot be proved
+  --> src/lib.rs:17:50
+   |
+17 | #[flux::sig(fn(usize[@a], usize[@b]) -> usize{v: v == a - b})]
+   |                                                  ^^^^^^^^^^
+
+error: could not compile `flux-parity-counter-sat-add-eq-plain` (lib) due to 2 previous errors

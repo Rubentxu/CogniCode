@@ -1,4 +1,4 @@
-    Checking flux-parity-inf-clamp-range-unbounded v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-367inf/fixtures/flux-parity/inf-clamp-range-unbounded)
+    Checking flux-parity-inf-clamp-range-unbounded v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-376flux/fixtures/flux-parity/inf-clamp-range-unbounded)
 error[E0999]: refinement type error
  --> src/lib.rs:6:27
   |
