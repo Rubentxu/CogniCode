@@ -1,0 +1,813 @@
+{
+  "host": {
+    "cores": 64,
+    "platform": "Linux-7.3.9-ogc1.1.fc45.x86_64-x86_64-with-glibc2.44",
+    "loadavg_before": [
+      3.9658203125,
+      5.16064453125,
+      7.47607421875
+    ],
+    "binary": "/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-352abl/target-352/debug/cognicode",
+    "runs": 7,
+    "loadavg_after": [
+      6.8984375,
+      5.818359375,
+      7.5458984375
+    ]
+  },
+  "cases": {
+    "api-signature": {
+      "what": "a public function gains a parameter",
+      "required": [
+        "ignores_blank_lines",
+        "parse_config",
+        "parses_pairs",
+        "read_args",
+        "reload",
+        "reload_reads_the_text",
+        "renders_html",
+        "start",
+        "start_counts_entries"
+      ],
+      "pack": {
+        "failed_runs": 0,
+        "cold_ms": {
+          "n": 7,
+          "p50": 374.84,
+          "p10": 368.16,
+          "p90": 458.72,
+          "noise": 0.242
+        },
+        "warm_ms": {
+          "n": 7,
+          "p50": 369.22,
+          "p10": 359.44,
+          "p90": 381.25,
+          "noise": 0.059
+        },
+        "text_bytes": 1821,
+        "optional_range_bytes": 552,
+        "calls": 1,
+        "optional_reads": 4,
+        "status": "partial",
+        "gap_kinds": [
+          "tests_not_delivered"
+        ],
+        "delivered": [
+          "parse_config",
+          "read_args",
+          "reload",
+          "start"
+        ],
+        "relevance": {
+          "delivered": 4,
+          "recall": 0.444,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": [
+            "ignores_blank_lines",
+            "parses_pairs",
+            "reload_reads_the_text",
+            "renders_html",
+            "start_counts_entries"
+          ]
+        },
+        "file_level": {
+          "files_read": 4,
+          "recall": 0.5,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": [
+            "tests/config_tests.rs",
+            "tests/reload_tests.rs",
+            "tests/render_tests.rs",
+            "tests/server_tests.rs"
+          ]
+        }
+      },
+      "pack_wide": {
+        "failed_runs": 0,
+        "cold_ms": {
+          "n": 7,
+          "p50": 374.71,
+          "p10": 370.65,
+          "p90": 392.82,
+          "noise": 0.059
+        },
+        "warm_ms": {
+          "n": 7,
+          "p50": 376.0,
+          "p10": 362.89,
+          "p90": 400.8,
+          "noise": 0.101
+        },
+        "text_bytes": 5433,
+        "optional_range_bytes": 1077,
+        "calls": 1,
+        "optional_reads": 9,
+        "status": "partial",
+        "gap_kinds": [],
+        "delivered": [
+          "ignores_blank_lines",
+          "parse_config",
+          "parses_pairs",
+          "read_args",
+          "reload",
+          "reload_reads_the_text",
+          "renders_html",
+          "start",
+          "start_counts_entries"
+        ],
+        "relevance": {
+          "delivered": 9,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        },
+        "file_level": {
+          "files_read": 8,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        }
+      },
+      "diff": {
+        "calls": 1,
+        "bytes": 394,
+        "ms": {
+          "n": 7,
+          "p50": 26.27,
+          "p10": 24.22,
+          "p90": 27.39,
+          "noise": 0.121
+        },
+        "file_level": {
+          "files_read": 1,
+          "recall": 0.125,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": [
+            "src/cli.rs",
+            "src/reload.rs",
+            "src/server.rs",
+            "tests/config_tests.rs",
+            "tests/reload_tests.rs",
+            "tests/render_tests.rs",
+            "tests/server_tests.rs"
+          ]
+        }
+      },
+      "grep_lines": {
+        "calls": 2,
+        "bytes": 1296,
+        "ms": {
+          "n": 7,
+          "p50": 56.55,
+          "p10": 52.78,
+          "p90": 61.24,
+          "noise": 0.15
+        },
+        "file_level": {
+          "files_read": 7,
+          "recall": 0.75,
+          "precision": 0.857,
+          "unwanted": 1,
+          "missed": [
+            "tests/reload_tests.rs",
+            "tests/server_tests.rs"
+          ]
+        },
+        "grep_hit_lines": 15
+      },
+      "grep_files": {
+        "calls": 9,
+        "bytes": 1978,
+        "ms": {
+          "n": 7,
+          "p50": 85.63,
+          "p10": 78.89,
+          "p90": 88.51,
+          "noise": 0.112
+        },
+        "file_level": {
+          "files_read": 7,
+          "recall": 0.75,
+          "precision": 0.857,
+          "unwanted": 1,
+          "missed": [
+            "tests/reload_tests.rs",
+            "tests/server_tests.rs"
+          ]
+        }
+      }
+    },
+    "private-body": {
+      "what": "the body of a private helper changes",
+      "required": [
+        "ignores_blank_lines",
+        "parses_pairs",
+        "reload_reads_the_text",
+        "renders_html",
+        "start_counts_entries",
+        "trim_line"
+      ],
+      "pack": {
+        "failed_runs": 0,
+        "cold_ms": {
+          "n": 7,
+          "p50": 387.34,
+          "p10": 372.75,
+          "p90": 394.62,
+          "noise": 0.056
+        },
+        "warm_ms": {
+          "n": 7,
+          "p50": 372.03,
+          "p10": 369.98,
+          "p90": 377.6,
+          "noise": 0.02
+        },
+        "text_bytes": 1414,
+        "optional_range_bytes": 170,
+        "calls": 1,
+        "optional_reads": 2,
+        "status": "partial",
+        "gap_kinds": [
+          "tests_not_delivered"
+        ],
+        "delivered": [
+          "ignores_blank_lines",
+          "trim_line"
+        ],
+        "relevance": {
+          "delivered": 2,
+          "recall": 0.333,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": [
+            "parses_pairs",
+            "reload_reads_the_text",
+            "renders_html",
+            "start_counts_entries"
+          ]
+        },
+        "file_level": {
+          "files_read": 2,
+          "recall": 0.4,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": [
+            "tests/reload_tests.rs",
+            "tests/render_tests.rs",
+            "tests/server_tests.rs"
+          ]
+        }
+      },
+      "pack_wide": {
+        "failed_runs": 0,
+        "cold_ms": {
+          "n": 7,
+          "p50": 387.29,
+          "p10": 377.99,
+          "p90": 395.0,
+          "noise": 0.044
+        },
+        "warm_ms": {
+          "n": 7,
+          "p50": 368.71,
+          "p10": 363.52,
+          "p90": 378.22,
+          "noise": 0.04
+        },
+        "text_bytes": 4873,
+        "optional_range_bytes": 589,
+        "calls": 1,
+        "optional_reads": 6,
+        "status": "partial",
+        "gap_kinds": [],
+        "delivered": [
+          "ignores_blank_lines",
+          "parses_pairs",
+          "reload_reads_the_text",
+          "renders_html",
+          "start_counts_entries",
+          "trim_line"
+        ],
+        "relevance": {
+          "delivered": 6,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        },
+        "file_level": {
+          "files_read": 5,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        }
+      },
+      "diff": {
+        "calls": 1,
+        "bytes": 285,
+        "ms": {
+          "n": 7,
+          "p50": 26.81,
+          "p10": 24.01,
+          "p90": 27.51,
+          "noise": 0.131
+        },
+        "file_level": {
+          "files_read": 1,
+          "recall": 0.2,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": [
+            "tests/config_tests.rs",
+            "tests/reload_tests.rs",
+            "tests/render_tests.rs",
+            "tests/server_tests.rs"
+          ]
+        }
+      },
+      "grep_lines": {
+        "calls": 5,
+        "bytes": 1614,
+        "ms": {
+          "n": 7,
+          "p50": 155.74,
+          "p10": 148.93,
+          "p90": 159.63,
+          "noise": 0.069
+        },
+        "file_level": {
+          "files_read": 9,
+          "recall": 1.0,
+          "precision": 0.778,
+          "unwanted": 2,
+          "missed": []
+        },
+        "grep_hit_lines": 23
+      },
+      "grep_files": {
+        "calls": 14,
+        "bytes": 2106,
+        "ms": {
+          "n": 7,
+          "p50": 177.67,
+          "p10": 171.23,
+          "p90": 182.66,
+          "noise": 0.064
+        },
+        "file_level": {
+          "files_read": 9,
+          "recall": 1.0,
+          "precision": 0.778,
+          "unwanted": 2,
+          "missed": []
+        }
+      }
+    },
+    "contract-implementor": {
+      "what": "a type that implements a trait gains a field",
+      "required": [
+        "Html",
+        "Renderer",
+        "renders_html",
+        "report"
+      ],
+      "pack": {
+        "failed_runs": 0,
+        "cold_ms": {
+          "n": 7,
+          "p50": 382.88,
+          "p10": 368.62,
+          "p90": 407.1,
+          "noise": 0.1
+        },
+        "warm_ms": {
+          "n": 7,
+          "p50": 389.7,
+          "p10": 382.04,
+          "p90": 398.96,
+          "noise": 0.043
+        },
+        "text_bytes": 1891,
+        "optional_range_bytes": 357,
+        "calls": 1,
+        "optional_reads": 4,
+        "status": "partial",
+        "gap_kinds": [],
+        "delivered": [
+          "Html",
+          "Renderer",
+          "renders_html",
+          "report"
+        ],
+        "relevance": {
+          "delivered": 4,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        },
+        "file_level": {
+          "files_read": 3,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        }
+      },
+      "pack_wide": {
+        "failed_runs": 0,
+        "cold_ms": {
+          "n": 7,
+          "p50": 378.45,
+          "p10": 359.35,
+          "p90": 399.87,
+          "noise": 0.107
+        },
+        "warm_ms": {
+          "n": 7,
+          "p50": 348.32,
+          "p10": 342.1,
+          "p90": 365.23,
+          "noise": 0.066
+        },
+        "text_bytes": 1891,
+        "optional_range_bytes": 357,
+        "calls": 1,
+        "optional_reads": 4,
+        "status": "partial",
+        "gap_kinds": [],
+        "delivered": [
+          "Html",
+          "Renderer",
+          "renders_html",
+          "report"
+        ],
+        "relevance": {
+          "delivered": 4,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        },
+        "file_level": {
+          "files_read": 3,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        }
+      },
+      "diff": {
+        "calls": 1,
+        "bytes": 347,
+        "ms": {
+          "n": 7,
+          "p50": 24.81,
+          "p10": 24.04,
+          "p90": 27.22,
+          "noise": 0.128
+        },
+        "file_level": {
+          "files_read": 1,
+          "recall": 0.333,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": [
+            "src/report.rs",
+            "tests/render_tests.rs"
+          ]
+        }
+      },
+      "grep_lines": {
+        "calls": 3,
+        "bytes": 859,
+        "ms": {
+          "n": 7,
+          "p50": 82.37,
+          "p10": 81.37,
+          "p90": 89.0,
+          "noise": 0.093
+        },
+        "file_level": {
+          "files_read": 3,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        },
+        "grep_hit_lines": 11
+      },
+      "grep_files": {
+        "calls": 6,
+        "bytes": 1161,
+        "ms": {
+          "n": 7,
+          "p50": 109.22,
+          "p10": 106.11,
+          "p90": 113.78,
+          "noise": 0.07
+        },
+        "file_level": {
+          "files_read": 3,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        }
+      }
+    },
+    "unrelated-body": {
+      "what": "the body of a leaf function changes",
+      "required": [
+        "counts_what_it_records",
+        "record"
+      ],
+      "pack": {
+        "failed_runs": 0,
+        "cold_ms": {
+          "n": 7,
+          "p50": 362.28,
+          "p10": 350.74,
+          "p90": 369.04,
+          "noise": 0.051
+        },
+        "warm_ms": {
+          "n": 7,
+          "p50": 341.69,
+          "p10": 336.19,
+          "p90": 351.55,
+          "noise": 0.045
+        },
+        "text_bytes": 1213,
+        "optional_range_bytes": 251,
+        "calls": 1,
+        "optional_reads": 2,
+        "status": "partial",
+        "gap_kinds": [],
+        "delivered": [
+          "counts_what_it_records",
+          "record"
+        ],
+        "relevance": {
+          "delivered": 2,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        },
+        "file_level": {
+          "files_read": 2,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        }
+      },
+      "pack_wide": {
+        "failed_runs": 0,
+        "cold_ms": {
+          "n": 7,
+          "p50": 354.35,
+          "p10": 351.15,
+          "p90": 364.57,
+          "noise": 0.038
+        },
+        "warm_ms": {
+          "n": 7,
+          "p50": 369.71,
+          "p10": 357.04,
+          "p90": 373.64,
+          "noise": 0.045
+        },
+        "text_bytes": 1213,
+        "optional_range_bytes": 251,
+        "calls": 1,
+        "optional_reads": 2,
+        "status": "partial",
+        "gap_kinds": [],
+        "delivered": [
+          "counts_what_it_records",
+          "record"
+        ],
+        "relevance": {
+          "delivered": 2,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        },
+        "file_level": {
+          "files_read": 2,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        }
+      },
+      "diff": {
+        "calls": 1,
+        "bytes": 344,
+        "ms": {
+          "n": 7,
+          "p50": 26.27,
+          "p10": 24.41,
+          "p90": 26.99,
+          "noise": 0.098
+        },
+        "file_level": {
+          "files_read": 1,
+          "recall": 0.5,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": [
+            "tests/metrics_tests.rs"
+          ]
+        }
+      },
+      "grep_lines": {
+        "calls": 2,
+        "bytes": 533,
+        "ms": {
+          "n": 7,
+          "p50": 57.66,
+          "p10": 53.72,
+          "p90": 59.42,
+          "noise": 0.099
+        },
+        "file_level": {
+          "files_read": 2,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        },
+        "grep_hit_lines": 3
+      },
+      "grep_files": {
+        "calls": 4,
+        "bytes": 833,
+        "ms": {
+          "n": 7,
+          "p50": 83.75,
+          "p10": 80.59,
+          "p90": 85.45,
+          "noise": 0.058
+        },
+        "file_level": {
+          "files_read": 2,
+          "recall": 1.0,
+          "precision": 1.0,
+          "unwanted": 0,
+          "missed": []
+        }
+      }
+    },
+    "docs-only": {
+      "what": "only documentation changes",
+      "required": [],
+      "pack": {
+        "failed_runs": 0,
+        "cold_ms": {
+          "n": 7,
+          "p50": 359.49,
+          "p10": 356.74,
+          "p90": 377.82,
+          "noise": 0.059
+        },
+        "warm_ms": {
+          "n": 7,
+          "p50": 369.07,
+          "p10": 353.05,
+          "p90": 385.33,
+          "noise": 0.087
+        },
+        "text_bytes": 291,
+        "optional_range_bytes": 0,
+        "calls": 1,
+        "optional_reads": 0,
+        "status": "partial",
+        "gap_kinds": [
+          "unmapped_file"
+        ],
+        "delivered": [],
+        "relevance": {
+          "delivered": 0,
+          "recall": null,
+          "precision": null,
+          "unwanted": 0,
+          "missed": []
+        },
+        "file_level": {
+          "files_read": 0,
+          "recall": null,
+          "precision": null,
+          "unwanted": 0,
+          "missed": []
+        }
+      },
+      "pack_wide": {
+        "failed_runs": 0,
+        "cold_ms": {
+          "n": 7,
+          "p50": 375.59,
+          "p10": 363.67,
+          "p90": 387.11,
+          "noise": 0.062
+        },
+        "warm_ms": {
+          "n": 7,
+          "p50": 356.25,
+          "p10": 349.6,
+          "p90": 369.06,
+          "noise": 0.055
+        },
+        "text_bytes": 291,
+        "optional_range_bytes": 0,
+        "calls": 1,
+        "optional_reads": 0,
+        "status": "partial",
+        "gap_kinds": [
+          "unmapped_file"
+        ],
+        "delivered": [],
+        "relevance": {
+          "delivered": 0,
+          "recall": null,
+          "precision": null,
+          "unwanted": 0,
+          "missed": []
+        },
+        "file_level": {
+          "files_read": 0,
+          "recall": null,
+          "precision": null,
+          "unwanted": 0,
+          "missed": []
+        }
+      },
+      "diff": {
+        "calls": 1,
+        "bytes": 248,
+        "ms": {
+          "n": 7,
+          "p50": 26.72,
+          "p10": 25.85,
+          "p90": 28.33,
+          "noise": 0.093
+        },
+        "file_level": {
+          "files_read": 0,
+          "recall": null,
+          "precision": null,
+          "unwanted": 0,
+          "missed": []
+        }
+      },
+      "grep_lines": {
+        "calls": 1,
+        "bytes": 248,
+        "ms": {
+          "n": 7,
+          "p50": 26.73,
+          "p10": 25.85,
+          "p90": 28.33,
+          "noise": 0.093
+        },
+        "file_level": {
+          "files_read": 0,
+          "recall": null,
+          "precision": null,
+          "unwanted": 0,
+          "missed": []
+        },
+        "grep_hit_lines": 0
+      },
+      "grep_files": {
+        "calls": 1,
+        "bytes": 248,
+        "ms": {
+          "n": 7,
+          "p50": 52.71,
+          "p10": 51.62,
+          "p90": 54.99,
+          "noise": 0.064
+        },
+        "file_level": {
+          "files_read": 0,
+          "recall": null,
+          "precision": null,
+          "unwanted": 0,
+          "missed": []
+        }
+      }
+    }
+  }
+}

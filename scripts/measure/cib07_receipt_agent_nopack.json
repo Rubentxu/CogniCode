@@ -1,0 +1,426 @@
+{
+  "arm": "no_pack",
+  "host": {
+    "cores": 64,
+    "platform": "Linux-7.3.9-ogc1.1.fc45.x86_64-x86_64-with-glibc2.44",
+    "loadavg_before": [
+      6.056640625,
+      5.71435546875,
+      7.44482421875
+    ],
+    "loadavg_after": [
+      6.056640625,
+      5.71435546875,
+      7.44482421875
+    ]
+  },
+  "model": {
+    "name": "DeepSeek-Flash",
+    "endpoint": "https://agent.minimax.io/mavis/api/v1/llm/v1",
+    "protocol": "messages",
+    "max_calls": 12,
+    "max_tokens": 6000,
+    "timeout_s": 120.0
+  },
+  "corpus": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-352abl/scripts/measure/cib07_corpus.json",
+    "base_revision": "cbceebb47d38012a35a197d70f7046939ec6289c",
+    "cases": [
+      "r352-locate-explanation-verification-id",
+      "r352-locate-explanation-verification-nl",
+      "r352-locate-doctor-report-id",
+      "r352-locate-doctor-report-nl"
+    ]
+  },
+  "calls": 8,
+  "input_tokens": 27547,
+  "output_tokens": 2234,
+  "cache_read_input_tokens": 2944,
+  "cache_creation_input_tokens": 0,
+  "reasoning_tokens": 1316,
+  "results": [
+    {
+      "case": "r352-locate-explanation-verification-id",
+      "arm": "no_pack",
+      "status": "completed",
+      "error": null,
+      "success": false,
+      "named": [],
+      "seen": [],
+      "discarded": [],
+      "calls": 1,
+      "bytes": 297368,
+      "provider_usage": {
+        "input_tokens": 7010,
+        "output_tokens": 546,
+        "cache_read_input_tokens": 512,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 2,
+        "reasoning_tokens": 239,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1720.2,
+          "usage": {
+            "input_tokens": 514,
+            "output_tokens": 80,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 41
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3773.1,
+          "usage": {
+            "input_tokens": 6496,
+            "output_tokens": 466,
+            "cache_read_input_tokens": 512,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 198
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 1,
+        "bytes": 297368,
+        "estimated_tokens": 74342,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "cogni": {
+            "calls": 1,
+            "bytes": 297368,
+            "estimated_tokens": 74342,
+            "ms": 155.3
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 5493.3,
+        "tool_ms": 155.3,
+        "wall_ms": 5669.3
+      },
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "The project graph the server holds does not contain any symbol named or clearly matching \"explanation verification.\"\n\nWhat the map exposes is only the hot symbols (coverage is `partial`, 1240 pending references unresolved), none of which relate to explanations/verification:\n\n- `Some` \u2014 `crates/cognicode-core/src/interface/mcp/handlers/lsp_handlers.rs:283`\n- `Ok` \u2014 `crates/cognicode-core/src/interface/mcp/handlers/mod.rs:6851`\n- `len` \u2014 `crates/cognicode-core/src/interface/mcp/handlers/mod.rs:3730`\n- `build` \u2014 `crates/cognicode-core/src/interface/mcp/handlers/mod.rs:800`\n- `with_working_dir` \u2014 `crates/cognicode-core/src/interface/mcp/handlers/mod.rs:599`\n\nThe closest thing to \"verification\" reachable in the map is the unresolved `validator` call target in `crates/cognicode-core/src/interface/mcp/file_ops_handlers.rs` (ambiguous, 38 candidates), which is a referenced name, not a declared symbol I can point to. So: no symbol answers \"explanation verification\" in what the graph holds.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 297368,
+          "estimated_tokens": 74342,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 155.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map"
+      ],
+      "wall_ms": 5669.3,
+      "tree": "mcp"
+    },
+    {
+      "case": "r352-locate-explanation-verification-nl",
+      "arm": "no_pack",
+      "status": "completed",
+      "error": null,
+      "success": false,
+      "named": [],
+      "seen": [],
+      "discarded": [],
+      "calls": 1,
+      "bytes": 297368,
+      "provider_usage": {
+        "input_tokens": 6568,
+        "output_tokens": 454,
+        "cache_read_input_tokens": 1024,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 2,
+        "reasoning_tokens": 262,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1670.6,
+          "usage": {
+            "input_tokens": 151,
+            "output_tokens": 108,
+            "cache_read_input_tokens": 384,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 69
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3726.5,
+          "usage": {
+            "input_tokens": 6417,
+            "output_tokens": 346,
+            "cache_read_input_tokens": 640,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 193
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 1,
+        "bytes": 297368,
+        "estimated_tokens": 74342,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "cogni": {
+            "calls": 1,
+            "bytes": 297368,
+            "estimated_tokens": 74342,
+            "ms": 166.7
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 5397.0,
+        "tool_ms": 166.7,
+        "wall_ms": 5583.4
+      },
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "I can't answer this from what the tools expose. The only tool available is `codebase_map`, which returns graph statistics and five hot symbols by name \u2014 `Some` (`lsp_handlers.rs:283`), `Ok`, `len`, `build`, `with_working_dir` (the latter four in `crates/cognicode-core/src/interface/mcp/handlers/mod.rs`). None of those record finding identity, grounding verification, or explicit non-claims, and the map offers no symbol search to locate whatever type or field does (coverage is also only partial, 1240 unresolved references).\n\nSo the project as held by this session does not surface a symbol answering your question; I won't invent one.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 297368,
+          "estimated_tokens": 74342,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 166.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map"
+      ],
+      "wall_ms": 5583.4,
+      "tree": "mcp"
+    },
+    {
+      "case": "r352-locate-doctor-report-id",
+      "arm": "no_pack",
+      "status": "completed",
+      "error": null,
+      "success": false,
+      "named": [],
+      "seen": [],
+      "discarded": [],
+      "calls": 1,
+      "bytes": 411037,
+      "provider_usage": {
+        "input_tokens": 6770,
+        "output_tokens": 566,
+        "cache_read_input_tokens": 896,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 2,
+        "reasoning_tokens": 356,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1290.4,
+          "usage": {
+            "input_tokens": 129,
+            "output_tokens": 70,
+            "cache_read_input_tokens": 384,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 31
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 4376.9,
+          "usage": {
+            "input_tokens": 6641,
+            "output_tokens": 496,
+            "cache_read_input_tokens": 512,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 325
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 1,
+        "bytes": 411037,
+        "estimated_tokens": 102760,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "cogni": {
+            "calls": 1,
+            "bytes": 411037,
+            "estimated_tokens": 102760,
+            "ms": 191.3
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 5667.3,
+        "tool_ms": 191.3,
+        "wall_ms": 5885.6
+      },
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "The map holds only one symbol from the doctor module: **`is_empty`** \u2014 `crates/cognicode-cli/src/cli/doctor.rs:148` (fan-in 66, fan-out 1), i.e. a heavily reused helper rather than a report renderer.\n\nNo symbol literally named `doctor_report`, nor a `report`-style function in `cli/doctor.rs`, appears in the graph; the closest report-named reference is `report_graph_detail` (pending, `crates/cognicode-cli/src/cli/commands.rs:1181`), which is unrelated to doctor. Coverage is partial, so doctor-report code may exist in the project but not be resolved in the graph \u2014 I can't confirm it from the tools, and I won't name a symbol I haven't seen.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 411037,
+          "estimated_tokens": 102760,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 191.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map"
+      ],
+      "wall_ms": 5885.6,
+      "tree": "cli"
+    },
+    {
+      "case": "r352-locate-doctor-report-nl",
+      "arm": "no_pack",
+      "status": "completed",
+      "error": null,
+      "success": false,
+      "named": [],
+      "seen": [],
+      "discarded": [],
+      "calls": 1,
+      "bytes": 411037,
+      "provider_usage": {
+        "input_tokens": 7199,
+        "output_tokens": 668,
+        "cache_read_input_tokens": 512,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 2,
+        "reasoning_tokens": 459,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1871.2,
+          "usage": {
+            "input_tokens": 531,
+            "output_tokens": 79,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 40
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 5578.7,
+          "usage": {
+            "input_tokens": 6668,
+            "output_tokens": 589,
+            "cache_read_input_tokens": 512,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 419
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 1,
+        "bytes": 411037,
+        "estimated_tokens": 102760,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "cogni": {
+            "calls": 1,
+            "bytes": 411037,
+            "estimated_tokens": 102760,
+            "ms": 191.9
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 7449.9,
+        "tool_ms": 191.9,
+        "wall_ms": 7668.6
+      },
+      "reached_at": null,
+      "cost_to_success": null,
+      "stopped_by": "answer",
+      "answer": "The graph I can read does not hold that symbol. What the map exposes on this project is only a symbol/edge summary (4125 symbols, 2270 edges, 5 hot symbols) plus a partial-coverage report with 1886 pending references \u2014 and coverage is explicitly `partial`, so a report-document type like this could well exist in the workspace without being visible here.\n\nThe nearest thing the map does name in that area is the doctor (workspace health) module, `crates/cognicode-cli/src/cli/doctor.rs`, via its hot symbol `is_empty` (line 148, fan-in 66, fan-out 1). But no symbol named for a complete health verdict / report document with schema version, sections and summary is returned by the tool, so I won't invent one.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 411037,
+          "estimated_tokens": 102760,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 191.9,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map"
+      ],
+      "wall_ms": 7668.6,
+      "tree": "cli"
+    }
+  ],
+  "summary": {
+    "cases": 4,
+    "success_rate": 0.0,
+    "mean_calls": 1.0,
+    "mean_bytes": 354202.5,
+    "discarded": 0
+  }
+}
