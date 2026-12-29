@@ -1,8 +1,12 @@
-    Checking flux-parity-real-queuepolicy-admits v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-flux361/fixtures/flux-parity/real-queuepolicy-admits)
-error[E0999]: refinement type error
-  --> src/lib.rs:27:20
-   |
-27 |             return false;
-   |                    ^^^^^ a postcondition cannot be proved
+    Checking flux-parity-real-queuepolicy-admits v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-376flux/fixtures/flux-parity/real-queuepolicy-admits)
+warning: feature `custom_inner_attributes` is declared but not used
+ --> <crate attribute>:1:27
+  |
+1 | #![feature(register_tool, custom_inner_attributes)]
+  |                           ^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_features)]` (part of `#[warn(unused)]`) on by default
 
-error: could not compile `flux-parity-real-queuepolicy-admits` (lib) due to 1 previous error
+summary. 10 functions processed: 10 checked; 0 trusted; 0 ignored. 2 constraints solved. Finished in 93.57ms
+warning: `flux-parity-real-queuepolicy-admits` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s

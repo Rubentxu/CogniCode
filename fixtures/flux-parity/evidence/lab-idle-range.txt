@@ -1,4 +1,4 @@
-    Checking flux-parity-lab-idle-range v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-flux361/fixtures/flux-parity/lab-idle-range)
+    Checking flux-parity-lab-idle-range v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-376flux/fixtures/flux-parity/lab-idle-range)
 warning: feature `custom_inner_attributes` is declared but not used
  --> <crate attribute>:1:27
   |
@@ -7,6 +7,6 @@ warning: feature `custom_inner_attributes` is declared but not used
   |
   = note: `#[warn(unused_features)]` (part of `#[warn(unused)]`) on by default
 
-summary. 1 functions processed: 1 checked; 0 trusted; 0 ignored. 1 constraints solved. Finished in 40.73ms
+summary. 1 functions processed: 1 checked; 0 trusted; 0 ignored. 1 constraints solved. Finished in 54.00ms
 warning: `flux-parity-lab-idle-range` (lib) generated 1 warning
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s

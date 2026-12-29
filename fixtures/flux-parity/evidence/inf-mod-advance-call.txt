@@ -1,4 +1,4 @@
-    Checking flux-parity-inf-mod-advance-call v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-367inf/fixtures/flux-parity/inf-mod-advance-call)
+    Checking flux-parity-inf-mod-advance-call v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-376flux/fixtures/flux-parity/inf-mod-advance-call)
 error[E0999]: refinement type error
   --> src/lib.rs:12:5
    |

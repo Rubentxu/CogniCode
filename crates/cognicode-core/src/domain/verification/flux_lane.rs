@@ -1,7 +1,13 @@
 //! Flux parity lane, prepared by AFV-03 and executed in the
 //! CGH-361 closure over `fixtures/flux-parity/` (see
 //! `docs/verification/afv03-modular-refinement.md` for the
-//! per-sheet verdicts, classifications and denominator).
+//! per-sheet verdicts, classifications and denominator). The
+//! real `QueuePolicy::admits` sheet, `NotEstablished` in that
+//! closure for lack of a `saturating_add` model, is `Accepted`
+//! since CGH-376, which resolves the sysroot std extern specs
+//! in the runner; an anti-over-approval counterexample sheet
+//! (saturating operation claimed equal to the plain operation)
+//! stays rejected there.
 //!
 //! This module holds — as data, with tests — the six laboratory
 //! contract sheets from the Flux fixtures
@@ -34,6 +40,15 @@ pub struct FluxOptions {
     pub ignore: Vec<String>,
     /// Included modules (none declared beyond the fixture file).
     pub include: Vec<String>,
+    /// Whether the sysroot std extern-spec crates (`flux_core` /
+    /// `flux_alloc`, `extern_spec = true` in `sysroot.toml`) are
+    /// injected as force externs (`-Fstd-extern-specs=true`,
+    /// CGH-376). Their upstream specs model e.g. `usize`
+    /// `saturating_add` as `clamp(num + rhs, 0, usize::MAX)` and
+    /// `saturating_sub` as `clamp(num - rhs, 0, usize::MAX)`.
+    /// Deserializes as `false` for records written before CGH-376.
+    #[serde(default)]
+    pub std_extern_specs: bool,
     /// Toolchain pin (Flux sysroot manifest, CGH-361 closure).
     pub toolchain: String,
     /// Flux version (CGH-361 closure).
@@ -49,6 +64,7 @@ impl FluxOptions {
             trusted: Vec::new(),
             ignore: Vec::new(),
             include: Vec::new(),
+            std_extern_specs: true,
             toolchain: "nightly-2026-11-23-x86_64-unknown-linux-gnu".to_string(),
             flux_version: "9f00f61 (2026-12-24)".to_string(),
         }
@@ -182,7 +198,10 @@ pub fn real_body_sheet() -> FluxCaseSheet {
         body_source: "product:crates/cognicode-core/src/application/change_tracking/scheduling.rs::QueuePolicy::admits".to_string(),
         pre: "capacity >= 1 && agent_active + ci_active < capacity && class == 1".to_string(),
         post: "out == 1".to_string(),
-        flux_sig: "#[flux::opts(check_overflow = \"strict\")]\n#[flux::sig(fn(&QueuePolicy[@p], ConsumerClass[@class], usize[@agent_active], usize[@ci_active]) -> bool{v: v}\n    requires p.capacity >= 1 && agent_active + ci_active < p.capacity && class == 1)] // prepared draft: self-field refinement syntax to confirm at authorized install time"
+        // Verbatim executed fixture signature (CGH-361 closure,
+        // accepted under CGH-376 once the std extern specs are
+        // resolved; see docs/verification/afv03-modular-refinement.md).
+        flux_sig: "#[flux::opts(check_overflow = \"strict\")]\n#[flux::sig(fn(&QueuePolicy[@cap, @res], ConsumerClass[@class], usize[@agent_active], usize[@ci_active]) -> bool{v: v}\n    requires cap >= 1 && agent_active + ci_active < cap && class == 1)]"
             .to_string(),
         expected_own: ExpectedOwn::Proved,
         flux_status: "not_run".to_string(),
@@ -440,6 +459,7 @@ mod tests {
         for sheet in &sheets {
             assert_eq!(sheet.flux_status, "not_run", "{}", sheet.id);
             assert_eq!(sheet.options.check_overflow, "strict", "{}", sheet.id);
+            assert!(sheet.options.std_extern_specs, "{}", sheet.id);
             assert!(!sheet.flux_not_run_cause.is_empty(), "{}", sheet.id);
             assert!(sheet.flux_sig.contains("check_overflow"), "{}", sheet.id);
         }

@@ -105,7 +105,7 @@ are produced with `unsupported` states.
 bodies plugged into caller result variables) used by tests as
 the independent native-replay oracle for witnesses.
 
-## Flux parity lane: executed (CGH-361 closure)
+## Flux parity lane: executed (CGH-361 closure; CGH-376 follow-up)
 
 The AFV-03 preparation (sheets, classifier/comparator and recorded
 options in `flux_lane`) was executed against the real Flux checker
@@ -124,7 +124,9 @@ not edited after seeing verdicts):
 
 - Invocation is `flux-driver` directly
   (`RUSTC=~/.flux/sysroot/bin/flux-driver`,
-  `RUSTFLAGS=-Fverify=on -Ffull-compilation=on -Fsummary=true`,
+  `RUSTFLAGS=-Fverify=on -Ffull-compilation=on -Fsummary=true
+  -Fstd-extern-specs=true -L dependency=~/.flux/sysroot/lib`
+  (the last two added by CGH-376; see the real-sheet note below),
   nightly `LD_LIBRARY_PATH`, `RUSTC_WRAPPER` emptied so sccache
   cannot wrap the driver, isolated `CARGO_TARGET_DIR` under
   `target-flux361/flux/<crate>`, `TMPDIR` under the worktree,
@@ -145,7 +147,8 @@ not edited after seeing verdicts):
   `#[flux::opts]`), `trusted = []`, `ignore = []`,
   `include = []` (no `--Finclude`/`--Ftrusted`/`--Fignore` flags;
   accepted summaries report `0 trusted; 0 ignored`).
-  `--Fstd-extern-specs` is off (see the real sheet below).
+  `-Fstd-extern-specs=true` is on since CGH-376 (see below),
+  recorded per sheet as `FluxOptions::std_extern_specs`.
 - Real sheet signature fixes, declared: the AFV-03 draft sig
   text is placed on the `admits` method (a sig on the `impl`
   block is silently inert: 0 constraints solved). Field access
@@ -173,36 +176,78 @@ inputs and over 15504 small-domain real-body cases):
 | `lab/edge/progress` | Rejected E0999 at `used + 1`, progress condition | Refuted | Violated at `(1, 1, 2)` | AgreeRefutedConfirmed |
 | `lab/idle/range` | Accepted (exit 0; 1 checked, 1 constraint) | Proved | 0 violations / 32895 | AgreeProved |
 | `lab/idle/progress` | Rejected E0999 at `used` return, progress condition | Refuted | Violated at `(used=0, limit=1, out=0)` | AgreeRefutedConfirmed |
-| `real/queuepolicy-admits/ci-admitted` | Rejected E0999 (single error at `return false`) | Proved | No violation in 15504 cases (+ boundary) | FluxRejectedNotEstablished |
+| `real/queuepolicy-admits/ci-admitted` | Accepted since CGH-376 (exit 0; 10 checked, 2 constraints; in the CGH-361 closure: Rejected E0999 at `return false`) | Proved | No violation in 15504 cases (+ boundary) | AgreeProved (CGH-376; FluxRejectedNotEstablished in the CGH-361 closure) |
 
-Denominator: **7 comparable cases, 7 executed by Flux, 6 with
-decided agreement** (3 proved, 3 refuted-confirmed), **1 rejected
-as not established**, and **0 semantic discrepancies among the
-decided-agree cases**. The not-established case is neither
-agreement nor discrepancy and is never counted as proved by
-Flux. Every rejection was classified with the existing
-classifier (`classify_rejection` / `compare_verdicts`): the three
-laboratory rejections are `ConfirmedRefutation` (feasible spec +
-native witness replay violates the post, matching the own-engine
-refutation, so `AgreeRefutedConfirmed`); the real-body rejection
-is `NotEstablished` (feasible spec, replay finds no violation).
+Denominator: **7 comparable cases, 7 executed by Flux, 7 with
+decided agreement** (4 proved, including the real sheet since
+CGH-376; 3 refuted-confirmed), **0 rejected as not established**
+(the real sheet was the 1 not-established case in the CGH-361
+closure), and **0 semantic discrepancies among the
+decided-agree cases**. Every rejection was classified with the
+existing classifier (`classify_rejection` / `compare_verdicts`):
+the three laboratory rejections are `ConfirmedRefutation`
+(feasible spec + native witness replay violates the post,
+matching the own-engine refutation, so
+`AgreeRefutedConfirmed`). The three AFV-09 inference sheets
+keep their CGH-367 verdicts unchanged under the CGH-376 flags
+(verified in the CGH-376 matrix run: same exits, same E0999
+sites).
 
-Real-sheet cause (analyzed, not hidden): under the sheet
-precondition the `total >= capacity` branch is mathematically
-unreachable and `Ci` returns `true`, which the own engine proves
-(`ProvedInModel`) and native replay confirms exhaustively at
-small domain. Flux rejects only the `return false` postcondition
-because its `saturating_add` model without std extern specs
-cannot prove `a.saturating_add(b) < cap` from `a + b < cap`
-(micro-probes: the saturating goal is rejected while the plain
-`a + b < cap` goal under the identical `requires` is accepted).
-Enabling std extern specs was attempted and fails on this build
-(E0463: injected `flux_alloc` dependencies `flux_core` /
-`flux_attrs` not found; explicit `--extern` injection does not
-restore the saturating model). Follow-up, if Flux-side proof of
-this sheet is required: repair std extern-spec injection for
-the pinned sysroot. The property itself stands established by
-the own engine plus native sweep; no body bug is claimed.
+Real-sheet cause in the CGH-361 closure (analyzed, not hidden):
+under the sheet precondition the `total >= capacity` branch is
+mathematically unreachable and `Ci` returns `true`, which the
+own engine proves (`ProvedInModel`) and native replay confirms
+exhaustively at small domain. Flux rejected only the
+`return false` postcondition because its `saturating_add`
+model without std extern specs cannot prove
+`a.saturating_add(b) < cap` from `a + b < cap` (micro-probes:
+the saturating goal is rejected while the plain `a + b < cap`
+goal under the identical `requires` is accepted).
+
+CGH-376 resolution: the upstream std specs were already correct
+and present in the pinned sysroot; they were not reachable
+from this lane. `-Fstd-extern-specs=true` makes the driver
+inject the sysroot crates flagged `extern_spec = true` in
+`sysroot.toml` (`flux_core`, `flux_alloc`) as force externs.
+That injection alone fails with E0463 (reproduced in CGH-376):
+`flux_alloc` depends on `flux_core`, and `flux_core` on the
+`flux_attrs` proc-macro dylib, and cargo's rustc invocation for
+these dependency-less fixture crates carries no search path to
+`<flux-sysroot>/lib`. Adding `-L dependency=<flux-sysroot>/lib`
+to the lane `RUSTFLAGS` (see `run.sh`) resolves the transitive
+deps — no `--extern` surgery, no toolchain change, nothing
+trusted. The injected upstream predicates for the two std
+operations this sheet exercises (`lib/flux-core/src/num/mod.rs`
+at 9f00f61, `uint_spec` for `usize`, with
+`clamp(v, lo, hi) = if v < lo { lo } else if v > hi { hi } else { v }`):
+
+- `saturating_add`: `usize[clamp(num + rhs, 0, usize::MAX)]`
+- `saturating_sub`: `usize[clamp(num - rhs, 0, usize::MAX)]`
+
+Under `a + b < cap <= usize::MAX` the clamp is the identity, so
+the previously unprovable branch closes and Flux accepts the
+sheet (exit 0, `10 checked; 0 trusted; 0 ignored`,
+2 constraints). The property stands established by Flux, the
+own engine and native sweep alike; no body bug was ever
+claimed.
+
+Anti-over-approval (CGH-376): enabling the specs must not turn
+every saturating goal green. The committed counterexample
+crate `counter-sat-add-eq-plain` claims
+`saturating_add(a, b) == a + b` and `saturating_sub(a, b) == a - b`
+unconditionally over `usize`; both are false at the bounds
+(`usize::MAX.saturating_add(1) == usize::MAX != usize::MAX + 1`;
+`0.saturating_sub(1) == 0 != -1`) and Flux rejects both with
+E0999 in the same lane invocation. Two further probes were run
+under the identical CGH-376 flags (not committed fixtures):
+the deliberately false signature `v == 999999` is still
+rejected (checker active), a weakened `admits` contract
+(dropping `agent_active + ci_active < cap` from `requires`)
+is still rejected at `return false` (reachable violation),
+and the exact boundary claims
+`saturating_add(z, 1) == z for z >= usize::MAX` and
+`saturating_sub(a, b) == 0 for a <= b` are accepted — the clamp
+model is precise at both bounds, not merely permissive.
 
 The `flux_lane` sheets keep their AFV-03 preparation status
 (`flux_status = not_run`, `lane_report()` unchanged as the
