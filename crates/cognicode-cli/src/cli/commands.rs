@@ -224,6 +224,36 @@ pub enum CliCommand {
     /// against its intended release artifact. Does NOT mutate state
     /// or print to stderr.
     Identity,
+    /// AFV-01 — Verify a scalar contract (subcommand `verify-scalar`; `verify` is the snapshot goal) (`Pre`/`Post`) over one
+    /// unambiguous Rust symbol from a real revision (file or directory
+    /// of `.rs` sources). Emits the verification report as JSON:
+    /// logical state, normalized formula, spans, digests, assumptions,
+    /// backend and coverage. Exit code 0 whenever a report was
+    /// produced — including `unsupported`/`open`/`refuted_in_model`,
+    /// which the JSON state carries; load/contract errors exit
+    /// non-zero. Real verdicts need the `smt-z3` build feature;
+    /// without it the report states the missing capability.
+    #[command(name = "verify-scalar")]
+    Verify {
+        /// Rust file, or directory scanned recursively for `.rs` files.
+        #[arg(long)]
+        path: PathBuf,
+        /// Symbol to verify: `name` or `Type::name`.
+        #[arg(long)]
+        symbol: String,
+        /// Precondition over the symbol's variables (e.g. `"0 <= x && x < 10"`).
+        #[arg(long)]
+        pre: String,
+        /// Postcondition over the variables plus `out` (the return value).
+        #[arg(long)]
+        post: String,
+        /// Machine triple the scalar types are modelled for.
+        #[arg(long, default_value = "x86_64-unknown-linux-gnu")]
+        target: String,
+        /// Per-query solver timeout in milliseconds.
+        #[arg(long, default_value_t = 5_000)]
+        timeout_ms: u64,
+    },
     /// B3.W2 — Progressive context routing (scaffold).
     ///
     /// PROPOSED: contract under review; see B3.W5.
@@ -615,6 +645,22 @@ impl CommandExecutor {
                 Ok(Self::execute_capabilities(effective).await?)
             }
             Some(CliCommand::Hooks { command }) => Self::execute_hooks(command),
+            Some(CliCommand::Verify {
+                path,
+                symbol,
+                pre,
+                post,
+                target,
+                timeout_ms,
+            }) => Ok(Self::execute_verify(
+                path,
+                symbol,
+                pre,
+                post,
+                target,
+                *timeout_ms,
+            )?),
+
             Some(CliCommand::AdvisoriesFetch(args)) => Ok(args.execute()),
             None => {
                 info!("CogniCode CLI initialized");
@@ -625,6 +671,74 @@ impl CommandExecutor {
                 Ok(CommandOutput::rendered(format!("{help}\n")))
             }
         }
+    }
+
+    /// AFV-01 — `cognicode verify-scalar`: read the revision at `path`
+    /// (file or directory of `.rs` sources), run the scalar contract
+    /// use case, and render the report as one JSON document. The
+    /// analyzer never executes analyzed code; the only solver is the
+    /// build-selected backend (real Z3 under `smt-z3`, otherwise an
+    /// explicit capability-missing state in the report).
+    fn execute_verify(
+        path: &PathBuf,
+        symbol: &str,
+        pre: &str,
+        post: &str,
+        target: &str,
+        timeout_ms: u64,
+    ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
+        let mut sources = Vec::new();
+        if path.is_dir() {
+            fn collect(dir: &std::path::Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+                for entry in std::fs::read_dir(dir)? {
+                    let entry = entry?;
+                    let entry_path = entry.path();
+                    let name = entry_path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    if entry_path.is_dir() {
+                        if name != "target" && name != ".git" && !name.starts_with('.') {
+                            collect(&entry_path, out)?;
+                        }
+                    } else if entry_path.extension().is_some_and(|e| e == "rs") {
+                        out.push(entry_path);
+                    }
+                }
+                Ok(())
+            }
+            let mut files = Vec::new();
+            collect(path, &mut files)?;
+            files.sort();
+            for file in files {
+                let text = std::fs::read_to_string(&file)?;
+                sources.push(cognicode_core::domain::verification::SourceFile {
+                    path: file.display().to_string(),
+                    text,
+                });
+            }
+        } else {
+            let text = std::fs::read_to_string(path)?;
+            sources.push(cognicode_core::domain::verification::SourceFile {
+                path: path.display().to_string(),
+                text,
+            });
+        }
+        let solver = cognicode_core::infrastructure::verification::default_solver();
+        let report = cognicode_core::application::verification::verify_symbol(
+            &sources,
+            symbol,
+            pre,
+            post,
+            target,
+            solver.as_ref(),
+            timeout_ms,
+        )?;
+        let text = serde_json::to_string_pretty(&report)?;
+        Ok(CommandOutput::Rendered {
+            text,
+            exit_code: Some(0),
+        })
     }
 
     /// Execute index subcommand

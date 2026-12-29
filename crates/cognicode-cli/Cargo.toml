@@ -56,6 +56,10 @@ rayon.workspace = true
 # Installs the opt-in counting global allocator used by the FSQ-09 essay
 # when COGNICODE_MEASURE_LOG and COGNICODE_MEASURE_ALLOC are set.
 measure-alloc = []
+# AFV-01: pass through to the core's in-process Z3 backend so
+# `cognicode verify` returns real verdicts. Off by default: the
+# shipped binary reports the missing capability explicitly.
+smt-z3 = ["cognicode-core/smt-z3"]
 # The `ladybug` feature and the `cognicode evidence list|search`
 # subcommand it surfaced were retired (CGH-212.04.01): the evidence
 # store lives in cognicode-explorer now. The MCP tools

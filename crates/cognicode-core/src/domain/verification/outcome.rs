@@ -1,0 +1,337 @@
+//! Verification outcome: stable logical states and the report.
+//!
+//! Three axes are deliberately separate (AFV-01 AC4):
+//!
+//! - the *logical state* of `Pre ∧ body ⇒ Post` in the model;
+//! - *replay*: this slice never replays a run, so it stays
+//!   `NotReplayed`;
+//! - *admission*: a verification report is not a detector admission,
+//!   so it stays `NotAdmitted`. Detector admission/planning keeps its
+//!   own vocabulary in `domain::findings`.
+//!
+//! Empty domain, timeout, solver failure and missing capability map
+//! to `Vacuous`/`Open`/`Failed`/`Unsupported` — never to success.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use super::contract::Contract;
+use super::formula::{bound_assumption, build_query, execute};
+use super::port::{SmtSolver, SolverError, SolverOutcome};
+use super::types::{Expr, SourceSpan, TypedBody};
+
+/// Stable logical states published by the scalar verifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LogicalState {
+    /// `Pre ∧ ¬Post` is unsatisfiable in the model: the contract holds
+    /// for every modelled input.
+    ProvedInModel,
+    /// Reserved for bounded-exploration backends (not produced by the
+    /// exact SMT backend of this slice).
+    Bounded,
+    /// Reserved for sampling backends (not produced by this slice).
+    Sampled,
+    /// A model of `Pre ∧ ¬Post` exists; the witness is published.
+    RefutedInModel,
+    /// The solver could not decide (timeout / unknown).
+    Open,
+    /// The body or backend is outside the supported fragment/capability.
+    Unsupported,
+    /// The precondition admits no input: the implication is vacuous.
+    Vacuous,
+    /// The query or contract is malformed, or the backend failed.
+    Failed,
+}
+
+impl LogicalState {
+    /// Stable snake_case name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ProvedInModel => "proved_in_model",
+            Self::Bounded => "bounded",
+            Self::Sampled => "sampled",
+            Self::RefutedInModel => "refuted_in_model",
+            Self::Open => "open",
+            Self::Unsupported => "unsupported",
+            Self::Vacuous => "vacuous",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+/// What the logical state rests on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConfidenceBasis {
+    /// An exhaustive unsatisfiability result over the model.
+    ExhaustiveModel,
+    /// A concrete satisfying model (counterexample witness).
+    SatisfyingModel,
+    /// No solver verdict backs this state.
+    None,
+}
+
+impl ConfidenceBasis {
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ExhaustiveModel => "exhaustive_model",
+            Self::SatisfyingModel => "satisfying_model",
+            Self::None => "none",
+        }
+    }
+}
+
+/// Replay axis. AFV-01 produces no replayable run record beyond the
+/// normalized formula, so this stays `NotReplayed`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayState {
+    NotReplayed,
+}
+
+/// Admission axis. A verification report admits nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdmissionState {
+    NotAdmitted,
+}
+
+/// What the model covered — and what it deliberately did not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoverageReport {
+    /// Execution paths joined into the path condition.
+    pub paths: usize,
+    /// Modelled variables (parameters + `self` fields).
+    pub variables: Vec<String>,
+    /// How checked overflow is treated by the model.
+    pub overflow_model: String,
+    /// Fragment profile the body was accepted under.
+    pub fragment: String,
+}
+
+/// The verification report returned by the use case and the CLI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerificationReport {
+    pub symbol: String,
+    pub profile: String,
+    /// Target triple the machine types were modelled for.
+    pub target: String,
+    /// Normalized SMT-LIB2 query for `Pre ∧ body ∧ ¬Post`.
+    pub formula: String,
+    /// Function and parameter spans in the revision.
+    pub spans: Vec<SourceSpan>,
+    /// SHA-256 (hex) of the function source text.
+    pub body_digest: String,
+    /// SHA-256 (hex) of the contract texts.
+    pub contract_digest: String,
+    /// Model assumptions (machine bounds per variable).
+    pub assumptions: Vec<String>,
+    /// Backend that answered, or that refused (`none`).
+    pub backend: String,
+    pub coverage: CoverageReport,
+    pub logical_state: LogicalState,
+    pub confidence_basis: ConfidenceBasis,
+    /// Counterexample when `RefutedInModel` (variable → value).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub witness: Option<BTreeMap<String, String>>,
+    pub diagnostics: Vec<String>,
+    pub replay_state: ReplayState,
+    pub admission_state: AdmissionState,
+}
+
+/// SHA-256 of `text`, hex encoded. Shared by contract/body digests.
+#[must_use]
+pub fn sha256_hex(text: &str) -> String {
+    let digest = Sha256::digest(text.as_bytes());
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+struct ReportBuilder {
+    base: VerificationReport,
+}
+
+impl ReportBuilder {
+    fn finish(
+        mut self,
+        state: LogicalState,
+        basis: ConfidenceBasis,
+        witness: Option<BTreeMap<String, String>>,
+        diagnostic: Option<String>,
+    ) -> VerificationReport {
+        self.base.logical_state = state;
+        self.base.confidence_basis = basis;
+        self.base.witness = witness;
+        if let Some(d) = diagnostic {
+            self.base.diagnostics.push(d);
+        }
+        self.base
+    }
+}
+
+fn from_solver_error(builder: ReportBuilder, error: SolverError) -> VerificationReport {
+    match error {
+        SolverError::CapabilityMissing(msg) => builder.finish(
+            LogicalState::Unsupported,
+            ConfidenceBasis::None,
+            None,
+            Some(format!("solver capability missing: {msg}")),
+        ),
+        SolverError::Backend(msg) => builder.finish(
+            LogicalState::Failed,
+            ConfidenceBasis::None,
+            None,
+            Some(format!("solver backend failure: {msg}")),
+        ),
+    }
+}
+
+/// Check `contract` against `body` through `solver`.
+///
+/// Query 0 (`bounds ∧ Pre ∧ path`) decides vacuity; query 1
+/// (`bounds ∧ Pre ∧ path ∧ ¬Post[out := output]`) decides proof or
+/// refutation. Unknown/timeout never becomes success.
+///
+/// # Panics
+/// Never. Malformed contracts and unmodelled bodies produce a
+/// `Failed`/`Unsupported` report instead.
+#[must_use]
+pub fn check_contract(
+    body: &TypedBody,
+    contract: &Contract,
+    solver: &dyn SmtSolver,
+    target: &str,
+    timeout_ms: u64,
+) -> VerificationReport {
+    let symbolic = execute(body);
+    let vars = body.variables();
+    let var_names: Vec<String> = vars.iter().map(|v| v.name.clone()).collect();
+
+    let post = contract.post.substitute(&|name| {
+        if name == "out" {
+            Some(symbolic.output.clone())
+        } else {
+            None
+        }
+    });
+    let neg_post = Expr::Not(Box::new(post.clone()));
+
+    let feasibility_query = build_query(
+        &vars,
+        &[contract.pre.clone(), symbolic.path_condition.clone()],
+    );
+    let full_query = build_query(
+        &vars,
+        &[
+            contract.pre.clone(),
+            symbolic.path_condition.clone(),
+            neg_post,
+        ],
+    );
+
+    let unknown_vars: Vec<String> = contract
+        .pre
+        .variables()
+        .into_iter()
+        .chain(contract.post.variables())
+        .filter(|v| v != "out" && !var_names.contains(v))
+        .collect();
+
+    let assumptions: Vec<String> = vars.iter().map(bound_assumption).collect();
+    let builder = ReportBuilder {
+        base: VerificationReport {
+            symbol: body.symbol.clone(),
+            profile: body.profile.clone(),
+            target: target.to_string(),
+            formula: full_query.clone(),
+            spans: {
+                let mut spans = vec![body.span.clone()];
+                spans.extend(vars.iter().map(|v| v.span.clone()));
+                spans
+            },
+            body_digest: body.body_digest.clone(),
+            contract_digest: sha256_hex(&format!(
+                "{}\n{}\n{}",
+                contract.pre_text, contract.post_text, body.profile
+            )),
+            assumptions,
+            backend: solver.name().to_string(),
+            coverage: CoverageReport {
+                paths: symbolic.path_count,
+                variables: var_names.clone(),
+                overflow_model: "checked operations carry per-path \
+                                 overflow-freedom guards; inputs that \
+                                 overflow are outside the modelled paths"
+                    .to_string(),
+                fragment: body.profile.clone(),
+            },
+            logical_state: LogicalState::Open,
+            confidence_basis: ConfidenceBasis::None,
+            witness: None,
+            diagnostics: Vec::new(),
+            replay_state: ReplayState::NotReplayed,
+            admission_state: AdmissionState::NotAdmitted,
+        },
+    };
+
+    if !unknown_vars.is_empty() {
+        return builder.finish(
+            LogicalState::Failed,
+            ConfidenceBasis::None,
+            None,
+            Some(format!(
+                "contract mentions unknown variable(s): {}",
+                unknown_vars.join(", ")
+            )),
+        );
+    }
+
+    let feasibility = match solver.check(&feasibility_query, &var_names, timeout_ms) {
+        Ok(outcome) => outcome,
+        Err(error) => return from_solver_error(builder, error),
+    };
+    match feasibility {
+        SolverOutcome::Unsat => builder.finish(
+            LogicalState::Vacuous,
+            ConfidenceBasis::ExhaustiveModel,
+            None,
+            Some("precondition admits no modelled input".to_string()),
+        ),
+        SolverOutcome::Unknown(reason) => builder.finish(
+            LogicalState::Open,
+            ConfidenceBasis::None,
+            None,
+            Some(format!("precondition feasibility undecided: {reason}")),
+        ),
+        SolverOutcome::Sat(_) => {
+            let verdict = match solver.check(&full_query, &var_names, timeout_ms) {
+                Ok(outcome) => outcome,
+                Err(error) => return from_solver_error(builder, error),
+            };
+            match verdict {
+                SolverOutcome::Unsat => builder.finish(
+                    LogicalState::ProvedInModel,
+                    ConfidenceBasis::ExhaustiveModel,
+                    None,
+                    None,
+                ),
+                SolverOutcome::Sat(model) => builder.finish(
+                    LogicalState::RefutedInModel,
+                    ConfidenceBasis::SatisfyingModel,
+                    Some(model),
+                    None,
+                ),
+                SolverOutcome::Unknown(reason) => builder.finish(
+                    LogicalState::Open,
+                    ConfidenceBasis::None,
+                    None,
+                    Some(format!("contract query undecided: {reason}")),
+                ),
+            }
+        }
+    }
+}
