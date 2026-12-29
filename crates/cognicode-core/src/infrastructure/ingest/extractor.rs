@@ -1169,6 +1169,46 @@ mod tests {
         .collect()
     }
 
+    /// CGH-377 — the checked extraction completes on the shapes the
+    /// candidate route feeds it: macro definitions whose bodies call,
+    /// nested macro invocations, and unit constructions the same body
+    /// names. The suite's own timeout is the bound: a walk that does
+    /// not terminate fails this test by expiring, never by passing.
+    #[test]
+    fn the_checked_extraction_completes_on_macro_definitions_and_constructions() {
+        let source = "struct Unit;\n\
+            fn check() {\n    \
+            macro_rules! helper {\n        \
+            ($e:expr) => { assert_eq!(inner($e), 1) };\n    \
+            }\n    \
+            helper!(reload(\"a=1\"));\n    \
+            let _u = Unit;\n    \
+            assert_eq!(outer(reload(\"b=2\").len()), 1);\n\
+            }\n";
+        let (result, _outcome, fault) = extract_file_checked(
+            &crate::infrastructure::parser::language_config::RUST_CONFIG,
+            std::path::Path::new("/tmp/check.rs"),
+            source,
+            "hash",
+        );
+        assert_eq!(fault, None, "well-formed source has no fault");
+        assert!(result.is_ok(), "extraction failed: {:?}", result.error);
+        let names: Vec<&str> = result
+            .edges
+            .iter()
+            .filter_map(|edge| match &edge.target_ref {
+                TargetRef::Unresolved(name) => Some(name.as_str()),
+                TargetRef::Resolved(_) => None,
+            })
+            .collect();
+        assert!(names.contains(&"reload"), "calls: {names:?}");
+        assert!(names.contains(&"Unit"), "constructions: {names:?}");
+        assert!(
+            !names.contains(&"inner"),
+            "a definition body's call is not a call site: {names:?}"
+        );
+    }
+
     #[test]
     fn a_call_written_inside_a_macro_is_a_call() {
         let found = calls(
