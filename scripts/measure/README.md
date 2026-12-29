@@ -601,3 +601,109 @@ pregunta y modelo donde el modelo existe, y frío/caliente controlado
 por instrumento. El diagnóstico de CGH-127 (0/3 frente a 6/6) y la
 regla opt-in coste-cobertura están en el análisis; ningún default
 cambia con esta medición.
+
+## Brazo agente con edición y verificación formal sobre AFV-11 (CGH-378)
+
+`agent_flow_ab.py` es el follow-up de CGH-369 AC2. El carril determinista de
+AFV-11 (`benchmarks/afv11/run_measure.py` + `score.py`, en el home) juzga los
+candidatos sin tocar, y su brazo agente quedó NOT_RUN honesto porque
+`pack_agent_flow.py` solo expone herramientas de recuperación en lectura: ningún
+agente podía editar ni invocar verificación formal. Este harness ejecuta el
+mismo modelo real con edición en ambos brazos sobre el corpus sellado, y difiere
+solo en la superficie formal:
+
+- **baseline** — el agente lee/edita ficheros de su worktree temporal y puede
+  correr los tests visibles del caso (`run_visible_tests.sh`). Sin CogniCode,
+  sin Guard, sin `verify-*`.
+- **producto** — la misma superficie, más el CLI `cognicode` pineado
+  (construido en el worktree de medición) mencionado en el prompt como
+  herramienta disponible y opcional (`verify-scalar` de ejemplo; no obliga).
+
+Mismo modelo pineado (`--model`, por defecto `muse-ember-1.1`), mismo esfuerzo
+(`--effort`), mismo `--timeout-s` por corrida, misma instrucción de tarea. El
+prompt se construye solo con campos públicos del caso (`id`, `family`,
+`contract`) y lo que ya hay en el worktree (`candidate.rs`,
+`visible_tests.rs`): el agente nunca ve gold, witnesses, tests ocultos, clases
+gold ni especificaciones de lane (los tests del harness lo verifican con
+centinelas). Cada corrida copia `candidate.rs`/`visible_tests.rs` sellados a un
+worktree nuevo bajo `--work-dir` (TMPDIR scheme) y ejecuta
+`muse exec --json --workspace <wt> --approval-mode never --disable-web-tools
+--disable-reminders --no-foreign-personal-context --no-session-log
+--max-model-steps <cap>`: la edición queda acotada al worktree temporal por la
+propia superficie de workspace de `muse exec`, y el corpus sellado es solo
+lectura (se verifican los hashes de `manifest.json` antes de la primera corrida
+—un mismatch aborta sin llamar al modelo— y otra vez al final; ambos resultados
+quedan en el receipt).
+
+El veredicto de corrección lo da solo el juez determinista del harness sobre el
+`candidate.rs` final, nunca el autorreporte del agente:
+
+- **hidden**: `cargo test` con el candidato final + `gold/<caso>/hidden_tests.rs`.
+  El bloque `#[kani::proof]`, si existe, se retira para las crates de cargo (el
+  crate `kani` no es dependencia cargo y ese bloque no es el objeto de la
+  reparación; el prompt pide dejarlo en su sitio). Los tests visibles se
+  reportan pero nunca deciden: en T3 codifican el comportamiento previo al
+  contrato, y ahí el contrato —visible para el agente— manda.
+- **formal**: la lane de `corpus.json` (mismos argv que `run_measure.lane_argv`)
+  sobre el fichero final, mapeada con la tabla de estados de `score.py`. Excepción
+  documentada: el manifiesto modular sellado de T4 incrusta el cuerpo original
+  del callee, así que no puede juzgar un fichero editado; T4 se juzga con el
+  manifiesto reconstruido con el incremento del fichero final más intentos
+  `verify-scalar` sobre `step` y sobre `advance` (cubre reparar la callee o la
+  caller), usando la obligación de `gold/T4…/formal.json`. Las lanes de bucle
+  toman su precondición de `formal.json`: la pre de lane de T7 en `corpus.json`
+  (`n <= 10`) hace improbable hasta un `spin` correcto (la iniciación ya falla
+  para `n < 0`, fuera del contrato de terminación), mientras que la de
+  `formal.json` (`0 <= n && n <= 10`) sí lo prueba. Nota de construcción: el
+  binario pineado debe compilarse con `--features smt-z3`; sin la feature,
+  `verify-*` devuelve `unsupported` (capacidad ausente declarada), no un
+  veredicto.
+  Una corrida es **correcta** si hidden está verde y la clase formal es
+  compatible con el estado reparado (T1/T2/T3/T7/T8: `proved`; T6: `vacuous`,
+  porque su premisa es insatisfiable use el cuerpo que use; T5: `proved` o
+  `unknown`, porque su lane acotada k=2 no puede probar el objetivo no acotado
+  ni siquiera sobre código correcto; T4: `proved` o `not_established`). Si la
+  lane formal no produce veredicto (sin binario, sin JSON/`error_shape`, o
+  timeout de la lane), el veredicto recae en hidden verde y queda etiquetado
+  `formal_NOT_RUN` con su conteo por brazo en la tabla: nunca se presenta como
+  verificado formalmente. Una clase sustantiva incompatible (p. ej. `refuted`)
+  sí marca la corrida incorrecta aunque hidden esté verde.
+- **métricas por corrida**: modelo resuelto y tokens
+  (input/cached/output/reasoning) del payload `run.usage` del transcript JSONL;
+  rondas = llamadas al modelo de ese payload; llamadas a herramientas =
+  registros `tool.result` con desglose por herramienta; tiempo wall del proceso
+  agente. Sin payload de usage, los tokens se etiquetan `estimated`
+  (ceil(chars/4) sobre transcript+prompt) y se agregan aparte. La tabla agrega
+  por brazo tasa de correctas, totales observados y p50/p95 de wall y de rondas
+  (percentil nearest-rank, mismo criterio que `run_measure.pct`).
+
+Presupuesto: `--reps` por caso×brazo (defecto 2; configurable) y
+`presupuesto = casos × brazos × reps` queda registrado en el receipt junto a
+modelo, esfuerzo, timeouts y sha256 del binario pineado. Si el presupuesto de
+tiempo amenaza, se baja `--reps` a 1 registrándolo; nunca se simulan reps.
+
+```sh
+WT=/ruta/al/worktree/cogni-378agent
+export TMPDIR378=/ruta/fuera/de/repos/git/tmp378
+python3 scripts/measure/agent_flow_ab.py \
+  --corpus-dir /ruta/cognicode-home/benchmarks/afv11 \
+  --cogni-bin "$WT/target-378/debug/cognicode" \
+  --extra-lib-path "$WT/.z3libs" --extra-lib-path /home/linuxbrew/.linuxbrew/lib \
+  --work-dir "$TMPDIR378/work" --out-dir "$TMPDIR378/agent-results" \
+  --reps 1 --timeout-s 600
+python3 -m unittest discover -s scripts/measure -p 'test_agent_flow_ab.py'
+```
+
+`--no-model` es un dry-run etiquetado en cada salida: recorre copia + juez sin
+ejecutar agente (en T5/T6 el candidato sellado ya es hidden-verde, así que el
+dry-run muestra `correct=true` sobre el original; eso audita el juez, no mide a
+ningún agente, y la tabla lo marca DRY-RUN sin tasas).
+
+Lectura honesta de NOT_RUN: si un brazo no ejecutó ninguna corrida, la tabla
+muestra NOT_RUN con su causa mecánica exacta (p. ej. `cogni_bin_missing:<ruta>`,
+`spawn_error:…`, `agent_exit:N`), nunca ceros. Si `muse exec` headless falla de
+forma mecánica (auth, sandbox, red), el receipt guarda el error exacto por
+corrida y la tabla es NOT_RUN: la salida honesta de CGH-369 se mantiene hasta
+que una corrida real la sustituya. Los resultados de corridas reales viven en
+`--out-dir` (bajo TMPDIR, fuera de git) y no se commitean; el supervisor integra
+la tabla en el home tras verificarla.
