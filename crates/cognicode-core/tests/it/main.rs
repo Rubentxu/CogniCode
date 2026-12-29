@@ -37,6 +37,7 @@ mod afv01_scalar_verification;
 mod afv02_bmc_verification;
 mod afv03_modular_verification;
 mod afv05_formal_context;
+mod afv06_formal_reuse;
 #[cfg(feature = "persistence")]
 mod an_edited_file_is_read_once;
 mod an_external_qualifier_does_not_join_a_project_symbol;
