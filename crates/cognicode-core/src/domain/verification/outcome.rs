@@ -22,6 +22,7 @@ use super::formula::{bound_assumption, build_query, execute};
 use super::port::{SmtSolver, SolverError, SolverOutcome};
 use super::profile::{
     C_PROFILE_ID, GO_PROFILE_ID, KOTLIN_PROFILE_ID, LanguageId, PYTHON_PROFILE_ID,
+    TYPESCRIPT_PROFILE_ID,
 };
 use super::types::{Expr, SourceSpan, TypedBody};
 
@@ -282,7 +283,27 @@ pub fn check_contract(
             coverage: CoverageReport {
                 paths: symbolic.path_count,
                 variables: var_names.clone(),
-                overflow_model: if body.profile == KOTLIN_PROFILE_ID {
+                overflow_model: if body.profile == TYPESCRIPT_PROFILE_ID {
+                    // AFV-15: a JS/TS `number` is an IEEE-754 double. The
+                    // model is exact only inside the safe-integer fragment:
+                    // inputs are asserted in [-(2^53-1), 2^53-1] and every
+                    // checked operation carries a per-path guard keeping
+                    // intermediates in that range, where double arithmetic
+                    // is exact. Executions leaving the fragment — rounding
+                    // beyond 2^53, fractional results, NaN, Infinity — are
+                    // outside the modelled paths, so a proof can never claim
+                    // them. `bigint` is exact and unbounded (no guards).
+                    // This text is where that subset semantics is declared.
+                    "typescript/javascript profile: `number` is modelled only in its \
+                     safe-integer exact fragment ([-(2^53-1), 2^53-1], asserted on \
+                     inputs and guarded on every intermediate, where IEEE-754 \
+                     arithmetic is exact); executions that round beyond 2^53 or \
+                     produce fractions, NaN or Infinity are outside the modelled \
+                     paths. `bigint` is the exact unbounded integer. Number/bigint \
+                     mixing, loose equality and coercions are refused by the \
+                     frontend, never modelled"
+                        .to_string()
+                } else if body.profile == KOTLIN_PROFILE_ID {
                     // Kotlin/JVM Int/Long arithmetic wraps modulo 2^n
                     // silently; the shared IR's checked operations
                     // instead carry per-path overflow-freedom guards,

@@ -228,7 +228,10 @@ pub enum CliCommand {
     /// unambiguous symbol from a real revision (file or directory of
     /// `.rs` sources; with `--language go`, `.go` sources; with
     /// `--language python`, `.py` sources — AFV-14, pure AST parse,
-    /// no analyzed code is executed). Emits the verification report as JSON:
+    /// no analyzed code is executed; with `--language typescript`
+    /// (alias `javascript`), `.ts`/`.tsx`/`.js`/`.jsx` sources —
+    /// AFV-15, pure AST parse, no analyzed code is executed).
+    /// Emits the verification report as JSON:
     /// logical state, normalized formula, spans, digests, assumptions,
     /// backend and coverage. Exit code 0 whenever a report was
     /// produced — including `unsupported`/`open`/`refuted_in_model`,
@@ -246,16 +249,21 @@ pub enum CliCommand {
         /// Python file, or directory scanned recursively for `.py` files.
         /// With `--language c`: C file, or directory scanned recursively
         /// for `.c`/`.h` files (AFV-16, Clang AST candidate).
+        /// With `--language typescript`/`javascript`: TypeScript/
+        /// JavaScript file, or directory scanned recursively for
+        /// `.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`/`.cjs` files.
         #[arg(long)]
         path: PathBuf,
         /// Symbol to verify: `name` or `Type::name` (Rust);
         /// `<import-path>.<FuncName>` (Go, AFV-12);
         /// `<package>.<function>` / `<package>.<Type>.<member>` (Kotlin, AFV-13);
         /// `name` or `<module>.<FuncName>` (Python, AFV-14);
-        /// `name` or `<module>.<FuncName>` (C, AFV-16).
+        /// `name` or `<module>.<FuncName>` (C, AFV-16);
+        /// `name` or `<module>.<FuncName>` (TypeScript/JavaScript, AFV-15).
         #[arg(long)]
         symbol: String,
-        /// Source language/profile: `rust` (default), `go`, `kotlin`, `python` or `c`.
+        /// Source language/profile: `rust` (default), `go`, `kotlin`, `python`, `c` or
+        /// `typescript` (alias `javascript`).
         #[arg(long, default_value = "rust")]
         language: String,
         /// Go only (AFV-12): path to the built `go/types`+`go/ssa`
@@ -932,7 +940,7 @@ impl CommandExecutor {
     ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
         let language = cognicode_core::domain::verification::LanguageId::parse(language)
             .ok_or_else(|| -> Box<dyn std::error::Error> {
-                format!("unknown --language `{language}` (expected `rust`, `go`, `kotlin`, `python` or `c`)")
+                format!("unknown --language `{language}` (expected `rust`, `go`, `kotlin`, `python`, `c` or `typescript`)")
                     .into()
             })?;
         let solver = cognicode_core::infrastructure::verification::default_solver();
@@ -1012,6 +1020,23 @@ impl CommandExecutor {
                 // type-checks; no analyzed C code is executed.
                 let sources = Self::collect_c_sources(path)?;
                 let report = cognicode_core::application::verification::verify_c_symbol(
+                    &sources,
+                    symbol,
+                    pre,
+                    post,
+                    target,
+                    solver.as_ref(),
+                    timeout_ms,
+                )?;
+                serde_json::to_string_pretty(&report)?
+            }
+            cognicode_core::domain::verification::LanguageId::TypeScript => {
+                // AFV-15: same command, same report shape, common
+                // TypeScript/JavaScript profile. The frontend is a
+                // pure tree-sitter parse: no analyzed JS/TS code is
+                // executed here (no Node, no compiler).
+                let sources = Self::collect_typescript_sources(path)?;
+                let report = cognicode_core::application::verification::verify_typescript_symbol(
                     &sources,
                     symbol,
                     pre,
@@ -1233,6 +1258,72 @@ impl CommandExecutor {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "source.c".to_string());
+            sources.push(cognicode_core::domain::verification::SourceFile { path: base, text });
+        }
+        Ok(sources)
+    }
+
+
+    /// AFV-15 — read a TypeScript/JavaScript file, or a directory
+    /// scanned recursively for `.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`/
+    /// `.cjs` files, as verification sources. Paths are
+    /// snapshot-relative so the frontend derives the same module
+    /// identity the symbol names, and the extension picks the
+    /// grammar (TypeScript vs JavaScript) per file.
+    fn collect_typescript_sources(
+        path: &PathBuf,
+    ) -> Result<Vec<cognicode_core::domain::verification::SourceFile>, Box<dyn std::error::Error>>
+    {
+        const EXTS: [&str; 6] = ["ts", "tsx", "js", "jsx", "mjs", "cjs"];
+        let mut sources = Vec::new();
+        if path.is_dir() {
+            fn collect(
+                dir: &std::path::Path,
+                out: &mut Vec<PathBuf>,
+                exts: &[&str; 6],
+            ) -> std::io::Result<()> {
+                for entry in std::fs::read_dir(dir)? {
+                    let entry = entry?;
+                    let entry_path = entry.path();
+                    let name = entry_path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    if entry_path.is_dir() {
+                        if name != "target"
+                            && name != "node_modules"
+                            && name != ".git"
+                            && !name.starts_with('.')
+                        {
+                            collect(&entry_path, out, exts)?;
+                        }
+                    } else if entry_path
+                        .extension()
+                        .is_some_and(|e| exts.iter().any(|x| e.eq_ignore_ascii_case(x)))
+                    {
+                        out.push(entry_path);
+                    }
+                }
+                Ok(())
+            }
+            let mut files = Vec::new();
+            collect(path, &mut files, &EXTS)?;
+            files.sort();
+            for file in files {
+                let rel = file
+                    .strip_prefix(path)
+                    .unwrap_or(&file)
+                    .display()
+                    .to_string();
+                let text = std::fs::read_to_string(&file)?;
+                sources.push(cognicode_core::domain::verification::SourceFile { path: rel, text });
+            }
+        } else {
+            let text = std::fs::read_to_string(path)?;
+            let base = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "source.ts".to_string());
             sources.push(cognicode_core::domain::verification::SourceFile { path: base, text });
         }
         Ok(sources)

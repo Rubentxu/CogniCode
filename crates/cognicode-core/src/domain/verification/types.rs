@@ -24,6 +24,13 @@ use serde::{Deserialize, Serialize};
 /// Profile identifier published with every result of this slice.
 pub const PROFILE_ID: &str = "rust-scalar-v1";
 
+/// Exact-fragment bound of a JavaScript/TypeScript `number`
+/// (AFV-15): `Number.MAX_SAFE_INTEGER = 2^53 - 1`. Integer-valued
+/// doubles inside `[-JS_SAFE_INT_BOUND, JS_SAFE_INT_BOUND]` are
+/// represented exactly, and `+`/`-`/`*` over them are exact
+/// whenever the mathematical result stays inside the range.
+pub const JS_SAFE_INT_BOUND: i128 = 9_007_199_254_740_991;
+
 /// A source span in one file of the revision under analysis.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceSpan {
@@ -64,6 +71,23 @@ pub struct ScalarParam {
 /// `(i128, i128)` pair [`ScalarType::range`] returns for it is only
 /// the host-side literal/concrete-evaluation envelope, never an
 /// assertion.
+///
+/// AFV-15 (CGH-373) adds the two numeric types of the common
+/// TypeScript/JavaScript profile (`typescript-scalar-v1`):
+/// [`ScalarType::JsBigInt`], the exact unbounded integer of a
+/// runtime `bigint` (same unbounded treatment as `PyInt`, never a
+/// machine width and never a `number` conversion), and
+/// [`ScalarType::JsSafeInt`], a `number` (IEEE-754 double)
+/// restricted to the *exact fragment*: integer-valued doubles in
+/// `[-2^53+1, 2^53-1]` ([`JS_SAFE_INT_BOUND`]), where `+`/`-`/`*`
+/// are exact whenever every intermediate stays in range. Unlike
+/// the unbounded types, `JsSafeInt` is bounded: the query asserts
+/// the safe range on inputs and checked operations over it carry
+/// per-path guards, so a proof covers exactly the executions that
+/// stay inside the fragment — executions that round beyond 2^53,
+/// take fractional values, or produce `NaN`/`Infinity` are outside
+/// the modelled paths and are declared as such in the report,
+/// never silently proved. General `number` is not modelled.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScalarType {
@@ -79,6 +103,17 @@ pub enum ScalarType {
     /// Python `int`: exact mathematical integer, unbounded. Only
     /// the Python frontend produces it (AFV-14).
     PyInt,
+    /// TypeScript/JavaScript `bigint`: exact integer, unbounded.
+    /// Only the JS/TS frontend produces it (AFV-15). Mixing it with
+    /// `number` throws at runtime in JS and is refused by the
+    /// frontend, never converted.
+    JsBigInt,
+    /// TypeScript/JavaScript `number` in its exact fragment:
+    /// integer-valued doubles in `[-2^53+1, 2^53-1]`. Only the JS/TS
+    /// frontend produces it (AFV-15), and only under the published
+    /// hypothesis that inputs are safe integers; fractional,
+    /// `NaN` and infinite values are outside the profile.
+    JsSafeInt,
     Bool,
     /// Fieldless enum parameter. Discriminants follow the source order
     /// of the `match` arms over this parameter, starting at 0.
@@ -89,12 +124,14 @@ pub enum ScalarType {
 }
 
 impl ScalarType {
-    /// Whether this type is the unbounded mathematical integer
-    /// (AFV-14): no machine bounds exist to assert, and checked
-    /// operations over it carry no overflow guard.
+    /// Whether this type is an unbounded exact integer
+    /// (AFV-14 `PyInt`, AFV-15 `JsBigInt`): no bounds exist to
+    /// assert, and checked operations over it carry no guard.
+    /// `JsSafeInt` is deliberately *not* unbounded: its safe range
+    /// is asserted on inputs and guarded on every operation.
     #[must_use]
     pub fn is_unbounded(&self) -> bool {
-        matches!(self, Self::PyInt)
+        matches!(self, Self::PyInt | Self::JsBigInt)
     }
 
     /// Inclusive `(min, max)` mathematical range used by the model.
@@ -115,7 +152,8 @@ impl ScalarType {
             Self::U32 => (0, u32::MAX as i128),
             Self::U64 => (0, u64::MAX as i128),
             Self::Usize => (0, u64::MAX as i128),
-            Self::PyInt => (i128::MIN, i128::MAX),
+            Self::PyInt | Self::JsBigInt => (i128::MIN, i128::MAX),
+            Self::JsSafeInt => (-JS_SAFE_INT_BOUND, JS_SAFE_INT_BOUND),
             Self::Bool => (0, 1),
             Self::Enum { variant_count, .. } => (0, variant_count.saturating_sub(1) as i128),
         }
@@ -135,6 +173,8 @@ impl ScalarType {
             Self::U64 => "u64".to_string(),
             Self::Usize => "usize".to_string(),
             Self::PyInt => "py_int".to_string(),
+            Self::JsBigInt => "js_bigint".to_string(),
+            Self::JsSafeInt => "js_safe_int".to_string(),
             Self::Bool => "bool".to_string(),
             Self::Enum { type_name, .. } => type_name.clone(),
         }

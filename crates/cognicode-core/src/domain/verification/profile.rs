@@ -44,6 +44,20 @@
 //!   the fixed target data model. Signed overflow is undefined
 //!   behaviour: it is a validity guard, never a modelled result.
 //!   C++ and pointer/memory fragments are separate evolutions.
+//! - `typescript-scalar-v1` ([`TYPESCRIPT_PROFILE_ID`], AFV-15):
+//!   the common TypeScript/JavaScript profile. Pure functions
+//!   over `bigint` (exact), safe-integer `number` (the exact
+//!   fragment only) and `boolean`, lowered by the pure
+//!   tree-sitter frontend in
+//!   `infrastructure::verification::typescript_frontend`.
+//!   TypeScript annotations and JSDoc types are published as
+//!   runtime *hypotheses*, never runtime guarantees; the
+//!   TypeScript Compiler API is a candidate identity/type
+//!   producer whose pinned resolution can be joined as a sidecar
+//!   (`TypeScriptTranslationMeta::compiler_api`), and Node is
+//!   the conformance oracle in tests only — analysis executes
+//!   no user code. `NaN`/`Infinity`, coercions, loose equality,
+//!   `null`/`undefined` values and dynamic patterns are gaps.
 
 use serde::{Deserialize, Serialize};
 
@@ -111,6 +125,37 @@ pub const C_CLANG_VERSION_PIN: &str = "23.1.8";
 
 /// C standard dialect pin of the C profile frontend invocation.
 pub const C_STD_PIN: &str = "c11";
+/// Profile identifier of the common TypeScript/JavaScript scalar
+/// fragment (AFV-15). One profile serves `.ts`/`.tsx` and
+/// `.js`/`.jsx`/`.mjs`/`.cjs` sources: TypeScript is the annotated
+/// spelling of the same runtime fragment, not a second semantics.
+pub const TYPESCRIPT_PROFILE_ID: &str = "typescript-scalar-v1";
+
+/// TypeScript Compiler API pin: the exact `typescript` npm package
+/// version the candidate compiler-API producer (sidecar resolution)
+/// was run against. Installed only in the harness `TMPDIR`; never
+/// a runtime dependency of the analyzer.
+///
+/// Measured: the `typescript@7.1.2` JS package exposes no compiler
+/// API at all (its entry exports only `version` fields; the native
+/// port surfaces program APIs solely under
+/// `@typescript/native-preview/unstable/*` in a dev build). The
+/// candidate producer is therefore pinned to the last stable
+/// classic-API line, 5.9.3 (`createProgram` + checker), and the
+/// profile records that honestly instead of pretending a stable
+/// TS7 API exists. Re-pin when a stable TS7 API ships.
+pub const TYPESCRIPT_VERSION_PIN: &str = "5.9.3";
+
+/// Node.js pin of the native-execution oracle corpus (`node
+/// --version` at corpus time). Node is the oracle of the JS/TS
+/// frontend in tests only; analysis runs no Node and no user code.
+pub const NODE_VERSION_PIN: &str = "v25.9.0";
+
+/// `tree-sitter-typescript` grammar pin of the TS frontend parser.
+pub const TYPESCRIPT_GRAMMAR_PIN: &str = "tree-sitter-typescript 0.23.2";
+
+/// `tree-sitter-javascript` grammar pin of the JS frontend parser.
+pub const JAVASCRIPT_GRAMMAR_PIN: &str = "tree-sitter-javascript 0.23.1";
 
 /// A source language whose scalar functions the backend can check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -127,6 +172,11 @@ pub enum LanguageId {
     Python,
     /// C (`c-scalar-v1`, AFV-16).
     C,
+    /// TypeScript/JavaScript (`typescript-scalar-v1`, AFV-15): one
+    /// common profile for both spellings of the runtime fragment.
+    /// JavaScript sources publish under this same id — there is no
+    /// separate JS semantics to publish.
+    TypeScript,
 }
 
 impl LanguageId {
@@ -139,11 +189,14 @@ impl LanguageId {
             Self::Kotlin => "kotlin",
             Self::Python => "python",
             Self::C => "c",
+            Self::TypeScript => "typescript",
         }
     }
 
-    /// Parse a CLI/API language name (`rust`/`go`/`kotlin`/`python`/`c`,
-    /// case-insensitive).
+    /// Parse a CLI/API language name (`rust`/`go`/`kotlin`/`python`/`c`/
+    /// `typescript`, case-insensitive). `javascript`, `ts` and `js`
+    /// are spellings of the same common profile (AFV-15) and parse
+    /// to [`LanguageId::TypeScript`].
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         match text.trim().to_ascii_lowercase().as_str() {
@@ -152,6 +205,7 @@ impl LanguageId {
             "kotlin" => Some(Self::Kotlin),
             "python" => Some(Self::Python),
             "c" => Some(Self::C),
+            "typescript" | "javascript" | "ts" | "js" => Some(Self::TypeScript),
             _ => None,
         }
     }
@@ -165,6 +219,7 @@ impl LanguageId {
             Self::Kotlin => KOTLIN_PROFILE_ID,
             Self::Python => PYTHON_PROFILE_ID,
             Self::C => C_PROFILE_ID,
+            Self::TypeScript => TYPESCRIPT_PROFILE_ID,
         }
     }
 
@@ -179,6 +234,7 @@ impl LanguageId {
             KOTLIN_PROFILE_ID => Some(Self::Kotlin),
             PYTHON_PROFILE_ID => Some(Self::Python),
             C_PROFILE_ID => Some(Self::C),
+            TYPESCRIPT_PROFILE_ID => Some(Self::TypeScript),
             _ => None,
         }
     }
@@ -270,6 +326,33 @@ pub fn registered_profiles() -> Vec<LanguageProfile> {
             frontend: Some("clang -ast-dump=json".to_string()),
             toolchain_pin: Some(format!("clang {C_CLANG_VERSION_PIN} + -std={C_STD_PIN}")),
         },
+        LanguageProfile {
+            language: LanguageId::TypeScript,
+            profile_id: TYPESCRIPT_PROFILE_ID.to_string(),
+            description: "TypeScript/JavaScript scalar fragment (common profile): pure \
+                          top-level functions over `bigint` (exact unbounded integer), \
+                          safe-integer `number` (integer-valued doubles in \
+                          [-(2^53-1), 2^53-1] only, guarded on every intermediate) and \
+                          `boolean`; + - *, comparisons, ===/!==, &&/||/!, if/else, \
+                          ternary, assignments, single scalar return. Type annotations \
+                          and JSDoc types are runtime hypotheses published in the \
+                          report, never runtime guarantees. General `number` (fractions, \
+                          NaN, Infinity, rounding beyond 2^53), number/bigint mixing, \
+                          loose equality and every coercion, null/undefined values, calls, \
+                          member access, loops and dynamic dispatch are gaps, not \
+                          modelled. Analysis executes no user code (pure tree-sitter AST; \
+                          the TypeScript Compiler API resolution is an optional pinned \
+                          sidecar, and Node is the test oracle only)"
+                .to_string(),
+            frontend: Some(format!(
+                "{TYPESCRIPT_GRAMMAR_PIN} + {JAVASCRIPT_GRAMMAR_PIN} \
+                 (TypeScript Compiler API {TYPESCRIPT_VERSION_PIN} candidate sidecar)"
+            )),
+            toolchain_pin: Some(format!(
+                "TypeScript {TYPESCRIPT_VERSION_PIN} + Node {NODE_VERSION_PIN} oracle + \
+                 {TYPESCRIPT_GRAMMAR_PIN} / {JAVASCRIPT_GRAMMAR_PIN}"
+            )),
+        },
     ]
 }
 
@@ -353,7 +436,7 @@ mod tests {
     #[test]
     fn registry_covers_rust_go_kotlin_python_and_c_with_stable_ids() {
         let profiles = registered_profiles();
-        assert_eq!(profiles.len(), 5);
+        assert_eq!(profiles.len(), 6);
         assert_eq!(profiles[0].profile_id, PROFILE_ID);
         assert_eq!(profiles[0].language, LanguageId::Rust);
         assert_eq!(profiles[1].profile_id, GO_PROFILE_ID);
@@ -364,6 +447,8 @@ mod tests {
         assert_eq!(profiles[3].language, LanguageId::Python);
         assert_eq!(profiles[4].profile_id, C_PROFILE_ID);
         assert_eq!(profiles[4].language, LanguageId::C);
+        assert_eq!(profiles[5].profile_id, TYPESCRIPT_PROFILE_ID);
+        assert_eq!(profiles[5].language, LanguageId::TypeScript);
         assert_eq!(LanguageId::from_profile(PROFILE_ID), Some(LanguageId::Rust));
         assert_eq!(
             LanguageId::from_profile(GO_PROFILE_ID),
@@ -384,6 +469,11 @@ mod tests {
         assert_eq!(LanguageId::C.profile_id(), C_PROFILE_ID);
         assert_eq!(LanguageId::C.as_str(), "c");
         assert_eq!(LanguageId::parse("C"), Some(LanguageId::C));
+        assert_eq!(
+            LanguageId::from_profile(TYPESCRIPT_PROFILE_ID),
+            Some(LanguageId::TypeScript)
+        );
+        assert_eq!(LanguageId::from_profile("typescript-scalar-v9"), None);
         let pin = profiles[2].toolchain_pin.as_deref().expect("kotlin pin");
         assert!(pin.contains(KOTLIN_VERSION_PIN), "{pin}");
         assert!(pin.contains(KOTLIN_DISTRIBUTION_SHA256), "{pin}");
@@ -402,6 +492,14 @@ mod tests {
             "c description declares UB handling: {}",
             profiles[4].description
         );
+        let ts_pin = profiles[5]
+            .toolchain_pin
+            .as_deref()
+            .expect("typescript pin");
+        assert!(ts_pin.contains(TYPESCRIPT_VERSION_PIN), "{ts_pin}");
+        assert!(ts_pin.contains(NODE_VERSION_PIN), "{ts_pin}");
+        assert!(ts_pin.contains(TYPESCRIPT_GRAMMAR_PIN), "{ts_pin}");
+        assert!(ts_pin.contains(JAVASCRIPT_GRAMMAR_PIN), "{ts_pin}");
     }
 
     #[test]
@@ -419,6 +517,18 @@ mod tests {
         assert_eq!(LanguageId::parse("rust"), Some(LanguageId::Rust));
         assert_eq!(LanguageId::parse("python"), Some(LanguageId::Python));
         assert_eq!(LanguageId::Python.as_str(), "python");
+        assert_eq!(
+            LanguageId::parse("TypeScript"),
+            Some(LanguageId::TypeScript)
+        );
+        assert_eq!(
+            LanguageId::parse("javascript"),
+            Some(LanguageId::TypeScript)
+        );
+        assert_eq!(LanguageId::parse("ts"), Some(LanguageId::TypeScript));
+        assert_eq!(LanguageId::parse("js"), Some(LanguageId::TypeScript));
+        assert_eq!(LanguageId::TypeScript.as_str(), "typescript");
+        assert_eq!(LanguageId::TypeScript.profile_id(), TYPESCRIPT_PROFILE_ID);
     }
 
     #[test]
