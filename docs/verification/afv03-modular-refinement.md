@@ -105,52 +105,110 @@ are produced with `unsupported` states.
 bodies plugged into caller result variables) used by tests as
 the independent native-replay oracle for witnesses.
 
-## Flux parity lane: prepared, NOT_RUN
+## Flux parity lane: executed (CGH-361 closure)
 
-Flux is **not installed on this machine** (verified: no `flux`
-on `PATH`, none in `~/.cargo/bin`) and CGH-361 carries no install
-authorization. AC3's real-run and AC4's zero-discrepancy claims
-are therefore delivered as `NOT_RUN` with the lane prepared:
+The AFV-03 preparation (sheets, classifier/comparator and recorded
+options in `flux_lane`) was executed against the real Flux checker
+under supervisor authorization. Pin: Flux **9f00f61 (2026-12-24)**
+(sysroot `sha_full = 9f00f61850cda11a25f0c98f412a9a9d08246112`),
+sysroot toolchain **nightly-2026-11-23-x86_64-unknown-linux-gnu**
+(rustc 1.102.0-nightly `137d1d494` 2026-11-22; bundled z3 4.15.3
+and `fixpoint` in the sysroot bin directory). No self-update was
+performed. Executable fixtures live in `fixtures/flux-parity/`
+(seven standalone crates plus `run.sh`); raw per-crate logs,
+`versions.txt`, the native-replay output and the own-engine oracle
+log are committed under `fixtures/flux-parity/evidence/`.
 
-- Six laboratory sheets (`lab/{good,edge,idle}/{range,progress}`)
-  transcribed from the laboratory Flux fixtures: plain body,
-  AFV-01 pre/post, verbatim `#[flux::sig]` text, expected
-  own-engine verdict. Own-engine results over that domain: good
-  proves range and progress; the inert body proves range and
-  refutes progress; the `<=` edge body refutes both.
-- One real-body sheet with an independent contract for
-  `QueuePolicy::admits` from the product source in this revision
-  (proved by this engine under `smt-z3`).
-- Recorded options per sheet: `check_overflow = "strict"`,
-  empty `trusted`/`ignore`/`include`, toolchain and Flux version
-  `NOT_RUN` until pinned at install time.
-- Denominator: **7 comparable cases, 0 decided by Flux**,
-  7 not run, 0 discrepancies among decided cases (vacuous over
-  an empty decided set — reported as such, not as agreement).
-- Classifier/comparator (`flux_lane`): a Flux rejection alone
-  is never a bug. It classifies as `NotEstablished` (no
-  independent witness), `SpecError` (infeasible specification,
-  including own-engine vacuity), or `ConfirmedRefutation`
-  (native replay violates the post at a witness).
-  `compare_verdicts` only returns agreement when both sides
-  decided; inconclusive sides are named.
+Declared harness (semantics unchanged; expectations/oracle were
+not edited after seeing verdicts):
 
-### Exact install candidate (not executed; supervisor decision)
+- Invocation is `flux-driver` directly
+  (`RUSTC=~/.flux/sysroot/bin/flux-driver`,
+  `RUSTFLAGS=-Fverify=on -Ffull-compilation=on -Fsummary=true`,
+  nightly `LD_LIBRARY_PATH`, `RUSTC_WRAPPER` emptied so sccache
+  cannot wrap the driver, isolated `CARGO_TARGET_DIR` under
+  `target-flux361/flux/<crate>`, `TMPDIR` under the worktree,
+  120 s timeout per crate; see `run.sh`). Measured reason:
+  `cargo flux check` on this build spawns cargo with
+  `RUSTC=flux-driver` but no `-Fverify` flag reaches the driver,
+  so verification stays off — a deliberately false signature
+  (`v == 999999`) is accepted with exit 0. The lane therefore
+  uses the brief-sanctioned `flux-driver` route with explicit
+  flags. A false-signature control under the lane invocation is
+  rejected (E0999), proving the checker is active.
+- Fixture sources omit `#![register_tool(flux)]`: in verify mode
+  the driver pre-registers the tool, and keeping the line is a
+  `duplicate_tools` error. Laboratory sources are otherwise
+  verbatim (diff against the laboratory fixtures shows only that
+  line removed); `#![feature(register_tool)]` is kept.
+- Options on every sheet: `check_overflow = "strict"` (in-file
+  `#[flux::opts]`), `trusted = []`, `ignore = []`,
+  `include = []` (no `--Finclude`/`--Ftrusted`/`--Fignore` flags;
+  accepted summaries report `0 trusted; 0 ignored`).
+  `--Fstd-extern-specs` is off (see the real sheet below).
+- Real sheet signature fixes, declared: the AFV-03 draft sig
+  text is placed on the `admits` method (a sig on the `impl`
+  block is silently inert: 0 constraints solved). Field access
+  (`p.capacity`) is rejected (`no field capacity on sort
+  QueuePolicy`), so the sheet precondition
+  `capacity >= 1 && agent_active + ci_active < capacity && class == 1`
+  is encoded faithfully with indices:
+  `#[flux::refined_by(cap: int, res: int)]` plus
+  `#[flux::field(usize[cap])]`/`[res]` on `QueuePolicy`, and
+  `#[flux::refined_by(c: int)]` plus variant indices
+  `Agent = [0]`, `Ci = [1]` on `ConsumerClass` (so `class == 1`
+  means `Ci`, exactly as in the AFV-01 DSL). Body and types are
+  otherwise verbatim from `scheduling.rs`, derives included.
 
-Per the official Flux installation guide
-(<https://flux-rs.github.io/flux/guide/install.html>), for this
-x86_64 Linux machine the prebuilt route is:
+Per-sheet results (Flux verdict normalized as in `flux_lane`;
+own verdict from the `smt-z3` oracle tests; replay from native
+execution — exhaustive over the laboratory domain of 32895
+inputs and over 15504 small-domain real-body cases):
 
-```bash
-curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/flux-rs/flux/main/install.sh | sh
-```
+| Sheet | Flux | Own oracle | Native replay | Parity |
+|---|---|---|---|---|
+| `lab/good/range` | Accepted (exit 0; 1 checked, 5 constraints) | Proved | 0 violations / 32895 | AgreeProved |
+| `lab/good/progress` | Accepted (exit 0; 1 checked, 4 constraints) | Proved | 0 violations / 32895 | AgreeProved |
+| `lab/edge/range` | Rejected E0999 at `used + 1`, condition `v <= l` | Refuted | Violated at `(used=1, limit=1, out=2)` | AgreeRefutedConfirmed |
+| `lab/edge/progress` | Rejected E0999 at `used + 1`, progress condition | Refuted | Violated at `(1, 1, 2)` | AgreeRefutedConfirmed |
+| `lab/idle/range` | Accepted (exit 0; 1 checked, 1 constraint) | Proved | 0 violations / 32895 | AgreeProved |
+| `lab/idle/progress` | Rejected E0999 at `used` return, progress condition | Refuted | Violated at `(used=0, limit=1, out=0)` | AgreeRefutedConfirmed |
+| `real/queuepolicy-admits/ci-admitted` | Rejected E0999 (single error at `return false`) | Proved | No violation in 15504 cases (+ boundary) | FluxRejectedNotEstablished |
 
-It installs the sysroot to `~/.flux/sysroot` (with its pinned
-Rust toolchain via rustup) and links `flux` / `cargo-flux` into
-`~/.cargo/bin`. Pinning: `cargo flux self update --to
-nightly-yyyy-mm-dd`; record `flux --version` and the sysroot
-manifest toolchain before any parity run. Uninstall:
-`cargo flux self uninstall`. Nothing was installed by CGH-361.
+Denominator: **7 comparable cases, 7 executed by Flux, 6 with
+decided agreement** (3 proved, 3 refuted-confirmed), **1 rejected
+as not established**, and **0 semantic discrepancies among the
+decided-agree cases**. The not-established case is neither
+agreement nor discrepancy and is never counted as proved by
+Flux. Every rejection was classified with the existing
+classifier (`classify_rejection` / `compare_verdicts`): the three
+laboratory rejections are `ConfirmedRefutation` (feasible spec +
+native witness replay violates the post, matching the own-engine
+refutation, so `AgreeRefutedConfirmed`); the real-body rejection
+is `NotEstablished` (feasible spec, replay finds no violation).
+
+Real-sheet cause (analyzed, not hidden): under the sheet
+precondition the `total >= capacity` branch is mathematically
+unreachable and `Ci` returns `true`, which the own engine proves
+(`ProvedInModel`) and native replay confirms exhaustively at
+small domain. Flux rejects only the `return false` postcondition
+because its `saturating_add` model without std extern specs
+cannot prove `a.saturating_add(b) < cap` from `a + b < cap`
+(micro-probes: the saturating goal is rejected while the plain
+`a + b < cap` goal under the identical `requires` is accepted).
+Enabling std extern specs was attempted and fails on this build
+(E0463: injected `flux_alloc` dependencies `flux_core` /
+`flux_attrs` not found; explicit `--extern` injection does not
+restore the saturating model). Follow-up, if Flux-side proof of
+this sheet is required: repair std extern-spec injection for
+the pinned sysroot. The property itself stands established by
+the own engine plus native sweep; no body bug is claimed.
+
+The `flux_lane` sheets keep their AFV-03 preparation status
+(`flux_status = not_run`, `lane_report()` unchanged as the
+preparation view); their `FluxOptions` pins now record the exact
+toolchain and Flux version above. Executed verdicts are the
+fixtures, logs and this table.
 
 ## Tests
 
@@ -164,3 +222,11 @@ CARGO_TARGET_DIR=$PWD/target-afv03 TMPDIR=$PWD/.tmp-afv03 \
 BINDGEN_EXTRA_CLANG_ARGS="-I/home/linuxbrew/.linuxbrew/include" \
 cargo test -p cognicode-core --features smt-z3 --test it afv03_
 ```
+
+The closure oracle run additionally needed
+`LIBRARY_PATH`/`LD_LIBRARY_PATH` pointing at the linuxbrew z3
+library (the `smt-z3` link otherwise fails with
+`library not found: z3` under this machine's mold driver; an
+unversioned `libstdc++.so` symlink in the same search path was
+also required). The executed Flux lane itself runs with
+`bash fixtures/flux-parity/run.sh` (see the section above).

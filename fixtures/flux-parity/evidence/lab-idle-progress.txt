@@ -1,0 +1,14 @@
+    Checking flux-parity-lab-idle-progress v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-flux361/fixtures/flux-parity/lab-idle-progress)
+error[E0999]: refinement type error
+ --> src/lib.rs:7:5
+  |
+7 |     used
+  |     ^^^^ a postcondition cannot be proved
+  |
+note: this is the condition that cannot be proved
+ --> src/lib.rs:4:46
+  |
+4 | #[flux::sig(fn(i32[@u], i32[@l]) -> i32{v: ((u < l && v == u + 1) || (u == l && v == u))}
+  |                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `flux-parity-lab-idle-progress` (lib) due to 1 previous error
