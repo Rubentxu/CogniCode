@@ -20,6 +20,7 @@ use sha2::{Digest, Sha256};
 use super::contract::Contract;
 use super::formula::{bound_assumption, build_query, execute};
 use super::port::{SmtSolver, SolverError, SolverOutcome};
+use super::profile::{GO_PROFILE_ID, LanguageId};
 use super::types::{Expr, SourceSpan, TypedBody};
 
 /// Stable logical states published by the scalar verifier.
@@ -118,6 +119,12 @@ pub struct CoverageReport {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerificationReport {
     pub symbol: String,
+    /// Source language of the profile that produced the body
+    /// (AFV-12). Additive: reports serialized before this field
+    /// existed deserialize as Rust, which is the only language
+    /// that could have produced them.
+    #[serde(default)]
+    pub language: LanguageId,
     pub profile: String,
     /// Target triple the machine types were modelled for.
     pub target: String,
@@ -245,6 +252,7 @@ pub fn check_contract(
     let builder = ReportBuilder {
         base: VerificationReport {
             symbol: body.symbol.clone(),
+            language: LanguageId::from_profile(&body.profile).unwrap_or_default(),
             profile: body.profile.clone(),
             target: target.to_string(),
             formula: full_query.clone(),
@@ -263,10 +271,24 @@ pub fn check_contract(
             coverage: CoverageReport {
                 paths: symbolic.path_count,
                 variables: var_names.clone(),
-                overflow_model: "checked operations carry per-path \
-                                 overflow-freedom guards; inputs that \
-                                 overflow are outside the modelled paths"
-                    .to_string(),
+                overflow_model: if body.profile == GO_PROFILE_ID {
+                    // Go integer arithmetic wraps modulo 2^n; the
+                    // shared IR's checked operations instead carry
+                    // per-path overflow-freedom guards, so the model
+                    // is exact on the non-overflowing subset and
+                    // wrapping executions are outside the modelled
+                    // paths. AFV-12 declares this subset semantics
+                    // in the profile; it is never silent.
+                    "go profile: wrapping arithmetic is modelled by the shared checked \
+                     operations, which carry per-path overflow-freedom guards; inputs \
+                     that wrap in native Go are outside the modelled paths"
+                        .to_string()
+                } else {
+                    "checked operations carry per-path \
+                     overflow-freedom guards; inputs that \
+                     overflow are outside the modelled paths"
+                        .to_string()
+                },
                 fragment: body.profile.clone(),
             },
             logical_state: LogicalState::Open,

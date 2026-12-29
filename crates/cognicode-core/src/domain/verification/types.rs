@@ -46,10 +46,24 @@ pub struct ScalarParam {
 /// Machine scalar types in the fragment. `usize` is modelled over the
 /// target's 64-bit range (`0..=u64::MAX`); the target is recorded in the
 /// report, not silently assumed elsewhere.
+///
+/// AFV-12 (CGH-370) adds the fixed-width integer types of the Go
+/// profile (`go-scalar-v1`): `i8`/`i16`/`i64`/`u8`/`u16`/`u32`/`u64`.
+/// They are additive — the Rust frontend never produces them and
+/// previously published JSON still deserializes unchanged — and they
+/// share the existing range/bounds machinery, so the backend decides
+/// Go bodies with the same solver path as Rust bodies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScalarType {
+    I8,
+    I16,
     I32,
+    I64,
+    U8,
+    U16,
+    U32,
+    U64,
     Usize,
     Bool,
     /// Fieldless enum parameter. Discriminants follow the source order
@@ -65,7 +79,14 @@ impl ScalarType {
     #[must_use]
     pub fn range(&self) -> (i128, i128) {
         match self {
+            Self::I8 => (i8::MIN as i128, i8::MAX as i128),
+            Self::I16 => (i16::MIN as i128, i16::MAX as i128),
             Self::I32 => (i32::MIN as i128, i32::MAX as i128),
+            Self::I64 => (i64::MIN as i128, i64::MAX as i128),
+            Self::U8 => (0, u8::MAX as i128),
+            Self::U16 => (0, u16::MAX as i128),
+            Self::U32 => (0, u32::MAX as i128),
+            Self::U64 => (0, u64::MAX as i128),
             Self::Usize => (0, u64::MAX as i128),
             Self::Bool => (0, 1),
             Self::Enum { variant_count, .. } => (0, variant_count.saturating_sub(1) as i128),
@@ -76,7 +97,14 @@ impl ScalarType {
     #[must_use]
     pub fn name(&self) -> String {
         match self {
+            Self::I8 => "i8".to_string(),
+            Self::I16 => "i16".to_string(),
             Self::I32 => "i32".to_string(),
+            Self::I64 => "i64".to_string(),
+            Self::U8 => "u8".to_string(),
+            Self::U16 => "u16".to_string(),
+            Self::U32 => "u32".to_string(),
+            Self::U64 => "u64".to_string(),
             Self::Usize => "usize".to_string(),
             Self::Bool => "bool".to_string(),
             Self::Enum { type_name, .. } => type_name.clone(),

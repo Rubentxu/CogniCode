@@ -15,7 +15,7 @@ use crate::domain::verification::{
     BmcReport, Contract, ContractError, InferenceOptions, InferenceReport, VerificationReport,
     check_bmc, check_contract, infer_refinements,
 };
-use crate::infrastructure::verification::RustScalarBodyProvider;
+use crate::infrastructure::verification::{GoScalarBodyProvider, RustScalarBodyProvider};
 
 /// Why the use case could not produce a report at all.
 #[derive(Debug)]
@@ -70,6 +70,37 @@ pub fn verify_symbol(
 ) -> Result<VerificationReport, VerifyError> {
     let contract = Contract::parse(pre, post)?;
     let provider = RustScalarBodyProvider;
+    let body = provider.load(sources, symbol)?;
+    Ok(check_contract(&body, &contract, solver, target, timeout_ms))
+}
+
+/// Verify `symbol` (`<import-path>.<FuncName>`) in Go `sources`
+/// against the contract `pre`/`post` (AFV-12).
+///
+/// The Go frontend (`go/types` + `go/ssa`, via the helper binary at
+/// `helper_bin`) lowers the function into the same typed-body IR and
+/// the same [`check_contract`] backend decides it — no new solver, no
+/// duplicated verification logic. The report carries
+/// `language = "go"` and `profile = "go-scalar-v1"`; out-of-profile
+/// Go functions fail as provider gaps and produce no report.
+///
+/// # Errors
+/// [`VerifyError`] if the helper cannot run, the symbol cannot be
+/// resolved by package identity, the function is outside the Go
+/// profile, or the contract does not parse.
+#[allow(clippy::too_many_arguments)] // mirrors verify_symbol plus the Go helper path
+pub fn verify_go_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    pre: &str,
+    post: &str,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+    helper_bin: &std::path::Path,
+) -> Result<VerificationReport, VerifyError> {
+    let contract = Contract::parse(pre, post)?;
+    let provider = GoScalarBodyProvider::new(helper_bin).with_target(target);
     let body = provider.load(sources, symbol)?;
     Ok(check_contract(&body, &contract, solver, target, timeout_ms))
 }

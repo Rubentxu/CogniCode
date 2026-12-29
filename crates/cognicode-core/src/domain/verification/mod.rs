@@ -20,6 +20,7 @@ pub mod loops;
 pub mod modular;
 pub mod outcome;
 pub mod port;
+pub mod profile;
 pub mod types;
 
 pub use bmc::{
@@ -45,6 +46,10 @@ pub use outcome::{
 };
 pub use port::{
     ProviderError, SmtSolver, SolverError, SolverOutcome, SourceFile, TypedBodyProvider,
+};
+pub use profile::{
+    GO_BUILD_TAGS, GO_PROFILE_ID, GO_VERSION_PIN, GO_XTOOLS_VERSION_PIN, LanguageId,
+    LanguageProfile, go_target_for_triple, registered_profiles,
 };
 pub use types::{
     BinOpKind, Expr, PROFILE_ID, ScalarParam, ScalarType, SourceSpan, Stmt, TypedBody,

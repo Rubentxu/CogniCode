@@ -212,9 +212,6 @@ fn push_field(out: &mut String, text: &str) {
 fn encode_ty(ty: &crate::domain::verification::ScalarType, out: &mut String) {
     use crate::domain::verification::ScalarType;
     match ty {
-        ScalarType::I32 => out.push_str("i32;"),
-        ScalarType::Usize => out.push_str("usize;"),
-        ScalarType::Bool => out.push_str("bool;"),
         ScalarType::Enum {
             type_name,
             variant_count,
@@ -222,6 +219,12 @@ fn encode_ty(ty: &crate::domain::verification::ScalarType, out: &mut String) {
             out.push_str("enum;");
             push_field(out, type_name);
             out.push_str(&variant_count.to_string());
+            out.push(';');
+        }
+        // Fixed-width integers (AFV-12) encode by their stable name,
+        // exactly like i32/usize/bool always have.
+        other => {
+            out.push_str(&other.name());
             out.push(';');
         }
     }
