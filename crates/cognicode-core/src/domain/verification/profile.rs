@@ -36,6 +36,14 @@
 //!   without a contract and undemonstrated runtime types are
 //!   refused as gaps, and explicit `raise` sites are modelled as
 //!   exceptional paths — never as returns.
+//! - `c-scalar-v1` ([`C_PROFILE_ID`], AFV-16): pure scalar C
+//!   functions lowered from the Clang AST (`clang -ast-dump=json`,
+//!   the candidate frontend) in
+//!   `infrastructure::verification::c_frontend`, with integer
+//!   promotions and usual arithmetic conversions modelled from
+//!   the fixed target data model. Signed overflow is undefined
+//!   behaviour: it is a validity guard, never a modelled result.
+//!   C++ and pointer/memory fragments are separate evolutions.
 
 use serde::{Deserialize, Serialize};
 
@@ -92,6 +100,18 @@ pub const PYTHON_VERSION_PIN: &str = "3.15.3";
 /// `tree-sitter-python` grammar pin of the Python frontend parser.
 pub const PYTHON_GRAMMAR_PIN: &str = "tree-sitter-python 0.23.6";
 
+/// Profile identifier of the C scalar fragment (AFV-16).
+pub const C_PROFILE_ID: &str = "c-scalar-v1";
+
+/// Clang version pin the C frontend conformance corpus was run
+/// against (`clang --version` at corpus time). The frontend is a
+/// subprocess candidate (`clang -ast-dump=json`); analysis never
+/// executes the analyzed C code.
+pub const C_CLANG_VERSION_PIN: &str = "23.1.8";
+
+/// C standard dialect pin of the C profile frontend invocation.
+pub const C_STD_PIN: &str = "c11";
+
 /// A source language whose scalar functions the backend can check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -105,6 +125,8 @@ pub enum LanguageId {
     Kotlin,
     /// Python (`python-scalar-v1`, AFV-14).
     Python,
+    /// C (`c-scalar-v1`, AFV-16).
+    C,
 }
 
 impl LanguageId {
@@ -116,10 +138,11 @@ impl LanguageId {
             Self::Go => "go",
             Self::Kotlin => "kotlin",
             Self::Python => "python",
+            Self::C => "c",
         }
     }
 
-    /// Parse a CLI/API language name (`rust`/`go`/`kotlin`/`python`,
+    /// Parse a CLI/API language name (`rust`/`go`/`kotlin`/`python`/`c`,
     /// case-insensitive).
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
@@ -128,6 +151,7 @@ impl LanguageId {
             "go" => Some(Self::Go),
             "kotlin" => Some(Self::Kotlin),
             "python" => Some(Self::Python),
+            "c" => Some(Self::C),
             _ => None,
         }
     }
@@ -140,6 +164,7 @@ impl LanguageId {
             Self::Go => GO_PROFILE_ID,
             Self::Kotlin => KOTLIN_PROFILE_ID,
             Self::Python => PYTHON_PROFILE_ID,
+            Self::C => C_PROFILE_ID,
         }
     }
 
@@ -153,6 +178,7 @@ impl LanguageId {
             GO_PROFILE_ID => Some(Self::Go),
             KOTLIN_PROFILE_ID => Some(Self::Kotlin),
             PYTHON_PROFILE_ID => Some(Self::Python),
+            C_PROFILE_ID => Some(Self::C),
             _ => None,
         }
     }
@@ -235,6 +261,15 @@ pub fn registered_profiles() -> Vec<LanguageProfile> {
                 "CPython {PYTHON_VERSION_PIN} oracle + {PYTHON_GRAMMAR_PIN}"
             )),
         },
+        LanguageProfile {
+            language: LanguageId::C,
+            profile_id: C_PROFILE_ID.to_string(),
+            description: "C scalar fragment (AFV-16): pure functions over _Bool/integer scalars with fixed target widths (char 8, short 16, int 32, long/long long per data model), integer promotions and usual arithmetic conversions, casts, + - *, comparisons, &&/||/!, unary -, if/else and ?: branches. Checked arithmetic at the common type: signed overflow is UB, modelled as a validity guard \
+                          that excludes the input, never as an arbitrary result; unsigned wrap and value-changing conversions are likewise outside the certified subset (guarded encoding admits exactly the value-preserving inputs). Division/modulo, shifts, bitwise ops, pointers/memory, arrays, structs, calls, loops, floats and void returns are gaps, not modelled. Frontend is the Clang AST candidate (clang -ast-dump=json, std c11); analysis executes no analyzed code."
+                .to_string(),
+            frontend: Some("clang -ast-dump=json".to_string()),
+            toolchain_pin: Some(format!("clang {C_CLANG_VERSION_PIN} + -std={C_STD_PIN}")),
+        },
     ]
 }
 
@@ -268,14 +303,57 @@ pub fn go_target_for_triple(triple: &str) -> (String, String) {
     (goos.to_string(), goarch.to_string())
 }
 
+/// Map a Rust-style target triple to the C frontend's
+/// `(clang target triple, long width in bits, char is signed)`
+/// data model (AFV-16). `long` is 64-bit on LP64 targets (Linux,
+/// macOS) and 32-bit on ILP32/LLP64 targets (32-bit Linux,
+/// Windows); plain `char` is unsigned on ARM/AArch64/RISC-V and
+/// signed elsewhere. Unknown triples fall back to the host-like
+/// LP64 model; the recorded target in the report always shows
+/// the triple the caller asked for, and the frontend output
+/// records the clang triple and widths it actually used.
+#[must_use]
+pub fn c_target_for_triple(triple: &str) -> (String, u32, bool) {
+    let is_64bit = triple.is_empty()
+        || triple.starts_with("x86_64")
+        || triple.starts_with("aarch64")
+        || triple.starts_with("powerpc64")
+        || triple.starts_with("riscv64")
+        || triple.starts_with("s390x")
+        || triple.contains("64") && !triple.starts_with("i586") && !triple.starts_with("i686");
+    let long_width = if triple.contains("windows") || !is_64bit {
+        32
+    } else {
+        64
+    };
+    let char_signed = !(triple.starts_with("aarch64")
+        || triple.starts_with("arm")
+        || triple.starts_with("riscv")
+        || triple.starts_with("powerpc"));
+    let clang_triple = if triple.contains("-pc-windows-") {
+        triple.to_string()
+    } else if triple.contains("windows") {
+        triple
+            .replace("windows-gnu", "windows-msvc")
+            .replace("windows", "pc-windows-msvc")
+    } else if triple.contains("darwin") && !triple.contains("apple") {
+        triple.replace("darwin", "apple-darwin")
+    } else if triple.is_empty() {
+        "x86_64-unknown-linux-gnu".to_string()
+    } else {
+        triple.to_string()
+    };
+    (clang_triple, long_width, char_signed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn registry_covers_rust_go_kotlin_and_python_with_stable_ids() {
+    fn registry_covers_rust_go_kotlin_python_and_c_with_stable_ids() {
         let profiles = registered_profiles();
-        assert_eq!(profiles.len(), 4);
+        assert_eq!(profiles.len(), 5);
         assert_eq!(profiles[0].profile_id, PROFILE_ID);
         assert_eq!(profiles[0].language, LanguageId::Rust);
         assert_eq!(profiles[1].profile_id, GO_PROFILE_ID);
@@ -284,6 +362,8 @@ mod tests {
         assert_eq!(profiles[2].language, LanguageId::Kotlin);
         assert_eq!(profiles[3].profile_id, PYTHON_PROFILE_ID);
         assert_eq!(profiles[3].language, LanguageId::Python);
+        assert_eq!(profiles[4].profile_id, C_PROFILE_ID);
+        assert_eq!(profiles[4].language, LanguageId::C);
         assert_eq!(LanguageId::from_profile(PROFILE_ID), Some(LanguageId::Rust));
         assert_eq!(
             LanguageId::from_profile(GO_PROFILE_ID),
@@ -297,8 +377,13 @@ mod tests {
             LanguageId::from_profile(PYTHON_PROFILE_ID),
             Some(LanguageId::Python)
         );
+        assert_eq!(LanguageId::from_profile(C_PROFILE_ID), Some(LanguageId::C));
         assert_eq!(LanguageId::from_profile("kotlin-scalar-v9"), None);
         assert_eq!(LanguageId::from_profile("python-scalar-v9"), None);
+        assert_eq!(LanguageId::from_profile("c-scalar-v9"), None);
+        assert_eq!(LanguageId::C.profile_id(), C_PROFILE_ID);
+        assert_eq!(LanguageId::C.as_str(), "c");
+        assert_eq!(LanguageId::parse("C"), Some(LanguageId::C));
         let pin = profiles[2].toolchain_pin.as_deref().expect("kotlin pin");
         assert!(pin.contains(KOTLIN_VERSION_PIN), "{pin}");
         assert!(pin.contains(KOTLIN_DISTRIBUTION_SHA256), "{pin}");
@@ -309,6 +394,14 @@ mod tests {
         let python_pin = profiles[3].toolchain_pin.as_deref().expect("python pin");
         assert!(python_pin.contains(PYTHON_VERSION_PIN), "{python_pin}");
         assert!(python_pin.contains(PYTHON_GRAMMAR_PIN), "{python_pin}");
+        let c_pin = profiles[4].toolchain_pin.as_deref().expect("c pin");
+        assert!(c_pin.contains(C_CLANG_VERSION_PIN), "{c_pin}");
+        assert!(c_pin.contains(C_STD_PIN), "{c_pin}");
+        assert!(
+            profiles[4].description.contains("validity guard"),
+            "c description declares UB handling: {}",
+            profiles[4].description
+        );
     }
 
     #[test]
@@ -326,5 +419,25 @@ mod tests {
         assert_eq!(LanguageId::parse("rust"), Some(LanguageId::Rust));
         assert_eq!(LanguageId::parse("python"), Some(LanguageId::Python));
         assert_eq!(LanguageId::Python.as_str(), "python");
+    }
+
+    #[test]
+    fn c_triple_mapping_records_data_model() {
+        assert_eq!(
+            c_target_for_triple("x86_64-unknown-linux-gnu"),
+            ("x86_64-unknown-linux-gnu".to_string(), 64, true)
+        );
+        assert_eq!(
+            c_target_for_triple("aarch64-apple-darwin"),
+            ("aarch64-apple-darwin".to_string(), 64, false)
+        );
+        assert_eq!(
+            c_target_for_triple("x86_64-pc-windows-msvc"),
+            ("x86_64-pc-windows-msvc".to_string(), 32, true)
+        );
+        assert_eq!(
+            c_target_for_triple("i686-unknown-linux-gnu"),
+            ("i686-unknown-linux-gnu".to_string(), 32, true)
+        );
     }
 }
