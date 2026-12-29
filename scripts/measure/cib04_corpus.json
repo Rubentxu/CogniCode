@@ -1,30 +1,30 @@
 {
   "corpus_version": 1,
-  "description": "CIB-04 (CGH-349): pilot split of CIB-03 (CIB-Q05..Q08, two prompt replicas each = 8 prompt-cases) measured with profiles A/B/C/D, 32 sessions, seed 349. Prompts only; no gold in this file. Trees point at sibling checkouts pinned at each question commit (see cib04_preregistro.json).",
+  "description": "CIB-04 (CGH-349): pilot split of CIB-03 (CIB-Q05..Q08, two prompt replicas each = 8 prompt-cases) measured with profiles A/B/C/D, 32 sessions, seed 349. Prompts only; no gold in this file. Trees point at sibling checkouts pinned at each question commit (see cib04_preregistro.json). Tree paths are relative to the CogniCode worktree root (--repo .), hence ../../ to the sibling checkouts. (Attempt 1 used ../, which resolved to nonexistent .worktrees/<sibling> paths and invalidated every session; see cib04_analysis.md.)",
   "base_revision": null,
   "repo": ".",
   "trees": [
     {
       "id": "guard-root",
-      "path": "../cognicode-guard",
+      "path": "../../cognicode-guard",
       "label": "cognicode-guard tree for CIB-Q05 at pinned commit c9499a33028ca5208d2825e1ed08f7043e17293e",
       "language": "rust"
     },
     {
       "id": "explorer-root",
-      "path": "../cognicode-explorer",
+      "path": "../../cognicode-explorer",
       "label": "cognicode-explorer tree for CIB-Q06 at pinned commit 9a9cdd6196b7e95dd384aca6397814a0afa3c703",
       "language": "rust"
     },
     {
       "id": "cogni-app",
-      "path": "../CogniCode/crates/cognicode-core/src/application",
+      "path": "../../CogniCode/crates/cognicode-core/src/application",
       "label": "CogniCode tree for CIB-Q07 at pinned commit 6c838c56ee587ff5d64b9d417859581da1694b62",
       "language": "rust"
     },
     {
       "id": "guard-domain",
-      "path": "../cognicode-guard/crates/guard-domain",
+      "path": "../../cognicode-guard/crates/guard-domain",
       "label": "cognicode-guard tree for CIB-Q08 at pinned commit c9499a33028ca5208d2825e1ed08f7043e17293e",
       "language": "rust"
     }

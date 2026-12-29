@@ -133,6 +133,15 @@ class PilotPlanContracts(unittest.TestCase):
             self.assertEqual(case["ground_truth"]["required"], [])
             self.assertEqual(case["ground_truth"]["symbols"], [])
 
+    def test_every_tree_resolves_to_a_real_directory(self):
+        # Regression for attempt 1: "../<sibling>" from the worktree root
+        # resolved inside .worktrees/ to directories that do not exist, so
+        # every tool call failed and the C/D MCP servers exited instantly.
+        for tree in CORPUS["trees"]:
+            resolved = (REPO_ROOT / tree["path"]).resolve()
+            self.assertTrue(resolved.is_dir(),
+                            f"{tree['id']} path {tree['path']} -> {resolved}")
+
     def test_plan_is_32_unique_sessions_reproducible(self):
         plan_a = paf.cib02_plan(CORPUS["cases"], paf.PROFILES, 1, 349)
         plan_b = paf.cib02_plan(CORPUS["cases"], paf.PROFILES, 1, 349)
