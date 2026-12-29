@@ -1,0 +1,85 @@
+{
+  "schema": "cib07-preregistro/v1",
+  "task": "CGH-352",
+  "branch": "feat/cgh-352-context-ablation",
+  "base_revision": "cbceebb47d38012a35a197d70f7046939ec6289c",
+  "governing_document": "cib07_preregistro.md",
+  "corpus": {
+    "file": "scripts/measure/cib07_corpus.json",
+    "sha256": "00e7564219d7054a9945e3163073d91a232c1ea084dc57b36c93ed6763e71d8a",
+    "cases": 18,
+    "positive": 16,
+    "negative": 2,
+    "families": {
+      "locate": {
+        "identifier": 2,
+        "natural": 2
+      },
+      "diagnose": {
+        "identifier": 2,
+        "natural": 2
+      },
+      "impact": {
+        "identifier": 2,
+        "natural": 2
+      },
+      "edit": {
+        "identifier": 2,
+        "natural": 2
+      }
+    }
+  },
+  "instruments": {
+    "context_pack_ab": {
+      "sessions": 2,
+      "rounds": 3,
+      "max_tokens": 2000,
+      "arms": [
+        "lexical",
+        "lexical_ident",
+        "idf",
+        "codebase_map",
+        "ppr",
+        "graph_tools",
+        "hybrid",
+        "diff_seed"
+      ]
+    },
+    "pack_levels_walk": {
+      "max_tokens": 2000,
+      "arms": [
+        "pack_only",
+        "pack_links",
+        "pack_links_inferred",
+        "files"
+      ]
+    },
+    "change_pack_ab": {
+      "runs": 7
+    },
+    "pack_agent_flow": {
+      "arms": [
+        "no_pack",
+        "with_pack"
+      ],
+      "cases": 4,
+      "sessions": 8,
+      "reps_per_arm_case": 1,
+      "max_calls": 12,
+      "max_tokens": 6000,
+      "model": "runtime default (recorded in receipt)"
+    },
+    "ctx_probe": {
+      "surface": "ctx usages <symbol>",
+      "cases": "8 identifier positives",
+      "natural": "NOT_RUN by design (no NL query surface)"
+    }
+  },
+  "not_run_predeclared": [
+    "CIB-03 12-question agent ablation (pinned sibling snapshots outside exclusive worktree)",
+    "ctx natural-language family",
+    "USD pricing",
+    "CPK-06 rerun conditional on attempt budget"
+  ],
+  "default_change": "none; opt-in rule only"
+}

@@ -1,0 +1,790 @@
+{
+  "arm": "with_pack",
+  "host": {
+    "cores": 64,
+    "platform": "Linux-7.3.9-ogc1.1.fc45.x86_64-x86_64-with-glibc2.44",
+    "loadavg_before": [
+      10.8974609375,
+      7.267578125,
+      7.8447265625
+    ],
+    "loadavg_after": [
+      10.8974609375,
+      7.267578125,
+      7.8447265625
+    ]
+  },
+  "model": {
+    "name": "DeepSeek-Flash",
+    "endpoint": "https://agent.minimax.io/mavis/api/v1/llm/v1",
+    "protocol": "messages",
+    "max_calls": 12,
+    "max_tokens": 6000,
+    "timeout_s": 120.0
+  },
+  "corpus": {
+    "path": "/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-352abl/scripts/measure/cib07_corpus.json",
+    "base_revision": "cbceebb47d38012a35a197d70f7046939ec6289c",
+    "cases": [
+      "r352-locate-explanation-verification-id",
+      "r352-locate-explanation-verification-nl",
+      "r352-locate-doctor-report-id",
+      "r352-locate-doctor-report-nl"
+    ]
+  },
+  "calls": 18,
+  "input_tokens": 93823,
+  "output_tokens": 4817,
+  "cache_read_input_tokens": 237440,
+  "cache_creation_input_tokens": 0,
+  "reasoning_tokens": 1648,
+  "results": [
+    {
+      "case": "r352-locate-explanation-verification-id",
+      "arm": "with_pack",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "ExplanationVerification"
+      ],
+      "seen": [
+        "ExplanationVerification"
+      ],
+      "discarded": [],
+      "calls": 4,
+      "bytes": 312975,
+      "provider_usage": {
+        "input_tokens": 13962,
+        "output_tokens": 674,
+        "cache_read_input_tokens": 28032,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 4,
+        "reasoning_tokens": 210,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1461.8,
+          "usage": {
+            "input_tokens": 2460,
+            "output_tokens": 124,
+            "cache_read_input_tokens": 384,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 36
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2458.7,
+          "usage": {
+            "input_tokens": 9130,
+            "output_tokens": 238,
+            "cache_read_input_tokens": 2944,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 167
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1623.4,
+          "usage": {
+            "input_tokens": 69,
+            "output_tokens": 97,
+            "cache_read_input_tokens": 12288,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 7
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2611.1,
+          "usage": {
+            "input_tokens": 2303,
+            "output_tokens": 215,
+            "cache_read_input_tokens": 12416,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 4,
+        "bytes": 312975,
+        "estimated_tokens": 78246,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "cogni": {
+            "calls": 4,
+            "bytes": 312975,
+            "estimated_tokens": 78246,
+            "ms": 1720.5
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 8155.0,
+        "tool_ms": 1720.5,
+        "wall_ms": 9904.3
+      },
+      "reached_at": {
+        "name": "ExplanationVerification",
+        "calls": 2,
+        "bytes": 305761
+      },
+      "cost_to_success": {
+        "name": "ExplanationVerification",
+        "calls": 2,
+        "bytes": 305761
+      },
+      "stopped_by": "answer",
+      "answer": "The project holds an explanation-verification surface in `handlers/findings_handlers.rs` (all in `crates/cognicode-core/src/interface/mcp/handlers/findings_handlers.rs`):\n\n- `ExplanationVerification` (struct, line 117) \u2014 the named symbol that matches directly, fan-in 1.\n- `handle_explain_finding` (async fn, line 260) \u2014 the handler that builds the result; the local `verification` (line 441) lives inside it.\n- The explanation types it composes: `FindingExplanation` (162), `CausalStepExplanation` (194), `DetectorExplanation` (209), `FindingReferenceExplanation` (135), `GroundingExplanation` (227), plus the local `explanations` (299).\n\nNo symbol elsewhere in the graph names \"verification\" as a separate concern; coverage is partial (1240 ambiguous/unresolved references), so these are the confirmed declarations, not a claim of exhaustiveness.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 297368,
+          "estimated_tokens": 74342,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 152.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 8393,
+          "estimated_tokens": 2099,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 1367.2,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 121,
+          "estimated_tokens": 31,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 28.7,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "invalid input: a pack needs at least one symbol, an intent or a change scope: pass `symbols`, `intent` or `change_scope`."
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 7093,
+          "estimated_tokens": 1774,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 171.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map",
+        "pack"
+      ],
+      "wall_ms": 9904.3,
+      "tree": "mcp"
+    },
+    {
+      "case": "r352-locate-explanation-verification-nl",
+      "arm": "with_pack",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "ExplanationVerification"
+      ],
+      "seen": [
+        "ExplanationVerification"
+      ],
+      "discarded": [],
+      "calls": 8,
+      "bytes": 413885,
+      "provider_usage": {
+        "input_tokens": 39970,
+        "output_tokens": 2189,
+        "cache_read_input_tokens": 138112,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 7,
+        "reasoning_tokens": 803,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1642.8,
+          "usage": {
+            "input_tokens": 49,
+            "output_tokens": 167,
+            "cache_read_input_tokens": 2816,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 66
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2366.6,
+          "usage": {
+            "input_tokens": 8602,
+            "output_tokens": 251,
+            "cache_read_input_tokens": 2944,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 74
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3085.5,
+          "usage": {
+            "input_tokens": 13151,
+            "output_tokens": 361,
+            "cache_read_input_tokens": 11520,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 54
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2845.1,
+          "usage": {
+            "input_tokens": 112,
+            "output_tokens": 342,
+            "cache_read_input_tokens": 24960,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 18
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3719.8,
+          "usage": {
+            "input_tokens": 6203,
+            "output_tokens": 456,
+            "cache_read_input_tokens": 25344,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 220
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2081.1,
+          "usage": {
+            "input_tokens": 6466,
+            "output_tokens": 188,
+            "cache_read_input_tokens": 32000,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 94
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3760.1,
+          "usage": {
+            "input_tokens": 5387,
+            "output_tokens": 424,
+            "cache_read_input_tokens": 38528,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 277
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 8,
+        "bytes": 413885,
+        "estimated_tokens": 103474,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "cogni": {
+            "calls": 8,
+            "bytes": 413885,
+            "estimated_tokens": 103474,
+            "ms": 9964.2
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 19501.0,
+        "tool_ms": 9964.2,
+        "wall_ms": 29496.2
+      },
+      "reached_at": {
+        "name": "ExplanationVerification",
+        "calls": 6,
+        "bytes": 370419
+      },
+      "cost_to_success": {
+        "name": "ExplanationVerification",
+        "calls": 6,
+        "bytes": 370419
+      },
+      "stopped_by": "answer",
+      "answer": "`ExplanationVerification` (declared in `crates/cognicode-core/src/interface/mcp/handlers/findings_handlers.rs`) is the `verification` field of `ExplainFindingOutput`. Its `identity_verified` records whether the finding identity was recomputed and matched, and `grounding_verified` records whether the grounding of every explained finding was verified.\n\nThe same struct also records what the answer does **not** claim: `guard_admission` is always `false` (explaining a finding never admits it to Guard), and `statement` states what was verified and what the answer does not grant. `GroundingExplanation.verified` is the per-finding grounding verdict.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 297368,
+          "estimated_tokens": 74342,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 160.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 6633,
+          "estimated_tokens": 1659,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 1511.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 24620,
+          "estimated_tokens": 6155,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 862.4,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 18928,
+          "estimated_tokens": 4732,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 892.2,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 112,
+          "estimated_tokens": 28,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 37.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "invalid input: `detail` tune the adaptive selection: pass `mode` (`diagnose`, `refactor` or `architecture`) too."
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 22758,
+          "estimated_tokens": 5690,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2039.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 27141,
+          "estimated_tokens": 6786,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 3641.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 16325,
+          "estimated_tokens": 4082,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 818.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map",
+        "pack"
+      ],
+      "wall_ms": 29496.2,
+      "tree": "mcp"
+    },
+    {
+      "case": "r352-locate-doctor-report-id",
+      "arm": "with_pack",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "DoctorReport"
+      ],
+      "seen": [
+        "DoctorReport"
+      ],
+      "discarded": [],
+      "calls": 2,
+      "bytes": 427493,
+      "provider_usage": {
+        "input_tokens": 12211,
+        "output_tokens": 613,
+        "cache_read_input_tokens": 5760,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 2,
+        "reasoning_tokens": 243,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1985.4,
+          "usage": {
+            "input_tokens": 27,
+            "output_tokens": 142,
+            "cache_read_input_tokens": 2816,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 52
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3619.6,
+          "usage": {
+            "input_tokens": 12184,
+            "output_tokens": 471,
+            "cache_read_input_tokens": 2944,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 191
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 2,
+        "bytes": 427493,
+        "estimated_tokens": 106874,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "cogni": {
+            "calls": 2,
+            "bytes": 427493,
+            "estimated_tokens": 106874,
+            "ms": 1600.8
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 5605.0,
+        "tool_ms": 1600.8,
+        "wall_ms": 7236.1
+      },
+      "reached_at": {
+        "name": "DoctorReport",
+        "calls": 2,
+        "bytes": 427493
+      },
+      "cost_to_success": {
+        "name": "DoctorReport",
+        "calls": 2,
+        "bytes": 427493
+      },
+      "stopped_by": "answer",
+      "answer": "\"doctor report\" resolves to two declarations of the same name \u2014 the tool reports it as an ambiguity, not a single symbol:\n\n- `DoctorReport` (pub struct) \u2014 `crates/cognicode-cli/src/cli/doctor.rs:154`, the richer one (DoctorStatus, DoctorCheck, DoctorSection(s), DoctorSummary, `format_doctor_text` :530, `format_doctor_json` :586 sit beside it in that file).\n- `DoctorReport` (pub struct) \u2014 `crates/cognicode-cli/src/cmd/doctor.rs:137`, the smaller duplicate.\n\nEntry points that produce a doctor report: `execute_doctor` (`crates/cognicode-cli/src/cli/commands.rs:2127`) and `cmd_doctor` (`crates/cognicode-cli/src/cmd/layout.rs:1167`); lifecycle wrappers `run_doctor_at` / `doctor_pass` (`crates/cognicode-cli/src/lifecycle.rs:254`, `:176`).\n\nBare name `report` is declared ~21 times (many functions named `report` across `cli/commands.rs`, `cmd/doctor.rs`, `release.rs`, \u2026) so it names no single symbol; `doctor` as a bare anchor names none (it appears only as a module/file name).",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 411037,
+          "estimated_tokens": 102760,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 201.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 16456,
+          "estimated_tokens": 4114,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 1399.1,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map",
+        "pack"
+      ],
+      "wall_ms": 7236.1,
+      "tree": "cli"
+    },
+    {
+      "case": "r352-locate-doctor-report-nl",
+      "arm": "with_pack",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "DoctorReport"
+      ],
+      "seen": [
+        "DoctorReport"
+      ],
+      "discarded": [],
+      "calls": 6,
+      "bytes": 465616,
+      "provider_usage": {
+        "input_tokens": 27680,
+        "output_tokens": 1341,
+        "cache_read_input_tokens": 65536,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 5,
+        "reasoning_tokens": 392,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1845.2,
+          "usage": {
+            "input_tokens": 2477,
+            "output_tokens": 164,
+            "cache_read_input_tokens": 384,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 63
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3360.1,
+          "usage": {
+            "input_tokens": 10557,
+            "output_tokens": 313,
+            "cache_read_input_tokens": 2944,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 152
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2698.1,
+          "usage": {
+            "input_tokens": 10377,
+            "output_tokens": 329,
+            "cache_read_input_tokens": 13568,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 104
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2284.8,
+          "usage": {
+            "input_tokens": 122,
+            "output_tokens": 242,
+            "cache_read_input_tokens": 24192,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2657.8,
+          "usage": {
+            "input_tokens": 4147,
+            "output_tokens": 293,
+            "cache_read_input_tokens": 24448,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 73
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 6,
+        "bytes": 465616,
+        "estimated_tokens": 116406,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "cogni": {
+            "calls": 6,
+            "bytes": 465616,
+            "estimated_tokens": 116406,
+            "ms": 3041.4
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 12846.0,
+        "tool_ms": 3041.4,
+        "wall_ms": 15918.5
+      },
+      "reached_at": {
+        "name": "DoctorReport",
+        "calls": 3,
+        "bytes": 437327
+      },
+      "cost_to_success": {
+        "name": "DoctorReport",
+        "calls": 3,
+        "bytes": 437327
+      },
+      "stopped_by": "answer",
+      "answer": "The document you describe is **`DoctorReport`** in `crates/cognicode-cli/src/cli/doctor.rs` (line 154):\n\n- fields: `schema_version` (`cognicode.doctor/vMAJOR`, PRF-CLI-07), `version`, `sections: DoctorSections` (line 173: `core`, `lsp`, `parsers`), `summary: DoctorSummary` (line 180), optional `workspace`.\n- produced by `run_doctor_checks` (same file, line 455) and serialized by `format_doctor_json` (line 586); the JSON contract is pinned by `test_doctor_json_includes_schema_version_prf_cli_07` (line 782).\n\nNote: there is a homonym `DoctorReport` in `crates/cognicode-cli/src/cmd/doctor.rs` (line 137: `platform`, `checks`) \u2014 that one is a different struct and does not carry the schema version, sections and summary.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 411037,
+          "estimated_tokens": 102760,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 189.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 11656,
+          "estimated_tokens": 2914,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 1277.0,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 14634,
+          "estimated_tokens": 3659,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 650.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 15898,
+          "estimated_tokens": 3975,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 378.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 112,
+          "estimated_tokens": 28,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 22.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "invalid input: `detail` tune the adaptive selection: pass `mode` (`diagnose`, `refactor` or `architecture`) too."
+        },
+        {
+          "tool": "pack",
+          "kind": "cogni",
+          "bytes": 12279,
+          "estimated_tokens": 3070,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 523.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map",
+        "pack"
+      ],
+      "wall_ms": 15918.5,
+      "tree": "cli"
+    }
+  ],
+  "summary": {
+    "cases": 4,
+    "success_rate": 1.0,
+    "mean_calls": 5.0,
+    "mean_bytes": 404992.2,
+    "discarded": 0
+  }
+}
