@@ -52,23 +52,36 @@ fi
 
 echo "KANI_PARITY running pinned kani $FOUND (harness captures in $CAPTURES)"
 # capture-key<TAB>harness<TAB>file<TAB>unwind per manifest row.
-# Several variants share a harness name, so captures are keyed by
-# variant__harness to avoid overwriting each other.
+# Captures are keyed by fixture file stem: variants share harness
+# names across files (k1/k2 -> check_prefix, progress/range ->
+# check_step), so variant__harness keys overwrote each other and
+# progress captures were lost to the later range capture.
 python3 - "$MANIFEST" <<'PY' > "$OUT_DIR/plan.tsv"
 import json, sys
+from pathlib import Path
 m = json.load(open(sys.argv[1]))
 for h in m["harnesses"]:
-    print(f"{h['variant']}__{h['harness']}\t{h['harness']}\t{h['file']}\t{h['unwind']}")
+    print(f"{Path(h['file']).stem}\t{h['harness']}\t{h['file']}\t{h['unwind']}")
 PY
 
 while IFS=$'\t' read -r key harness file unwind; do
-  echo "== kani verify $file --harness $harness --default-unwind $unwind"
+  echo "== kani $file --harness $harness --default-unwind $unwind"
+  # Kani 0.69.0 (standalone) has no `verify` subcommand and no JSON
+  # stdout format: the input file is positional, `--output-format`
+  # only takes regular|terse|old. The lane therefore captures the
+  # regular text output (per-check Status/Description blocks, which
+  # the normalizer parses) plus a machine-readable export-json
+  # evidence file (-Z export-json, RFC 15) stored alongside; the
+  # export file is evidence, not the normalization input, because
+  # it omits descriptions of passing checks.
+  HARNESS_STARTED_MS="$(python3 -c 'import time; print(int(time.time()*1000))')"
   timeout "${KANI_TIMEOUT_SECONDS:-180}" \
-    kani verify "$ROOT/$file" --harness "$harness" --default-unwind "$unwind" \
-    --output-format json \
-    > "$CAPTURES/$key.json" 2> "$CAPTURES/$key.err"
+    kani "$ROOT/$file" --harness "$harness" --default-unwind "$unwind" \
+    -Z export-json --export-json "$CAPTURES/$key.export.json" \
+    > "$CAPTURES/$key.out" 2> "$CAPTURES/$key.err"
   rc=$?
-  echo "   exit=$rc (recorded, not proof)"
+  HARNESS_ENDED_MS="$(python3 -c 'import time; print(int(time.time()*1000))')"
+  echo "   exit=$rc elapsed_ms=$((HARNESS_ENDED_MS - HARNESS_STARTED_MS)) (exit recorded, not proof)"
   if [[ $rc -eq 124 ]]; then
     echo "UNKNOWN timeout after ${KANI_TIMEOUT_SECONDS:-180}s" >> "$CAPTURES/$key.err"
   fi
