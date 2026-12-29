@@ -269,6 +269,73 @@ python3 -I scripts/measure/pack_agent_flow.py \
   --out crates/cognicode-core/testdata/pack_eval/reports/pack_agent_flow.json
 ```
 
+### CIB-01: dos preguntas idénticas, con y sin contexto semántico (CGH-346)
+
+`--cib01` corre el mismo runner con dos brazos sobre dos preguntas fijadas
+en una revisión exacta (`cib01_corpus.json`, `base_revision` =
+`a1a814ef8f84175d1cd6bdc0964bd944937a0281`): «single flight» →
+`SingleFlight` y «file facts cache» → `FileFactsCache`, con sus líneas de
+declaración en esa revisión.
+
+| Brazo | Superficie |
+| --- | --- |
+| `A` | Shell: `rg_search`, `git_grep`, `find_files`, `read_file` en la raíz del árbol, con timeout y tope de salida. |
+| `C` | La misma shell más LSP (`lsp_definition`, `lsp_references` sobre rust-analyzer) más las herramientas de recuperación de CogniCode sobre una sesión MCP real. Sin ninguna herramienta de Guard. |
+
+Cada run arranca limpio (contadores del modelo, sesión MCP y servidor LSP
+nuevos) y comparte modelo, prompt de sistema, plantilla de pregunta,
+presupuesto (`--max-calls`, `--max-tokens`), timeouts y acceso de lectura.
+El receipt (`cib01_receipt.json`, generado por este comando) trae el
+manifiesto de versión —revisión fijada y de HEAD, sha256 del corpus,
+versiones de `rg`/`git`/`find`/`cognicode-mcp`/`rust-analyzer`/Python,
+binarios, comando exacto y presupuesto— y los cuatro runs.
+
+Por run, sin mezclarlos nunca: el **uso del proveedor** tal como lo
+suministró (input, output, caché leída y creada, razonamiento si lo
+suministra —`null` si no, nunca un cero inventado— y los campos vistos),
+por llamada y en total; el **I/O de herramientas** en bytes con los tokens
+estimados aparte y su método nombrado (con `tiktoken` o el heurístico
+bytes/4 declarado: una estimación nunca es facturación y nunca se suma al
+uso del proveedor); la **latencia por fase** (modelo, herramientas por
+tipo —shell/lsp/cogni—, preparación de sesión y total); los timeouts; la
+respuesta redactada; y la **evaluación** contra la fuente fijada: hecho
+(los símbolos requeridos están nombrados), ubicación (una cita
+`fichero:línea` que aún apunta al símbolo en su fichero de verdad terreno;
+la cita al fichero correcto en una línea que ya no lo contiene es `stale`,
+a otro fichero `wrong_file`, a nada `missing_file`) y revisión (el checkout
+medido es el commit fijado). Veredicto: `correct`, `wrong_answer`,
+`stale_citation`, `missing_citation` o `revision_mismatch`.
+
+Una consulta caída (error del modelo, timeout, presupuesto agotado, fallo
+de sesión) conserva su registro —traza parcial, uso gastado hasta el
+momento, respuesta parcial y veredicto sobre lo que haya— y no desaparece.
+Un run que no puede arrancar (proveedor sin configurar, binario ausente)
+queda `NOT_RUN` con su causa, y el receipt se escribe igual.
+
+```sh
+python3 -I scripts/measure/pack_agent_flow.py --cib01 --arms A,C \
+  --corpus scripts/measure/cib01_corpus.json --repo . \
+  --server <cognicode-mcp> --lsp-server <rust-analyzer> \
+  --max-calls 8 --max-tokens 1200 \
+  --out scripts/measure/cib01_receipt.json
+python3 -m unittest discover -s scripts/measure -p 'test_pack_agent_flow_cib01.py'
+```
+
+Notas del receipt registrado: los cuatro runs completaron y en los
+cuatro el hecho es correcto (el símbolo requerido está nombrado); la
+ubicación varía —un `correct` en C («single flight», con una cita vigente
+a la línea de declaración junto a otras no vigentes), dos
+`missing_citation` en A (nombran símbolo y fichero, sin línea) y un
+`stale_citation` en C («file facts cache», todas sus citas a otro
+fichero)—. El modelo eligió la shell también en el brazo C (0 llamadas
+LSP y 0 de CogniCode en esta registrada; en una corrida previa sí usó
+`codebase_map`), así que el coste LSP de estos runs es cero por elección
+del agente, no por el instrumento —el adaptador LSP se ejercita aparte en
+los tests y sondeó una definición real de rust-analyzer—. El agente no es
+determinista: corridas previas del mismo comando dieron un
+`budget_exhausted` conservado en A y otros veredictos por brazo, así que
+el receipt es una muestra fechada, no una constante.
+
 
 ## Pack de un cambio frente a `git diff` y leer ficheros
 
@@ -454,3 +521,66 @@ python3 scripts/measure/fsq09_worktree_load.py --quick --reps 7 \
 # matriz completa (0/1/8/81 worktrees y árbol >20.000 entradas)
 python3 scripts/measure/fsq09_worktree_load.py --reps 7 --out /tmp/fsq09.json
 ```
+
+## CIB-05: cold/warm/incremental cost attributed to finished work (CGH-350)
+
+`cost_attribution.py` does not re-measure the product. It derives the
+attribution from the two recorded FSQ-09 receipts in
+[`fsq09-results.md`](fsq09-results.md) — CGH-318 full matrix (release
+binaries, revision `92cac66c…`, N=7: 0/1/8/81 copies, 20,005-entry tree,
+cold/warm/version-change/no-result) and CGH-333 quick matrix (debug +
+`measure-alloc`, revision `a4a17792…`, N=7: direct constructor/read/
+pending/alloc counters and strict per-request lifecycle). Neither
+receipt is a single instrumented full-matrix run, both are reused as
+they are, and no cell is ever compared across receipts (different
+revisions and binary profiles). The generated
+[`cib05_receipt.json`](cib05_receipt.json) records the reuse decision
+(including the CGH-318 AC2 pending items CGH-333 later superseded),
+within-receipt cold/warm ratios, and the index-once estimate.
+
+Reading the numbers honestly:
+
+- Percentiles are nearest-rank (the fsq09 rule): at N=7, p95 is the
+  maximum. Small-sample descriptors with N attached, never an SLO.
+  (`baseline_cost.py` keeps its own interpolated percentile; its
+  numbers are not mixed with fsq09 nearest-rank cells.)
+- Ratios and the index-once term (`cold_p50 - warm_p50`, amortized as
+  `(index_once + N·warm_marginal)/N`) are labelled
+  `derived_from_recorded_p50`: arithmetic on published medians, not a
+  direct build timer. For CLI cells the estimate also absorbs process
+  startup; the MCP daemon cells isolate one build shared by N tasks.
+- Metric kinds are registered in the receipt. Only wait4
+  `ru_maxrss` and VmHWM polls may be called a peak; sampled VmRSS
+  maxima (fsq09 MCP daemon RSS) and instantaneous VmRSS reads are
+  labelled sampled-current/current, never peak. `baseline_cost.py`
+  now also reports `cpu_s` (RUSAGE_CHILDREN user+sys delta) beside
+  wall time.
+- Lifecycle is separated per request: finished, cancelled (matched
+  withdrawal over live work), pending/active past the deadline, dead
+  before start. Pending work never enters a finished latency. CGH-333
+  recorded 84 finished timed runs, 6 cancelled strict-cell
+  observations (final run + 5/5 repetitions), 0 active past deadline,
+  and 2 unmatched foreign/late withdrawals.
+- Distinct-revision invalidation is measured (version-change cells:
+  constructor 1/run, rebuild announced before the answer). Brief-edit
+  invalidation is **NOT_RUN**: `snapshot_incremental.py` now isolates
+  the two discriminants — an edit with size+mtime preserved (the
+  manifest fastpath predicts it is served stale from cache) vs the
+  same edit with mtime bumped (visible-edit control) — with per-phase
+  `built`/`cache` source counts, but no run is committed yet, so the
+  receipt invents no cost for it. v2 pending remains NOT_RUN by
+  contract (`graph_coverage_evaluated=false`), never a measured zero.
+
+```sh
+python3 scripts/measure/cost_attribution.py --out scripts/measure/cib05_receipt.json
+python3 -m unittest scripts/measure/test_cost_attribution.py
+```
+
+Guard side (AC4, in the `cognicode-guard` repo): `guard-bench` now
+reports `peak_rss_kib` from `VmHWM` (the name the published envelope
+caps look up — previously the emitted `peak_rss` never matched, so
+the caps compared against 0) plus an explicit `current_rss_kib` from
+`VmRSS`, and every run declares `input_state`
+(`loaded_fixture_first_scan` / `loaded_fixture_rescan` /
+`loaded_fixture_diff`): the fixture is read into memory before any
+scan is timed, so a loaded fixture is not cold.
