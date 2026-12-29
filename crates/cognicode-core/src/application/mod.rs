@@ -108,6 +108,10 @@ pub mod vex;
 // The effective budget of a graph build —entries, bytes, files,
 // scheduled batches, candidates, time— carried to the producer with
 // the caller's cancellation, and the diagnostic a cut leaves behind.
+/// AFV-03: modular refinement verification — proved callee
+/// summaries in, caller obligations out, over the same typed
+/// `ContractDeclaration` the scalar use case consumes.
+pub mod modular_verification;
 /// AFV-01: the scalar contract verification use case — one symbol,
 /// one contract, one report. Ports in `domain::verification`,
 /// adapters in `infrastructure::verification`.
