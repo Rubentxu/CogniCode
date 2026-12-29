@@ -1,15 +1,18 @@
-//! Flux parity lane, prepared but not run (AFV-03).
+//! Flux parity lane, prepared by AFV-03 and executed in the
+//! CGH-361 closure over `fixtures/flux-parity/` (see
+//! `docs/verification/afv03-modular-refinement.md` for the
+//! per-sheet verdicts, classifications and denominator).
 //!
-//! Flux is not installed on this machine (verified: no `flux` on
-//! `PATH`, none in `~/.cargo/bin`), and this ticket carries no
-//! install authorization. This module therefore prepares — as
-//! data, with tests — everything AC3/AC4 need before an
-//! authorized run: the six laboratory contract sheets from the
-//! Flux fixtures (`good`/`edge`/`idle` × `range`/`progress`), one
+//! This module holds — as data, with tests — the six laboratory
+//! contract sheets from the Flux fixtures
+//! (`good`/`edge`/`idle` × `range`/`progress`), one
 //! independent-contract sheet for the real product body
-//! `QueuePolicy::admits`, the recorded Flux options, and the
-//! rejection classifier / parity comparator. Execution stays
-//! `NOT_RUN`; no parity is fabricated. A Flux rejection is never,
+//! `QueuePolicy::admits`, the recorded Flux options (pinned in
+//! [`FluxOptions::laboratory`]), and the rejection classifier /
+//! parity comparator. The sheets' `flux_status` remains the
+//! AFV-03 preparation record (`not_run`); executed verdicts live
+//! in the fixtures and documentation above, never fabricated
+//! here. A Flux rejection is never,
 //! by itself, a counterexample: it classifies as *not
 //! established*, *specification error*, or *confirmed refutation*
 //! only with an independent witness replay (native execution),
@@ -31,10 +34,9 @@ pub struct FluxOptions {
     pub ignore: Vec<String>,
     /// Included modules (none declared beyond the fixture file).
     pub include: Vec<String>,
-    /// Toolchain pin. `NOT_RUN`: fixed only when the supervisor
-    /// authorizes installing Flux on this machine.
+    /// Toolchain pin (Flux sysroot manifest, CGH-361 closure).
     pub toolchain: String,
-    /// Flux version. `NOT_RUN` for the same reason.
+    /// Flux version (CGH-361 closure).
     pub flux_version: String,
 }
 
@@ -47,8 +49,8 @@ impl FluxOptions {
             trusted: Vec::new(),
             ignore: Vec::new(),
             include: Vec::new(),
-            toolchain: "NOT_RUN".to_string(),
-            flux_version: "NOT_RUN".to_string(),
+            toolchain: "nightly-2026-11-23-x86_64-unknown-linux-gnu".to_string(),
+            flux_version: "9f00f61 (2026-12-24)".to_string(),
         }
     }
 }
@@ -80,7 +82,8 @@ pub struct FluxCaseSheet {
     /// fixture (or the prepared draft for the product body).
     pub flux_sig: String,
     pub expected_own: ExpectedOwn,
-    /// Always `not_run` in this delivery: Flux is absent.
+    /// AFV-03 preparation record (`not_run`); the CGH-361 closure
+    /// execution lives in `fixtures/flux-parity/` and its doc table.
     pub flux_status: String,
     /// Cause recorded with the NOT_RUN status.
     pub flux_not_run_cause: String,
@@ -210,7 +213,9 @@ pub struct FluxLaneReport {
     pub status: &'static str,
 }
 
-/// The lane as delivered here: prepared, zero Flux executions.
+/// The AFV-03 preparation report (zero executions in this
+/// data-only view); executed verdicts are recorded in
+/// `fixtures/flux-parity/evidence/` and the afv03 doc table.
 #[must_use]
 pub fn lane_report() -> FluxLaneReport {
     let sheets = all_sheets();
