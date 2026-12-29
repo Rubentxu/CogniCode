@@ -59,3 +59,6 @@ pub mod read_scope;
 
 #[cfg(feature = "evidence-kernel")]
 pub mod derived_reuse;
+
+#[cfg(feature = "evidence-kernel")]
+pub mod formal_reuse;

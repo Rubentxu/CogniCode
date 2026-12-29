@@ -28,6 +28,13 @@ impl Z3InProcessSolver {
     pub fn new(timeout_ms: u64) -> Self {
         Self { timeout_ms }
     }
+
+    /// Version/capability descriptor for fingerprints (AFV-06):
+    /// a proof is a statement about the solver that produced it.
+    #[must_use]
+    pub fn version_descriptor(&self) -> String {
+        format!("z3/{}", z3::full_version())
+    }
 }
 
 impl SmtSolver for Z3InProcessSolver {
