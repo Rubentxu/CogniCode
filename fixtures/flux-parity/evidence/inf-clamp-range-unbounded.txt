@@ -1,0 +1,14 @@
+    Checking flux-parity-inf-clamp-range-unbounded v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-367inf/fixtures/flux-parity/inf-clamp-range-unbounded)
+error[E0999]: refinement type error
+ --> src/lib.rs:6:27
+  |
+6 |     if x < 0 { 0 } else { x }
+  |                           ^ a postcondition cannot be proved
+  |
+note: this is the condition that cannot be proved
+ --> src/lib.rs:4:45
+  |
+4 | #[flux::sig(fn(i32[@x]) -> i32{v: v >= 0 && v <= 10})]
+  |                                             ^^^^^^^
+
+error: could not compile `flux-parity-inf-clamp-range-unbounded` (lib) due to 1 previous error
