@@ -137,7 +137,8 @@ fn verify_scalar_python_unknown_language_still_rejected() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        stderr.contains("rust`, `go` or `python`") || stdout.contains("rust`, `go` or `python`"),
+        stderr.contains("rust`, `go`, `kotlin` or `python`")
+            || stdout.contains("rust`, `go`, `kotlin` or `python`"),
         "error must name the accepted languages: stderr={stderr} stdout={stdout}"
     );
 }

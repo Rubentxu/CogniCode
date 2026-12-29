@@ -171,6 +171,16 @@ pub struct ProofGoal {
     pub pre_text: String,
     pub post_text: String,
     pub body_digest: String,
+    /// Fragment profile of the body under inference (AFV-13:
+    /// published from the body, not assumed Rust). Additive:
+    /// goals serialized before this field existed deserialize
+    /// as the Rust profile, the only one then published.
+    #[serde(default = "default_goal_profile")]
+    pub profile: String,
+}
+
+fn default_goal_profile() -> String {
+    super::types::PROFILE_ID.to_string()
 }
 
 /// How the goal stands after inference.
@@ -1061,9 +1071,10 @@ fn finish_report(
         .map(|c| c.id.clone())
         .collect();
     let metrics = metrics_of(&candidates, queries, truncated);
+    let profile = goal.profile.clone();
     InferenceReport {
         goal,
-        profile: super::types::PROFILE_ID.to_string(),
+        profile,
         target: target.to_string(),
         backend: backend.to_string(),
         initial_state,
@@ -1187,6 +1198,7 @@ pub fn infer_refinements(
         pre_text: contract.pre_text.clone(),
         post_text: contract.post_text.clone(),
         body_digest: body.body_digest.clone(),
+        profile: body.profile.clone(),
     };
     let vars = body.variables();
     let names: Vec<String> = vars.iter().map(|v| v.name.clone()).collect();
@@ -1498,6 +1510,7 @@ pub fn infer_call_refinements(
         pre_text: contract.pre_text.clone(),
         post_text: contract.post_text.clone(),
         body_digest: caller.body_digest.clone(),
+        profile: caller.profile.clone(),
     };
     let unsupported = |initial: LogicalState, diag: String| {
         finish_report(

@@ -10,6 +10,8 @@
 //! `SymbolicFeasibility` only over a real solver.
 
 pub mod go_frontend;
+pub mod kotlin_artifact;
+pub mod kotlin_frontend;
 pub mod python_frontend;
 pub mod rust_verifier;
 pub mod scalar_backend;
@@ -19,6 +21,10 @@ pub mod unsupported_solver;
 pub mod z3_solver;
 
 pub use go_frontend::{GO_FRONTEND_ENV, GoScalarBodyProvider, GoTranslationMeta};
+pub use kotlin_artifact::{ArtifactError, KotlinArtifact, KotlinArtifactExpectation};
+pub use kotlin_frontend::{
+    KotlinModuleConfig, KotlinScalarBodyProvider, KotlinTranslationMeta, kotlin_snapshot_digests,
+};
 pub use python_frontend::{PythonScalarBodyProvider, PythonTranslationMeta};
 pub use rust_verifier::RustVerifier;
 pub use scalar_backend::ScalarSymbolicBackend;

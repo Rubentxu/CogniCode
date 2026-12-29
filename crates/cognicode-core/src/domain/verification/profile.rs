@@ -20,6 +20,14 @@
 //!   goroutines, channels, calls, loops or any other unmodelled
 //!   construct are refused as gaps by that frontend and never reach
 //!   the backend, so they cannot raise coverage.
+//! - `kotlin-scalar-v1` ([`KOTLIN_PROFILE_ID`], AFV-13): pure scalar
+//!   Kotlin functions lowered by the source frontend in
+//!   `infrastructure::verification::kotlin_frontend` into the same
+//!   IR. The K2/FIR analysis API is the documented candidate for a
+//!   future compiler-grade frontend; the certified fragment here is
+//!   conformance-tested against native `kotlinc` execution. No JVM
+//!   bridge is executed by consumers of the report (Guard included):
+//!   the compiler is a test/conformance oracle only.
 //! - `python-scalar-v1` ([`PYTHON_PROFILE_ID`]): pure Python
 //!   functions over the exact mathematical integer and `bool`,
 //!   lowered by the pure tree-sitter frontend in
@@ -48,6 +56,29 @@ pub const GO_XTOOLS_VERSION_PIN: &str = "v0.54.0";
 /// tags explicitly and records them in its translation output.
 pub const GO_BUILD_TAGS: &[&str] = &[];
 
+/// Profile identifier of the Kotlin scalar fragment (AFV-13).
+pub const KOTLIN_PROFILE_ID: &str = "kotlin-scalar-v1";
+
+/// Kotlin compiler pin the Kotlin profile conformance corpus was run
+/// against: the last stable 2.2.x release (`kotlinc -version` reports
+/// `kotlinc-jvm 2.2.21`).
+pub const KOTLIN_VERSION_PIN: &str = "2.2.21";
+
+/// SHA-256 (hex) of the official `kotlin-compiler-2.2.21.zip`
+/// distribution from the JetBrains/kotlin `v2.2.21` release, verified
+/// against the release's published `.sha256` file at download time.
+/// The distribution is a conformance oracle only; it is never a
+/// runtime dependency of the profile.
+pub const KOTLIN_DISTRIBUTION_SHA256: &str =
+    "a623871f1cd9c938946948b70ef9170879f0758043885bbd30c32f024e511714";
+
+/// JDK pin the conformance corpus ran under (Temurin `java -version`
+/// at corpus time): `kotlinc-jvm 2.2.21 (JRE 25.0.4.1+1-LTS)`.
+pub const KOTLIN_JAVA_VERSION_PIN: &str = "25.0.4.1";
+
+/// Default JVM target of the Kotlin profile when a module
+/// configuration does not name one explicitly.
+pub const KOTLIN_DEFAULT_JVM_TARGET: &str = "17";
 /// Profile identifier of the Python scalar fragment (AFV-14).
 pub const PYTHON_PROFILE_ID: &str = "python-scalar-v1";
 
@@ -70,6 +101,8 @@ pub enum LanguageId {
     Rust,
     /// Go (`go-scalar-v1`, AFV-12).
     Go,
+    /// Kotlin (`kotlin-scalar-v1`, AFV-13).
+    Kotlin,
     /// Python (`python-scalar-v1`, AFV-14).
     Python,
 }
@@ -81,17 +114,19 @@ impl LanguageId {
         match self {
             Self::Rust => "rust",
             Self::Go => "go",
+            Self::Kotlin => "kotlin",
             Self::Python => "python",
         }
     }
 
-    /// Parse a CLI/API language name (`rust`/`go`/`python`,
+    /// Parse a CLI/API language name (`rust`/`go`/`kotlin`/`python`,
     /// case-insensitive).
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         match text.trim().to_ascii_lowercase().as_str() {
             "rust" => Some(Self::Rust),
             "go" => Some(Self::Go),
+            "kotlin" => Some(Self::Kotlin),
             "python" => Some(Self::Python),
             _ => None,
         }
@@ -103,6 +138,7 @@ impl LanguageId {
         match self {
             Self::Rust => PROFILE_ID,
             Self::Go => GO_PROFILE_ID,
+            Self::Kotlin => KOTLIN_PROFILE_ID,
             Self::Python => PYTHON_PROFILE_ID,
         }
     }
@@ -115,6 +151,7 @@ impl LanguageId {
         match profile {
             PROFILE_ID => Some(Self::Rust),
             GO_PROFILE_ID => Some(Self::Go),
+            KOTLIN_PROFILE_ID => Some(Self::Kotlin),
             PYTHON_PROFILE_ID => Some(Self::Python),
             _ => None,
         }
@@ -167,6 +204,16 @@ pub fn registered_profiles() -> Vec<LanguageProfile> {
             frontend: Some("go/types+go/ssa".to_string()),
             toolchain_pin: Some(format!(
                 "{GO_VERSION_PIN} + golang.org/x/tools {GO_XTOOLS_VERSION_PIN}"
+            )),
+        },
+        LanguageProfile {
+            language: LanguageId::Kotlin,
+            profile_id: KOTLIN_PROFILE_ID.to_string(),
+            description: "Kotlin scalar fragment: pure functions over Int/Long/Boolean (nullable only under a null check, elvis or narrowing), + - *, comparisons, &&/||/!, if/when branches, widening conversions identity and narrowing conversions guarded. Loops, calls, division, exceptions, collections and nullable results are gaps, not modelled. K2/FIR is the candidate compiler frontend; this fragment is conformance-tested against kotlinc 2.2.21 native execution and Guard never runs a JVM bridge."
+                .to_string(),
+            frontend: Some("kotlin-source (K2/FIR candidate)".to_string()),
+            toolchain_pin: Some(format!(
+                "kotlinc {KOTLIN_VERSION_PIN} (zip sha256 {KOTLIN_DISTRIBUTION_SHA256}) + JDK {KOTLIN_JAVA_VERSION_PIN}, jvmTarget default {KOTLIN_DEFAULT_JVM_TARGET}"
             )),
         },
         LanguageProfile {
@@ -226,29 +273,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn registry_covers_rust_and_go_with_stable_ids() {
+    fn registry_covers_rust_go_kotlin_and_python_with_stable_ids() {
         let profiles = registered_profiles();
-        assert_eq!(profiles.len(), 3);
+        assert_eq!(profiles.len(), 4);
         assert_eq!(profiles[0].profile_id, PROFILE_ID);
         assert_eq!(profiles[0].language, LanguageId::Rust);
         assert_eq!(profiles[1].profile_id, GO_PROFILE_ID);
         assert_eq!(profiles[1].language, LanguageId::Go);
-        assert_eq!(profiles[2].profile_id, PYTHON_PROFILE_ID);
-        assert_eq!(profiles[2].language, LanguageId::Python);
+        assert_eq!(profiles[2].profile_id, KOTLIN_PROFILE_ID);
+        assert_eq!(profiles[2].language, LanguageId::Kotlin);
+        assert_eq!(profiles[3].profile_id, PYTHON_PROFILE_ID);
+        assert_eq!(profiles[3].language, LanguageId::Python);
         assert_eq!(LanguageId::from_profile(PROFILE_ID), Some(LanguageId::Rust));
         assert_eq!(
             LanguageId::from_profile(GO_PROFILE_ID),
             Some(LanguageId::Go)
         );
         assert_eq!(
+            LanguageId::from_profile(KOTLIN_PROFILE_ID),
+            Some(LanguageId::Kotlin)
+        );
+        assert_eq!(
             LanguageId::from_profile(PYTHON_PROFILE_ID),
             Some(LanguageId::Python)
         );
-        assert_eq!(LanguageId::from_profile("kotlin-scalar-v1"), None);
+        assert_eq!(LanguageId::from_profile("kotlin-scalar-v9"), None);
+        assert_eq!(LanguageId::from_profile("python-scalar-v9"), None);
+        let pin = profiles[2].toolchain_pin.as_deref().expect("kotlin pin");
+        assert!(pin.contains(KOTLIN_VERSION_PIN), "{pin}");
+        assert!(pin.contains(KOTLIN_DISTRIBUTION_SHA256), "{pin}");
+        assert!(pin.contains(KOTLIN_JAVA_VERSION_PIN), "{pin}");
         let pin = profiles[1].toolchain_pin.as_deref().expect("go pin");
         assert!(pin.contains(GO_VERSION_PIN), "{pin}");
         assert!(pin.contains(GO_XTOOLS_VERSION_PIN), "{pin}");
-        let python_pin = profiles[2].toolchain_pin.as_deref().expect("python pin");
+        let python_pin = profiles[3].toolchain_pin.as_deref().expect("python pin");
         assert!(python_pin.contains(PYTHON_VERSION_PIN), "{python_pin}");
         assert!(python_pin.contains(PYTHON_GRAMMAR_PIN), "{python_pin}");
     }
@@ -264,6 +322,7 @@ mod tests {
             ("darwin".to_string(), "arm64".to_string())
         );
         assert_eq!(LanguageId::parse("Go"), Some(LanguageId::Go));
+        assert_eq!(LanguageId::parse("Kotlin"), Some(LanguageId::Kotlin));
         assert_eq!(LanguageId::parse("rust"), Some(LanguageId::Rust));
         assert_eq!(LanguageId::parse("python"), Some(LanguageId::Python));
         assert_eq!(LanguageId::Python.as_str(), "python");

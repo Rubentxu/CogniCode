@@ -48,8 +48,9 @@ pub use port::{
     ProviderError, SmtSolver, SolverError, SolverOutcome, SourceFile, TypedBodyProvider,
 };
 pub use profile::{
-    GO_BUILD_TAGS, GO_PROFILE_ID, GO_VERSION_PIN, GO_XTOOLS_VERSION_PIN, LanguageId,
-    LanguageProfile, PYTHON_GRAMMAR_PIN, PYTHON_PROFILE_ID, PYTHON_VERSION_PIN,
+    GO_BUILD_TAGS, GO_PROFILE_ID, GO_VERSION_PIN, GO_XTOOLS_VERSION_PIN, KOTLIN_DEFAULT_JVM_TARGET,
+    KOTLIN_DISTRIBUTION_SHA256, KOTLIN_JAVA_VERSION_PIN, KOTLIN_PROFILE_ID, KOTLIN_VERSION_PIN,
+    LanguageId, LanguageProfile, PYTHON_GRAMMAR_PIN, PYTHON_PROFILE_ID, PYTHON_VERSION_PIN,
     go_target_for_triple, registered_profiles,
 };
 pub use types::{
