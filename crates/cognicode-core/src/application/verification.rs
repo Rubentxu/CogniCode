@@ -16,8 +16,8 @@ use crate::domain::verification::{
     check_bmc, check_contract, infer_refinements,
 };
 use crate::infrastructure::verification::{
-    GoScalarBodyProvider, KotlinScalarBodyProvider, PythonScalarBodyProvider,
-    RustScalarBodyProvider,
+    CScalarBodyProvider, GoScalarBodyProvider, KotlinScalarBodyProvider, PythonScalarBodyProvider,
+    RustScalarBodyProvider, discover_clang_bin,
 };
 
 /// Why the use case could not produce a report at all.
@@ -168,6 +168,94 @@ pub fn verify_python_symbol(
     let provider = PythonScalarBodyProvider;
     let body = provider.load(sources, symbol)?;
     Ok(check_contract(&body, &contract, solver, target, timeout_ms))
+}
+
+/// Verify `symbol` (`name` or `module.name`) in C `sources`
+/// against the contract `pre`/`post` (AFV-16).
+///
+/// The C frontend is the Clang AST candidate (`clang
+/// -ast-dump=json` subprocess over a materialized snapshot):
+/// analysis parses and type-checks only — no analyzed code is
+/// compiled to an executable, linked or run. It lowers the
+/// function into the same typed-body IR with target-fixed
+/// integer widths, promotions and usual arithmetic conversions
+/// modelled explicitly; the same [`check_contract`] backend
+/// decides it. The report carries `language = "c"` and
+/// `profile = "c-scalar-v1"`; signed overflow (UB in C) is a
+/// validity guard in the model, never a modelled result.
+/// Out-of-profile C functions (pointers, calls, loops, floats,
+/// division, …) fail as provider gaps and produce no report.
+///
+/// # Errors
+/// [`VerifyError`] if Clang cannot run or rejects the snapshot,
+/// the symbol cannot be resolved by module identity, the
+/// function is outside the C profile, or the contract does not
+/// parse.
+pub fn verify_c_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    pre: &str,
+    post: &str,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+) -> Result<VerificationReport, VerifyError> {
+    let contract = Contract::parse(pre, post)?;
+    let provider = CScalarBodyProvider::new(discover_clang_bin()).with_target(target);
+    let body = provider.load(sources, symbol)?;
+    Ok(check_contract(&body, &contract, solver, target, timeout_ms))
+}
+
+/// Run one bounded check of a C `symbol` under `texts`
+/// (AFV-16): the same BMC engine as Rust/Go/Kotlin/Python,
+/// over the C frontend's typed body. Mirrors
+/// [`verify_kotlin_bmc_symbol`].
+///
+/// # Errors
+/// [`VerifyError`] if the symbol cannot be loaded or a spec text
+/// does not parse. Every solver/bound outcome is a report state.
+pub fn verify_c_bmc_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    texts: &BmcTexts,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+) -> Result<BmcReport, VerifyError> {
+    let started = std::time::Instant::now();
+    let mut covers = Vec::with_capacity(texts.covers.len());
+    for cover in &texts.covers {
+        covers.push(BmcCoverSpec {
+            name: cover.name.clone(),
+            expr: parse_bmc_expr(&cover.expr)?,
+            expr_text: cover.expr.clone(),
+            at_step: cover.at_step,
+        });
+    }
+    let spec = BmcSpec {
+        harness: texts.harness.clone(),
+        bound: texts.bound,
+        state_var: texts.state_var.clone(),
+        initial: parse_bmc_expr(&texts.initial)?,
+        initial_text: texts.initial.clone(),
+        assumptions: parse_bmc_expr(&texts.assumptions)?,
+        assumptions_text: texts.assumptions.clone(),
+        invariant: parse_bmc_expr(&texts.invariant)?,
+        invariant_text: texts.invariant.clone(),
+        step_property: match &texts.step_property {
+            Some(text) => Some(parse_bmc_expr(text)?),
+            None => None,
+        },
+        step_property_text: texts.step_property.clone(),
+        covers,
+        check_sufficiency: texts.check_sufficiency,
+    };
+    let provider = CScalarBodyProvider::new(discover_clang_bin()).with_target(target);
+    let body = provider.load(sources, symbol)?;
+    let mut report = check_bmc(&body, &spec, solver, target, timeout_ms);
+    report.evidence.elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    report.evidence.memory_peak_kb = memory_peak_kb();
+    Ok(report)
 }
 
 /// Run one bounded check of a Kotlin `symbol` under `texts`

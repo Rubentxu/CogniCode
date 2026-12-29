@@ -20,7 +20,9 @@ use sha2::{Digest, Sha256};
 use super::contract::Contract;
 use super::formula::{bound_assumption, build_query, execute};
 use super::port::{SmtSolver, SolverError, SolverOutcome};
-use super::profile::{GO_PROFILE_ID, KOTLIN_PROFILE_ID, LanguageId, PYTHON_PROFILE_ID};
+use super::profile::{
+    C_PROFILE_ID, GO_PROFILE_ID, KOTLIN_PROFILE_ID, LanguageId, PYTHON_PROFILE_ID,
+};
 use super::types::{Expr, SourceSpan, TypedBody};
 
 /// Stable logical states published by the scalar verifier.
@@ -305,6 +307,20 @@ pub fn check_contract(
                      (Python bool-is-int aliasing is outside the profile); modelled \
                      raises are explicit exceptional paths, excluded from the \
                      returning path condition"
+                        .to_string()
+                } else if body.profile == C_PROFILE_ID {
+                    // AFV-16: signed overflow is undefined behaviour
+                    // in C. The shared IR's checked operations carry
+                    // per-path overflow-freedom/validity guards at
+                    // the common type, so UB inputs (and the
+                    // declared subset restriction for unsigned wrap
+                    // and value-changing conversions) are outside
+                    // the modelled paths — never a modelled result.
+                    "c profile: checked operations at the common type carry per-path \
+                     validity guards; signed overflow is undefined behaviour in C and \
+                     is excluded as a validity condition, never modelled as a result; \
+                     unsigned wrap and value-changing conversions are outside the \
+                     certified subset"
                         .to_string()
                 } else if body.profile == GO_PROFILE_ID {
                     // Go integer arithmetic wraps modulo 2^n; the

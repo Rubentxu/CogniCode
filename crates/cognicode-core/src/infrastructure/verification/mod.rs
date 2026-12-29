@@ -9,6 +9,7 @@
 //! selecting between them, and the detector backend that advertises
 //! `SymbolicFeasibility` only over a real solver.
 
+pub mod c_frontend;
 pub mod go_frontend;
 pub mod kotlin_artifact;
 pub mod kotlin_frontend;
@@ -20,6 +21,7 @@ pub mod unsupported_solver;
 #[cfg(feature = "smt-z3")]
 pub mod z3_solver;
 
+pub use c_frontend::{C_FRONTEND_ENV, CScalarBodyProvider, CTranslationMeta, discover_clang_bin};
 pub use go_frontend::{GO_FRONTEND_ENV, GoScalarBodyProvider, GoTranslationMeta};
 pub use kotlin_artifact::{ArtifactError, KotlinArtifact, KotlinArtifactExpectation};
 pub use kotlin_frontend::{
