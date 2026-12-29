@@ -49,13 +49,15 @@ pub use port::{
 };
 pub use profile::{
     C_CLANG_VERSION_PIN, C_PROFILE_ID, C_STD_PIN, GO_BUILD_TAGS, GO_PROFILE_ID, GO_VERSION_PIN,
-    GO_XTOOLS_VERSION_PIN, KOTLIN_DEFAULT_JVM_TARGET, KOTLIN_DISTRIBUTION_SHA256,
-    KOTLIN_JAVA_VERSION_PIN, KOTLIN_PROFILE_ID, KOTLIN_VERSION_PIN, LanguageId, LanguageProfile,
-    PYTHON_GRAMMAR_PIN, PYTHON_PROFILE_ID, PYTHON_VERSION_PIN, c_target_for_triple,
-    go_target_for_triple, registered_profiles,
+    GO_XTOOLS_VERSION_PIN, JAVASCRIPT_GRAMMAR_PIN, KOTLIN_DEFAULT_JVM_TARGET,
+    KOTLIN_DISTRIBUTION_SHA256, KOTLIN_JAVA_VERSION_PIN, KOTLIN_PROFILE_ID, KOTLIN_VERSION_PIN,
+    LanguageId, LanguageProfile, NODE_VERSION_PIN, PYTHON_GRAMMAR_PIN, PYTHON_PROFILE_ID,
+    PYTHON_VERSION_PIN, TYPESCRIPT_GRAMMAR_PIN, TYPESCRIPT_PROFILE_ID, TYPESCRIPT_VERSION_PIN,
+    c_target_for_triple, go_target_for_triple, registered_profiles,
 };
 pub use types::{
-    BinOpKind, Expr, PROFILE_ID, ScalarParam, ScalarType, SourceSpan, Stmt, TypedBody,
+    BinOpKind, Expr, JS_SAFE_INT_BOUND, PROFILE_ID, ScalarParam, ScalarType, SourceSpan, Stmt,
+    TypedBody,
 };
 // AFV-03: modular refinement checking + prepared Flux lane. The
 // `ContractDeclaration` is the single typed contract declaration

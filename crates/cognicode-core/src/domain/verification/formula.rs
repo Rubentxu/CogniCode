@@ -257,6 +257,19 @@ pub fn bound_assumption(param: &ScalarParam) -> String {
              no wrap, no machine bounds)",
             param.name
         ),
+        ScalarType::JsBigInt => format!(
+            "bigint `{}`: exact unbounded integer (TypeScript/JavaScript bigint \
+             assumed at runtime; no wrap, no machine bounds, never converted \
+             to `number`)",
+            param.name
+        ),
+        ScalarType::JsSafeInt => format!(
+            "number `{}` in [{}, {}] (safe-integer exact fragment assumed: an \
+             integer-valued finite double; fractional, NaN and infinite values \
+             are outside the profile, and every intermediate must also stay \
+             in range — see the coverage overflow model)",
+            param.name, min, max
+        ),
         ScalarType::Enum { type_name, .. } => format!(
             "{} `{}` in [0, {}] (enum discriminants by match-arm order)",
             type_name, param.name, max
