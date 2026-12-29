@@ -1,0 +1,5570 @@
+{
+  "instrument": "pack_levels_walk",
+  "binary": "target-352/debug/cognicode-mcp",
+  "host": {
+    "cores": 64,
+    "loadavg_before": [
+      4.71337890625,
+      5.986328125,
+      8.2080078125
+    ],
+    "platform": "Linux-7.3.9-ogc1.1.fc45.x86_64-x86_64-with-glibc2.44",
+    "loadavg_after": [
+      4.05029296875,
+      5.197265625,
+      7.50048828125
+    ]
+  },
+  "tokenizer": {
+    "library": "tiktoken",
+    "encoding": "o200k_base",
+    "version": null,
+    "available": false,
+    "reason": "tiktoken is not importable here: No module named 'tiktoken'"
+  },
+  "policy": {
+    "model": "a deterministic follow policy: no language model takes part in the measurement",
+    "budget": {
+      "max_tokens": 2000,
+      "tokenizer": "lexical-v1"
+    },
+    "follow_by_task": {
+      "locate": [
+        "read-range",
+        "inspect-contract"
+      ],
+      "diagnose": [
+        "read-range",
+        "inspect-contract",
+        "trace-consumers"
+      ],
+      "impact": [
+        "inspect-contract",
+        "trace-consumers"
+      ],
+      "edit": [
+        "read-range",
+        "inspect-contract"
+      ]
+    },
+    "fact_rels": [
+      "read-range",
+      "inspect-contract",
+      "trace-consumers"
+    ],
+    "inferred_rels": [
+      "inspect-component",
+      "inspect-overview"
+    ]
+  },
+  "corpus": {
+    "path": "scripts/measure/cib07_corpus.json",
+    "version": "cib07-reserved/v1",
+    "base_revision": "cbceebb47d38012a35a197d70f7046939ec6289c",
+    "cases": 18,
+    "trees": [
+      "crates/cognicode-core/src/application",
+      "crates/cognicode-cli/src",
+      "crates/cognicode-core/src/interface/mcp"
+    ],
+    "freeze": {
+      "base_revision": "cbceebb47d38012a35a197d70f7046939ec6289c",
+      "problems": [
+        "the checkout is at 865fb95476b4109bcca186df8158b664ecdf75a6 and the corpus was written at cbceebb47d38012a35a197d70f7046939ec6289c"
+      ],
+      "head": "865fb95476b4109bcca186df8158b664ecdf75a6",
+      "trees": [
+        {
+          "id": "app",
+          "path": "crates/cognicode-core/src/application",
+          "tracked_files": 164,
+          "dirty": false
+        },
+        {
+          "id": "cli",
+          "path": "crates/cognicode-cli/src",
+          "tracked_files": 62,
+          "dirty": false
+        },
+        {
+          "id": "mcp",
+          "path": "crates/cognicode-core/src/interface/mcp",
+          "tracked_files": 24,
+          "dirty": false
+        }
+      ],
+      "applies": false
+    },
+    "tree_drift": [
+      {
+        "id": "app",
+        "path": "crates/cognicode-core/src/application",
+        "changed_since_the_frozen_revision": []
+      },
+      {
+        "id": "cli",
+        "path": "crates/cognicode-cli/src",
+        "changed_since_the_frozen_revision": []
+      },
+      {
+        "id": "mcp",
+        "path": "crates/cognicode-core/src/interface/mcp",
+        "changed_since_the_frozen_revision": []
+      }
+    ]
+  },
+  "cases": {
+    "r352-diagnose-tree-state-id": {
+      "case": "r352-diagnose-tree-state-id",
+      "tree": "app",
+      "task_type": "diagnose",
+      "style": "identifier",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "TreeState",
+            "file": "services/analysis_service.rs",
+            "lines": [
+              45,
+              60
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 38906,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "tree_state",
+          "a_rebuild_over_an_empty_tree_is_not_a_full_rebuild",
+          "the_forced_call_reads_the_tree_again",
+          "the_listing_of_the_tree_does_not_read_the_files_it_lists",
+          "delta_state_holds_no_prompt_and_no_path_outside_the_request",
+          "a_tree_that_changed_is_read_again",
+          "test_to_xml_ready_state_with_counts",
+          "delta_refuses_the_state_of_another_session",
+          "TreeFile",
+          "StateCounts",
+          "OutcomeState",
+          "YankedState",
+          "is_reusable_state",
+          "SlotState",
+          "coverage_state",
+          "published_state",
+          "tree",
+          "state_item",
+          "State",
+          "tree_revision",
+          "delta_refuses_the_state_of_another_request",
+          "two_worktrees_of_the_same_tree_say_the_same_thing",
+          "state",
+          "tree",
+          "tree",
+          "state",
+          "state_is_reusable"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1939
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "TreeState"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 4,
+        "bytes": 2159143,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "tree_state",
+          "a_rebuild_over_an_empty_tree_is_not_a_full_rebuild",
+          "the_forced_call_reads_the_tree_again",
+          "the_listing_of_the_tree_does_not_read_the_files_it_lists",
+          "delta_state_holds_no_prompt_and_no_path_outside_the_request",
+          "a_tree_that_changed_is_read_again",
+          "test_to_xml_ready_state_with_counts",
+          "delta_refuses_the_state_of_another_session",
+          "TreeFile",
+          "StateCounts",
+          "OutcomeState",
+          "YankedState",
+          "is_reusable_state",
+          "SlotState",
+          "coverage_state",
+          "published_state",
+          "tree",
+          "state_item",
+          "State",
+          "tree_revision",
+          "delta_refuses_the_state_of_another_request",
+          "two_worktrees_of_the_same_tree_say_the_same_thing",
+          "state",
+          "tree",
+          "tree",
+          "state",
+          "state_is_reusable"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/application/services/analysis_service.rs:tree_state:354`, lines 355-357 of services/analysis_service.rs (3 lines)",
+            "calls": 1,
+            "bytes": 583,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of services/analysis_service.rs, the file that declares `<repo>/crates/cognicode-core/src/application/services/analysis_service.rs:tree_state:354`",
+            "calls": 1,
+            "bytes": 213167,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": true,
+            "tool": "trace",
+            "authority": "read",
+            "link_reason": "L2 (fact): `<repo>/crates/cognicode-core/src/application/services/analysis_service.rs:tree_state:354` has 5 direct callers in the graph",
+            "calls": 1,
+            "bytes": 1906487,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1939
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "TreeState"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 6,
+        "bytes": 4944922,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "tree_state",
+          "a_rebuild_over_an_empty_tree_is_not_a_full_rebuild",
+          "the_forced_call_reads_the_tree_again",
+          "the_listing_of_the_tree_does_not_read_the_files_it_lists",
+          "delta_state_holds_no_prompt_and_no_path_outside_the_request",
+          "a_tree_that_changed_is_read_again",
+          "test_to_xml_ready_state_with_counts",
+          "delta_refuses_the_state_of_another_session",
+          "TreeFile",
+          "StateCounts",
+          "OutcomeState",
+          "YankedState",
+          "is_reusable_state",
+          "SlotState",
+          "coverage_state",
+          "published_state",
+          "tree",
+          "state_item",
+          "State",
+          "tree_revision",
+          "delta_refuses_the_state_of_another_request",
+          "two_worktrees_of_the_same_tree_say_the_same_thing",
+          "state",
+          "tree",
+          "tree",
+          "state",
+          "state_is_reusable"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/application/services/analysis_service.rs:tree_state:354`, lines 355-357 of services/analysis_service.rs (3 lines)",
+            "calls": 1,
+            "bytes": 583,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of services/analysis_service.rs, the file that declares `<repo>/crates/cognicode-core/src/application/services/analysis_service.rs:tree_state:354`",
+            "calls": 1,
+            "bytes": 213167,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": true,
+            "tool": "trace",
+            "authority": "read",
+            "link_reason": "L2 (fact): `<repo>/crates/cognicode-core/src/application/services/analysis_service.rs:tree_state:354` has 5 direct callers in the graph",
+            "calls": 1,
+            "bytes": 1906487,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 882575,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 1903204,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1939
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "TreeState"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 87,
+        "bytes": 2406275,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 86,
+        "terms": [
+          "state",
+          "tree"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "TreeState"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-diagnose-tree-state-nl": {
+      "case": "r352-diagnose-tree-state-nl",
+      "tree": "app",
+      "task_type": "diagnose",
+      "style": "natural",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "TreeState",
+            "file": "services/analysis_service.rs",
+            "lines": [
+              45,
+              60
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 35015,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "a_visit_budget_makes_the_walk_partial_and_says_so",
+          "contains",
+          "test_service_in_temp_dir",
+          "list_files",
+          "the_snapshot_is_the_file_the_key_names_in_the_cache",
+          "wide_graph",
+          "the_result_carries_the_feed_digest_and_the_lock_and_resolved_digests",
+          "the_request_is_the_archive_url_of_the_ecosystem_and_nothing_else",
+          "roles_come_from_the_relations_the_walk_found",
+          "policy",
+          "filter",
+          "the_walk_stops_at_the_depth_of_the_policy",
+          "the_callflow_draws_only_the_sections_it_is_asked_for_and_says_how_many_there_were",
+          "a_read_set_publishes_the_files_and_symbols_it_read",
+          "walk",
+          "default",
+          "the_detail_follows_the_role_unless_the_caller_overrides_it",
+          "a_measure_describes_the_revision_and_the_graph_it_was_taken_for",
+          "the_entry_lives_under_the_cache_root_and_not_under_the_workspace"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1969
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "TreeState"
+        ],
+        "false_discard": true
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 86609,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "a_visit_budget_makes_the_walk_partial_and_says_so",
+          "contains",
+          "test_service_in_temp_dir",
+          "list_files",
+          "the_snapshot_is_the_file_the_key_names_in_the_cache",
+          "wide_graph",
+          "the_result_carries_the_feed_digest_and_the_lock_and_resolved_digests",
+          "the_request_is_the_archive_url_of_the_ecosystem_and_nothing_else",
+          "roles_come_from_the_relations_the_walk_found",
+          "policy",
+          "filter",
+          "the_walk_stops_at_the_depth_of_the_policy",
+          "the_callflow_draws_only_the_sections_it_is_asked_for_and_says_how_many_there_were",
+          "a_read_set_publishes_the_files_and_symbols_it_read",
+          "walk",
+          "default",
+          "the_detail_follows_the_role_unless_the_caller_overrides_it",
+          "a_measure_describes_the_revision_and_the_graph_it_was_taken_for",
+          "the_entry_lives_under_the_cache_root_and_not_under_the_workspace"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/application/context_pack/expansion.rs:a_visit_budget_makes_the_walk_partial_and_says_so:555`, lines 556-568 of context_pack/expansion.rs (13 lines)",
+            "calls": 1,
+            "bytes": 930,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of context_pack/expansion.rs, the file that declares `<repo>/crates/cognicode-core/src/application/context_pack/expansion.rs:a_visit_budget_makes_the_walk_partial_and_says_so:555`",
+            "calls": 1,
+            "bytes": 50664,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": false,
+            "reason": "the pack did not offer this link"
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1969
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "TreeState"
+        ],
+        "false_discard": true
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 2872388,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "a_visit_budget_makes_the_walk_partial_and_says_so",
+          "contains",
+          "test_service_in_temp_dir",
+          "list_files",
+          "the_snapshot_is_the_file_the_key_names_in_the_cache",
+          "wide_graph",
+          "the_result_carries_the_feed_digest_and_the_lock_and_resolved_digests",
+          "the_request_is_the_archive_url_of_the_ecosystem_and_nothing_else",
+          "roles_come_from_the_relations_the_walk_found",
+          "policy",
+          "filter",
+          "the_walk_stops_at_the_depth_of_the_policy",
+          "the_callflow_draws_only_the_sections_it_is_asked_for_and_says_how_many_there_were",
+          "a_read_set_publishes_the_files_and_symbols_it_read",
+          "walk",
+          "default",
+          "the_detail_follows_the_role_unless_the_caller_overrides_it",
+          "a_measure_describes_the_revision_and_the_graph_it_was_taken_for",
+          "the_entry_lives_under_the_cache_root_and_not_under_the_workspace"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/application/context_pack/expansion.rs:a_visit_budget_makes_the_walk_partial_and_says_so:555`, lines 556-568 of context_pack/expansion.rs (13 lines)",
+            "calls": 1,
+            "bytes": 930,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of context_pack/expansion.rs, the file that declares `<repo>/crates/cognicode-core/src/application/context_pack/expansion.rs:a_visit_budget_makes_the_walk_partial_and_says_so:555`",
+            "calls": 1,
+            "bytes": 50664,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": false,
+            "reason": "the pack did not offer this link"
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 882575,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 1903204,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1969
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "TreeState"
+        ],
+        "false_discard": true
+      },
+      "files": {
+        "calls": 161,
+        "bytes": 3299900,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 160,
+        "terms": [
+          "and",
+          "boundary",
+          "declares",
+          "excluded",
+          "files",
+          "found",
+          "holes",
+          "nested",
+          "repositories",
+          "snapshot",
+          "the",
+          "walk"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "TreeState"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-impact-file-cache-invalidation-nl": {
+      "case": "r352-impact-file-cache-invalidation-nl",
+      "tree": "app",
+      "task_type": "impact",
+      "style": "natural",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "incremental_reindex",
+            "file": "workspace_session.rs",
+            "lines": [
+              440,
+              625
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 30009,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "removing_what_one_detector_read_leaves_the_other_decided_on_its_own",
+          "produce",
+          "select_change",
+          "seed_of",
+          "insert",
+          "terraform_fake",
+          "Some",
+          "detect_head",
+          "between",
+          "codes",
+          "is_test",
+          "fresh_run_of",
+          "semantics",
+          "ignoring_case_keeps_the_offsets_of_the_line_when_lowering_changes_its_length"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1895
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "incremental_reindex"
+        ],
+        "false_discard": true
+      },
+      "pack_links": {
+        "calls": 2,
+        "bytes": 220161,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "removing_what_one_detector_read_leaves_the_other_decided_on_its_own",
+          "produce",
+          "select_change",
+          "seed_of",
+          "insert",
+          "terraform_fake",
+          "Some",
+          "detect_head",
+          "between",
+          "codes",
+          "is_test",
+          "fresh_run_of",
+          "semantics",
+          "ignoring_case_keeps_the_offsets_of_the_line_when_lowering_changes_its_length"
+        ],
+        "followed": [
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of change_tracking/detector_runs.rs, the file that declares `<repo>/crates/cognicode-core/src/application/change_tracking/detector_runs.rs:removing_what_one_detector_read_leaves_the_other_decided_on_its_own:1952`",
+            "calls": 1,
+            "bytes": 190152,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": false,
+            "reason": "the pack did not offer this link"
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1895
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "incremental_reindex"
+        ],
+        "false_discard": true
+      },
+      "pack_links_inferred": {
+        "calls": 4,
+        "bytes": 3005940,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "removing_what_one_detector_read_leaves_the_other_decided_on_its_own",
+          "produce",
+          "select_change",
+          "seed_of",
+          "insert",
+          "terraform_fake",
+          "Some",
+          "detect_head",
+          "between",
+          "codes",
+          "is_test",
+          "fresh_run_of",
+          "semantics",
+          "ignoring_case_keeps_the_offsets_of_the_line_when_lowering_changes_its_length"
+        ],
+        "followed": [
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of change_tracking/detector_runs.rs, the file that declares `<repo>/crates/cognicode-core/src/application/change_tracking/detector_runs.rs:removing_what_one_detector_read_leaves_the_other_decided_on_its_own:1952`",
+            "calls": 1,
+            "bytes": 190152,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": false,
+            "reason": "the pack did not offer this link"
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 882575,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 1903204,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1895
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "incremental_reindex"
+        ],
+        "false_discard": true
+      },
+      "files": {
+        "calls": 163,
+        "bytes": 3307219,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 162,
+        "terms": [
+          "cached",
+          "changed",
+          "changes",
+          "code",
+          "contract",
+          "drops",
+          "else",
+          "facts",
+          "files",
+          "for",
+          "its",
+          "must",
+          "revisited",
+          "that",
+          "the",
+          "what",
+          "when"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "incremental_reindex"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-edit-symbol-index-answer-id": {
+      "case": "r352-edit-symbol-index-answer-id",
+      "tree": "app",
+      "task_type": "edit",
+      "style": "identifier",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "SymbolIndexAnswer",
+            "file": "services/analysis_service.rs",
+            "lines": [
+              78,
+              82
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 34564,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "test_query_symbol_index_symbol_dto_fields_are_populated",
+          "new",
+          "build_graph",
+          "get_project_graph",
+          "column",
+          "ensure_graph_built",
+          "query_symbol_index",
+          "TextIndexReport",
+          "SymbolIndexAnswer",
+          "ensure_symbol_index_for",
+          "shared_symbol_index",
+          "unresolved_symbol_queries_name_the_symbol_fact_side_fqn",
+          "a_symbol_id_names_exactly_one_symbol",
+          "with_capabilities",
+          "test_query_symbol_index_reuses_cached_graph",
+          "test_build_lightweight_index_returns_symbol_count",
+          "rename_symbol",
+          "test_symbol_dto_from_symbol_with_signature",
+          "test_query_symbol_index_returns_empty_for_unknown_symbol",
+          "test_symbol_dto_class_symbol"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1997
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "SymbolIndexAnswer"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 381583,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "test_query_symbol_index_symbol_dto_fields_are_populated",
+          "new",
+          "build_graph",
+          "get_project_graph",
+          "column",
+          "ensure_graph_built",
+          "query_symbol_index",
+          "TextIndexReport",
+          "SymbolIndexAnswer",
+          "ensure_symbol_index_for",
+          "shared_symbol_index",
+          "unresolved_symbol_queries_name_the_symbol_fact_side_fqn",
+          "a_symbol_id_names_exactly_one_symbol",
+          "with_capabilities",
+          "test_query_symbol_index_reuses_cached_graph",
+          "test_build_lightweight_index_returns_symbol_count",
+          "rename_symbol",
+          "test_symbol_dto_from_symbol_with_signature",
+          "test_query_symbol_index_returns_empty_for_unknown_symbol",
+          "test_symbol_dto_class_symbol"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/application/workspace_session.rs:test_query_symbol_index_symbol_dto_fields_are_populated:4094`, lines 4095-4109 of workspace_session.rs (15 lines)",
+            "calls": 1,
+            "bytes": 1210,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of workspace_session.rs, the file that declares `<repo>/crates/cognicode-core/src/application/workspace_session.rs:test_query_symbol_index_symbol_dto_fields_are_populated:4094`",
+            "calls": 1,
+            "bytes": 345809,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1997
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "SymbolIndexAnswer"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 3167362,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "test_query_symbol_index_symbol_dto_fields_are_populated",
+          "new",
+          "build_graph",
+          "get_project_graph",
+          "column",
+          "ensure_graph_built",
+          "query_symbol_index",
+          "TextIndexReport",
+          "SymbolIndexAnswer",
+          "ensure_symbol_index_for",
+          "shared_symbol_index",
+          "unresolved_symbol_queries_name_the_symbol_fact_side_fqn",
+          "a_symbol_id_names_exactly_one_symbol",
+          "with_capabilities",
+          "test_query_symbol_index_reuses_cached_graph",
+          "test_build_lightweight_index_returns_symbol_count",
+          "rename_symbol",
+          "test_symbol_dto_from_symbol_with_signature",
+          "test_query_symbol_index_returns_empty_for_unknown_symbol",
+          "test_symbol_dto_class_symbol"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/application/workspace_session.rs:test_query_symbol_index_symbol_dto_fields_are_populated:4094`, lines 4095-4109 of workspace_session.rs (15 lines)",
+            "calls": 1,
+            "bytes": 1210,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of workspace_session.rs, the file that declares `<repo>/crates/cognicode-core/src/application/workspace_session.rs:test_query_symbol_index_symbol_dto_fields_are_populated:4094`",
+            "calls": 1,
+            "bytes": 345809,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 882575,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 1903204,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1997
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "SymbolIndexAnswer"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 120,
+        "bytes": 2963962,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 119,
+        "terms": [
+          "answer",
+          "index",
+          "symbol"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "SymbolIndexAnswer"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-edit-build-worst-case-nl": {
+      "case": "r352-edit-build-worst-case-nl",
+      "tree": "app",
+      "task_type": "edit",
+      "style": "natural",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "build_graph_worst_case",
+            "file": "services/analysis_service.rs",
+            "lines": [
+              385,
+              389
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 32985,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "a_declared_contract_relation_is_declared_and_comes_first",
+          "contains",
+          "all",
+          "state",
+          "approves",
+          "review",
+          "prepare_formal",
+          "request",
+          "rev",
+          "wide_graph",
+          "time_budget_exhausted",
+          "assess_reuse",
+          "take_build_timings",
+          "for_mode",
+          "a_change_in_the_path_the_answer_read_forbids_the_reuse",
+          "a_scan_that_does_not_fit_the_budget_is_partial_where_the_index_is_whole",
+          "default",
+          "a_detail_lowers_one_step_at_a_time_down_to_the_signature"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1964
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "build_graph_worst_case"
+        ],
+        "false_discard": true
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 105017,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "a_declared_contract_relation_is_declared_and_comes_first",
+          "contains",
+          "all",
+          "state",
+          "approves",
+          "review",
+          "prepare_formal",
+          "request",
+          "rev",
+          "wide_graph",
+          "time_budget_exhausted",
+          "assess_reuse",
+          "take_build_timings",
+          "for_mode",
+          "a_change_in_the_path_the_answer_read_forbids_the_reuse",
+          "a_scan_that_does_not_fit_the_budget_is_partial_where_the_index_is_whole",
+          "default",
+          "a_detail_lowers_one_step_at_a_time_down_to_the_signature"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/application/context_pack/formal.rs:a_declared_contract_relation_is_declared_and_comes_first:1208`, lines 1209-1240 of context_pack/formal.rs (32 lines)",
+            "calls": 1,
+            "bytes": 1821,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of context_pack/formal.rs, the file that declares `<repo>/crates/cognicode-core/src/application/context_pack/formal.rs:a_declared_contract_relation_is_declared_and_comes_first:1208`",
+            "calls": 1,
+            "bytes": 70211,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1964
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "build_graph_worst_case"
+        ],
+        "false_discard": true
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 2890796,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "a_declared_contract_relation_is_declared_and_comes_first",
+          "contains",
+          "all",
+          "state",
+          "approves",
+          "review",
+          "prepare_formal",
+          "request",
+          "rev",
+          "wide_graph",
+          "time_budget_exhausted",
+          "assess_reuse",
+          "take_build_timings",
+          "for_mode",
+          "a_change_in_the_path_the_answer_read_forbids_the_reuse",
+          "a_scan_that_does_not_fit_the_budget_is_partial_where_the_index_is_whole",
+          "default",
+          "a_detail_lowers_one_step_at_a_time_down_to_the_signature"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/application/context_pack/formal.rs:a_declared_contract_relation_is_declared_and_comes_first:1208`, lines 1209-1240 of context_pack/formal.rs (32 lines)",
+            "calls": 1,
+            "bytes": 1821,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of context_pack/formal.rs, the file that declares `<repo>/crates/cognicode-core/src/application/context_pack/formal.rs:a_declared_contract_relation_is_declared_and_comes_first:1208`",
+            "calls": 1,
+            "bytes": 70211,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 882575,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 1903204,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1964
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "build_graph_worst_case"
+        ],
+        "false_discard": true
+      },
+      "files": {
+        "calls": 161,
+        "bytes": 3299900,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 160,
+        "terms": [
+          "budget",
+          "build",
+          "complete",
+          "declared",
+          "from",
+          "graph",
+          "longest",
+          "may",
+          "read",
+          "take",
+          "the",
+          "time"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "build_graph_worst_case"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-negative-rendering-nl": {
+      "case": "r352-negative-rendering-nl",
+      "tree": "app",
+      "task_type": "locate",
+      "style": "natural",
+      "negative": true,
+      "ground_truth": {
+        "reachable": null,
+        "symbols": []
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 37690,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "removing_the_block_forces_a_rerun_that_finds_the_bucket_again",
+          "walk_files",
+          "produce",
+          "select_change",
+          "seed_of",
+          "the_refusal_of_a_missing_name_is_not_the_refusal_of_a_homonym",
+          "the_callflow_draws_a_section_per_community_and_the_calls_between_them",
+          "the_snapshot_is_the_file_the_key_names_in_the_cache",
+          "a_literal_that_starts_with_a_multibyte_character_matches_twice_in_a_line",
+          "insert",
+          "terraform_fake",
+          "a_change_in_the_path_the_answer_read_forbids_the_reuse",
+          "the_content_search_honours_the_gitignore_of_a_project_that_is_not_a_repository",
+          "the_order_revisions_are_assembled_in_changes_the_work_and_never_the_facts",
+          "the_callflow_draws_only_the_sections_it_is_asked_for_and_says_how_many_there_were",
+          "detect_head",
+          "a_file_published_in_a_directory_is_born_of_the_process",
+          "Some",
+          "a_second_symbol_of_the_same_container_waits_for_one_that_adds_something",
+          "a_budget_that_runs_out_gives_a_partial_answer_that_says_so",
+          "the_walk_stops_at_the_depth_of_the_policy"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1988
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "false_positive",
+        "named": [],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 228778,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "removing_the_block_forces_a_rerun_that_finds_the_bucket_again",
+          "walk_files",
+          "produce",
+          "select_change",
+          "seed_of",
+          "the_refusal_of_a_missing_name_is_not_the_refusal_of_a_homonym",
+          "the_callflow_draws_a_section_per_community_and_the_calls_between_them",
+          "the_snapshot_is_the_file_the_key_names_in_the_cache",
+          "a_literal_that_starts_with_a_multibyte_character_matches_twice_in_a_line",
+          "insert",
+          "terraform_fake",
+          "a_change_in_the_path_the_answer_read_forbids_the_reuse",
+          "the_content_search_honours_the_gitignore_of_a_project_that_is_not_a_repository",
+          "the_order_revisions_are_assembled_in_changes_the_work_and_never_the_facts",
+          "the_callflow_draws_only_the_sections_it_is_asked_for_and_says_how_many_there_were",
+          "detect_head",
+          "a_file_published_in_a_directory_is_born_of_the_process",
+          "Some",
+          "a_second_symbol_of_the_same_container_waits_for_one_that_adds_something",
+          "a_budget_that_runs_out_gives_a_partial_answer_that_says_so",
+          "the_walk_stops_at_the_depth_of_the_policy"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/application/change_tracking/detector_runs.rs:removing_the_block_forces_a_rerun_that_finds_the_bucket_again:2344`, lines 2345-2354 of change_tracking/detector_runs.rs (10 lines)",
+            "calls": 1,
+            "bytes": 936,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of change_tracking/detector_runs.rs, the file that declares `<repo>/crates/cognicode-core/src/application/change_tracking/detector_runs.rs:removing_the_block_forces_a_rerun_that_finds_the_bucket_again:2344`",
+            "calls": 1,
+            "bytes": 190152,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1988
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "false_positive",
+        "named": [],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 3014557,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "removing_the_block_forces_a_rerun_that_finds_the_bucket_again",
+          "walk_files",
+          "produce",
+          "select_change",
+          "seed_of",
+          "the_refusal_of_a_missing_name_is_not_the_refusal_of_a_homonym",
+          "the_callflow_draws_a_section_per_community_and_the_calls_between_them",
+          "the_snapshot_is_the_file_the_key_names_in_the_cache",
+          "a_literal_that_starts_with_a_multibyte_character_matches_twice_in_a_line",
+          "insert",
+          "terraform_fake",
+          "a_change_in_the_path_the_answer_read_forbids_the_reuse",
+          "the_content_search_honours_the_gitignore_of_a_project_that_is_not_a_repository",
+          "the_order_revisions_are_assembled_in_changes_the_work_and_never_the_facts",
+          "the_callflow_draws_only_the_sections_it_is_asked_for_and_says_how_many_there_were",
+          "detect_head",
+          "a_file_published_in_a_directory_is_born_of_the_process",
+          "Some",
+          "a_second_symbol_of_the_same_container_waits_for_one_that_adds_something",
+          "a_budget_that_runs_out_gives_a_partial_answer_that_says_so",
+          "the_walk_stops_at_the_depth_of_the_policy"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/application/change_tracking/detector_runs.rs:removing_the_block_forces_a_rerun_that_finds_the_bucket_again:2344`, lines 2345-2354 of change_tracking/detector_runs.rs (10 lines)",
+            "calls": 1,
+            "bytes": 936,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of change_tracking/detector_runs.rs, the file that declares `<repo>/crates/cognicode-core/src/application/change_tracking/detector_runs.rs:removing_the_block_forces_a_rerun_that_finds_the_bucket_again:2344`",
+            "calls": 1,
+            "bytes": 190152,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 882575,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 1903204,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1988
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "false_positive",
+        "named": [],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 160,
+        "bytes": 3295763,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 159,
+        "terms": [
+          "browser",
+          "code",
+          "dimensional",
+          "draws",
+          "graph",
+          "rendering",
+          "that",
+          "the",
+          "three"
+        ],
+        "success": false,
+        "verdict": "false_positive",
+        "named": [],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-locate-doctor-report-id": {
+      "case": "r352-locate-doctor-report-id",
+      "tree": "cli",
+      "task_type": "locate",
+      "style": "identifier",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "DoctorReport",
+            "file": "cli/doctor.rs",
+            "lines": [
+              155,
+              171
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 31092,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "report_is_healthy_when_no_failures",
+          "run_doctor",
+          "tmp_home",
+          "finish_setup",
+          "id",
+          "DoctorReport",
+          "format_doctor_json",
+          "test_cogh_doctor_reports_health",
+          "DoctorSummary",
+          "setup_rejects_an_unhealthy_final_doctor_report",
+          "cmd_doctor",
+          "doctor_reports_clean_install",
+          "report_graph_full",
+          "doctor_report_display_includes_platform",
+          "is_healthy",
+          "setup_installs_reviewer_profile_before_doctor",
+          "probe_core_health",
+          "test_doctor_json_includes_schema_version_prf_cli_07",
+          "format_doctor_text"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1955
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "DoctorReport"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 80304,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "report_is_healthy_when_no_failures",
+          "run_doctor",
+          "tmp_home",
+          "finish_setup",
+          "id",
+          "DoctorReport",
+          "format_doctor_json",
+          "test_cogh_doctor_reports_health",
+          "DoctorSummary",
+          "setup_rejects_an_unhealthy_final_doctor_report",
+          "cmd_doctor",
+          "doctor_reports_clean_install",
+          "report_graph_full",
+          "doctor_report_display_includes_platform",
+          "is_healthy",
+          "setup_installs_reviewer_profile_before_doctor",
+          "probe_core_health",
+          "test_doctor_json_includes_schema_version_prf_cli_07",
+          "format_doctor_text"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cmd/doctor.rs:report_is_healthy_when_no_failures:541`, lines 542-551 of cmd/doctor.rs (10 lines)",
+            "calls": 1,
+            "bytes": 932,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/doctor.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/doctor.rs:report_is_healthy_when_no_failures:541`",
+            "calls": 1,
+            "bytes": 48280,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1955
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "DoctorReport"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 775635,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "report_is_healthy_when_no_failures",
+          "run_doctor",
+          "tmp_home",
+          "finish_setup",
+          "id",
+          "DoctorReport",
+          "format_doctor_json",
+          "test_cogh_doctor_reports_health",
+          "DoctorSummary",
+          "setup_rejects_an_unhealthy_final_doctor_report",
+          "cmd_doctor",
+          "doctor_reports_clean_install",
+          "report_graph_full",
+          "doctor_report_display_includes_platform",
+          "is_healthy",
+          "setup_installs_reviewer_profile_before_doctor",
+          "probe_core_health",
+          "test_doctor_json_includes_schema_version_prf_cli_07",
+          "format_doctor_text"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cmd/doctor.rs:report_is_healthy_when_no_failures:541`, lines 542-551 of cmd/doctor.rs (10 lines)",
+            "calls": 1,
+            "bytes": 932,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/doctor.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/doctor.rs:report_is_healthy_when_no_failures:541`",
+            "calls": 1,
+            "bytes": 48280,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 286156,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 409175,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1955
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "DoctorReport"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 21,
+        "bytes": 801390,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 20,
+        "terms": [
+          "doctor",
+          "report"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "DoctorReport"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-locate-doctor-report-nl": {
+      "case": "r352-locate-doctor-report-nl",
+      "tree": "cli",
+      "task_type": "locate",
+      "style": "natural",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "DoctorReport",
+            "file": "cli/doctor.rs",
+            "lines": [
+              155,
+              171
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 32352,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "one_redirect_past_the_limit_ends_the_download",
+          "test_client",
+          "get",
+          "reject_layer0_and_meta_kinds_in_a_bundle",
+          "shown_raw",
+          "without_the_network_option_nothing_is_attempted_and_it_is_not_a_success",
+          "DoctorSummary",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "a_multi_line_version_is_reported_on_one_line",
+          "answering_ok",
+          "MEASURE_GLOBAL_ALLOCATOR",
+          "redirecting_to",
+          "next",
+          "render_text_marks_definitions_and_stays_silent_when_complete",
+          "csharp_kotlin_and_groovy_servers_are_reported_with_their_install_hint",
+          "a_raw_url_keeps_an_at_sign_in_its_path",
+          "authorization",
+          "status",
+          "test_doctor_json_includes_schema_version_prf_cli_07"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1992
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "DoctorReport"
+        ],
+        "false_discard": true
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 71879,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "one_redirect_past_the_limit_ends_the_download",
+          "test_client",
+          "get",
+          "reject_layer0_and_meta_kinds_in_a_bundle",
+          "shown_raw",
+          "without_the_network_option_nothing_is_attempted_and_it_is_not_a_success",
+          "DoctorSummary",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "a_multi_line_version_is_reported_on_one_line",
+          "answering_ok",
+          "MEASURE_GLOBAL_ALLOCATOR",
+          "redirecting_to",
+          "next",
+          "render_text_marks_definitions_and_stays_silent_when_complete",
+          "csharp_kotlin_and_groovy_servers_are_reported_with_their_install_hint",
+          "a_raw_url_keeps_an_at_sign_in_its_path",
+          "authorization",
+          "status",
+          "test_doctor_json_includes_schema_version_prf_cli_07"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cmd/download.rs:one_redirect_past_the_limit_ends_the_download:482`, lines 483-498 of cmd/download.rs (16 lines)",
+            "calls": 1,
+            "bytes": 1131,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/download.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/download.rs:one_redirect_past_the_limit_ends_the_download:482`",
+            "calls": 1,
+            "bytes": 38396,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1992
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "DoctorReport"
+        ],
+        "false_discard": true
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 767210,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "one_redirect_past_the_limit_ends_the_download",
+          "test_client",
+          "get",
+          "reject_layer0_and_meta_kinds_in_a_bundle",
+          "shown_raw",
+          "without_the_network_option_nothing_is_attempted_and_it_is_not_a_success",
+          "DoctorSummary",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "a_multi_line_version_is_reported_on_one_line",
+          "answering_ok",
+          "MEASURE_GLOBAL_ALLOCATOR",
+          "redirecting_to",
+          "next",
+          "render_text_marks_definitions_and_stays_silent_when_complete",
+          "csharp_kotlin_and_groovy_servers_are_reported_with_their_install_hint",
+          "a_raw_url_keeps_an_at_sign_in_its_path",
+          "authorization",
+          "status",
+          "test_doctor_json_includes_schema_version_prf_cli_07"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cmd/download.rs:one_redirect_past_the_limit_ends_the_download:482`, lines 483-498 of cmd/download.rs (16 lines)",
+            "calls": 1,
+            "bytes": 1131,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/download.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/download.rs:one_redirect_past_the_limit_ends_the_download:482`",
+            "calls": 1,
+            "bytes": 38396,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 286156,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 409175,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1992
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "DoctorReport"
+        ],
+        "false_discard": true
+      },
+      "files": {
+        "calls": 61,
+        "bytes": 1306429,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 60,
+        "terms": [
+          "and",
+          "complete",
+          "document",
+          "for",
+          "gathered",
+          "health",
+          "its",
+          "one",
+          "schema",
+          "sections",
+          "summary",
+          "the",
+          "verdict",
+          "version",
+          "with",
+          "workspace"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "DoctorReport"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-diagnose-format-doctor-text-id": {
+      "case": "r352-diagnose-format-doctor-text-id",
+      "tree": "cli",
+      "task_type": "diagnose",
+      "style": "identifier",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "format_doctor_text",
+            "file": "cli/doctor.rs",
+            "lines": [
+              531,
+              584
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 26323,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "is_empty",
+          "execute_capabilities",
+          "format_section_text",
+          "test_doctor_json_includes_schema_version_prf_cli_07",
+          "parse",
+          "Some",
+          "count",
+          "ok",
+          "probe_mcp_health",
+          "run_install",
+          "integrate_opencode",
+          "status_icon",
+          "format_doctor_json"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1975
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "format_doctor_text"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 4,
+        "bytes": 512889,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "is_empty",
+          "execute_capabilities",
+          "format_section_text",
+          "test_doctor_json_includes_schema_version_prf_cli_07",
+          "parse",
+          "Some",
+          "count",
+          "ok",
+          "probe_mcp_health",
+          "run_install",
+          "integrate_opencode",
+          "status_icon",
+          "format_doctor_json"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cli/doctor.rs:is_empty:147`, lines 148-150 of cli/doctor.rs (3 lines)",
+            "calls": 1,
+            "bytes": 517,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cli/doctor.rs, the file that declares `<repo>/crates/cognicode-cli/src/cli/doctor.rs:is_empty:147`",
+            "calls": 1,
+            "bytes": 47684,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": true,
+            "tool": "trace",
+            "authority": "read",
+            "link_reason": "L2 (fact): `<repo>/crates/cognicode-cli/src/cli/doctor.rs:is_empty:147` has 66 direct callers in the graph",
+            "calls": 1,
+            "bytes": 438365,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1975
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "format_doctor_text"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 6,
+        "bytes": 1208220,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "is_empty",
+          "execute_capabilities",
+          "format_section_text",
+          "test_doctor_json_includes_schema_version_prf_cli_07",
+          "parse",
+          "Some",
+          "count",
+          "ok",
+          "probe_mcp_health",
+          "run_install",
+          "integrate_opencode",
+          "status_icon",
+          "format_doctor_json"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cli/doctor.rs:is_empty:147`, lines 148-150 of cli/doctor.rs (3 lines)",
+            "calls": 1,
+            "bytes": 517,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cli/doctor.rs, the file that declares `<repo>/crates/cognicode-cli/src/cli/doctor.rs:is_empty:147`",
+            "calls": 1,
+            "bytes": 47684,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": true,
+            "tool": "trace",
+            "authority": "read",
+            "link_reason": "L2 (fact): `<repo>/crates/cognicode-cli/src/cli/doctor.rs:is_empty:147` has 66 direct callers in the graph",
+            "calls": 1,
+            "bytes": 438365,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 286156,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 409175,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1975
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "format_doctor_text"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 47,
+        "bytes": 1285208,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 46,
+        "terms": [
+          "doctor",
+          "format",
+          "text"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "format_doctor_text"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-diagnose-format-doctor-text-nl": {
+      "case": "r352-diagnose-format-doctor-text-nl",
+      "tree": "cli",
+      "task_type": "diagnose",
+      "style": "natural",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "format_doctor_text",
+            "file": "cli/doctor.rs",
+            "lines": [
+              531,
+              584
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 33111,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "a_redirect_to_plain_http_is_refused",
+          "collect",
+          "count",
+          "advance_is_noop_for_terminal_states",
+          "the_detail_dump_is_bounded_and_says_how_many_it_left_out",
+          "test_client",
+          "as_str",
+          "get",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "report_graph_full",
+          "MEASURE_GLOBAL_ALLOCATOR",
+          "run",
+          "render_text_says_how_many_files_a_truncated_answer_left_out",
+          "the_manifest_download_does_not_hand_the_github_token_to_a_mirror",
+          "without_the_network_option_nothing_is_attempted_and_it_is_not_a_success",
+          "ok",
+          "render_text_names_the_files_a_partial_answer_did_not_search",
+          "status",
+          "t_redirect_home_keeps_the_ide_configuration_inside_the_sandbox",
+          "DEFAULT_API_BASE"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1983
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "format_doctor_text"
+        ],
+        "false_discard": true
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 72661,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "a_redirect_to_plain_http_is_refused",
+          "collect",
+          "count",
+          "advance_is_noop_for_terminal_states",
+          "the_detail_dump_is_bounded_and_says_how_many_it_left_out",
+          "test_client",
+          "as_str",
+          "get",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "report_graph_full",
+          "MEASURE_GLOBAL_ALLOCATOR",
+          "run",
+          "render_text_says_how_many_files_a_truncated_answer_left_out",
+          "the_manifest_download_does_not_hand_the_github_token_to_a_mirror",
+          "without_the_network_option_nothing_is_attempted_and_it_is_not_a_success",
+          "ok",
+          "render_text_names_the_files_a_partial_answer_did_not_search",
+          "status",
+          "t_redirect_home_keeps_the_ide_configuration_inside_the_sandbox",
+          "DEFAULT_API_BASE"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cmd/download.rs:a_redirect_to_plain_http_is_refused:363`, lines 364-385 of cmd/download.rs (22 lines)",
+            "calls": 1,
+            "bytes": 1154,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/download.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/download.rs:a_redirect_to_plain_http_is_refused:363`",
+            "calls": 1,
+            "bytes": 38396,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": false,
+            "reason": "the pack did not offer this link"
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1983
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "format_doctor_text"
+        ],
+        "false_discard": true
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 767992,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "a_redirect_to_plain_http_is_refused",
+          "collect",
+          "count",
+          "advance_is_noop_for_terminal_states",
+          "the_detail_dump_is_bounded_and_says_how_many_it_left_out",
+          "test_client",
+          "as_str",
+          "get",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "report_graph_full",
+          "MEASURE_GLOBAL_ALLOCATOR",
+          "run",
+          "render_text_says_how_many_files_a_truncated_answer_left_out",
+          "the_manifest_download_does_not_hand_the_github_token_to_a_mirror",
+          "without_the_network_option_nothing_is_attempted_and_it_is_not_a_success",
+          "ok",
+          "render_text_names_the_files_a_partial_answer_did_not_search",
+          "status",
+          "t_redirect_home_keeps_the_ide_configuration_inside_the_sandbox",
+          "DEFAULT_API_BASE"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cmd/download.rs:a_redirect_to_plain_http_is_refused:363`, lines 364-385 of cmd/download.rs (22 lines)",
+            "calls": 1,
+            "bytes": 1154,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/download.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/download.rs:a_redirect_to_plain_http_is_refused:363`",
+            "calls": 1,
+            "bytes": 38396,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": false,
+            "reason": "the pack did not offer this link"
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 286156,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 409175,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1983
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "format_doctor_text"
+        ],
+        "false_discard": true
+      },
+      "files": {
+        "calls": 61,
+        "bytes": 1309829,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 60,
+        "terms": [
+          "for",
+          "full",
+          "health",
+          "how",
+          "person",
+          "plain",
+          "reading",
+          "rendered",
+          "report",
+          "terminal",
+          "text",
+          "the"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "format_doctor_text"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-impact-doctor-checks-id": {
+      "case": "r352-impact-doctor-checks-id",
+      "tree": "cli",
+      "task_type": "impact",
+      "style": "identifier",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "execute_doctor",
+            "file": "cli/commands.rs",
+            "lines": [
+              2128,
+              2160
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 26644,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "run_doctor_checks",
+          "test_doctor_json_includes_schema_version_prf_cli_07",
+          "is_empty",
+          "collect",
+          "parse",
+          "execute_doctor",
+          "Some",
+          "run_install",
+          "ok",
+          "check_lsp_section",
+          "format_doctor_json",
+          "run_doctor",
+          "as_str",
+          "DoctorSummary"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1898
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "execute_doctor"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 485243,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "run_doctor_checks",
+          "test_doctor_json_includes_schema_version_prf_cli_07",
+          "is_empty",
+          "collect",
+          "parse",
+          "execute_doctor",
+          "Some",
+          "run_install",
+          "ok",
+          "check_lsp_section",
+          "format_doctor_json",
+          "run_doctor",
+          "as_str",
+          "DoctorSummary"
+        ],
+        "followed": [
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cli/doctor.rs, the file that declares `<repo>/crates/cognicode-cli/src/cli/doctor.rs:run_doctor_checks:455`",
+            "calls": 1,
+            "bytes": 47684,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": true,
+            "tool": "trace",
+            "authority": "read",
+            "link_reason": "L2 (fact): `<repo>/crates/cognicode-cli/src/cli/doctor.rs:run_doctor_checks:455` has 2 direct callers in the graph",
+            "calls": 1,
+            "bytes": 410915,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1898
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "execute_doctor"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 1180574,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "run_doctor_checks",
+          "test_doctor_json_includes_schema_version_prf_cli_07",
+          "is_empty",
+          "collect",
+          "parse",
+          "execute_doctor",
+          "Some",
+          "run_install",
+          "ok",
+          "check_lsp_section",
+          "format_doctor_json",
+          "run_doctor",
+          "as_str",
+          "DoctorSummary"
+        ],
+        "followed": [
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cli/doctor.rs, the file that declares `<repo>/crates/cognicode-cli/src/cli/doctor.rs:run_doctor_checks:455`",
+            "calls": 1,
+            "bytes": 47684,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": true,
+            "tool": "trace",
+            "authority": "read",
+            "link_reason": "L2 (fact): `<repo>/crates/cognicode-cli/src/cli/doctor.rs:run_doctor_checks:455` has 2 direct callers in the graph",
+            "calls": 1,
+            "bytes": 410915,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 286156,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 409175,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1898
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "execute_doctor"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 28,
+        "bytes": 921154,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 27,
+        "terms": [
+          "checks",
+          "doctor",
+          "run"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "execute_doctor"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-impact-analyzer-factory-nl": {
+      "case": "r352-impact-analyzer-factory-nl",
+      "tree": "cli",
+      "task_type": "impact",
+      "style": "natural",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "execute_graph",
+            "file": "cli/commands.rs",
+            "lines": [
+              1102,
+              1770
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 30168,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "one_redirect_past_the_limit_ends_the_download",
+          "test_client",
+          "get",
+          "url",
+          "cli_command",
+          "answering_ok",
+          "redirecting_to",
+          "authorization",
+          "line",
+          "serve",
+          "bind_body_that_breaks_midway",
+          "code",
+          "redirect",
+          "command",
+          "shown_raw",
+          "cli_analyzer",
+          "ok",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1933
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "execute_graph"
+        ],
+        "false_discard": true
+      },
+      "pack_links": {
+        "calls": 2,
+        "bytes": 68564,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "one_redirect_past_the_limit_ends_the_download",
+          "test_client",
+          "get",
+          "url",
+          "cli_command",
+          "answering_ok",
+          "redirecting_to",
+          "authorization",
+          "line",
+          "serve",
+          "bind_body_that_breaks_midway",
+          "code",
+          "redirect",
+          "command",
+          "shown_raw",
+          "cli_analyzer",
+          "ok",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url"
+        ],
+        "followed": [
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/download.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/download.rs:one_redirect_past_the_limit_ends_the_download:482`",
+            "calls": 1,
+            "bytes": 38396,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": false,
+            "reason": "the pack did not offer this link"
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1933
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "execute_graph"
+        ],
+        "false_discard": true
+      },
+      "pack_links_inferred": {
+        "calls": 4,
+        "bytes": 763895,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "one_redirect_past_the_limit_ends_the_download",
+          "test_client",
+          "get",
+          "url",
+          "cli_command",
+          "answering_ok",
+          "redirecting_to",
+          "authorization",
+          "line",
+          "serve",
+          "bind_body_that_breaks_midway",
+          "code",
+          "redirect",
+          "command",
+          "shown_raw",
+          "cli_analyzer",
+          "ok",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url"
+        ],
+        "followed": [
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/download.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/download.rs:one_redirect_past_the_limit_ends_the_download:482`",
+            "calls": 1,
+            "bytes": 38396,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": false,
+            "reason": "the pack did not offer this link"
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 286156,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 409175,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1933
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "execute_graph"
+        ],
+        "false_discard": true
+      },
+      "files": {
+        "calls": 61,
+        "bytes": 1309829,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 60,
+        "terms": [
+          "analyzer",
+          "change",
+          "changes",
+          "code",
+          "command",
+          "factory",
+          "hands",
+          "its",
+          "line",
+          "must",
+          "signature",
+          "that",
+          "the",
+          "what",
+          "when"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "execute_graph"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-edit-doctor-json-nl": {
+      "case": "r352-edit-doctor-json-nl",
+      "tree": "cli",
+      "task_type": "edit",
+      "style": "natural",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "format_doctor_json",
+            "file": "cli/doctor.rs",
+            "lines": [
+              587,
+              589
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 30139,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "the_bearer_follows_a_redirect_that_stays_within_its_audience",
+          "collect",
+          "url",
+          "manifest_of",
+          "test_client",
+          "as_str",
+          "format_doctor_json",
+          "get",
+          "report_graph_full",
+          "ok",
+          "a_chain_of",
+          "bind_body_that_breaks_midway",
+          "status",
+          "serve",
+          "t_write_json_atomic_does_not_touch_the_temporary_of_another_writer",
+          "coverage",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "redirect"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1907
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "format_doctor_json"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 69551,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "the_bearer_follows_a_redirect_that_stays_within_its_audience",
+          "collect",
+          "url",
+          "manifest_of",
+          "test_client",
+          "as_str",
+          "format_doctor_json",
+          "get",
+          "report_graph_full",
+          "ok",
+          "a_chain_of",
+          "bind_body_that_breaks_midway",
+          "status",
+          "serve",
+          "t_write_json_atomic_does_not_touch_the_temporary_of_another_writer",
+          "coverage",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "redirect"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cmd/download.rs:the_bearer_follows_a_redirect_that_stays_within_its_audience:327`, lines 328-342 of cmd/download.rs (15 lines)",
+            "calls": 1,
+            "bytes": 1016,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/download.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/download.rs:the_bearer_follows_a_redirect_that_stays_within_its_audience:327`",
+            "calls": 1,
+            "bytes": 38396,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1907
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "format_doctor_json"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 764882,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "the_bearer_follows_a_redirect_that_stays_within_its_audience",
+          "collect",
+          "url",
+          "manifest_of",
+          "test_client",
+          "as_str",
+          "format_doctor_json",
+          "get",
+          "report_graph_full",
+          "ok",
+          "a_chain_of",
+          "bind_body_that_breaks_midway",
+          "status",
+          "serve",
+          "t_write_json_atomic_does_not_touch_the_temporary_of_another_writer",
+          "coverage",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "redirect"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cmd/download.rs:the_bearer_follows_a_redirect_that_stays_within_its_audience:327`, lines 328-342 of cmd/download.rs (15 lines)",
+            "calls": 1,
+            "bytes": 1016,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/download.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/download.rs:the_bearer_follows_a_redirect_that_stays_within_its_audience:327`",
+            "calls": 1,
+            "bytes": 38396,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 286156,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 409175,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1907
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "format_doctor_json"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 62,
+        "bytes": 1310583,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 61,
+        "terms": [
+          "consume",
+          "doctor",
+          "downstream",
+          "full",
+          "json",
+          "machine",
+          "readable",
+          "rendering",
+          "report",
+          "that",
+          "the",
+          "tools"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "format_doctor_json"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-negative-settings-upgrade-nl": {
+      "case": "r352-negative-settings-upgrade-nl",
+      "tree": "cli",
+      "task_type": "diagnose",
+      "style": "natural",
+      "negative": true,
+      "ground_truth": {
+        "reachable": null,
+        "symbols": []
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 33607,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "one_redirect_past_the_limit_ends_the_download",
+          "test_client",
+          "get",
+          "format_doctor_json",
+          "answering_ok",
+          "redirecting_to",
+          "on_disk",
+          "bind_body_that_breaks_midway",
+          "authorization",
+          "the_files_that_could_not_be_read_come_first",
+          "code",
+          "status",
+          "t_e86_6_detect_codex_returns_true_when_config_is_file",
+          "format_section_text",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "load_skills_reads_the_file",
+          "serve",
+          "t_redirect_home_keeps_the_ide_configuration_inside_the_sandbox",
+          "a_multi_line_version_is_reported_on_one_line",
+          "a_download_that_breaks_midway_fails_without_ending_the_process",
+          "the_bearer_follows_a_redirect_that_stays_within_its_audience"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1956
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "false_positive",
+        "named": [],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 73134,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "one_redirect_past_the_limit_ends_the_download",
+          "test_client",
+          "get",
+          "format_doctor_json",
+          "answering_ok",
+          "redirecting_to",
+          "on_disk",
+          "bind_body_that_breaks_midway",
+          "authorization",
+          "the_files_that_could_not_be_read_come_first",
+          "code",
+          "status",
+          "t_e86_6_detect_codex_returns_true_when_config_is_file",
+          "format_section_text",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "load_skills_reads_the_file",
+          "serve",
+          "t_redirect_home_keeps_the_ide_configuration_inside_the_sandbox",
+          "a_multi_line_version_is_reported_on_one_line",
+          "a_download_that_breaks_midway_fails_without_ending_the_process",
+          "the_bearer_follows_a_redirect_that_stays_within_its_audience"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cmd/download.rs:one_redirect_past_the_limit_ends_the_download:482`, lines 483-498 of cmd/download.rs (16 lines)",
+            "calls": 1,
+            "bytes": 1131,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/download.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/download.rs:one_redirect_past_the_limit_ends_the_download:482`",
+            "calls": 1,
+            "bytes": 38396,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": false,
+            "reason": "the pack did not offer this link"
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1956
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "false_positive",
+        "named": [],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 768465,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "one_redirect_past_the_limit_ends_the_download",
+          "test_client",
+          "get",
+          "format_doctor_json",
+          "answering_ok",
+          "redirecting_to",
+          "on_disk",
+          "bind_body_that_breaks_midway",
+          "authorization",
+          "the_files_that_could_not_be_read_come_first",
+          "code",
+          "status",
+          "t_e86_6_detect_codex_returns_true_when_config_is_file",
+          "format_section_text",
+          "an_error_does_not_show_the_signature_nor_the_credentials_of_a_url",
+          "load_skills_reads_the_file",
+          "serve",
+          "t_redirect_home_keeps_the_ide_configuration_inside_the_sandbox",
+          "a_multi_line_version_is_reported_on_one_line",
+          "a_download_that_breaks_midway_fails_without_ending_the_process",
+          "the_bearer_follows_a_redirect_that_stays_within_its_audience"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-cli/src/cmd/download.rs:one_redirect_past_the_limit_ends_the_download:482`, lines 483-498 of cmd/download.rs (16 lines)",
+            "calls": 1,
+            "bytes": 1131,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of cmd/download.rs, the file that declares `<repo>/crates/cognicode-cli/src/cmd/download.rs:one_redirect_past_the_limit_ends_the_download:482`",
+            "calls": 1,
+            "bytes": 38396,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": false,
+            "reason": "the pack did not offer this link"
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 286156,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 409175,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1956
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "false_positive",
+        "named": [],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 62,
+        "bytes": 1310453,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 61,
+        "terms": [
+          "changes",
+          "code",
+          "disk",
+          "file",
+          "format",
+          "its",
+          "settings",
+          "that",
+          "the",
+          "upgrades",
+          "version",
+          "when"
+        ],
+        "success": false,
+        "verdict": "false_positive",
+        "named": [],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-locate-explanation-verification-id": {
+      "case": "r352-locate-explanation-verification-id",
+      "tree": "mcp",
+      "task_type": "locate",
+      "style": "identifier",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "ExplanationVerification",
+            "file": "handlers/findings_handlers.rs",
+            "lines": [
+              117,
+              129
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 17640,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "DetectorExplanation",
+          "FindingReferenceExplanation",
+          "GroundingExplanation",
+          "ExplanationVerification",
+          "FindingExplanation",
+          "CausalStepExplanation",
+          "explanations",
+          "verification"
+        ],
+        "followed": [],
+        "links_offered": [
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "may_stop",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1255
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "ExplanationVerification"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 39879,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "DetectorExplanation",
+          "FindingReferenceExplanation",
+          "GroundingExplanation",
+          "ExplanationVerification",
+          "FindingExplanation",
+          "CausalStepExplanation",
+          "explanations",
+          "verification"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/interface/mcp/handlers/findings_handlers.rs:DetectorExplanation:208`, lines 209-224 of handlers/findings_handlers.rs (16 lines)",
+            "calls": 1,
+            "bytes": 1056,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of handlers/findings_handlers.rs, the file that declares `<repo>/crates/cognicode-core/src/interface/mcp/handlers/findings_handlers.rs:DetectorExplanation:208`",
+            "calls": 1,
+            "bytes": 21183,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "may_stop",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1255
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "ExplanationVerification"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 651472,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "DetectorExplanation",
+          "FindingReferenceExplanation",
+          "GroundingExplanation",
+          "ExplanationVerification",
+          "FindingExplanation",
+          "CausalStepExplanation",
+          "explanations",
+          "verification"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/interface/mcp/handlers/findings_handlers.rs:DetectorExplanation:208`, lines 209-224 of handlers/findings_handlers.rs (16 lines)",
+            "calls": 1,
+            "bytes": 1056,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of handlers/findings_handlers.rs, the file that declares `<repo>/crates/cognicode-core/src/interface/mcp/handlers/findings_handlers.rs:DetectorExplanation:208`",
+            "calls": 1,
+            "bytes": 21183,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 316261,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 295332,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "may_stop",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1255
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "ExplanationVerification"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 8,
+        "bytes": 770033,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 7,
+        "terms": [
+          "explanation",
+          "verification"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "ExplanationVerification"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-locate-explanation-verification-nl": {
+      "case": "r352-locate-explanation-verification-nl",
+      "tree": "mcp",
+      "task_type": "locate",
+      "style": "natural",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "ExplanationVerification",
+            "file": "handlers/findings_handlers.rs",
+            "lines": [
+              117,
+              129
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 33225,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "unresolved_references_do_not_claim_a_serving_provider",
+          "Some",
+          "Ok",
+          "len",
+          "build",
+          "with_working_dir",
+          "path",
+          "the_cursor_is_declared_in_the_input_and_output_contracts",
+          "the_answer_carries_the_note_that_names_the_unused_language_server",
+          "handle_rename_preview",
+          "references_output",
+          "the_content_search_declares_the_bound_of_its_walk",
+          "GroundingExplanation",
+          "the_detailed_map_does_not_publish_a_fixed_pipeline",
+          "the_quick_overview_carries_the_statistics_and_nothing_else",
+          "the_tool_that_compiles_declares_the_longest_its_work_may_take",
+          "a_capability_that_is_not_configured_keeps_the_internal_code_on_the_wire",
+          "the_ambiguity_survives_the_round_trip_through_the_handler_error"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1938
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "ExplanationVerification"
+        ],
+        "false_discard": true
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 139045,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "unresolved_references_do_not_claim_a_serving_provider",
+          "Some",
+          "Ok",
+          "len",
+          "build",
+          "with_working_dir",
+          "path",
+          "the_cursor_is_declared_in_the_input_and_output_contracts",
+          "the_answer_carries_the_note_that_names_the_unused_language_server",
+          "handle_rename_preview",
+          "references_output",
+          "the_content_search_declares_the_bound_of_its_walk",
+          "GroundingExplanation",
+          "the_detailed_map_does_not_publish_a_fixed_pipeline",
+          "the_quick_overview_carries_the_statistics_and_nothing_else",
+          "the_tool_that_compiles_declares_the_longest_its_work_may_take",
+          "a_capability_that_is_not_configured_keeps_the_internal_code_on_the_wire",
+          "the_ambiguity_survives_the_round_trip_through_the_handler_error"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/interface/mcp/handlers/lsp_handlers.rs:unresolved_references_do_not_claim_a_serving_provider:1108`, lines 1109-1116 of handlers/lsp_handlers.rs (8 lines)",
+            "calls": 1,
+            "bytes": 769,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of handlers/lsp_handlers.rs, the file that declares `<repo>/crates/cognicode-core/src/interface/mcp/handlers/lsp_handlers.rs:unresolved_references_do_not_claim_a_serving_provider:1108`",
+            "calls": 1,
+            "bytes": 105051,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1938
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "ExplanationVerification"
+        ],
+        "false_discard": true
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 750638,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "unresolved_references_do_not_claim_a_serving_provider",
+          "Some",
+          "Ok",
+          "len",
+          "build",
+          "with_working_dir",
+          "path",
+          "the_cursor_is_declared_in_the_input_and_output_contracts",
+          "the_answer_carries_the_note_that_names_the_unused_language_server",
+          "handle_rename_preview",
+          "references_output",
+          "the_content_search_declares_the_bound_of_its_walk",
+          "GroundingExplanation",
+          "the_detailed_map_does_not_publish_a_fixed_pipeline",
+          "the_quick_overview_carries_the_statistics_and_nothing_else",
+          "the_tool_that_compiles_declares_the_longest_its_work_may_take",
+          "a_capability_that_is_not_configured_keeps_the_internal_code_on_the_wire",
+          "the_ambiguity_survives_the_round_trip_through_the_handler_error"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/interface/mcp/handlers/lsp_handlers.rs:unresolved_references_do_not_claim_a_serving_provider:1108`, lines 1109-1116 of handlers/lsp_handlers.rs (8 lines)",
+            "calls": 1,
+            "bytes": 769,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of handlers/lsp_handlers.rs, the file that declares `<repo>/crates/cognicode-core/src/interface/mcp/handlers/lsp_handlers.rs:unresolved_references_do_not_claim_a_serving_provider:1108`",
+            "calls": 1,
+            "bytes": 105051,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 316261,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 295332,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1938
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": false,
+        "verdict": "not_found",
+        "named": [],
+        "missing": [
+          "ExplanationVerification"
+        ],
+        "false_discard": true
+      },
+      "files": {
+        "calls": 25,
+        "bytes": 1154293,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 24,
+        "terms": [
+          "and",
+          "answer",
+          "claim",
+          "does",
+          "explanation",
+          "explicitly",
+          "finding",
+          "grounding",
+          "identity",
+          "its",
+          "not",
+          "records",
+          "the",
+          "verified",
+          "were",
+          "what",
+          "whether"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "ExplanationVerification"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-impact-hot-paths-id": {
+      "case": "r352-impact-hot-paths-id",
+      "tree": "mcp",
+      "task_type": "impact",
+      "style": "identifier",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "handle_project_insights",
+            "file": "handlers/consolidated_handlers.rs",
+            "lines": [
+              647,
+              703
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 35173,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "Ok",
+          "len",
+          "Some",
+          "recommend_first_reads_from_graph",
+          "ensure_graph_built",
+          "get_hot_paths_from_graph",
+          "check_architecture_internal",
+          "suggest_context_suggests_hot_paths_and_never_claims_a_search_index",
+          "default_hot_paths_min_fan_in",
+          "ProjectInsightsInput",
+          "default_hot_paths_limit",
+          "GetHotPathsInput",
+          "hot_paths_xml",
+          "GetHotPathsOutput",
+          "all_hot_paths",
+          "handle_graph_insights",
+          "the_hot_list_is_bounded_and_most_called_first",
+          "test_safe_refactor_accepts_absolute_paths_inside_the_workspace",
+          "HotPathEntry",
+          "isolated_workspaces_have_distinct_snapshot_paths"
+        ],
+        "followed": [],
+        "links_offered": [
+          "resolve-ambiguity",
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1976
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "handle_project_insights"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 932621,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "Ok",
+          "len",
+          "Some",
+          "recommend_first_reads_from_graph",
+          "ensure_graph_built",
+          "get_hot_paths_from_graph",
+          "check_architecture_internal",
+          "suggest_context_suggests_hot_paths_and_never_claims_a_search_index",
+          "default_hot_paths_min_fan_in",
+          "ProjectInsightsInput",
+          "default_hot_paths_limit",
+          "GetHotPathsInput",
+          "hot_paths_xml",
+          "GetHotPathsOutput",
+          "all_hot_paths",
+          "handle_graph_insights",
+          "the_hot_list_is_bounded_and_most_called_first",
+          "test_safe_refactor_accepts_absolute_paths_inside_the_workspace",
+          "HotPathEntry",
+          "isolated_workspaces_have_distinct_snapshot_paths"
+        ],
+        "followed": [
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of handlers/mod.rs, the file that declares `<repo>/crates/cognicode-core/src/interface/mcp/handlers/mod.rs:Ok:6850`",
+            "calls": 1,
+            "bytes": 525125,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": true,
+            "tool": "trace",
+            "authority": "read",
+            "link_reason": "L2 (fact): `<repo>/crates/cognicode-core/src/interface/mcp/handlers/mod.rs:Ok:6850` has 159 direct callers in the graph",
+            "calls": 1,
+            "bytes": 372323,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "resolve-ambiguity",
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1976
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "handle_project_insights"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 1544214,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "Ok",
+          "len",
+          "Some",
+          "recommend_first_reads_from_graph",
+          "ensure_graph_built",
+          "get_hot_paths_from_graph",
+          "check_architecture_internal",
+          "suggest_context_suggests_hot_paths_and_never_claims_a_search_index",
+          "default_hot_paths_min_fan_in",
+          "ProjectInsightsInput",
+          "default_hot_paths_limit",
+          "GetHotPathsInput",
+          "hot_paths_xml",
+          "GetHotPathsOutput",
+          "all_hot_paths",
+          "handle_graph_insights",
+          "the_hot_list_is_bounded_and_most_called_first",
+          "test_safe_refactor_accepts_absolute_paths_inside_the_workspace",
+          "HotPathEntry",
+          "isolated_workspaces_have_distinct_snapshot_paths"
+        ],
+        "followed": [
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of handlers/mod.rs, the file that declares `<repo>/crates/cognicode-core/src/interface/mcp/handlers/mod.rs:Ok:6850`",
+            "calls": 1,
+            "bytes": 525125,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "trace-consumers",
+            "followed": true,
+            "tool": "trace",
+            "authority": "read",
+            "link_reason": "L2 (fact): `<repo>/crates/cognicode-core/src/interface/mcp/handlers/mod.rs:Ok:6850` has 159 direct callers in the graph",
+            "calls": 1,
+            "bytes": 372323,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 316261,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 295332,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "resolve-ambiguity",
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1976
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "handle_project_insights"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 11,
+        "bytes": 936517,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 10,
+        "terms": [
+          "hot",
+          "insights",
+          "paths"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "handle_project_insights"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    },
+    "r352-edit-graph-query-limits-id": {
+      "case": "r352-edit-graph-query-limits-id",
+      "tree": "mcp",
+      "task_type": "edit",
+      "style": "identifier",
+      "negative": false,
+      "ground_truth": {
+        "reachable": true,
+        "symbols": [
+          {
+            "name": "GraphQueryLimits",
+            "file": "handlers/graph_query_handlers.rs",
+            "lines": [
+              135,
+              144
+            ],
+            "declared_at_the_measured_tree": true
+          }
+        ]
+      },
+      "pack_only": {
+        "calls": 1,
+        "bytes": 32749,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "len",
+          "QuerySymbolInput",
+          "get_hot_paths_from_graph",
+          "answer_for",
+          "GraphQueryOutput",
+          "cli_query",
+          "handle_graph_query",
+          "GraphQueryLimits",
+          "find_declares_the_graph_budget_only_for_the_graph_contract",
+          "summary_of",
+          "GraphQueryInput",
+          "test_property_query_length_boundaries",
+          "query_symbol_index_answers_with_the_directory_it_was_asked_about",
+          "limits",
+          "cli_and_mcp_query_index_agree_on_unique_alpha",
+          "query_symbol_index_compares_the_names_the_way_the_language_does",
+          "long_query",
+          "GraphQueryBasis"
+        ],
+        "followed": [],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1979
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "GraphQueryLimits"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links": {
+        "calls": 3,
+        "bytes": 559015,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "len",
+          "QuerySymbolInput",
+          "get_hot_paths_from_graph",
+          "answer_for",
+          "GraphQueryOutput",
+          "cli_query",
+          "handle_graph_query",
+          "GraphQueryLimits",
+          "find_declares_the_graph_budget_only_for_the_graph_contract",
+          "summary_of",
+          "GraphQueryInput",
+          "test_property_query_length_boundaries",
+          "query_symbol_index_answers_with_the_directory_it_was_asked_about",
+          "limits",
+          "cli_and_mcp_query_index_agree_on_unique_alpha",
+          "query_symbol_index_compares_the_names_the_way_the_language_does",
+          "long_query",
+          "GraphQueryBasis"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/interface/mcp/handlers/mod.rs:len:3729`, lines 3722-3734 of handlers/mod.rs (13 lines)",
+            "calls": 1,
+            "bytes": 1141,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of handlers/mod.rs, the file that declares `<repo>/crates/cognicode-core/src/interface/mcp/handlers/mod.rs:len:3729`",
+            "calls": 1,
+            "bytes": 525125,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1979
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "GraphQueryLimits"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "pack_links_inferred": {
+        "calls": 5,
+        "bytes": 1170608,
+        "tokens": null,
+        "delivered": true,
+        "items": [
+          "len",
+          "QuerySymbolInput",
+          "get_hot_paths_from_graph",
+          "answer_for",
+          "GraphQueryOutput",
+          "cli_query",
+          "handle_graph_query",
+          "GraphQueryLimits",
+          "find_declares_the_graph_budget_only_for_the_graph_contract",
+          "summary_of",
+          "GraphQueryInput",
+          "test_property_query_length_boundaries",
+          "query_symbol_index_answers_with_the_directory_it_was_asked_about",
+          "limits",
+          "cli_and_mcp_query_index_agree_on_unique_alpha",
+          "query_symbol_index_compares_the_names_the_way_the_language_does",
+          "long_query",
+          "GraphQueryBasis"
+        ],
+        "followed": [
+          {
+            "rel": "read-range",
+            "followed": true,
+            "tool": "read_file",
+            "authority": "read",
+            "link_reason": "L0 (fact): the source of `<repo>/crates/cognicode-core/src/interface/mcp/handlers/mod.rs:len:3729`, lines 3722-3734 of handlers/mod.rs (13 lines)",
+            "calls": 1,
+            "bytes": 1141,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-contract",
+            "followed": true,
+            "tool": "inspect",
+            "authority": "read",
+            "link_reason": "L1 (fact): the structure of handlers/mod.rs, the file that declares `<repo>/crates/cognicode-core/src/interface/mcp/handlers/mod.rs:len:3729`",
+            "calls": 1,
+            "bytes": 525125,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-component",
+            "followed": true,
+            "tool": "graph_communities",
+            "authority": "read",
+            "link_reason": "L3 (inferred): the communities of the call graph; a grouping the graph infers, not a declared component",
+            "calls": 1,
+            "bytes": 316261,
+            "tokens": null,
+            "failed": false
+          },
+          {
+            "rel": "inspect-overview",
+            "followed": true,
+            "tool": "overview",
+            "authority": "read",
+            "link_reason": "L4 (inferred): the overview of the project, derived from the graph",
+            "calls": 1,
+            "bytes": 295332,
+            "tokens": null,
+            "failed": false
+          }
+        ],
+        "links_offered": [
+          "continue",
+          "reindex",
+          "read-range",
+          "inspect-contract",
+          "trace-consumers",
+          "inspect-component",
+          "inspect-overview"
+        ],
+        "authorities_followed": [
+          "read"
+        ],
+        "widened": [],
+        "stop_verdict": "keep_going",
+        "budget": {
+          "limit": 2000,
+          "scope": "rendered_text",
+          "used": {
+            "kind": "exact",
+            "tokenizer": "lexical-v1",
+            "tokens": 1979
+          },
+          "verified": true
+        },
+        "failed": false,
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "GraphQueryLimits"
+        ],
+        "missing": [],
+        "false_discard": false
+      },
+      "files": {
+        "calls": 19,
+        "bytes": 1061854,
+        "tokens": null,
+        "delivered": true,
+        "files_read": 18,
+        "terms": [
+          "graph",
+          "limits",
+          "query"
+        ],
+        "success": true,
+        "verdict": "found",
+        "named": [
+          "GraphQueryLimits"
+        ],
+        "missing": [],
+        "false_discard": false
+      }
+    }
+  },
+  "arms": {
+    "pack_only": {
+      "cases": 18,
+      "positive_cases": 18,
+      "calls_total": 18,
+      "calls_mean": 1.0,
+      "bytes_total": 571392,
+      "tokens_total": null,
+      "tokens_mean": null,
+      "tokens_measured": 0,
+      "successes": 9,
+      "success_rate": 0.5,
+      "false_discards": 7,
+      "verdicts": {
+        "found": 9,
+        "not_found": 7,
+        "false_positive": 2
+      }
+    },
+    "pack_links": {
+      "cases": 18,
+      "positive_cases": 18,
+      "calls_total": 54,
+      "calls_mean": 3.0,
+      "bytes_total": 6286076,
+      "tokens_total": null,
+      "tokens_mean": null,
+      "tokens_measured": 0,
+      "successes": 9,
+      "success_rate": 0.5,
+      "false_discards": 7,
+      "verdicts": {
+        "found": 9,
+        "not_found": 7,
+        "false_positive": 2
+      }
+    },
+    "pack_links_inferred": {
+      "cases": 18,
+      "positive_cases": 18,
+      "calls_total": 90,
+      "calls_mean": 5.0,
+      "bytes_total": 31009770,
+      "tokens_total": null,
+      "tokens_mean": null,
+      "tokens_measured": 0,
+      "successes": 9,
+      "success_rate": 0.5,
+      "false_discards": 7,
+      "verdicts": {
+        "found": 9,
+        "not_found": 7,
+        "false_positive": 2
+      }
+    },
+    "files": {
+      "cases": 18,
+      "positive_cases": 18,
+      "calls_total": 1318,
+      "calls_mean": 73.22,
+      "bytes_total": 32050591,
+      "tokens_total": null,
+      "tokens_mean": null,
+      "tokens_measured": 0,
+      "successes": 16,
+      "success_rate": 0.889,
+      "false_discards": 0,
+      "verdicts": {
+        "found": 16,
+        "false_positive": 2
+      }
+    }
+  },
+  "links": {
+    "offered": {
+      "read-range": 28,
+      "inspect-contract": 36,
+      "trace-consumers": 18,
+      "inspect-component": 18,
+      "inspect-overview": 18
+    },
+    "followed": {
+      "read-range": 28,
+      "inspect-contract": 36,
+      "trace-consumers": 8,
+      "inspect-component": 18,
+      "inspect-overview": 18
+    },
+    "authorities": {
+      "inspect-component": [
+        "read"
+      ],
+      "inspect-contract": [
+        "read"
+      ],
+      "inspect-overview": [
+        "read"
+      ],
+      "read-range": [
+        "read"
+      ],
+      "trace-consumers": [
+        "read"
+      ]
+    },
+    "by_rel": {
+      "read-range": {
+        "followed": 28,
+        "bytes": 28654,
+        "tokens": 0,
+        "tokens_measured": 0,
+        "tools": [
+          "read_file"
+        ],
+        "authorities": [
+          "read"
+        ],
+        "tokens_mean": 0.0
+      },
+      "inspect-contract": {
+        "followed": 36,
+        "bytes": 5144534,
+        "tokens": 0,
+        "tokens_measured": 0,
+        "tools": [
+          "inspect"
+        ],
+        "authorities": [
+          "read"
+        ],
+        "tokens_mean": 0.0
+      },
+      "trace-consumers": {
+        "followed": 8,
+        "bytes": 6256180,
+        "tokens": 0,
+        "tokens_measured": 0,
+        "tools": [
+          "trace"
+        ],
+        "authorities": [
+          "read"
+        ],
+        "tokens_mean": 0.0
+      },
+      "inspect-component": {
+        "followed": 18,
+        "bytes": 8849742,
+        "tokens": 0,
+        "tokens_measured": 0,
+        "tools": [
+          "graph_communities"
+        ],
+        "authorities": [
+          "read"
+        ],
+        "tokens_mean": 0.0
+      },
+      "inspect-overview": {
+        "followed": 18,
+        "bytes": 15873952,
+        "tokens": 0,
+        "tokens_measured": 0,
+        "tools": [
+          "overview"
+        ],
+        "authorities": [
+          "read"
+        ],
+        "tokens_mean": 0.0
+      }
+    },
+    "widened": []
+  },
+  "link_follow": {
+    "min_offers": 20,
+    "links": [
+      {
+        "rel": "resolve-ambiguity",
+        "offered": 2,
+        "followed": 0,
+        "rate": 0.0,
+        "verdict": "pocas ofertas"
+      },
+      {
+        "rel": "continue",
+        "offered": 34,
+        "followed": 0,
+        "rate": 0.0,
+        "verdict": "candidato a retirar"
+      },
+      {
+        "rel": "inspect-callers",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "reindex",
+        "offered": 62,
+        "followed": 0,
+        "rate": 0.0,
+        "verdict": "candidato a retirar"
+      },
+      {
+        "rel": "inspect-risk",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "preview-change",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "retry",
+        "offered": 0,
+        "followed": 0,
+        "rate": null,
+        "verdict": "sin datos"
+      },
+      {
+        "rel": "read-range",
+        "offered": 36,
+        "followed": 28,
+        "rate": 0.7777777777777778,
+        "verdict": "seguido"
+      },
+      {
+        "rel": "inspect-contract",
+        "offered": 36,
+        "followed": 36,
+        "rate": 1.0,
+        "verdict": "seguido"
+      },
+      {
+        "rel": "trace-consumers",
+        "offered": 10,
+        "followed": 8,
+        "rate": 0.8,
+        "verdict": "seguido"
+      },
+      {
+        "rel": "inspect-component",
+        "offered": 36,
+        "followed": 18,
+        "rate": 0.5,
+        "verdict": "seguido"
+      },
+      {
+        "rel": "inspect-overview",
+        "offered": 36,
+        "followed": 18,
+        "rate": 0.5,
+        "verdict": "seguido"
+      }
+    ]
+  },
+  "unresolved": [
+    {
+      "case": "r352-negative-rendering-nl",
+      "tree": "app",
+      "task_type": "locate",
+      "negative": true,
+      "missing": []
+    },
+    {
+      "case": "r352-negative-settings-upgrade-nl",
+      "tree": "cli",
+      "task_type": "diagnose",
+      "negative": true,
+      "missing": []
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "probe": "ctx usages <required-symbol> per identifier reserved case, cwd=worktree",
+  "natural_cases": "NOT_RUN by design (no NL query surface in ctx contract)",
+  "results": [
+    {
+      "case_id": "r352-locate-explanation-verification-id",
+      "symbol": "ExplanationVerification",
+      "expected_file": "handlers/findings_handlers.rs",
+      "exit_code": 0,
+      "ms": 691.0,
+      "stderr_first_lines": [
+        "<!-- ctx: usages · motor=cognicode -->"
+      ],
+      "stdout_bytes": 682,
+      "stdout_mentions_expected_file": true,
+      "stdout_mentions_symbol": true
+    },
+    {
+      "case_id": "r352-locate-doctor-report-id",
+      "symbol": "DoctorReport",
+      "expected_file": "cli/doctor.rs",
+      "exit_code": 0,
+      "ms": 263.8,
+      "stderr_first_lines": [
+        "<!-- ctx: usages · motor=cognicode -->"
+      ],
+      "stdout_bytes": 1950,
+      "stdout_mentions_expected_file": true,
+      "stdout_mentions_symbol": true
+    },
+    {
+      "case_id": "r352-diagnose-tree-state-id",
+      "symbol": "TreeState",
+      "expected_file": "services/analysis_service.rs",
+      "exit_code": 0,
+      "ms": 291.9,
+      "stderr_first_lines": [
+        "<!-- ctx: usages · motor=cognicode -->"
+      ],
+      "stdout_bytes": 2506,
+      "stdout_mentions_expected_file": true,
+      "stdout_mentions_symbol": true
+    },
+    {
+      "case_id": "r352-diagnose-format-doctor-text-id",
+      "symbol": "format_doctor_text",
+      "expected_file": "cli/doctor.rs",
+      "exit_code": 0,
+      "ms": 287.9,
+      "stderr_first_lines": [
+        "<!-- ctx: usages · motor=cognicode -->"
+      ],
+      "stdout_bytes": 656,
+      "stdout_mentions_expected_file": true,
+      "stdout_mentions_symbol": true
+    },
+    {
+      "case_id": "r352-impact-doctor-checks-id",
+      "symbol": "execute_doctor",
+      "expected_file": "cli/commands.rs",
+      "exit_code": 0,
+      "ms": 289.2,
+      "stderr_first_lines": [
+        "<!-- ctx: usages · motor=cognicode -->"
+      ],
+      "stdout_bytes": 408,
+      "stdout_mentions_expected_file": true,
+      "stdout_mentions_symbol": true
+    },
+    {
+      "case_id": "r352-impact-hot-paths-id",
+      "symbol": "handle_project_insights",
+      "expected_file": "handlers/consolidated_handlers.rs",
+      "exit_code": 0,
+      "ms": 268.7,
+      "stderr_first_lines": [
+        "<!-- ctx: usages · motor=cognicode -->"
+      ],
+      "stdout_bytes": 948,
+      "stdout_mentions_expected_file": true,
+      "stdout_mentions_symbol": true
+    },
+    {
+      "case_id": "r352-edit-graph-query-limits-id",
+      "symbol": "GraphQueryLimits",
+      "expected_file": "handlers/graph_query_handlers.rs",
+      "exit_code": 0,
+      "ms": 331.3,
+      "stderr_first_lines": [
+        "<!-- ctx: usages · motor=cognicode -->"
+      ],
+      "stdout_bytes": 651,
+      "stdout_mentions_expected_file": true,
+      "stdout_mentions_symbol": true
+    },
+    {
+      "case_id": "r352-edit-symbol-index-answer-id",
+      "symbol": "SymbolIndexAnswer",
+      "expected_file": "services/analysis_service.rs",
+      "exit_code": 0,
+      "ms": 266.5,
+      "stderr_first_lines": [
+        "<!-- ctx: usages · motor=cognicode -->"
+      ],
+      "stdout_bytes": 681,
+      "stdout_mentions_expected_file": true,
+      "stdout_mentions_symbol": true
+    }
+  ]
+}

@@ -584,3 +584,20 @@ the caps compared against 0) plus an explicit `current_rss_kib` from
 (`loaded_fixture_first_scan` / `loaded_fixture_rescan` /
 `loaded_fixture_diff`): the fixture is read into memory before any
 scan is timed, so a loaded fixture is not cold.
+
+## CIB-07: ablación de operaciones de contexto (CGH-352)
+
+`cib07_corpus.json` son 18 casos reservados sellados antes de medir
+(`cib07_preregistro.md`, primer commit, sha256 en
+`cib07_preregistro.json`): 2 consultas identifier + 2 naturales por
+familia (`locate`/`diagnose`/`impact`/`edit`) y 2 negativos naturales
+declarados. Los recibos (`cib07_receipt_arms.json`,
+`cib07_receipt_levels.json`, `cib07_receipt_change.json`,
+`cib07_receipt_agent_nopack.json`, `cib07_receipt_agent_pack.json`,
+`cib07_receipt_ctx.json`) y su agregado (`cib07_analysis.md`, generado
+por `cib07_analysis.py`) miden pack/no-pack, delta frente a repetición,
+nombre frente a lenguaje natural y evidencia navegable con la misma
+pregunta y modelo donde el modelo existe, y frío/caliente controlado
+por instrumento. El diagnóstico de CGH-127 (0/3 frente a 6/6) y la
+regla opt-in coste-cobertura están en el análisis; ningún default
+cambia con esta medición.

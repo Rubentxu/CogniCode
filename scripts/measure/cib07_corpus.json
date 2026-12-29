@@ -1,0 +1,230 @@
+{
+  "corpus_version": "cib07-reserved/v1",
+  "description": "Reserved cases for CGH-352 (CIB-07 ablation of context operations), sealed before any measurement in cib07_preregistro.md. Written by hand against the trees of base_revision: every expected symbol, file and declaration range was read from the tree at that revision. Style rules follow the CPK-06 corpus: identifier queries name the words of the symbol; natural queries are full sentences sharing only domain vocabulary. Families are task types (locate/diagnose/impact/edit); each family carries two identifier and two natural positive cases. Two natural negatives declare absences of coverage in the measured trees.",
+  "base_revision": "cbceebb47d38012a35a197d70f7046939ec6289c",
+  "repo": ".",
+  "rules": {
+    "freeze": "The corpus names the revision it was written at. Measurement runs after the sealing commit, so HEAD differs by the sealing commit alone; the corpus trees (crates/cognicode-core/src/application, crates/cognicode-cli/src, crates/cognicode-core/src/interface/mcp) are untouched by it. Instruments run with --allow-revision-mismatch and record the discrepancy.",
+    "style": "identifier: the request names the words of the symbol. natural: a full sentence that only shares the vocabulary of the domain.",
+    "anchor": "The symbol the request names, when it names one. It is never part of the ground truth. Natural impact cases carry no anchor: the described symbol is named only in the case note, so no arm receives its identifier.",
+    "expected": "The symbols the answer has to carry, with the declaration range read from the tree at base_revision. For impact cases the expected symbols are the direct in-tree dependents of the anchor, verified by reading the call sites.",
+    "tests": "No test anchors are declared: neither instrument reads this field, and the ground truth was verified by reading each declaration at base_revision (see cib07_preregistro.md)."
+  },
+  "trees": [
+    {"id": "app", "path": "crates/cognicode-core/src/application", "label": "the application layer of cognicode-core: the use cases, the services and the context pack", "language": "rust"},
+    {"id": "cli", "path": "crates/cognicode-cli/src", "label": "the command line surface of CogniCode: the commands, the installer and the presenter", "language": "rust"},
+    {"id": "mcp", "path": "crates/cognicode-core/src/interface/mcp", "label": "the MCP surface of cognicode-core: the handlers, the schemas and the wire mapping", "language": "rust"}
+  ],
+  "cases": [
+    {
+      "id": "r352-locate-explanation-verification-id",
+      "tree": "mcp", "task_type": "locate", "style": "identifier", "mode": "diagnose",
+      "query": "explanation verification",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "ExplanationVerification", "file": "handlers/findings_handlers.rs", "lines": [117, 129]}],
+        "required": ["ExplanationVerification"]
+      },
+      "tests": [],
+      "note": "Identifier half of a paired target: the struct records what an explanation verified and what it does not imply."
+    },
+    {
+      "id": "r352-locate-explanation-verification-nl",
+      "tree": "mcp", "task_type": "locate", "style": "natural", "mode": "diagnose",
+      "query": "what in an explanation answer records whether the finding identity and its grounding were verified, and what the answer explicitly does not claim",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "ExplanationVerification", "file": "handlers/findings_handlers.rs", "lines": [117, 129]}],
+        "required": ["ExplanationVerification"]
+      },
+      "tests": [],
+      "note": "Natural half of the same paired target as r352-locate-explanation-verification-id."
+    },
+    {
+      "id": "r352-locate-doctor-report-id",
+      "tree": "cli", "task_type": "locate", "style": "identifier", "mode": "diagnose",
+      "query": "doctor report",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "DoctorReport", "file": "cli/doctor.rs", "lines": [155, 171]}],
+        "required": ["DoctorReport"]
+      },
+      "tests": [],
+      "note": "Identifier half of a paired target: the full doctor report document."
+    },
+    {
+      "id": "r352-locate-doctor-report-nl",
+      "tree": "cli", "task_type": "locate", "style": "natural", "mode": "diagnose",
+      "query": "the complete health verdict for a workspace, with its schema version, sections and summary gathered in one document",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "DoctorReport", "file": "cli/doctor.rs", "lines": [155, 171]}],
+        "required": ["DoctorReport"]
+      },
+      "tests": [],
+      "note": "Natural half of the same paired target as r352-locate-doctor-report-id."
+    },
+    {
+      "id": "r352-diagnose-tree-state-id",
+      "tree": "app", "task_type": "diagnose", "style": "identifier", "mode": "diagnose",
+      "query": "tree state",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "TreeState", "file": "services/analysis_service.rs", "lines": [45, 60]}],
+        "required": ["TreeState"]
+      },
+      "tests": [],
+      "note": "Identifier half of a paired target: the files the walk found, the holes it declares, and the nested repositories the boundary excluded."
+    },
+    {
+      "id": "r352-diagnose-tree-state-nl",
+      "tree": "app", "task_type": "diagnose", "style": "natural", "mode": "diagnose",
+      "query": "the snapshot of files the walk found, the holes it declares, and the nested repositories the boundary excluded",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "TreeState", "file": "services/analysis_service.rs", "lines": [45, 60]}],
+        "required": ["TreeState"]
+      },
+      "tests": [],
+      "note": "Natural half of the same paired target as r352-diagnose-tree-state-id."
+    },
+    {
+      "id": "r352-diagnose-format-doctor-text-id",
+      "tree": "cli", "task_type": "diagnose", "style": "identifier", "mode": "diagnose",
+      "query": "format doctor text",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "format_doctor_text", "file": "cli/doctor.rs", "lines": [531, 584]}],
+        "required": ["format_doctor_text"]
+      },
+      "tests": [],
+      "note": "Identifier half of a paired target: the plain-text rendering of the full doctor report."
+    },
+    {
+      "id": "r352-diagnose-format-doctor-text-nl",
+      "tree": "cli", "task_type": "diagnose", "style": "natural", "mode": "diagnose",
+      "query": "how the full health report is rendered as plain text for a person reading the terminal",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "format_doctor_text", "file": "cli/doctor.rs", "lines": [531, 584]}],
+        "required": ["format_doctor_text"]
+      },
+      "tests": [],
+      "note": "Natural half of the same paired target as r352-diagnose-format-doctor-text-id."
+    },
+    {
+      "id": "r352-impact-doctor-checks-id",
+      "tree": "cli", "task_type": "impact", "style": "identifier", "mode": "refactor",
+      "query": "run doctor checks",
+      "anchor": "run_doctor_checks", "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "execute_doctor", "file": "cli/commands.rs", "lines": [2128, 2160]}],
+        "required": ["execute_doctor"]
+      },
+      "tests": [],
+      "note": "The request names the symbol; the answer has to carry its in-tree dependent. The unit-test caller inside doctor.rs is deliberately excluded from the ground truth."
+    },
+    {
+      "id": "r352-impact-hot-paths-id",
+      "tree": "mcp", "task_type": "impact", "style": "identifier", "mode": "refactor",
+      "query": "hot paths insights",
+      "anchor": "hot_paths", "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "handle_project_insights", "file": "handlers/consolidated_handlers.rs", "lines": [647, 703]}],
+        "required": ["handle_project_insights"]
+      },
+      "tests": [],
+      "note": "The anchor is the mcp-tree hot_paths function (handlers/consolidated_handlers.rs), whose caller is handle_project_insights. Declared ambiguity: an identically named AnalysisService::hot_paths exists in the application tree; name-based arms may resolve to either, and that is part of what is measured."
+    },
+    {
+      "id": "r352-impact-analyzer-factory-nl",
+      "tree": "cli", "task_type": "impact", "style": "natural", "mode": "refactor",
+      "query": "what must change when the factory that hands command-line code its analyzer changes its signature",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "execute_graph", "file": "cli/commands.rs", "lines": [1102, 1770]}],
+        "required": ["execute_graph"]
+      },
+      "tests": [],
+      "note": "Described symbol (named only here, given to no arm): cli_analyzer in cli/analyzer.rs. Its in-tree dependent is execute_graph, which calls it at cli/commands.rs:1225."
+    },
+    {
+      "id": "r352-impact-file-cache-invalidation-nl",
+      "tree": "app", "task_type": "impact", "style": "natural", "mode": "refactor",
+      "query": "what else must be revisited when the code that drops cached facts for changed files changes its contract",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "incremental_reindex", "file": "workspace_session.rs", "lines": [440, 625]}],
+        "required": ["incremental_reindex"]
+      },
+      "tests": [],
+      "note": "Described symbol (named only here, given to no arm): AnalysisService::invalidate_file_cache_for. Its in-tree dependent is incremental_reindex, which calls it at workspace_session.rs:519."
+    },
+    {
+      "id": "r352-edit-graph-query-limits-id",
+      "tree": "mcp", "task_type": "edit", "style": "identifier", "mode": "refactor",
+      "query": "graph query limits",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "GraphQueryLimits", "file": "handlers/graph_query_handlers.rs", "lines": [135, 144]}],
+        "required": ["GraphQueryLimits"]
+      },
+      "tests": [],
+      "note": "The limits a graph_query walk publishes: depth asked, depth reached, budget asked and used."
+    },
+    {
+      "id": "r352-edit-symbol-index-answer-id",
+      "tree": "app", "task_type": "edit", "style": "identifier", "mode": "refactor",
+      "query": "symbol index answer",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "SymbolIndexAnswer", "file": "services/analysis_service.rs", "lines": [78, 82]}],
+        "required": ["SymbolIndexAnswer"]
+      },
+      "tests": [],
+      "note": "The answer of a query to the symbol index, with the graph revision and directory that bound it."
+    },
+    {
+      "id": "r352-edit-doctor-json-nl",
+      "tree": "cli", "task_type": "edit", "style": "natural", "mode": "refactor",
+      "query": "the machine-readable rendering of the full doctor report that downstream tools consume as json",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "format_doctor_json", "file": "cli/doctor.rs", "lines": [587, 589]}],
+        "required": ["format_doctor_json"]
+      },
+      "tests": [],
+      "note": "Natural edit target: the JSON rendering of the doctor report."
+    },
+    {
+      "id": "r352-edit-build-worst-case-nl",
+      "tree": "app", "task_type": "edit", "style": "natural", "mode": "refactor",
+      "query": "the declared longest time a complete graph build may take, read from the build budget",
+      "anchor": null, "negative": false,
+      "ground_truth": {
+        "symbols": [{"name": "build_graph_worst_case", "file": "services/analysis_service.rs", "lines": [385, 389]}],
+        "required": ["build_graph_worst_case"]
+      },
+      "tests": [],
+      "note": "Natural edit target: the worst-case build duration accessor."
+    },
+    {
+      "id": "r352-negative-rendering-nl",
+      "tree": "app", "task_type": "locate", "style": "natural", "mode": "diagnose",
+      "query": "the code that draws a three-dimensional rendering of the graph in the browser",
+      "anchor": null, "negative": true,
+      "ground_truth": {"symbols": [], "required": []},
+      "tests": [],
+      "note": "Declared absence: no browser rendering code exists in the application tree. The correct answer is that the tree holds nothing about the request."
+    },
+    {
+      "id": "r352-negative-settings-upgrade-nl",
+      "tree": "cli", "task_type": "diagnose", "style": "natural", "mode": "diagnose",
+      "query": "the code that upgrades the on-disk settings file when its format version changes",
+      "anchor": null, "negative": true,
+      "ground_truth": {"symbols": [], "required": []},
+      "tests": [],
+      "note": "Declared absence: no settings-file schema migration exists in the cli tree (grep for migrat* finds only code-migration comments). The correct answer is that the tree holds nothing about the request."
+    }
+  ]
+}
