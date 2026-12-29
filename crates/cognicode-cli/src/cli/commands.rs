@@ -225,8 +225,10 @@ pub enum CliCommand {
     /// or print to stderr.
     Identity,
     /// AFV-01 — Verify a scalar contract (subcommand `verify-scalar`; `verify` is the snapshot goal) (`Pre`/`Post`) over one
-    /// unambiguous Rust symbol from a real revision (file or directory
-    /// of `.rs` sources). Emits the verification report as JSON:
+    /// unambiguous symbol from a real revision (file or directory of
+    /// `.rs` sources; with `--language go`, `.go` sources; with
+    /// `--language python`, `.py` sources — AFV-14, pure AST parse,
+    /// no analyzed code is executed). Emits the verification report as JSON:
     /// logical state, normalized formula, spans, digests, assumptions,
     /// backend and coverage. Exit code 0 whenever a report was
     /// produced — including `unsupported`/`open`/`refuted_in_model`,
@@ -237,14 +239,16 @@ pub enum CliCommand {
     Verify {
         /// Rust file, or directory scanned recursively for `.rs` files.
         /// With `--language go`: Go file, or directory (module snapshot)
-        /// scanned recursively for `.go` files.
+        /// scanned recursively for `.go` files. With `--language python`:
+        /// Python file, or directory scanned recursively for `.py` files.
         #[arg(long)]
         path: PathBuf,
         /// Symbol to verify: `name` or `Type::name` (Rust);
-        /// `<import-path>.<FuncName>` (Go, AFV-12).
+        /// `<import-path>.<FuncName>` (Go, AFV-12);
+        /// `name` or `<module>.<FuncName>` (Python, AFV-14).
         #[arg(long)]
         symbol: String,
-        /// Source language/profile: `rust` (default) or `go`.
+        /// Source language/profile: `rust` (default), `go` or `python`.
         #[arg(long, default_value = "rust")]
         language: String,
         /// Go only (AFV-12): path to the built `go/types`+`go/ssa`
@@ -921,7 +925,8 @@ impl CommandExecutor {
     ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
         let language = cognicode_core::domain::verification::LanguageId::parse(language)
             .ok_or_else(|| -> Box<dyn std::error::Error> {
-                format!("unknown --language `{language}` (expected `rust` or `go`)").into()
+                format!("unknown --language `{language}` (expected `rust`, `go` or `python`)")
+                    .into()
             })?;
         let solver = cognicode_core::infrastructure::verification::default_solver();
         let text = match language {
@@ -959,6 +964,22 @@ impl CommandExecutor {
                     solver.as_ref(),
                     timeout_ms,
                     &helper,
+                )?;
+                serde_json::to_string_pretty(&report)?
+            }
+            cognicode_core::domain::verification::LanguageId::Python => {
+                // AFV-14: same command, same report shape, Python
+                // profile. The frontend is a pure tree-sitter parse:
+                // no analyzed Python code is executed here.
+                let sources = Self::collect_python_sources(path)?;
+                let report = cognicode_core::application::verification::verify_python_symbol(
+                    &sources,
+                    symbol,
+                    pre,
+                    post,
+                    target,
+                    solver.as_ref(),
+                    timeout_ms,
                 )?;
                 serde_json::to_string_pretty(&report)?
             }
@@ -1016,6 +1037,57 @@ impl CommandExecutor {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "source.go".to_string());
+            sources.push(cognicode_core::domain::verification::SourceFile { path: base, text });
+        }
+        Ok(sources)
+    }
+
+    /// AFV-14 — read a Python file, or a directory scanned
+    /// recursively for `.py` files, as verification sources. Paths
+    /// are snapshot-relative so the frontend derives the same
+    /// module identity the symbol names.
+    fn collect_python_sources(
+        path: &PathBuf,
+    ) -> Result<Vec<cognicode_core::domain::verification::SourceFile>, Box<dyn std::error::Error>>
+    {
+        let mut sources = Vec::new();
+        if path.is_dir() {
+            fn collect(dir: &std::path::Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+                for entry in std::fs::read_dir(dir)? {
+                    let entry = entry?;
+                    let entry_path = entry.path();
+                    let name = entry_path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    if entry_path.is_dir() {
+                        if name != "target" && name != ".git" && !name.starts_with('.') {
+                            collect(&entry_path, out)?;
+                        }
+                    } else if entry_path.extension().is_some_and(|e| e == "py") {
+                        out.push(entry_path);
+                    }
+                }
+                Ok(())
+            }
+            let mut files = Vec::new();
+            collect(path, &mut files)?;
+            files.sort();
+            for file in files {
+                let rel = file
+                    .strip_prefix(path)
+                    .unwrap_or(&file)
+                    .display()
+                    .to_string();
+                let text = std::fs::read_to_string(&file)?;
+                sources.push(cognicode_core::domain::verification::SourceFile { path: rel, text });
+            }
+        } else {
+            let text = std::fs::read_to_string(path)?;
+            let base = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "source.py".to_string());
             sources.push(cognicode_core::domain::verification::SourceFile { path: base, text });
         }
         Ok(sources)
