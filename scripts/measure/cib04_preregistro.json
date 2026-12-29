@@ -1,0 +1,208 @@
+{
+  "schema": "cib04-preregistro/v1",
+  "task": "CGH-349 (CIB-04)",
+  "base_sha": "e688e748c67935b74382ef5fb220bfb2387859be",
+  "branch": "feat/cgh-349-cib04-pilot",
+  "corpus": {
+    "path": "cognicode-home/benchmarks/cib-corpus/",
+    "manifest_seal_status": "SEALED_UNSIGNED_PENDING_HUMAN_SIGNATURE",
+    "hashes_sha256": {
+      "corpus/questions.json": "a5a8aadd1ade099b5fe887ba1611bab769ad68e5d14e15dbc27b8c89f93dbb1c",
+      "rubric/rubric.md": "35331ca19fc9239b5b56f3e4cb3ffe850171632904c01dcbca15493daf1f9fce",
+      "scorer/score.py": "dd21c47eed634977ab14a90957e14052d924afb5f1473b684602a8ae584ef0b1",
+      "gold/gold.json": "78bf764aa89948e0edbf4ae350e57c071b37637d1ca20576f517ebdae900e888"
+    },
+    "note": "gold/ is read only by scorer/score.py at scoring time and, for the blind free-form-to-fact-id mapping, by a dedicated adjudicator after answers are sealed; gold never enters any evaluated session."
+  },
+  "split_decision": {
+    "option": "(a) pilot split only",
+    "questions": [
+      "CIB-Q05",
+      "CIB-Q06",
+      "CIB-Q07",
+      "CIB-Q08"
+    ],
+    "dev_questions_consumed": [],
+    "holdout_questions_consumed": [],
+    "runs": 32,
+    "justification": "The 12x4x2=96 design in the task text would consume dev and holdout. The corpus split_rule separates holdout (older snapshots, diagram/two-snapshot families) precisely so a later confirmatory run (CIB-06) has an untouched holdout; burning it in the pilot would destroy that separation and would not fit the 60-minute attempt budget. The pilot split exists for this phase. Deviation from 96 is declared here, before any session."
+  },
+  "arms": {
+    "A": "shell only (rg_search, git_grep, find_files, read_file)",
+    "B": "shell + LSP (lsp_definition, lsp_references)",
+    "C": "shell + LSP + CogniCode retrieval (smart_search, graph_search_idf, query_symbol_index, find_usages, get_symbol_code, codebase_map, pack)",
+    "D": "C + read-only Guard (guard_next_actions, guard_capabilities, guard_doctor, guard_explain, guard_fix_preview, guard_rules_list); Guard stratum published only, local-optin NOT_RUN",
+    "contrasts_primary": {
+      "A-C": "combined LSP+Core vs shell (negative of C-A)",
+      "B-C": "Core benefit over LSP (C minus B)",
+      "C-D": "Guard read-only benefit (D minus C; reported as C-D per brief and D-C)",
+      "D-A": "full stack vs shell"
+    },
+    "note": "A-C confounds LSP with Core; B-C isolates Core. No contrast may be reported as a pure LSP effect except B-A, reported as auxiliary."
+  },
+  "prompts": {
+    "replica_rule": "replica 1 = prompt_replicas[0], replica 2 = prompt_replicas[1] of corpus/questions.json; the primary prompt wording is NOT used in the pilot (reserved)",
+    "session_user_message_template": "{replica_text}\n\nAnswer from the tree you have access to, at the pinned commit {commit} of {repo}. Break the answer into short atomic claims, one fact per line prefixed with '- '. After each claim, cite evidence as path:startline-endline from the project root you were given that supports exactly that claim. Cover every part of the question. If the evidence does not answer a part, say so explicitly for that part instead of guessing.",
+    "system_prompt_cib04": "You are an agent that answers questions about a codebase. You have tools over the project the session holds. Use them to find the truth on the ground before you answer. Name the symbols you answer with, and the file they are declared in. If the tools show that the project does not hold it, say that it does not hold it, and do not invent a symbol.",
+    "system_deviation": "CIB-01/02 SYSTEM ends with 'Answer in a few lines.'; CIB-04 drops that sentence because the pilot questions are multi-part reading questions scored on atomic claims. The rest is verbatim.",
+    "leakage_rule": "No gold fact, alternative or distractor text enters any session. Corpus file given to the runner contains prompts only."
+  },
+  "questions": [
+    {
+      "id": "CIB-Q05",
+      "split": "pilot",
+      "difficulty": "medium",
+      "family": "decision-contract",
+      "repo": "cognicode-guard",
+      "pinned_commit": "c9499a33028ca5208d2825e1ed08f7043e17293e",
+      "primary_language": "Rust",
+      "negative_design": false,
+      "prompt_replicas": [
+        "Describe guard's path from adoption decision to authorized result, including the self-authorisation refusal and the default when no verifier is wired.",
+        "How does guard keep 'a probe ran' separate from 'this was authorized', and which component refuses by default without approval configuration?"
+      ],
+      "tree": {
+        "repo": "cognicode-guard",
+        "tree_path_relative_to_worktree_root": "../cognicode-guard",
+        "tree_id": "guard-root"
+      }
+    },
+    {
+      "id": "CIB-Q06",
+      "split": "pilot",
+      "difficulty": "medium",
+      "family": "decision-contract",
+      "repo": "cognicode-explorer",
+      "pinned_commit": "9a9cdd6196b7e95dd384aca6397814a0afa3c703",
+      "primary_language": "TypeScript",
+      "negative_design": false,
+      "prompt_replicas": [
+        "From explorer commit 9a9cdd6, list the port, adapter and callers involved in the streaming line-count change and what materialisation it eliminates.",
+        "Which explorer components had to change together for streaming line counting, according to the pinned commit diff?"
+      ],
+      "tree": {
+        "repo": "cognicode-explorer",
+        "tree_path_relative_to_worktree_root": "../cognicode-explorer",
+        "tree_id": "explorer-root"
+      }
+    },
+    {
+      "id": "CIB-Q07",
+      "split": "pilot",
+      "difficulty": "hard",
+      "family": "responsibility",
+      "repo": "CogniCode",
+      "pinned_commit": "6c838c56ee587ff5d64b9d417859581da1694b62",
+      "primary_language": "Rust",
+      "negative_design": false,
+      "prompt_replicas": [
+        "Name a CogniCode core module that mixes distinct responsibilities and a neighbouring module that does not, citing the operations each contains.",
+        "Which CogniCode service bundles several unrelated operations, and which nearby component is a clean counterexample? Give evidence."
+      ],
+      "tree": {
+        "repo": "CogniCode",
+        "tree_path_relative_to_worktree_root": "../CogniCode/crates/cognicode-core/src/application",
+        "tree_id": "cogni-app"
+      }
+    },
+    {
+      "id": "CIB-Q08",
+      "split": "pilot",
+      "difficulty": "hard",
+      "family": "evidence-at-sha",
+      "repo": "cognicode-guard",
+      "pinned_commit": "c9499a33028ca5208d2825e1ed08f7043e17293e",
+      "primary_language": "Rust",
+      "negative_design": true,
+      "prompt_replicas": [
+        "Check guard-domain at the pinned commit for real filesystem usage: what did the ADR-001 refactor remove, and what filesystem code remains today?",
+        "Is 'guard-domain performs no filesystem I/O' true at the pinned SHA? Separate the resolved historical part from any current counterexamples."
+      ],
+      "tree": {
+        "repo": "cognicode-guard",
+        "tree_path_relative_to_worktree_root": "../cognicode-guard/crates/guard-domain",
+        "tree_id": "guard-domain"
+      }
+    }
+  ],
+  "sessions_design": {
+    "questions": 4,
+    "arms": 4,
+    "replicas": 2,
+    "total_sessions": 32,
+    "per_arm_sessions": 8,
+    "session_id_pattern": "{question_id}-r{replica}::{arm}",
+    "seed": 349,
+    "order": "random.Random(349).shuffle over the 32 sessions (runner cib02_plan over 8 prompt-cases x 4 arms x 1 rep); recorded in receipt manifest"
+  },
+  "budget_per_session": {
+    "max_calls": 12,
+    "max_tokens_per_model_call": 1500,
+    "model_timeout_s": 120,
+    "shell_timeout_s": 30,
+    "lsp_wait_s": 60,
+    "note": "Equal for every arm and session. max_calls/max_tokens semantics are the runner's (loop rounds / per-call output cap)."
+  },
+  "attempt_budget": {
+    "wall_minutes": 60,
+    "prefix": "Preregistration is the first commit. If sessions do not finish, the receipt keeps partial per-session records and unfinished sessions are declared NOT_RUN with cause; completitud is never faked."
+  },
+  "model": {
+    "selection": "runtime default of the machine (runner runtime_configuration, no --model override), same selection rule as CIB-02",
+    "expected_name_at_preregistration": "DeepSeek-Flash",
+    "endpoint_recorded_in_receipt_manifest": true,
+    "protocol": "messages"
+  },
+  "binaries": {
+    "cognicode_mcp": "/home/rubentxu/.cognicode/versions/0.109.0/cognicode-mcp/bin/cognicode-mcp",
+    "rust_analyzer": "/home/rubentxu/.rustup/toolchains/1.96.0-x86_64-unknown-linux-gnu/bin/rust-analyzer",
+    "guard_mcp_published": "/home/rubentxu/.local/bin/cognicode-guard-mcp"
+  },
+  "sibling_checkouts_at_preregistration": {
+    "cognicode-guard HEAD": "c9499a33028ca5208d2825e1ed08f7043e17293e (= Q05/Q08 pinned)",
+    "cognicode-explorer HEAD": "9a9cdd6196b7e95dd384aca6397814a0afa3c703 (= Q06 pinned); pre-existing untracked PROJECT.json and crates/cognicode-runtime/src/bin/ declared as residual",
+    "CogniCode HEAD": "6c838c56ee587ff5d64b9d417859581da1694b62 (= Q07 pinned); pre-existing untracked PROJECT.json at repo root, outside the Q07 tree subdir"
+  },
+  "scoring_protocol": {
+    "step1": "Run the 32 sessions; receipt cib04_receipt.json is written incrementally per session.",
+    "step2": "Seal answers: commit the receipt with all executed sessions (answers inside). No gold is read before this commit.",
+    "step3": "Build a masked answer file (random ids, arm/session labels removed, shuffle seed kept private in the worktree until unmasking) and a blind adjudicator maps each free-form answer to corpus fact ids (required/alternative/distractor/unsupported) plus evidence {fact_id, commit} following rubric/rubric.md. The adjudicator is blind to arm; gold fact descriptions are exposed only to that adjudicator after sealing, never to evaluated sessions and never returned to the orchestrator except mapped ids.",
+    "step4": "Run corpus scorer/score.py (gold via scorer only) on masked answers; commit masked scores together with sha256 of the mapping file. This commit seals scores before unmasking.",
+    "step5": "Unmask in the analysis commit (timestamped by the commit): join masked ids to arms, compute metrics and contrasts.",
+    "tokens_field_for_scorer": "provider input_tokens + output_tokens of the session (cache tokens reported separately in the analysis, never merged into billing)"
+  },
+  "metrics_frozen": {
+    "per_answer": "scorer precision/recall/F1/evidence_density/labels (null denominators stay null)",
+    "macro": "mean of non-null per-answer values per arm, overall and by difficulty; counts of excluded nulls reported",
+    "verified_facts_per_1000_tokens": "sum(correct) / sum(input+output tokens) * 1000 per arm (cache-inclusive variant reported as sensitivity)",
+    "time_first_evidence": "elapsed_ms of the first trace entry with outcome=supported (tool result returned), per session; null when no supported tool result",
+    "time_to_accepted": "wall_ms of accepted sessions (p50/p95 per arm); accepted := precision>=0.5 and recall>=0.5 and no contradicted label",
+    "latency_p50_p95": "linear-interpolation percentiles of wall_ms over executed sessions (status != NOT_RUN) per arm",
+    "cost_per_accepted_task": "sum(input+output tokens)/accepted_count and sum(wall_ms)/accepted_count per arm; USD cost NOT_RUN (no pricing in receipt), never estimated",
+    "intervals": "cluster bootstrap by question (4 clusters, 2000 resamples, seed 349, percentile 2.5/97.5) for each contrast of macro F1; question-level paired diffs reported alongside. n=4 questions: intervals are descriptive, no generalisation is claimed.",
+    "coverage": "per arm: sessions by status, invoked_tools union and per-session invocation rate of LSP (B/C/D) and Guard (D) tools, trace outcome rates supported/unsupported/unknown, failures retained"
+  },
+  "decision_rule_frozen": {
+    "GO": "max(C,D) macro F1 - A macro F1 >= 0.15 AND that arm median(input+output tokens) <= 1.30 * A median AND its accepted rate >= A accepted rate",
+    "ITERATE": "neither GO nor NO-GO (includes: positive but <0.15 quality gain; equal quality with >=30% token or wall saving; LSP/Guard effectively never invoked so the hypothesis was not tested)",
+    "NO-GO": "max(C,D) macro F1 - A <= 0.00 AND its median tokens >= A median AND its median wall >= A median",
+    "objectives_30pct": "The 30% time/token objectives are assessed as median wall and median input+output tokens per arm vs A; a >=30% saving at equal-or-better F1 counts as ITERATE-positive evidence, not GO by itself."
+  },
+  "power_frozen": {
+    "method": "paired question-level F1 diffs (best enhanced arm vs A) over the 4 pilot questions, sd with ddof=1; required questions n_req = ceil(((1.96+0.84)*sd_diff/0.15)^2) for two-sided alpha=0.05, power=0.80, delta=0.15; confirmatory sessions = n_req*4 arms*2 replicas; token cost = pilot mean tokens/session * sessions. Reported as an unstable pilot estimate (4 diffs), with the sd itself disclosed.",
+    "minimum_corpus_note": "If n_req exceeds what the 12-question corpus can supply, that is declared: confirmatory needs new questions/snapshots beyond CIB-03."
+  },
+  "known_residuals_at_preregistration": [
+    "Model may never invoke LSP or Guard tools (CIB-02 residual); invoked_tools per session is the evidence.",
+    "Corpus seal is SEALED_UNSIGNED_PENDING_HUMAN_SIGNATURE: pilot-grade oracle, not a signed confirmatory oracle.",
+    "Pilot split has no easy question (medium Q05/Q06, hard Q07/Q08): easy difficulty is NOT_RUN coverage in this pilot.",
+    "Go coverage of the corpus overall is a sandbox fixture (dev split, not consumed here).",
+    "4 questions cannot support generalisation; all effects are pilot estimates."
+  ],
+  "deliverables": {
+    "scripts/measure/cib04_preregistro.md": "this preregistration (human readable)",
+    "scripts/measure/cib04_preregistro.json": "machine-readable preregistration (this file)",
+    "scripts/measure/cib04_receipt.json": "all 32 sessions (executed or NOT_RUN/session_error with cause)",
+    "scripts/measure/cib04_analysis.md": "metrics, contrasts, decision, power/cost (after unmasking)"
+  }
+}
