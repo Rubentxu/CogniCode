@@ -20,6 +20,14 @@
 //!   goroutines, channels, calls, loops or any other unmodelled
 //!   construct are refused as gaps by that frontend and never reach
 //!   the backend, so they cannot raise coverage.
+//! - `python-scalar-v1` ([`PYTHON_PROFILE_ID`]): pure Python
+//!   functions over the exact mathematical integer and `bool`,
+//!   lowered by the pure tree-sitter frontend in
+//!   `infrastructure::verification::python_frontend` (AFV-14).
+//!   Analysis executes no user code; dynamic dispatch, calls
+//!   without a contract and undemonstrated runtime types are
+//!   refused as gaps, and explicit `raise` sites are modelled as
+//!   exceptional paths — never as returns.
 
 use serde::{Deserialize, Serialize};
 
@@ -40,6 +48,19 @@ pub const GO_XTOOLS_VERSION_PIN: &str = "v0.54.0";
 /// tags explicitly and records them in its translation output.
 pub const GO_BUILD_TAGS: &[&str] = &[];
 
+/// Profile identifier of the Python scalar fragment (AFV-14).
+pub const PYTHON_PROFILE_ID: &str = "python-scalar-v1";
+
+/// CPython version the Python conformance corpus (native-execution
+/// oracle in tests) was run against. The analysis frontend itself
+/// never runs Python: it parses with tree-sitter (see
+/// [`PYTHON_GRAMMAR_PIN`]), so this pin describes the oracle, not an
+/// interpreter dependency of the analyzer.
+pub const PYTHON_VERSION_PIN: &str = "3.15.3";
+
+/// `tree-sitter-python` grammar pin of the Python frontend parser.
+pub const PYTHON_GRAMMAR_PIN: &str = "tree-sitter-python 0.23.6";
+
 /// A source language whose scalar functions the backend can check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -49,6 +70,8 @@ pub enum LanguageId {
     Rust,
     /// Go (`go-scalar-v1`, AFV-12).
     Go,
+    /// Python (`python-scalar-v1`, AFV-14).
+    Python,
 }
 
 impl LanguageId {
@@ -58,15 +81,18 @@ impl LanguageId {
         match self {
             Self::Rust => "rust",
             Self::Go => "go",
+            Self::Python => "python",
         }
     }
 
-    /// Parse a CLI/API language name (`rust`/`go`, case-insensitive).
+    /// Parse a CLI/API language name (`rust`/`go`/`python`,
+    /// case-insensitive).
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         match text.trim().to_ascii_lowercase().as_str() {
             "rust" => Some(Self::Rust),
             "go" => Some(Self::Go),
+            "python" => Some(Self::Python),
             _ => None,
         }
     }
@@ -77,6 +103,7 @@ impl LanguageId {
         match self {
             Self::Rust => PROFILE_ID,
             Self::Go => GO_PROFILE_ID,
+            Self::Python => PYTHON_PROFILE_ID,
         }
     }
 
@@ -88,6 +115,7 @@ impl LanguageId {
         match profile {
             PROFILE_ID => Some(Self::Rust),
             GO_PROFILE_ID => Some(Self::Go),
+            PYTHON_PROFILE_ID => Some(Self::Python),
             _ => None,
         }
     }
@@ -141,6 +169,25 @@ pub fn registered_profiles() -> Vec<LanguageProfile> {
                 "{GO_VERSION_PIN} + golang.org/x/tools {GO_XTOOLS_VERSION_PIN}"
             )),
         },
+        LanguageProfile {
+            language: LanguageId::Python,
+            profile_id: PYTHON_PROFILE_ID.to_string(),
+            description: "Python scalar fragment: pure top-level functions over exact int \
+                          (mathematical, unbounded: no wrap, no machine bounds) and bool, \
+                          + - *, comparisons, and/or/not, if/else/elif, assignments and \
+                          explicit raise sites modelled as exceptional paths. int/bool \
+                          annotations are recorded assumptions about inputs, never \
+                          runtime proofs. Dynamic dispatch (attributes/subscripts), calls \
+                          without a contract, undemonstrated runtime types, loops, \
+                          division/modulo/power, floats/strings/collections and implicit \
+                          None returns are gaps, not modelled. Analysis executes no \
+                          user code (pure tree-sitter AST)."
+                .to_string(),
+            frontend: Some(PYTHON_GRAMMAR_PIN.to_string()),
+            toolchain_pin: Some(format!(
+                "CPython {PYTHON_VERSION_PIN} oracle + {PYTHON_GRAMMAR_PIN}"
+            )),
+        },
     ]
 }
 
@@ -181,20 +228,29 @@ mod tests {
     #[test]
     fn registry_covers_rust_and_go_with_stable_ids() {
         let profiles = registered_profiles();
-        assert_eq!(profiles.len(), 2);
+        assert_eq!(profiles.len(), 3);
         assert_eq!(profiles[0].profile_id, PROFILE_ID);
         assert_eq!(profiles[0].language, LanguageId::Rust);
         assert_eq!(profiles[1].profile_id, GO_PROFILE_ID);
         assert_eq!(profiles[1].language, LanguageId::Go);
+        assert_eq!(profiles[2].profile_id, PYTHON_PROFILE_ID);
+        assert_eq!(profiles[2].language, LanguageId::Python);
         assert_eq!(LanguageId::from_profile(PROFILE_ID), Some(LanguageId::Rust));
         assert_eq!(
             LanguageId::from_profile(GO_PROFILE_ID),
             Some(LanguageId::Go)
         );
+        assert_eq!(
+            LanguageId::from_profile(PYTHON_PROFILE_ID),
+            Some(LanguageId::Python)
+        );
         assert_eq!(LanguageId::from_profile("kotlin-scalar-v1"), None);
         let pin = profiles[1].toolchain_pin.as_deref().expect("go pin");
         assert!(pin.contains(GO_VERSION_PIN), "{pin}");
         assert!(pin.contains(GO_XTOOLS_VERSION_PIN), "{pin}");
+        let python_pin = profiles[2].toolchain_pin.as_deref().expect("python pin");
+        assert!(python_pin.contains(PYTHON_VERSION_PIN), "{python_pin}");
+        assert!(python_pin.contains(PYTHON_GRAMMAR_PIN), "{python_pin}");
     }
 
     #[test]
@@ -209,6 +265,7 @@ mod tests {
         );
         assert_eq!(LanguageId::parse("Go"), Some(LanguageId::Go));
         assert_eq!(LanguageId::parse("rust"), Some(LanguageId::Rust));
-        assert_eq!(LanguageId::parse("python"), None);
+        assert_eq!(LanguageId::parse("python"), Some(LanguageId::Python));
+        assert_eq!(LanguageId::Python.as_str(), "python");
     }
 }

@@ -15,7 +15,9 @@ use crate::domain::verification::{
     BmcReport, Contract, ContractError, InferenceOptions, InferenceReport, VerificationReport,
     check_bmc, check_contract, infer_refinements,
 };
-use crate::infrastructure::verification::{GoScalarBodyProvider, RustScalarBodyProvider};
+use crate::infrastructure::verification::{
+    GoScalarBodyProvider, PythonScalarBodyProvider, RustScalarBodyProvider,
+};
 
 /// Why the use case could not produce a report at all.
 #[derive(Debug)]
@@ -101,6 +103,39 @@ pub fn verify_go_symbol(
 ) -> Result<VerificationReport, VerifyError> {
     let contract = Contract::parse(pre, post)?;
     let provider = GoScalarBodyProvider::new(helper_bin).with_target(target);
+    let body = provider.load(sources, symbol)?;
+    Ok(check_contract(&body, &contract, solver, target, timeout_ms))
+}
+
+/// Verify `symbol` (`name` or `module.name`) in Python `sources`
+/// against the contract `pre`/`post` (AFV-14).
+///
+/// The Python frontend is a pure tree-sitter parse: no user code is
+/// executed, imported or evaluated during analysis. It lowers the
+/// function into the same typed-body IR and the same
+/// [`check_contract`] backend decides it — no new solver, no
+/// duplicated verification logic. The report carries
+/// `language = "python"` and `profile = "python-scalar-v1"`, with
+/// the mathematical-integer assumptions published per variable.
+/// Out-of-profile Python functions (dynamic dispatch, calls
+/// without a contract, undemonstrated types) fail as provider gaps
+/// and produce no report.
+///
+/// # Errors
+/// [`VerifyError`] if the symbol cannot be resolved by module
+/// identity, a file does not parse, the function is outside the
+/// Python profile, or the contract does not parse.
+pub fn verify_python_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    pre: &str,
+    post: &str,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+) -> Result<VerificationReport, VerifyError> {
+    let contract = Contract::parse(pre, post)?;
+    let provider = PythonScalarBodyProvider;
     let body = provider.load(sources, symbol)?;
     Ok(check_contract(&body, &contract, solver, target, timeout_ms))
 }

@@ -164,6 +164,11 @@ pub enum ManifestStmt {
     Return {
         expr: ManifestExpr,
     },
+    /// Modelled exception exit (AFV-14). Additive: manifests
+    /// without it deserialize unchanged.
+    Raise {
+        exception: String,
+    },
 }
 
 /// One manifest body: symbol, signature and statements in the
@@ -235,6 +240,9 @@ fn manifest_stmt_to_stmt(stmt: &ManifestStmt) -> Stmt {
             else_: else_.iter().map(manifest_stmt_to_stmt).collect(),
         },
         ManifestStmt::Return { expr } => Stmt::Return(manifest_expr_to_expr(expr)),
+        ManifestStmt::Raise { exception } => Stmt::Raise {
+            exception: exception.clone(),
+        },
     }
 }
 
@@ -287,6 +295,9 @@ fn stmt_to_manifest(stmt: &Stmt) -> ManifestStmt {
         },
         Stmt::Return(expr) => ManifestStmt::Return {
             expr: expr_to_manifest(expr),
+        },
+        Stmt::Raise { exception } => ManifestStmt::Raise {
+            exception: exception.clone(),
         },
     }
 }

@@ -527,7 +527,7 @@ pub(crate) fn bound_names(stmts: &[Stmt], out: &mut BTreeSet<String>) {
                 bound_names(then, out);
                 bound_names(else_, out);
             }
-            Stmt::Return(_) => {}
+            Stmt::Return(_) | Stmt::Raise { .. } => {}
         }
     }
 }
@@ -1067,6 +1067,11 @@ fn exec_modular_block(
                 env.insert(name.clone(), value);
             }
             Stmt::Return(expr) => return Ok(Some(eval_with_env(expr, env, file, span)?)),
+            Stmt::Raise { exception } => {
+                return Err(EvalError::Raised {
+                    exception: exception.clone(),
+                });
+            }
             Stmt::If { cond, then, else_ } => {
                 let taken = if eval_with_env(cond, env, file, span)?.as_bool() {
                     then

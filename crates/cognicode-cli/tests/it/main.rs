@@ -21,6 +21,7 @@ mod afv02_bmc_command;
 mod afv03_verify_modular_command;
 mod afv10_verify_loop_command;
 mod afv12_go_verify_command;
+mod afv14_python_verify_command;
 mod analysis_result_is_honest;
 mod b1_w2_identity;
 mod b5_w1_plan_contract;

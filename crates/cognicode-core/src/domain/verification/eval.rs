@@ -43,6 +43,9 @@ impl Value {
 pub enum EvalError {
     /// A checked operation overflowed its machine type (Rust panic).
     PanicOverflow { operation: String, width: String },
+    /// Execution reached a modelled `raise` (AFV-14): the named
+    /// exception is raised instead of a value being returned.
+    Raised { exception: String },
     /// A variable has no value in the supplied environment.
     MissingVariable(String),
     /// The IR uses a construct evaluation does not model.
@@ -55,6 +58,7 @@ impl fmt::Display for EvalError {
             Self::PanicOverflow { operation, width } => {
                 write!(f, "checked `{operation}` overflowed {width}")
             }
+            Self::Raised { exception } => write!(f, "modelled exception `{exception}` raised"),
             Self::MissingVariable(name) => write!(f, "no value for variable `{name}`"),
             Self::Unsupported(msg) => write!(f, "unsupported IR: {msg}"),
         }
@@ -104,6 +108,16 @@ pub(crate) fn eval_expr(expr: &Expr, env: &BTreeMap<String, Value>) -> Result<Va
                 Value::Int(_, ty) => ty.clone(),
                 Value::Bool(_) => ScalarType::I32,
             };
+            if ty.is_unbounded() {
+                let result = v.checked_neg().ok_or_else(|| {
+                    EvalError::Unsupported(
+                        "mathematical integer negation exceeds the host i128 envelope \
+                     (concrete evaluation only; the solver model is unbounded)"
+                            .to_string(),
+                    )
+                })?;
+                return Ok(Value::Int(result, ty));
+            }
             let result = check_range(-v, &Some(ty.clone()), "neg")?;
             Ok(Value::Int(result, ty))
         }
@@ -123,7 +137,37 @@ pub(crate) fn eval_expr(expr: &Expr, env: &BTreeMap<String, Value>) -> Result<Va
             let l = eval_expr(lhs, env)?;
             let r = eval_expr(rhs, env)?;
             let (li, ri) = (l.as_int(), r.as_int());
-            let result_ty = width.clone().unwrap_or(ScalarType::I32);
+            // Result type: the operation width when present; else an
+            // unbounded operand keeps the result unbounded (AFV-14
+            // mathematical arithmetic carries `width: None`), and
+            // anything else keeps the historical i32 label.
+            let result_ty = width.clone().unwrap_or_else(|| {
+                [l.clone(), r.clone()]
+                    .into_iter()
+                    .find_map(|v| match v {
+                        Value::Int(_, ty) if ty.is_unbounded() => Some(ty),
+                        _ => None,
+                    })
+                    .unwrap_or(ScalarType::I32)
+            });
+            if width.is_none() && matches!(op, BinOpKind::Add | BinOpKind::Sub | BinOpKind::Mul) {
+                // Mathematical (unbounded) arithmetic: exact in the
+                // solver; concrete evaluation can only report the
+                // host i128 envelope as unsupported, never panic.
+                let raw = match op {
+                    BinOpKind::Add => li.checked_add(ri),
+                    BinOpKind::Sub => li.checked_sub(ri),
+                    _ => li.checked_mul(ri),
+                };
+                let value = raw.ok_or_else(|| {
+                    EvalError::Unsupported(
+                        "mathematical integer arithmetic exceeds the host i128 envelope \
+                     (concrete evaluation only; the solver model is unbounded)"
+                            .to_string(),
+                    )
+                })?;
+                return Ok(Value::Int(value, result_ty));
+            }
             match op {
                 BinOpKind::Add => Ok(Value::Int(check_range(li + ri, width, "+")?, result_ty)),
                 BinOpKind::Sub => Ok(Value::Int(check_range(li - ri, width, "-")?, result_ty)),
@@ -146,6 +190,7 @@ pub(crate) fn eval_expr(expr: &Expr, env: &BTreeMap<String, Value>) -> Result<Va
 pub(crate) enum Flow {
     Continue,
     Return(Value),
+    Raise(String),
 }
 
 pub(crate) fn exec_block(
@@ -159,14 +204,17 @@ pub(crate) fn exec_block(
                 env.insert(name.clone(), value);
             }
             Stmt::Return(expr) => return Ok(Flow::Return(eval_expr(expr, env)?)),
+            Stmt::Raise { exception } => return Ok(Flow::Raise(exception.clone())),
             Stmt::If { cond, then, else_ } => {
                 let branch = if eval_expr(cond, env)?.as_bool() {
                     then
                 } else {
                     else_
                 };
-                if let Flow::Return(value) = exec_block(branch, env)? {
-                    return Ok(Flow::Return(value));
+                match exec_block(branch, env)? {
+                    Flow::Return(value) => return Ok(Flow::Return(value)),
+                    Flow::Raise(exception) => return Ok(Flow::Raise(exception)),
+                    Flow::Continue => {}
                 }
             }
         }
@@ -196,6 +244,7 @@ pub fn eval_body(body: &TypedBody, inputs: &BTreeMap<String, Value>) -> Result<V
     }
     match exec_block(&body.body, &mut env)? {
         Flow::Return(value) => Ok(value),
+        Flow::Raise(exception) => Err(EvalError::Raised { exception }),
         Flow::Continue => Err(EvalError::Unsupported(
             "body falls off the end without returning".to_string(),
         )),
