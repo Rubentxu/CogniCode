@@ -2158,7 +2158,7 @@ def _run_cib04(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
             "citations": parse_citations(result["answer"]),
             "tree_head": tree_head,
             "pinned_commit": _sealed_meta(case)["pinned_commit"],
-            "revision_match": tree_head == case["cib04"]["pinned_commit"],
+            "revision_match": tree_head == _sealed_meta(case)["pinned_commit"],
         }
         result["phases"]["session_setup_ms"] = round(setup_ms, 1)
         result["wall_ms"] = round(setup_ms + result["phases"]["wall_ms"], 1)
