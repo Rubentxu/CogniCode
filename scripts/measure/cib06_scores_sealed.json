@@ -1,0 +1,419 @@
+{
+  "schema": "cib06-sealed-scores/v1",
+  "note": "Masked scorer output sealed before unmasking (CGH-351). Keys are masked ids; arm/session mapping stays private outside the repo until the analysis commit. Gold was consumed only by scorer/score.py and the post-seal blind adjudicator.",
+  "scores_by_masked_id": {
+    "M01": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 83.4,
+      "precision": null,
+      "question_id": "CIB-Q01",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 69314,
+      "verdict": "abstain"
+    },
+    "M02": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 134.518,
+      "precision": null,
+      "question_id": "CIB-Q03",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 96631,
+      "verdict": "abstain"
+    },
+    "M03": {
+      "claimed": [
+        "CIB-Q04-F1",
+        "CIB-Q04-F3",
+        "CIB-Q04-F2",
+        "M03-U1",
+        "M03-U2",
+        "M03-U3"
+      ],
+      "correct": 3,
+      "denominator_zero": [],
+      "evidence_density": 1.0,
+      "evidence_resolved": 7,
+      "evidence_total": 7,
+      "f1": 0.6666666666666666,
+      "labels": [
+        "unsupported",
+        "complete"
+      ],
+      "latency_s": 20.61,
+      "precision": 0.5,
+      "question_id": "CIB-Q04",
+      "recall": 1.0,
+      "required_total": 3,
+      "tokens": 5675,
+      "verdict": "answer"
+    },
+    "M04": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 22.384,
+      "precision": null,
+      "question_id": "CIB-Q02",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 18680,
+      "verdict": "abstain"
+    },
+    "M05": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 265.543,
+      "precision": null,
+      "question_id": "CIB-Q04",
+      "recall": 0.0,
+      "required_total": 3,
+      "tokens": 5327,
+      "verdict": "abstain"
+    },
+    "M06": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 65.387,
+      "precision": null,
+      "question_id": "CIB-Q03",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 157461,
+      "verdict": "abstain"
+    },
+    "M07": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 101.719,
+      "precision": null,
+      "question_id": "CIB-Q01",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 64205,
+      "verdict": "abstain"
+    },
+    "M08": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 105.587,
+      "precision": null,
+      "question_id": "CIB-Q01",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 97435,
+      "verdict": "abstain"
+    },
+    "M09": {
+      "claimed": [
+        "CIB-Q02-F3",
+        "CIB-Q02-F1",
+        "CIB-Q02-F4",
+        "CIB-Q02-F2"
+      ],
+      "correct": 4,
+      "denominator_zero": [],
+      "evidence_density": 1.0,
+      "evidence_resolved": 13,
+      "evidence_total": 13,
+      "f1": 1.0,
+      "labels": [
+        "complete"
+      ],
+      "latency_s": 52.928,
+      "precision": 1.0,
+      "question_id": "CIB-Q02",
+      "recall": 1.0,
+      "required_total": 4,
+      "tokens": 34986,
+      "verdict": "answer"
+    },
+    "M10": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 66.337,
+      "precision": null,
+      "question_id": "CIB-Q03",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 128287,
+      "verdict": "abstain"
+    },
+    "M11": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 51.728,
+      "precision": null,
+      "question_id": "CIB-Q02",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 27345,
+      "verdict": "abstain"
+    },
+    "M12": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 47.716,
+      "precision": null,
+      "question_id": "CIB-Q02",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 39383,
+      "verdict": "abstain"
+    },
+    "M13": {
+      "claimed": [
+        "CIB-Q04-F1",
+        "CIB-Q04-F3",
+        "M13-U1",
+        "CIB-Q04-F2",
+        "M13-U2",
+        "M13-U3",
+        "M13-U4"
+      ],
+      "correct": 3,
+      "denominator_zero": [],
+      "evidence_density": 1.0,
+      "evidence_resolved": 12,
+      "evidence_total": 12,
+      "f1": 0.6,
+      "labels": [
+        "unsupported",
+        "complete"
+      ],
+      "latency_s": 28.073,
+      "precision": 0.42857142857142855,
+      "question_id": "CIB-Q04",
+      "recall": 1.0,
+      "required_total": 3,
+      "tokens": 8424,
+      "verdict": "answer"
+    },
+    "M14": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 82.297,
+      "precision": null,
+      "question_id": "CIB-Q03",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 99811,
+      "verdict": "abstain"
+    },
+    "M15": {
+      "claimed": [],
+      "correct": 0,
+      "denominator_zero": [
+        "precision",
+        "f1",
+        "evidence_density"
+      ],
+      "evidence_density": null,
+      "evidence_resolved": 0,
+      "evidence_total": 0,
+      "f1": null,
+      "labels": [
+        "abstention"
+      ],
+      "latency_s": 107.126,
+      "precision": null,
+      "question_id": "CIB-Q01",
+      "recall": 0.0,
+      "required_total": 4,
+      "tokens": 105397,
+      "verdict": "abstain"
+    },
+    "M16": {
+      "claimed": [
+        "M16-U1",
+        "M16-U2",
+        "CIB-Q04-F3",
+        "CIB-Q04-F2",
+        "CIB-Q04-F1"
+      ],
+      "correct": 3,
+      "denominator_zero": [],
+      "evidence_density": 1.0,
+      "evidence_resolved": 7,
+      "evidence_total": 7,
+      "f1": 0.7499999999999999,
+      "labels": [
+        "unsupported",
+        "complete"
+      ],
+      "latency_s": 20.034,
+      "precision": 0.6,
+      "question_id": "CIB-Q04",
+      "recall": 1.0,
+      "required_total": 3,
+      "tokens": 3897,
+      "verdict": "answer"
+    }
+  },
+  "aggregate_masked": {
+    "answers": 16,
+    "cost_usd_answers": 0,
+    "evidence_density_answers": 4,
+    "evidence_density_excluded_zero_denominator": 12,
+    "f1_answers": 4,
+    "f1_excluded_zero_denominator": 12,
+    "label_counts": {
+      "abstention": 12,
+      "complete": 4,
+      "unsupported": 3
+    },
+    "latency_s_answers": 16,
+    "mean_cost_usd_per_answer": null,
+    "mean_evidence_density": 1.0,
+    "mean_f1": 0.7541666666666667,
+    "mean_latency_s_per_answer": 78.4616875,
+    "mean_precision": 0.6321428571428571,
+    "mean_recall": 0.25,
+    "mean_tokens_per_answer": 60141.125,
+    "precision_answers": 4,
+    "precision_excluded_zero_denominator": 12,
+    "recall_answers": 16,
+    "recall_excluded_zero_denominator": 0,
+    "tokens_answers": 16,
+    "total_cost_usd": null,
+    "total_latency_s": 1255.387,
+    "total_tokens": 962258
+  },
+  "adjudication_mapping_sha256": "bf9e4287c6cb092754d73c2ab6d52b42ef7df446e797a7ddcc2591681c414013",
+  "scorer_answers_sha256": "8ed958266d48d179cfd0418a479a393b42ab74db872b88984651057b4840e62a",
+  "scorer_raw_sha256": "ec0512257889df62298308d129f4e7421a31f411bcfc5c3adf7304e79ae7a181"
+}

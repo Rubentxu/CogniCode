@@ -1,0 +1,265 @@
+{
+  "schema": "cib06-preregistro/v2",
+  "task": "CGH-351 (CIB-06)",
+  "base_sha": "e8c5d93ade2e5b579cf7e7b2eb5838524418e5f7",
+  "branch": "feat/cgh-351-cib06-confirmatory",
+  "corpus": {
+    "path": "cognicode-home/benchmarks/cib-corpus/",
+    "manifest_seal_status": "SEALED_UNSIGNED_PENDING_HUMAN_SIGNATURE",
+    "hashes_sha256": {
+      "corpus/questions.json": "a5a8aadd1ade099b5fe887ba1611bab769ad68e5d14e15dbc27b8c89f93dbb1c",
+      "rubric/rubric.md": "35331ca19fc9239b5b56f3e4cb3ffe850171632904c01dcbca15493daf1f9fce",
+      "gold/gold.json": "78bf764aa89948e0edbf4ae350e57c071b37637d1ca20576f517ebdae900e888",
+      "gold/blind-evaluation.md": "2e086f964a465da6d07c7f4fa10bdac7af5e88f44e9f1e79c5c1947617265daf",
+      "scorer/score.py": "dd21c47eed634977ab14a90957e14052d924afb5f1473b684602a8ae584ef0b1",
+      "note": "manifest.json is not self-hashed; verify the files above against these values. Any gold edit without a manifest update is detectable."
+    },
+    "note": "gold/ is read only by scorer/score.py at scoring time and, for the blind free-form-to-fact-id mapping, by a dedicated adjudicator after answers are sealed; gold never enters any evaluated session."
+  },
+  "split_decision": {
+    "pilot": "consumed by CIB-04 (32 sessions, ITERATE); never reused for claims here",
+    "dev_questions": [
+      "CIB-Q01",
+      "CIB-Q02",
+      "CIB-Q03",
+      "CIB-Q04"
+    ],
+    "dev": [
+      {
+        "id": "CIB-Q01",
+        "difficulty": "medium",
+        "family": "reachability",
+        "repo": "CogniCode",
+        "pinned_commit": "6c838c56ee587ff5d64b9d417859581da1694b62",
+        "tree": "cogni-root"
+      },
+      {
+        "id": "CIB-Q02",
+        "difficulty": "easy",
+        "family": "reachability",
+        "repo": "cognicode-guard",
+        "pinned_commit": "c9499a33028ca5208d2825e1ed08f7043e17293e",
+        "tree": "guard-root"
+      },
+      {
+        "id": "CIB-Q03",
+        "difficulty": "medium",
+        "family": "responsibility",
+        "repo": "cognicode-explorer",
+        "pinned_commit": "9a9cdd6196b7e95dd384aca6397814a0afa3c703",
+        "tree": "explorer-root"
+      },
+      {
+        "id": "CIB-Q04",
+        "difficulty": "easy",
+        "family": "reachability",
+        "repo": "CogniCode",
+        "pinned_commit": "6c838c56ee587ff5d64b9d417859581da1694b62",
+        "tree": "go-hello"
+      }
+    ],
+    "holdout_questions": [
+      "CIB-Q09",
+      "CIB-Q10",
+      "CIB-Q11",
+      "CIB-Q12"
+    ],
+    "holdout": [
+      {
+        "id": "CIB-Q09",
+        "difficulty": "hard",
+        "family": "decision-contract",
+        "repo": "cognicode-explorer",
+        "pinned_commit": "9a9cdd6196b7e95dd384aca6397814a0afa3c703"
+      },
+      {
+        "id": "CIB-Q10",
+        "difficulty": "hard",
+        "family": "diagram",
+        "repo": "CogniCode",
+        "pinned_commit": "e87a8fa65e8a321150d9608aebc872879f9cec6f"
+      },
+      {
+        "id": "CIB-Q11",
+        "difficulty": "medium",
+        "family": "evidence-at-sha",
+        "repo": "cognicode-explorer",
+        "pinned_commit": "9a9cdd6196b7e95dd384aca6397814a0afa3c703"
+      },
+      {
+        "id": "CIB-Q12",
+        "difficulty": "hard",
+        "family": "evidence-at-sha",
+        "repo": "CogniCode",
+        "pinned_commit": "6c838c56ee587ff5d64b9d417859581da1694b62"
+      }
+    ],
+    "primary_prompt_reserved": true
+  },
+  "arithmetic_576_resolution": {
+    "task_text": "holdout 48x4x3=576",
+    "sealed_holdout_questions": 4,
+    "verdict": "NOT EXECUTABLE on the sealed corpus: 576 at 4 arms x 3 reps requires 48 questions; the corpus holds 4 holdout questions (8 with dev). Largest confirmatory the untouched holdout supports: 4 questions x 2 replicas x 4 arms x 3 reps = 96 sessions. Reaching 576 needs a new >=48-question corpus with its own seal and human signatures: out of scope, not invented here. Dev is consumed by the Fase A gate and cannot top up confirmatory counts.",
+    "confirmatory_preregistered_sessions": 96
+  },
+  "smoke_ac3_resolution": {
+    "task_text": "repeat CIB-01 smoke 2x2x2x2, same receipt format",
+    "factorization_executed": "2 questions x 4 profiles (A,B,C,D) x 2 repetitions = 16 (the CIB-02 factorial on cif01 corpus; profile factor 4 written 2x2 arithmetically in the task text)",
+    "explanation": "No further independent binary factors exist in the CIB-01/02 design (A/B/C have no Guard stratum; a second seed cohort only re-shuffles order). Literal 2x2x2x2 with independent factors would require inventing dimensions.",
+    "corpus": "scripts/measure/cib02_corpus.json (unchanged)",
+    "receipt": "scripts/measure/cib06_smoke_receipt.json, kind cib02-smoke-receipt format",
+    "seed": 347,
+    "budget": {
+      "max_calls_exploration": 8,
+      "forced_final": true,
+      "model_calls_per_session_max": 9,
+      "max_tokens": 1200
+    },
+    "command_flag": "--forced-final"
+  },
+  "corrected_design": {
+    "change_1_budget": "max_calls exploration turns 12 -> 24 (Fase A/B). Justification from cib04_receipt.json primary attempt: all 22 budget_exhausted sessions stopped at exactly model_calls=12 while still emitting tool calls; tool calls/session median 24 range 12-43; model-turn cap was binding. Completed sessions used 7-12 turns.",
+    "change_2_forced_final": "run_case(forced_final=True): on budget exhaustion exactly one extra model call with tools=[] and the frozen forced-final user message; its text becomes the answer; errors/empty keep the previous answer and are recorded; status stays budget_exhausted; never triggered on early completion or timeout/model_error stops; the call counts in provider_usage and in the envelope.",
+    "confound_declared": "budget doubling and forced final are introduced together as one corrected design; their individual effects are not isolated by this task.",
+    "forced_final_user_message": "You must now answer. The tool budget is over: no more tools are available. Write the final answer now, from the evidence you already gathered: short atomic claims, one fact per line prefixed with '- ', each followed by its evidence citation as path:startline-endline. Cover every part of the question; where the evidence does not answer a part, say so explicitly for that part instead of guessing. Do not call tools and do not add preamble.",
+    "cib04_trace_facts": {
+      "primary_sessions": 32,
+      "budget_exhausted": 22,
+      "completed": 10,
+      "empty_final_answers": 21,
+      "exhausted_model_calls": 12,
+      "completed_model_calls_range": [
+        7,
+        12
+      ],
+      "tool_calls_median": 24,
+      "tool_calls_range": [
+        12,
+        43
+      ],
+      "provider_in_out_tokens_median": 36893.5,
+      "provider_cache_read_median": 203968,
+      "wall_ms_median": 36999.5
+    }
+  },
+  "prompts": {
+    "replica_rule": "replica 1 = prompt_replicas[0], replica 2 = prompt_replicas[1] of corpus/questions.json; the primary prompt wording is NOT used in the pilot (reserved)",
+    "system_prompt_cib04": "You are an agent that answers questions about a codebase. You have tools over the project the session holds. Use them to find the truth on the ground before you answer. Name the symbols you answer with, and the file they are declared in. If the tools show that the project does not hold it, say that it does not hold it, and do not invent a symbol.",
+    "session_user_message_template": "{replica_text}\n\nAnswer from the tree you have access to, at the pinned commit {commit} of {repo}. Break the answer into short atomic claims, one fact per line prefixed with '- '. After each claim, cite evidence as path:startline-endline from the project root you were given that supports exactly that claim. Cover every part of the question. If the evidence does not answer a part, say so explicitly for that part instead of guessing.",
+    "note": "Frozen prompts reused byte-for-byte from CIB-04 (cib04_preregistro.json). New in CIB-06: only the forced-final user message above."
+  },
+  "arms": {
+    "A": "shell only (rg_search, git_grep, find_files, read_file)",
+    "B": "shell + LSP (lsp_definition, lsp_references)",
+    "C": "shell + LSP + CogniCode retrieval (smart_search, graph_search_idf, query_symbol_index, find_usages, get_symbol_code, codebase_map, pack)",
+    "D": "C + read-only Guard (guard_next_actions, guard_capabilities, guard_doctor, guard_explain, guard_fix_preview, guard_rules_list); Guard stratum published only, local-optin NOT_RUN",
+    "contrasts_primary": {
+      "A-C": "combined LSP+Core vs shell (negative of C-A)",
+      "B-C": "Core benefit over LSP (C minus B)",
+      "C-D": "Guard read-only benefit (D minus C; reported as C-D per brief and D-C)",
+      "D-A": "full stack vs shell"
+    },
+    "note": "A-C confounds LSP with Core; B-C isolates Core. No contrast may be reported as a pure LSP effect except B-A, reported as auxiliary."
+  },
+  "model_budget_order": {
+    "model": "runtime default of the machine (no --model override); receipt records the model actually used",
+    "binaries": "published cognicode-mcp 0.109.0, pinned-toolchain rust-analyzer, published cognicode-guard-mcp; Guard stratum published only",
+    "fase_a_budget": {
+      "max_calls_exploration": 24,
+      "forced_final": true,
+      "model_calls_per_session_max": 25,
+      "max_tokens_per_call": 1500,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      }
+    },
+    "fase_a_shards": {
+      "priority_AC": {
+        "arms": [
+          "A",
+          "C"
+        ],
+        "prompt_cases": 8,
+        "sessions": 16
+      },
+      "conditional_BD": {
+        "arms": [
+          "B",
+          "D"
+        ],
+        "prompt_cases": 8,
+        "sessions": 16,
+        "condition": "gate PASS and envelope allows"
+      }
+    },
+    "seed": 351,
+    "attempt_wall_budget_minutes": 60
+  },
+  "gate_fase_a": {
+    "executed_definition": "status completed or budget_exhausted (forced-final answers count); NOT_RUN/session_error excluded from denominators, reported",
+    "claim_bearing_definition": "blind adjudication attributes >=1 atomic claim; pre-scoring '- ' line proxy reported, never gates",
+    "G1": "claim-bearing fraction >= 0.50 overall among executed A/C dev sessions AND >= 0.40 within arm A AND >= 0.40 within arm C",
+    "G2": "macro F1 non-null (scorer) for arm A and for arm C",
+    "pass": "G1 AND G2",
+    "fail_consequence": "no Fase B; deliverable = preregistration + sealed receipts + recomputed power/cost + documented INCONCLUISO (AC5)"
+  },
+  "fase_b_confirmatory": {
+    "condition": "gate PASS (necessary) AND supervisor-authorized envelope (AC1); NOT authorized by this attempt",
+    "design": "holdout Q09-Q12: 8 prompt-cases x 4 arms x 3 reps = 96 sessions, seed 351, same prompts/budgets/forced-final as Fase A",
+    "model_calls_cap": 2400,
+    "trees": {
+      "CIB-Q09": "explorer root @9a9cdd6196b7e95dd384aca6397814a0afa3c703",
+      "CIB-Q10": "CogniCode @e87a8fa65e8a321150d9608aebc872879f9cec6f must be materialised before running (sibling HEAD differs); otherwise Q10 NOT_RUN with cause, never repointed silently",
+      "CIB-Q11": "explorer root @9a9cdd6196b7e95dd384aca6397814a0afa3c703 (earlier d564e25b8d6e8e118d6837b48a878beb71992037 in repo history)",
+      "CIB-Q12": "CogniCode root @6c838c56ee587ff5d64b9d417859581da1694b62 (history back to e87a8fa6 present)"
+    },
+    "status_in_this_attempt": "NOT_RUN (suspended AC1: envelope not authorized) unless the supervisor amplia before execution"
+  },
+  "envelope_au351": {
+    "unit": "sessions x model calls (AC1)",
+    "smoke_ac3": {
+      "sessions_max": 16,
+      "model_calls_per_session_max": 9,
+      "subtotal_max": 144
+    },
+    "fase_a_AC": {
+      "sessions_max": 16,
+      "model_calls_per_session_max": 25,
+      "subtotal_max": 400
+    },
+    "fase_a_BD_conditional": {
+      "sessions_max": 16,
+      "model_calls_per_session_max": 25,
+      "subtotal_max": 400
+    },
+    "attempt_total": {
+      "sessions_max": 48,
+      "model_calls_max": 944
+    },
+    "token_projection_labelled": "CIB-04 measured median 36894 input+output tokens/session at <=12 turns; Fase A projects ~2x exploration ~70k/session x32 ~2.3M input+output (cache-read separate, measured). Projection, not measurement. USD NOT_RUN.",
+    "suspension_rule": "Before each session check caps + 60-min attempt wall; on projected exceed, suspend phase by resource: seal partial receipt, declare unexecuted planned sessions NOT_RUN with cause, start nothing further without ampliacion. Never cut silently. Invalid attempts kept sealed."
+  },
+  "scoring_protocol": "As CIB-04: seal receipt commit -> masked answers (arm labels removed, private mapping outside repo) -> blind adjudication to fact ids (gold descriptions only here) -> scorer/score.py -> commit masked scores + mapping sha256 (sealed before unmasking) -> unmask in cib06_analysis.md via cib06_analysis.py. Gold consumed only by scorer and the post-seal adjudicator.",
+  "metrics_power_cost": {
+    "definitions": "Frozen in cib06_preregistro.md (Metrics, power and cost). Accepted := precision>=0.5 and recall>=0.5 and no contradicted label. Contrasts B-C (Core), A-C (confounded), C-D (Guard), D-A, B-A auxiliary. Cluster bootstrap by question, 2000 resamples, seed 351, descriptive at 4 clusters.",
+    "power": {
+      "method": "paired question-level C-A F1 diffs over estimable dev questions from Fase A; n_req = ceil(((1.96+0.84)*sd_diff/0.15)^2), alpha 0.05 two-sided, power 0.80, delta 0.15; sd=0 degenerate -> 4-question floor declared; delta_min at n=4 = 2.80*sd_diff/2; n_req>4 => sealed holdout cannot power delta=0.15, feeds AC5"
+    },
+    "cost": "AC4 lines labelled measured vs estimation in cib06_analysis.md: sessionsxcalls, provider tokens as supplied (absent declared), tool bytes/estimated tokens (estimation), wall/model/tool/setup ms (C/D setup = indexing line), cost per accepted task, human review adjudicated count with measured effort NOT_RUN, cache-inclusive sensitivity."
+  },
+  "decisions": {
+    "gate_fail": "INCONCLUISO (AC5): no Fase B, recomputed power/cost, no automatic scaling",
+    "gate_pass": "Fase A B/D shard if envelope allows; Fase B NOT_RUN(AC1) pending supervisor ampliacion with 96-session power/cost attached; READY_FOR_REVIEW is not acceptance"
+  },
+  "known_residuals": [
+    "Corpus SEALED_UNSIGNED_PENDING_HUMAN_SIGNATURE: gate oracle, not signed confirmatory oracle.",
+    "Model may never invoke LSP/Guard (CIB-02/CIB-04 residual); invoked_tools is the evidence.",
+    "Budget-doubling and forced-final effects confounded by design.",
+    "Dev has no hard question; holdout skews hard.",
+    "Q10 pinned tree differs from sibling HEAD; materialisation duty in Fase B.",
+    "Sibling untracked files inside trees given to sessions.",
+    "4-question clusters cannot support generalisation."
+  ]
+}

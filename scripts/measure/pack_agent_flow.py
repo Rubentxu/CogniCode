@@ -1062,17 +1062,42 @@ def schemas_of(catalogue: list[dict], names: tuple[str, ...]) -> list[dict]:
     return wanted
 
 
+def _sealed_meta(case: dict) -> dict | None:
+    """The sealed-corpus meta of a case (CIB-04 pilot or CIB-06 gate/confirmatory).
+
+    Both generations carry the same meta shape (question, replica, split,
+    pinned commit) and the same frozen prompts; the key differs only by
+    task, so prompt handling stays one path instead of per-task copies.
+    """
+    return case.get("cib04") or case.get("cib06")
+
+
+# CIB-06 forced final round (CGH-351, frozen in cib06_preregistro.json):
+# appended verbatim when the exploration budget exhausts under
+# forced_final=True. Byte-identical to the preregistration.
+FORCED_FINAL_MESSAGE = (
+    "You must now answer. The tool budget is over: no more tools are "
+    "available. Write the final answer now, from the evidence you already "
+    "gathered: short atomic claims, one fact per line prefixed with '- ', "
+    "each followed by its evidence citation as path:startline-endline. "
+    "Cover every part of the question; where the evidence does not answer "
+    "a part, say so explicitly for that part instead of guessing. Do not "
+    "call tools and do not add preamble."
+)
+
+
 def question_of(case: dict) -> str:
     """The request of the case, as an agent receives it."""
-    cib04 = case.get("cib04")
-    if cib04:
-        # Frozen CIB-04 user-message template (cib04_preregistro.md): the
-        # replica prompt plus the atomic-claims/evidence contract. This is
-        # the only prompt shape the pilot sessions may use.
+    sealed = _sealed_meta(case)
+    if sealed:
+        # Frozen CIB-04/CIB-06 user-message template (cib04_preregistro.md,
+        # reused byte-for-byte by cib06_preregistro.md): the replica prompt
+        # plus the atomic-claims/evidence contract. This is the only prompt
+        # shape sealed-corpus sessions may use.
         return (
             f"{case['query']}\n\n"
             f"Answer from the tree you have access to, at the pinned commit "
-            f"{cib04['pinned_commit']} of {cib04['repo']}. Break the answer "
+            f"{sealed['pinned_commit']} of {sealed['repo']}. Break the answer "
             "into short atomic claims, one fact per line prefixed with '- '. "
             "After each claim, cite evidence as path:startline-endline from "
             "the project root you were given that supports exactly that "
@@ -1198,7 +1223,7 @@ def _usage_delta(before: dict, after: dict) -> dict:
 
 
 def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
-             max_calls: int, max_tokens: int) -> dict:
+             max_calls: int, max_tokens: int, forced_final: bool = False) -> dict:
     """One case, one agent, one arm, over any executor surface.
 
     The record survives its own failure: a model error, a timeout or an
@@ -1209,9 +1234,9 @@ def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
     protocol = NAVIGATE_PROTOCOL if arm == "navigate" else (
         PACK_STATIC_PROTOCOL if arm == "pack_static" else ""
     )
-    # CIB-04 cases carry their own frozen system prompt (see CIB04_SYSTEM);
-    # every other mode keeps the original SYSTEM byte-for-byte.
-    base_system = CIB04_SYSTEM if case.get("cib04") else SYSTEM
+    # Sealed-corpus cases (CIB-04/CIB-06) carry their own frozen system
+    # prompt (see CIB04_SYSTEM); every other mode keeps SYSTEM byte-for-byte.
+    base_system = CIB04_SYSTEM if _sealed_meta(case) else SYSTEM
     system = f"{base_system}\n{protocol}".strip()
     messages = [{"role": "user", "content": question_of(case)}]
     expected = list(case["ground_truth"].get("required") or [])
@@ -1286,7 +1311,7 @@ def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
                 "outcome": outcome,
                 "reason": reason,
             })
-            if case.get("cib04"):
+            if _sealed_meta(case):
                 # CIB-04 only: elapsed session time when this tool result
                 # returned, so time-to-first-evidence is measured from the
                 # trace itself instead of reconstructed after the fact.
@@ -1313,6 +1338,35 @@ def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
     else:
         stopped_by = "budget"
         status = "budget_exhausted"
+    # CIB-06 corrected design (CGH-351): on budget exhaustion, exactly one
+    # forced final round with no tools turns gathered evidence into an
+    # answer. It never fires on early completion or timeout/model-error
+    # stops, its call counts in provider usage, and a failed or empty
+    # forced reply keeps the previous answer text. Status is unchanged:
+    # the exploration budget did exhaust; `forced` records the outcome.
+    forced: dict | None = None
+    if forced_final:
+        forced = {"invoked": False, "outcome": "not_invoked", "error": None}
+        if status == "budget_exhausted":
+            forced["invoked"] = True
+            forced["outcome"] = "error"
+            messages.append({"role": "user", "content": FORCED_FINAL_MESSAGE})
+            try:
+                reply = model.ask(system, messages, [], max_tokens)
+            except (ModelTimeout, RuntimeError) as error:
+                forced["error"] = str(error)[:300]
+            else:
+                model_ms += float(reply.get("ms") or 0)
+                final_texts = [block.get("text", "")
+                               for block in (reply["answer"].get("content") or [])
+                               if block.get("type") == "text"]
+                joined = "\n".join(final_texts)
+                if joined.strip():
+                    answer_text = joined
+                    forced["outcome"] = "answered"
+                else:
+                    forced["outcome"] = "empty"
+            forced["answer_chars"] = len(answer_text)
     named = [name for name in expected if mentions(answer_text, name)]
     seen = [name for name in expected if mentions(read_text, name)]
     discarded = [name for name in seen if name not in named]
@@ -1327,7 +1381,7 @@ def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
         bucket["estimated_tokens"] += entry["estimated_tokens"]
         bucket["ms"] = round(bucket["ms"] + entry["ms"], 1)
     tool_entries = [entry for entry in trace if entry["tool"] != "model"]
-    return {
+    result = {
         "case": case["id"],
         "arm": arm,
         "status": status,
@@ -1362,6 +1416,9 @@ def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
         # model never calling the LSP surface) stays visible here.
         "invoked_tools": sorted({entry["tool"] for entry in tool_entries}),
     }
+    if forced is not None:
+        result["forced_final"] = forced
+    return result
 
 
 def _version_of(argv: list[str]) -> str:
@@ -1740,7 +1797,8 @@ def _run_cib02(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
         "index": {"backend_profile": "full",
                   "warmed_by": "build_executor index warmup (arms C/D)"},
         "budget": {"max_calls": args.max_calls, "max_tokens": args.max_tokens,
-                   "reps": args.reps, "timeouts": timeouts},
+                   "reps": args.reps, "forced_final": bool(args.forced_final),
+                   "timeouts": timeouts},
         "provider": {"model": model_name or None, "endpoint": endpoint or None,
                      "protocol": "messages"},
         "binaries": {"server": args.server or None,
@@ -1809,7 +1867,8 @@ def _run_cib02(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
                 shell_timeout_s=args.shell_timeout, lsp_wait_s=args.lsp_wait,
                 guard_server=selected_guard)
             result = run_case(executor, model, case, arm, tools,
-                              args.max_calls, args.max_tokens)
+                              args.max_calls, args.max_tokens,
+                              forced_final=args.forced_final)
         except Exception as error:  # noqa: BLE001 - a fallen session keeps its record
             cause = f"{type(error).__name__}: {error}"[:300]
             record = _not_run_record(case, arm, tree["id"], cause)
@@ -1876,7 +1935,8 @@ def _run_cib02(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
 
 def _run_cib04(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
                endpoint: str, model_name: str, token: str,
-               redact: Callable[[str], str], command: list[str]) -> int:
+               redact: Callable[[str], str], command: list[str],
+               kind: str = "cib04") -> int:
     """The CIB-04 pilot receipt: pilot split x profiles A-D x 2 replicas.
 
     Frozen in cib04_preregistro.md (the first commit of this branch):
@@ -1906,9 +1966,9 @@ def _run_cib04(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
                       else args.guard_local_server)
     selected_stratum = strata[args.guard_stratum]
     plan = cib02_plan(cases, arms, 1, args.seed)
-    prereg_path = Path(repo) / "scripts" / "measure" / "cib04_preregistro.json"
+    prereg_path = Path(repo) / "scripts" / "measure" / f"{kind}_preregistro.json"
     manifest = {
-        "kind": "cib04-pilot-receipt",
+        "kind": "cib04-pilot-receipt" if kind == "cib04" else "cib06-gate-receipt",
         "version": 1,
         "confirmatory": False,
         "declaration": (
@@ -1917,14 +1977,23 @@ def _run_cib04(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
             "post-sealing evaluation with the CIB-03 corpus scorer; the "
             "runner verdict here is deferred_blind_scoring, never a score. "
             "Corpus seal SEALED_UNSIGNED_PENDING_HUMAN_SIGNATURE. Provider "
-            "tokens are recorded as supplied; absent usage is absent."),
+            "tokens are recorded as supplied; absent usage is absent."
+            if kind == "cib04" else
+            "CIB-06 Fase A gate (CGH-351): dev questions x 2 replicas x "
+            "selected profiles under the corrected design (exploration "
+            "budget plus one forced final round on exhaustion). Scoring "
+            "is deferred to blind post-sealing evaluation with the CIB-03 "
+            "corpus scorer; the runner verdict here is "
+            "deferred_blind_scoring, never a score. Corpus seal "
+            "SEALED_UNSIGNED_PENDING_HUMAN_SIGNATURE. Provider tokens are "
+            "recorded as supplied; absent usage is absent."),
         "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "split": "pilot",
+        "split": "pilot" if kind == "cib04" else "dev",
         "seed": args.seed,
         "execution_order": [session["session_id"] for session in plan],
         "sessions_planned": len(plan),
         "preregistration": {
-            "path": "scripts/measure/cib04_preregistro.json",
+            "path": f"scripts/measure/{kind}_preregistro.json",
             "sha256": _sha256_of(str(prereg_path)) if prereg_path.is_file() else None,
         },
         "corpus": {
@@ -1932,9 +2001,9 @@ def _run_cib04(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
             "sha256": hashlib.sha256(corpus_bytes).hexdigest(),
             "cases": [case["id"] for case in cases],
             "questions": [
-                {"id": case["id"], "question_id": case["cib04"]["question_id"],
-                 "replica_index": case["cib04"]["replica_index"],
-                 "tree": case["tree"], "pinned_commit": case["cib04"]["pinned_commit"]}
+                {"id": case["id"], "question_id": _sealed_meta(case)["question_id"],
+                 "replica_index": _sealed_meta(case)["replica_index"],
+                 "tree": case["tree"], "pinned_commit": _sealed_meta(case)["pinned_commit"]}
                 for case in cases
             ],
         },
@@ -1947,7 +2016,8 @@ def _run_cib04(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
         "index": {"backend_profile": "full",
                   "warmed_by": "build_executor index warmup (arms C/D)"},
         "budget": {"max_calls": args.max_calls, "max_tokens": args.max_tokens,
-                   "reps": 1, "timeouts": timeouts},
+                   "reps": 1, "forced_final": kind == "cib06",
+                   "timeouts": timeouts},
         "provider": {"model": model_name or None, "endpoint": endpoint or None,
                      "protocol": "messages"},
         "binaries": {"server": args.server or None,
@@ -1977,7 +2047,7 @@ def _run_cib04(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
     runs: list[dict] = []
 
     def session_fields(session: dict, case: dict) -> dict:
-        meta = case["cib04"]
+        meta = _sealed_meta(case)
         return {
             "session_id": session["session_id"],
             "rep": session["rep"],
@@ -2061,7 +2131,8 @@ def _run_cib04(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
                 shell_timeout_s=args.shell_timeout, lsp_wait_s=args.lsp_wait,
                 guard_server=selected_guard)
             result = run_case(executor, model, case, arm, tools,
-                              args.max_calls, args.max_tokens)
+                              args.max_calls, args.max_tokens,
+                              forced_final=kind == "cib06")
         except Exception as error:  # noqa: BLE001 - a fallen session keeps its record
             cause = f"{type(error).__name__}: {error}"[:300]
             record = _not_run_record(case, arm, tree["id"], cause)
@@ -2086,8 +2157,8 @@ def _run_cib04(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
             "verdict": "deferred_blind_scoring",
             "citations": parse_citations(result["answer"]),
             "tree_head": tree_head,
-            "pinned_commit": case["cib04"]["pinned_commit"],
-            "revision_match": tree_head == case["cib04"]["pinned_commit"],
+            "pinned_commit": _sealed_meta(case)["pinned_commit"],
+            "revision_match": tree_head == _sealed_meta(case)["pinned_commit"],
         }
         result["phases"]["session_setup_ms"] = round(setup_ms, 1)
         result["wall_ms"] = round(setup_ms + result["phases"]["wall_ms"], 1)
@@ -2111,6 +2182,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cib01", action="store_true", help="run the CIB-01 arms and write the four-run receipt")
     parser.add_argument("--cib02", action="store_true", help="run the CIB-02 smoke (2x4x2) and write its receipt")
     parser.add_argument("--cib04", action="store_true", help="run the CIB-04 pilot (8 prompt-cases x4 profiles = 32 sessions) and write its receipt incrementally")
+    parser.add_argument("--cib06", action="store_true", help="run a CIB-06 sealed-corpus phase (dev gate A/C or B/D shards) with the corrected design and write its receipt incrementally")
+    parser.add_argument("--forced-final", action="store_true", help="enable the CIB-06 forced final round on budget exhaustion (with --cib02 smoke repeat; --cib06 always forces)")
     parser.add_argument("--arms", default="A,C", help="comma separated arms/profiles (with --cib01 or --cib02)")
     parser.add_argument("--reps", type=int, default=2, help="repetitions per profile in the CIB-02 smoke")
     parser.add_argument("--seed", type=int, default=347, help="seed of the recorded CIB-02 shuffled order")
@@ -2137,7 +2210,7 @@ def main(argv: list[str] | None = None) -> int:
     repo = str(Path(args.repo).resolve())
     corpus = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
     endpoint, model_name, token = runtime_configuration(args.model or None, args.auth_file)
-    if not (endpoint and model_name and token) and not args.cib01 and not args.cib02 and not args.cib04:
+    if not (endpoint and model_name and token) and not args.cib01 and not args.cib02 and not args.cib04 and not args.cib06:
         print("the model of the machine is not configured", file=sys.stderr)
         return 2
     redact = redactor(repo)
@@ -2157,6 +2230,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cib04:
         return _run_cib04(args, repo, corpus, cases, trees, endpoint, model_name,
                           token, redact, command)
+    if args.cib06:
+        return _run_cib04(args, repo, corpus, cases, trees, endpoint, model_name,
+                          token, redact, command, kind="cib06")
     model = Model(endpoint, model_name, token, timeout=args.model_timeout)
     results = []
     for case in cases:

@@ -1,0 +1,4766 @@
+{
+  "manifest": {
+    "kind": "cib02-smoke-receipt",
+    "version": 1,
+    "confirmatory": false,
+    "declaration": "Smoke only (2 questions x 4 profiles x 2 repetitions): profile isolation and effectively invoked tools. Not a confirmatory estimate. Provider tokens are recorded as supplied; absent usage is declared absent, never estimated as billing.",
+    "started_at": "2026-12-29T02:42:59.898821+00:00",
+    "pinned_revision": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+    "head_revision": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+    "revision_match": false,
+    "seed": 347,
+    "execution_order": [
+      "cib01-file-facts-cache::B::r1",
+      "cib01-single-flight::D::r1",
+      "cib01-file-facts-cache::C::r1",
+      "cib01-single-flight::A::r1",
+      "cib01-file-facts-cache::A::r1",
+      "cib01-single-flight::A::r2",
+      "cib01-single-flight::B::r1",
+      "cib01-single-flight::C::r2",
+      "cib01-file-facts-cache::D::r1",
+      "cib01-single-flight::B::r2",
+      "cib01-file-facts-cache::C::r2",
+      "cib01-single-flight::C::r1",
+      "cib01-file-facts-cache::D::r2",
+      "cib01-single-flight::D::r2",
+      "cib01-file-facts-cache::A::r2",
+      "cib01-file-facts-cache::B::r2"
+    ],
+    "corpus": {
+      "path": "scripts/measure/cib02_corpus.json",
+      "sha256": "9e54c094479ff2f85b00cc490b02995e8d26b89b3de6aaa853da9602b4c7c85b",
+      "cases": [
+        "cib01-single-flight",
+        "cib01-file-facts-cache"
+      ],
+      "questions": [
+        {
+          "id": "cib01-single-flight",
+          "query": "single flight",
+          "tree": "app",
+          "required": [
+            "SingleFlight"
+          ]
+        },
+        {
+          "id": "cib01-file-facts-cache",
+          "query": "file facts cache",
+          "tree": "app",
+          "required": [
+            "FileFactsCache"
+          ]
+        }
+      ]
+    },
+    "arms": {
+      "A": {
+        "allowed": [
+          "rg_search",
+          "git_grep",
+          "find_files",
+          "read_file"
+        ],
+        "denied": [
+          "codebase_map",
+          "codegraph_explore",
+          "codegraph_search",
+          "ctx_outline",
+          "ctx_section",
+          "ctx_symbol",
+          "ctx_usages",
+          "find_usages",
+          "get_symbol_code",
+          "graph_search_idf",
+          "guard_capabilities",
+          "guard_check",
+          "guard_doctor",
+          "guard_evolution_advance",
+          "guard_evolution_rollback",
+          "guard_evolution_transition",
+          "guard_explain",
+          "guard_fix_preview",
+          "guard_ledger_debt_record",
+          "guard_ledger_debt_resolve",
+          "guard_ledger_decision_record",
+          "guard_ledger_handoff_accept",
+          "guard_ledger_handoff_make",
+          "guard_ledger_revalidate",
+          "guard_next_actions",
+          "guard_profile_set",
+          "guard_propose_intent",
+          "guard_propose_rule",
+          "guard_propose_transition",
+          "guard_rules_list",
+          "guard_scan",
+          "lsp_definition",
+          "lsp_references",
+          "pack",
+          "query_symbol_index",
+          "smart_search"
+        ]
+      },
+      "B": {
+        "allowed": [
+          "rg_search",
+          "git_grep",
+          "find_files",
+          "read_file",
+          "lsp_definition",
+          "lsp_references"
+        ],
+        "denied": [
+          "codebase_map",
+          "codegraph_explore",
+          "codegraph_search",
+          "ctx_outline",
+          "ctx_section",
+          "ctx_symbol",
+          "ctx_usages",
+          "find_usages",
+          "get_symbol_code",
+          "graph_search_idf",
+          "guard_capabilities",
+          "guard_check",
+          "guard_doctor",
+          "guard_evolution_advance",
+          "guard_evolution_rollback",
+          "guard_evolution_transition",
+          "guard_explain",
+          "guard_fix_preview",
+          "guard_ledger_debt_record",
+          "guard_ledger_debt_resolve",
+          "guard_ledger_decision_record",
+          "guard_ledger_handoff_accept",
+          "guard_ledger_handoff_make",
+          "guard_ledger_revalidate",
+          "guard_next_actions",
+          "guard_profile_set",
+          "guard_propose_intent",
+          "guard_propose_rule",
+          "guard_propose_transition",
+          "guard_rules_list",
+          "guard_scan",
+          "pack",
+          "query_symbol_index",
+          "smart_search"
+        ]
+      },
+      "C": {
+        "allowed": [
+          "rg_search",
+          "git_grep",
+          "find_files",
+          "read_file",
+          "lsp_definition",
+          "lsp_references",
+          "smart_search",
+          "graph_search_idf",
+          "query_symbol_index",
+          "find_usages",
+          "get_symbol_code",
+          "codebase_map",
+          "pack"
+        ],
+        "denied": [
+          "codegraph_explore",
+          "codegraph_search",
+          "ctx_outline",
+          "ctx_section",
+          "ctx_symbol",
+          "ctx_usages",
+          "guard_capabilities",
+          "guard_check",
+          "guard_doctor",
+          "guard_evolution_advance",
+          "guard_evolution_rollback",
+          "guard_evolution_transition",
+          "guard_explain",
+          "guard_fix_preview",
+          "guard_ledger_debt_record",
+          "guard_ledger_debt_resolve",
+          "guard_ledger_decision_record",
+          "guard_ledger_handoff_accept",
+          "guard_ledger_handoff_make",
+          "guard_ledger_revalidate",
+          "guard_next_actions",
+          "guard_profile_set",
+          "guard_propose_intent",
+          "guard_propose_rule",
+          "guard_propose_transition",
+          "guard_rules_list",
+          "guard_scan"
+        ]
+      },
+      "D": {
+        "allowed": [
+          "rg_search",
+          "git_grep",
+          "find_files",
+          "read_file",
+          "lsp_definition",
+          "lsp_references",
+          "smart_search",
+          "graph_search_idf",
+          "query_symbol_index",
+          "find_usages",
+          "get_symbol_code",
+          "codebase_map",
+          "pack",
+          "guard_next_actions",
+          "guard_capabilities",
+          "guard_doctor",
+          "guard_explain",
+          "guard_fix_preview",
+          "guard_rules_list"
+        ],
+        "denied": [
+          "codegraph_explore",
+          "codegraph_search",
+          "ctx_outline",
+          "ctx_section",
+          "ctx_symbol",
+          "ctx_usages",
+          "guard_check",
+          "guard_evolution_advance",
+          "guard_evolution_rollback",
+          "guard_evolution_transition",
+          "guard_ledger_debt_record",
+          "guard_ledger_debt_resolve",
+          "guard_ledger_decision_record",
+          "guard_ledger_handoff_accept",
+          "guard_ledger_handoff_make",
+          "guard_ledger_revalidate",
+          "guard_profile_set",
+          "guard_propose_intent",
+          "guard_propose_rule",
+          "guard_propose_transition",
+          "guard_scan"
+        ]
+      }
+    },
+    "strata": {
+      "published": {
+        "status": "selected",
+        "binary": "/home/rubentxu/.local/bin/cognicode-guard-mcp"
+      },
+      "local-optin": {
+        "status": "NOT_RUN",
+        "binary": null,
+        "cause": "stratum not selected for this smoke; recorded separately, never merged"
+      }
+    },
+    "index": {
+      "backend_profile": "full",
+      "warmed_by": "build_executor index warmup (arms C/D)"
+    },
+    "budget": {
+      "max_calls": 8,
+      "max_tokens": 1200,
+      "reps": 2,
+      "forced_final": true,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      }
+    },
+    "provider": {
+      "model": "DeepSeek-Flash",
+      "endpoint": "https://agent.minimax.io/mavis/api/v1/llm/v1",
+      "protocol": "messages"
+    },
+    "binaries": {
+      "server": "/home/rubentxu/.cognicode/versions/0.109.0/cognicode-mcp/bin/cognicode-mcp",
+      "lsp_server": "/home/rubentxu/.rustup/toolchains/1.96.0-x86_64-unknown-linux-gnu/bin/rust-analyzer",
+      "guard_mcp": "/home/rubentxu/.local/bin/cognicode-guard-mcp",
+      "guard_stratum": "published"
+    },
+    "hashes": {
+      "server_sha256": "6e31fa53782ac3841125e9baff9a13c5b2ac52aad8f6bd8ad153d585b3b4332d",
+      "lsp_server_sha256": "a790f433d748e7139514f8aeae2727c9dd8e06ccc3c50d8f0aad53522a8a3190",
+      "guard_mcp_sha256": "22a4edc739b44ab0da79424ca7514d74eac016908583b8ee7c9521912f856230",
+      "corpus_sha256": "9e54c094479ff2f85b00cc490b02995e8d26b89b3de6aaa853da9602b4c7c85b"
+    },
+    "versions": {
+      "python": "3.15.3",
+      "rg": "ripgrep 15.1.0",
+      "git": "git version 2.56.1",
+      "find": "find (GNU findutils) 4.11.0",
+      "cognicode_mcp": "cognicode-mcp 0.109.0",
+      "rust_analyzer": "rust-analyzer 1.96.0 (ac68faa 2026-05-25)",
+      "guard_mcp": "Error: connection closed: initialized request",
+      "runner_head": "8dcec82ab79280613b642bdf27d4bbd154dd6942"
+    },
+    "command": [
+      "--cib02",
+      "--arms",
+      "A,B,C,D",
+      "--corpus",
+      "scripts/measure/cib02_corpus.json",
+      "--repo",
+      ".",
+      "--server",
+      "/home/rubentxu/.cognicode/versions/0.109.0/cognicode-mcp/bin/cognicode-mcp",
+      "--lsp-server",
+      "/home/rubentxu/.rustup/toolchains/1.96.0-x86_64-unknown-linux-gnu/bin/rust-analyzer",
+      "--guard-server",
+      "/home/rubentxu/.local/bin/cognicode-guard-mcp",
+      "--guard-stratum",
+      "published",
+      "--reps",
+      "2",
+      "--seed",
+      "347",
+      "--max-calls",
+      "8",
+      "--max-tokens",
+      "1200",
+      "--forced-final",
+      "--out",
+      "scripts/measure/cib06_smoke_receipt.json"
+    ]
+  },
+  "runs": [
+    {
+      "case": "cib01-file-facts-cache",
+      "arm": "B",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "FileFactsCache"
+      ],
+      "seen": [
+        "FileFactsCache"
+      ],
+      "discarded": [],
+      "calls": 7,
+      "bytes": 51253,
+      "provider_usage": {
+        "input_tokens": 17377,
+        "output_tokens": 845,
+        "cache_read_input_tokens": 54144,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 7,
+        "reasoning_tokens": 245,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 2059.4,
+          "usage": {
+            "input_tokens": 793,
+            "output_tokens": 103,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 29
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1759.8,
+          "usage": {
+            "input_tokens": 8287,
+            "output_tokens": 114,
+            "cache_read_input_tokens": 768,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 36
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1587.5,
+          "usage": {
+            "input_tokens": 125,
+            "output_tokens": 68,
+            "cache_read_input_tokens": 9088,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 26
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1453.1,
+          "usage": {
+            "input_tokens": 122,
+            "output_tokens": 68,
+            "cache_read_input_tokens": 9216,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1602.9,
+          "usage": {
+            "input_tokens": 96,
+            "output_tokens": 90,
+            "cache_read_input_tokens": 9344,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 37
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1807.0,
+          "usage": {
+            "input_tokens": 6675,
+            "output_tokens": 120,
+            "cache_read_input_tokens": 9472,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 21
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2680.4,
+          "usage": {
+            "input_tokens": 1279,
+            "output_tokens": 282,
+            "cache_read_input_tokens": 16256,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 96
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 7,
+        "bytes": 51253,
+        "estimated_tokens": 12815,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 7,
+            "bytes": 51253,
+            "estimated_tokens": 12815,
+            "ms": 29.0
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 12950.2,
+        "tool_ms": 29.0,
+        "wall_ms": 12983.3,
+        "session_setup_ms": 0.2
+      },
+      "reached_at": {
+        "name": "FileFactsCache",
+        "calls": 1,
+        "bytes": 5974
+      },
+      "cost_to_success": {
+        "name": "FileFactsCache",
+        "calls": 1,
+        "bytes": 5974
+      },
+      "stopped_by": "answer",
+      "answer": "The project's file-facts cache is `FileFactsCache` (with its entry type `Remembered`, the private `CachedFile`, and methods `lookup`, `remember`, `seed`, `insert`, `invalidate`), declared in `crates/cognicode-core/src/application/services/file_facts_cache.rs` and exported via `pub mod file_facts_cache;` in `crates/cognicode-core/src/application/services/mod.rs`.\n\nThe cached payload is `FileFacts`, declared in `crates/cognicode-core/src/application/ingest/types.rs`, and the cache is consumed through `AnalysisService::read_changed_file` in `crates/cognicode-core/src/application/services/analysis_service.rs` (the port `read_changed_file` lives in `crates/cognicode-core/src/application/ports/graph_build.rs`).",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 5974,
+          "estimated_tokens": 1494,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 20019,
+          "estimated_tokens": 5005,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 10.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 115,
+          "estimated_tokens": 29,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: .worktrees/cogni-cib06/crates/cognicode-core/src/application/services/file_facts_cache.rs"
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 148,
+          "estimated_tokens": 37,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 92,
+          "estimated_tokens": 23,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/services/file_facts_cache.rs"
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 20019,
+          "estimated_tokens": 5005,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 4886,
+          "estimated_tokens": 1222,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.5,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "find_files",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "FileFactsCache"
+          ],
+          "named": [
+            "FileFactsCache"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "missing_citation"
+      },
+      "wall_ms": 12983.5,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-file-facts-cache::B::r1",
+      "rep": 1,
+      "position": 0,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-single-flight",
+      "arm": "D",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "SingleFlight"
+      ],
+      "seen": [
+        "SingleFlight"
+      ],
+      "discarded": [],
+      "calls": 5,
+      "bytes": 15341,
+      "provider_usage": {
+        "input_tokens": 7986,
+        "output_tokens": 709,
+        "cache_read_input_tokens": 17408,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 4,
+        "reasoning_tokens": 48,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1355.4,
+          "usage": {
+            "input_tokens": 3557,
+            "output_tokens": 101,
+            "cache_read_input_tokens": 640,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 22
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2013.0,
+          "usage": {
+            "input_tokens": 1126,
+            "output_tokens": 228,
+            "cache_read_input_tokens": 4224,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 26
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1763.0,
+          "usage": {
+            "input_tokens": 1773,
+            "output_tokens": 114,
+            "cache_read_input_tokens": 5376,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2848.0,
+          "usage": {
+            "input_tokens": 1530,
+            "output_tokens": 266,
+            "cache_read_input_tokens": 7168,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 5,
+        "bytes": 15341,
+        "estimated_tokens": 3837,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 5,
+            "bytes": 15341,
+            "estimated_tokens": 3837,
+            "ms": 22.0
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 7979.4,
+        "tool_ms": 22.0,
+        "wall_ms": 8003.9,
+        "session_setup_ms": 1745.0
+      },
+      "reached_at": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 3100
+      },
+      "cost_to_success": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 3100
+      },
+      "stopped_by": "answer",
+      "answer": "The project holds a single-flight primitive in `crates/cognicode-core/src/application/single_flight.rs`:\n\n- `SingleFlight<K, T, E>` \u2014 the shared-run registry (keyed by `K`).\n- `SingleFlight::run` \u2014 leader/follower rendezvous for non-cancellable work.\n- `SingleFlight::run_cancellable` \u2014 per-caller withdrawal that returns the caller's own `cancelled()` error.\n- `SingleFlight::waiting` \u2014 number of attached callers for a key.\n- `ProducerSignal<T, E>` (with `is_set` / `flag`) \u2014 the aggregate withdrawal signal handed to the leader's work.\n- Support types in the same file: `Flight`, `Role`, `Waited`, `State`, and the `WITHDRAWAL_POLL` cadence constant.\n\nUsed by the analysis service: `crates/cognicode-core/src/application/services/analysis_service.rs` declares the field `graph_builds: SingleFlight<PathBuf, LoadedGraph, AppError>` (accessor `graph_builds()`), and the module is exported by `pub mod single_flight;` in `crates/cognicode-core/src/application/mod.rs`.",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 3100,
+          "estimated_tokens": 775,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 136,
+          "estimated_tokens": 34,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 3.2,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 6053,
+          "estimated_tokens": 1514,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.4,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 158,
+          "estimated_tokens": 40,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 6.1,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 5894,
+          "estimated_tokens": 1474,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.6,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "find_files",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "SingleFlight"
+          ],
+          "named": [
+            "SingleFlight"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "missing_citation"
+      },
+      "wall_ms": 9748.9,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-single-flight::D::r1",
+      "rep": 1,
+      "position": 1,
+      "seed": 347,
+      "stratum": "published"
+    },
+    {
+      "case": "cib01-file-facts-cache",
+      "arm": "C",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "FileFactsCache"
+      ],
+      "seen": [
+        "FileFactsCache"
+      ],
+      "discarded": [],
+      "calls": 6,
+      "bytes": 1923797,
+      "provider_usage": {
+        "input_tokens": 9245,
+        "output_tokens": 780,
+        "cache_read_input_tokens": 50944,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 6,
+        "reasoning_tokens": 122,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1708.9,
+          "usage": {
+            "input_tokens": 62,
+            "output_tokens": 105,
+            "cache_read_input_tokens": 3072,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 29
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1737.9,
+          "usage": {
+            "input_tokens": 6679,
+            "output_tokens": 99,
+            "cache_read_input_tokens": 3200,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3535.1,
+          "usage": {
+            "input_tokens": 1390,
+            "output_tokens": 160,
+            "cache_read_input_tokens": 9856,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 60
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1384.7,
+          "usage": {
+            "input_tokens": 193,
+            "output_tokens": 44,
+            "cache_read_input_tokens": 11264,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1717.3,
+          "usage": {
+            "input_tokens": 716,
+            "output_tokens": 81,
+            "cache_read_input_tokens": 11392,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 33
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2990.3,
+          "usage": {
+            "input_tokens": 205,
+            "output_tokens": 291,
+            "cache_read_input_tokens": 12160,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 6,
+        "bytes": 1923797,
+        "estimated_tokens": 480951,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 5,
+            "bytes": 9008,
+            "estimated_tokens": 2253,
+            "ms": 34.3
+          },
+          "cogni": {
+            "calls": 1,
+            "bytes": 1914789,
+            "estimated_tokens": 478698,
+            "ms": 146.8
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 13074.1,
+        "tool_ms": 181.1,
+        "wall_ms": 13261.2,
+        "session_setup_ms": 1863.9
+      },
+      "reached_at": {
+        "name": "FileFactsCache",
+        "calls": 1,
+        "bytes": 1556
+      },
+      "cost_to_success": {
+        "name": "FileFactsCache",
+        "calls": 1,
+        "bytes": 1556
+      },
+      "stopped_by": "answer",
+      "answer": "**The file facts cache is one module, and its symbols live in it:**\n\n- `FileFactsCache` \u2014 `crates/cognicode-core/src/application/services/file_facts_cache.rs:66` (the cache itself, `Arc<Mutex<HashMap<String, CachedFile>>>`, `Clone + Default`); its methods `lookup`, `remember`, `seed`, `insert`, `invalidate` are in the same file's `impl` at line 70.\n- `Remembered` \u2014 same file, line 54 (a hit: the shared `Arc<FileFacts>` plus the `unfolded` flag).\n- `CachedFile` \u2014 same file, line 34 (private entry: `mtime`, `size`, `content_hash`, `facts`, `unfolded`).\n- The module is declared as `pub mod file_facts_cache` in `crates/cognicode-core/src/application/services/mod.rs:27`, and the facts it holds are of type `FileFacts` from `crates/cognicode-core/src/application/ingest/types.rs:319`.\n\nOne thing the tree shows: outside its own file, `FileFactsCache` is named only in a doc comment in `crates/cognicode-core/src/application/context_pack/selection.rs:358` \u2014 no caller in the project uses it yet.",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1556,
+          "estimated_tokens": 389,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.4,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 1914789,
+          "estimated_tokens": 478698,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 146.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 4886,
+          "estimated_tokens": 1222,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 116,
+          "estimated_tokens": 29,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.0,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "path escapes the tree root: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1936,
+          "estimated_tokens": 484,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.5,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 514,
+          "estimated_tokens": 129,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.1,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "FileFactsCache"
+          ],
+          "named": [
+            "FileFactsCache"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [
+            {
+              "file": "crates/cognicode-core/src/application/services/file_facts_cache.rs",
+              "line": 66,
+              "end_line": null,
+              "resolved_file": "services/file_facts_cache.rs",
+              "verdict": "current"
+            },
+            {
+              "file": "crates/cognicode-core/src/application/services/mod.rs",
+              "line": 27,
+              "end_line": null,
+              "resolved_file": "services/mod.rs",
+              "verdict": "wrong_file"
+            },
+            {
+              "file": "crates/cognicode-core/src/application/ingest/types.rs",
+              "line": 319,
+              "end_line": null,
+              "resolved_file": "ingest/types.rs",
+              "verdict": "wrong_file"
+            },
+            {
+              "file": "crates/cognicode-core/src/application/context_pack/selection.rs",
+              "line": 358,
+              "end_line": null,
+              "resolved_file": "context_pack/selection.rs",
+              "verdict": "wrong_file"
+            }
+          ],
+          "ok": true
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "revision_mismatch"
+      },
+      "wall_ms": 15125.1,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-file-facts-cache::C::r1",
+      "rep": 1,
+      "position": 2,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-single-flight",
+      "arm": "A",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "SingleFlight"
+      ],
+      "seen": [
+        "SingleFlight"
+      ],
+      "discarded": [],
+      "calls": 5,
+      "bytes": 7575,
+      "provider_usage": {
+        "input_tokens": 3102,
+        "output_tokens": 654,
+        "cache_read_input_tokens": 8064,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 5,
+        "reasoning_tokens": 51,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1348.5,
+          "usage": {
+            "input_tokens": 113,
+            "output_tokens": 103,
+            "cache_read_input_tokens": 512,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 20
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1663.4,
+          "usage": {
+            "input_tokens": 1464,
+            "output_tokens": 110,
+            "cache_read_input_tokens": 640,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 13
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1485.4,
+          "usage": {
+            "input_tokens": 300,
+            "output_tokens": 99,
+            "cache_read_input_tokens": 2048,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1479.8,
+          "usage": {
+            "input_tokens": 285,
+            "output_tokens": 91,
+            "cache_read_input_tokens": 2304,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 18
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2501.3,
+          "usage": {
+            "input_tokens": 940,
+            "output_tokens": 251,
+            "cache_read_input_tokens": 2560,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 5,
+        "bytes": 7575,
+        "estimated_tokens": 1894,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 5,
+            "bytes": 7575,
+            "estimated_tokens": 1894,
+            "ms": 41.9
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 8478.4,
+        "tool_ms": 41.9,
+        "wall_ms": 8523.1,
+        "session_setup_ms": 0.1
+      },
+      "reached_at": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 4192
+      },
+      "cost_to_success": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 4192
+      },
+      "stopped_by": "answer",
+      "answer": "The single-flight primitive lives in `crates/cognicode-core/src/application/single_flight.rs`:\n\n- `SingleFlight<K, T, E>` \u2014 the public coordinator struct, with `new`, `run`, `run_cancellable`, and `waiting`.\n- `ProducerSignal<T, E>` \u2014 handed to the leader's work so followers' cancellation can be observed (`is_set`, `flag`).\n- Private support types in the same file: `Flight<T, E>`, `State<T, E>`, `Role<T, E>`, `Waited<T, E>`, `Leadership<'a, K, T, E>`, plus the `lock` helper.\n\nIt is re-exported as `pub mod single_flight;` in `crates/cognicode-core/src/application/mod.rs`, and used as the field `AnalysisService::graph_builds` (`SingleFlight<PathBuf, LoadedGraph, AppError>`) in `crates/cognicode-core/src/application/services/analysis_service.rs`. Related \"single-flight\" dedup in change tracking is documented in `application/change_tracking/scheduling.rs` and `formal_reuse.rs`.",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 4192,
+          "estimated_tokens": 1048,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 12.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 136,
+          "estimated_tokens": 34,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 3.5,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 400,
+          "estimated_tokens": 100,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 8.6,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "rg: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates/cognicode-core/src/application/crates/cognicode-core/src/application/single_flight.rs: IO error for operati"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 400,
+          "estimated_tokens": 100,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 8.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "rg: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates/cognicode-core/src/application/.worktrees/cogni-cib06/crates/cognicode-core/src/application/single_flight.r"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 2447,
+          "estimated_tokens": 612,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 8.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "find_files",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "SingleFlight"
+          ],
+          "named": [
+            "SingleFlight"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "missing_citation"
+      },
+      "wall_ms": 8523.2,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-single-flight::A::r1",
+      "rep": 1,
+      "position": 3,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-file-facts-cache",
+      "arm": "A",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "FileFactsCache"
+      ],
+      "seen": [
+        "FileFactsCache"
+      ],
+      "discarded": [],
+      "calls": 5,
+      "bytes": 8701,
+      "provider_usage": {
+        "input_tokens": 2761,
+        "output_tokens": 544,
+        "cache_read_input_tokens": 3072,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 4,
+        "reasoning_tokens": 104,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1455.8,
+          "usage": {
+            "input_tokens": 114,
+            "output_tokens": 106,
+            "cache_read_input_tokens": 512,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 24
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1451.7,
+          "usage": {
+            "input_tokens": 204,
+            "output_tokens": 64,
+            "cache_read_input_tokens": 640,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 12
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2233.9,
+          "usage": {
+            "input_tokens": 46,
+            "output_tokens": 187,
+            "cache_read_input_tokens": 896,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 68
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2286.2,
+          "usage": {
+            "input_tokens": 2397,
+            "output_tokens": 187,
+            "cache_read_input_tokens": 1024,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 5,
+        "bytes": 8701,
+        "estimated_tokens": 2176,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 5,
+            "bytes": 8701,
+            "estimated_tokens": 2176,
+            "ms": 75.2
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 7427.6,
+        "tool_ms": 75.2,
+        "wall_ms": 7504.5,
+        "session_setup_ms": 0.1
+      },
+      "reached_at": {
+        "name": "FileFactsCache",
+        "calls": 4,
+        "bytes": 7145
+      },
+      "cost_to_success": {
+        "name": "FileFactsCache",
+        "calls": 4,
+        "bytes": 7145
+      },
+      "stopped_by": "answer",
+      "answer": "The file-facts cache lives in `crates/cognicode-core/src/application/services/file_facts_cache.rs`:\n\n- `FileFactsCache` (line 66) \u2014 the cache itself: `Arc<Mutex<HashMap<String, CachedFile>>>`, keyed by path, with `lookup`, `remember`, `seed`, `insert`, and `invalidate`.\n- `CachedFile` (line 33) \u2014 one remembered file: `mtime`, `size`, `content_hash`, `facts: Arc<FileFacts>`, `unfolded`.\n- `Remembered` (line 50) \u2014 what a hit answers: the shared `Arc<FileFacts>` plus `unfolded`.\n\nIt is declared as `pub mod file_facts_cache;` in `crates/cognicode-core/src/application/services/mod.rs` (line 27).",
+      "trace": [
+        {
+          "tool": "git_grep",
+          "kind": "shell",
+          "bytes": 10,
+          "estimated_tokens": 3,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 59.2,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 283,
+          "estimated_tokens": 71,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 3.0,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 92,
+          "estimated_tokens": 23,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.6,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/services/file_facts_cache.rs"
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 6760,
+          "estimated_tokens": 1690,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1556,
+          "estimated_tokens": 389,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 12.1,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "find_files",
+        "git_grep",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "FileFactsCache"
+          ],
+          "named": [
+            "FileFactsCache"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "missing_citation"
+      },
+      "wall_ms": 7504.6,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-file-facts-cache::A::r1",
+      "rep": 1,
+      "position": 4,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-single-flight",
+      "arm": "A",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "SingleFlight"
+      ],
+      "seen": [
+        "SingleFlight"
+      ],
+      "discarded": [],
+      "calls": 14,
+      "bytes": 44887,
+      "provider_usage": {
+        "input_tokens": 14920,
+        "output_tokens": 1876,
+        "cache_read_input_tokens": 72064,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 8,
+        "reasoning_tokens": 502,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1653.3,
+          "usage": {
+            "input_tokens": 113,
+            "output_tokens": 103,
+            "cache_read_input_tokens": 512,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 23
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2982.7,
+          "usage": {
+            "input_tokens": 7612,
+            "output_tokens": 309,
+            "cache_read_input_tokens": 640,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 93
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2191.1,
+          "usage": {
+            "input_tokens": 521,
+            "output_tokens": 220,
+            "cache_read_input_tokens": 8320,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 16
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2717.1,
+          "usage": {
+            "input_tokens": 362,
+            "output_tokens": 248,
+            "cache_read_input_tokens": 8960,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 130
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2203.5,
+          "usage": {
+            "input_tokens": 4869,
+            "output_tokens": 199,
+            "cache_read_input_tokens": 9472,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 41
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2148.8,
+          "usage": {
+            "input_tokens": 268,
+            "output_tokens": 205,
+            "cache_read_input_tokens": 14336,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 27
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2281.2,
+          "usage": {
+            "input_tokens": 173,
+            "output_tokens": 218,
+            "cache_read_input_tokens": 14720,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 80
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3134.9,
+          "usage": {
+            "input_tokens": 1002,
+            "output_tokens": 374,
+            "cache_read_input_tokens": 15104,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 92
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 14,
+        "bytes": 44887,
+        "estimated_tokens": 11225,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 14,
+            "bytes": 44887,
+            "estimated_tokens": 11225,
+            "ms": 76.8
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 19312.5,
+        "tool_ms": 76.8,
+        "wall_ms": 19393.5,
+        "session_setup_ms": 0.1
+      },
+      "reached_at": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 4402
+      },
+      "cost_to_success": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 4402
+      },
+      "stopped_by": "answer",
+      "answer": "The project's single-flight symbol is **`SingleFlight<K, T, E>`**, declared in `crates/cognicode-core/src/application/single_flight.rs` (worktree `.worktrees/cogni-cib06/\u2026`), with entry points `SingleFlight::run` (key + work) and `SingleFlight::run_cancellable` (per-caller `CancellationFlag`, gives the leader a `ProducerSignal<T, E>` whose `is_set`/`flag` report aggregate withdrawal). Supporting private types in the same file: `Flight<T, E>`, `Role`, `Waited`.\n\nIt is re-exported as `pub mod single_flight;` in `crates/cognicode-core/src/application/mod.rs` and used by `AnalysisService.graph_builds: SingleFlight<PathBuf, LoadedGraph, AppError>` (`services/analysis_service.rs`, plus accessor `graph_builds()`).\n\nA second, independent leader/follower single-flight lives in `crates/cognicode-core/src/application/change_tracking/scheduling.rs`: `Coordinator::run` joins/leads via private `Flight<R>`, `Decision<R>`, and `Coordinator::await_flight` / `inflight` map keyed by the request's single-flight dedup key.",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 4402,
+          "estimated_tokens": 1101,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 12.1,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 20019,
+          "estimated_tokens": 5005,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.6,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 400,
+          "estimated_tokens": 100,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 7.7,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "rg: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates/cognicode-core/src/application/.worktrees/cogni-cib06/crates/cognicode-core/src/application/single_flight.r"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 400,
+          "estimated_tokens": 100,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 7.6,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "rg: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates/cognicode-core/src/application/.worktrees/cogni-cib06/crates/cognicode-core/src/application/change_tracking"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 400,
+          "estimated_tokens": 100,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 7.8,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "rg: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates/cognicode-core/src/application/crates/cognicode-core/src/application/single_flight.rs: IO error for operati"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 400,
+          "estimated_tokens": 100,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 6.4,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "rg: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates/cognicode-core/src/application/crates/cognicode-core/src/application/change_tracking/scheduling.rs: IO erro"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 14324,
+          "estimated_tokens": 3581,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 333,
+          "estimated_tokens": 84,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 10.5,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 93,
+          "estimated_tokens": 24,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.2,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/change_tracking/scheduling.rs"
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 80,
+          "estimated_tokens": 20,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/single_flight.rs"
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 116,
+          "estimated_tokens": 29,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: .worktrees/cogni-cib06/crates/cognicode-core/src/application/change_tracking/scheduling.rs"
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 103,
+          "estimated_tokens": 26,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.2,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: .worktrees/cogni-cib06/crates/cognicode-core/src/application/single_flight.rs"
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 2192,
+          "estimated_tokens": 548,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.5,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 1625,
+          "estimated_tokens": 407,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "SingleFlight"
+          ],
+          "named": [
+            "SingleFlight"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "missing_citation"
+      },
+      "wall_ms": 19393.6,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-single-flight::A::r2",
+      "rep": 2,
+      "position": 5,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-single-flight",
+      "arm": "B",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "SingleFlight"
+      ],
+      "seen": [
+        "SingleFlight"
+      ],
+      "discarded": [],
+      "calls": 5,
+      "bytes": 4402,
+      "provider_usage": {
+        "input_tokens": 1901,
+        "output_tokens": 605,
+        "cache_read_input_tokens": 8192,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 5,
+        "reasoning_tokens": 101,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1731.6,
+          "usage": {
+            "input_tokens": 152,
+            "output_tokens": 103,
+            "cache_read_input_tokens": 640,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 29
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1855.2,
+          "usage": {
+            "input_tokens": 1051,
+            "output_tokens": 136,
+            "cache_read_input_tokens": 896,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 45
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1430.8,
+          "usage": {
+            "input_tokens": 305,
+            "output_tokens": 87,
+            "cache_read_input_tokens": 1920,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1780.6,
+          "usage": {
+            "input_tokens": 142,
+            "output_tokens": 102,
+            "cache_read_input_tokens": 2304,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 27
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1932.2,
+          "usage": {
+            "input_tokens": 251,
+            "output_tokens": 177,
+            "cache_read_input_tokens": 2432,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 5,
+        "bytes": 4402,
+        "estimated_tokens": 1101,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 5,
+            "bytes": 4402,
+            "estimated_tokens": 1101,
+            "ms": 29.7
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 8730.3,
+        "tool_ms": 29.7,
+        "wall_ms": 8762.4,
+        "session_setup_ms": 0.2
+      },
+      "reached_at": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 3100
+      },
+      "cost_to_success": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 3100
+      },
+      "stopped_by": "answer",
+      "answer": "The project's single-flight implementation lives in `crates/cognicode-core/src/application/single_flight.rs`:\n\n- **`SingleFlight<K, T, E>`** \u2014 the coalescing primitive, with `new`, `run`, `run_cancellable`, and `waiting` (declared at line 65 of that file).\n- **`ProducerSignal<T, E>`** \u2014 the signal handed to attached callers, with `is_set` and `flag` (line 250).\n\nIt is exposed via `pub mod single_flight;` in `crates/cognicode-core/src/application/mod.rs`, and used by `AnalysisService` (`graph_builds: SingleFlight<PathBuf, LoadedGraph, AppError>`) in `crates/cognicode-core/src/application/services/analysis_service.rs`.",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 3100,
+          "estimated_tokens": 775,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 12.1,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 136,
+          "estimated_tokens": 34,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.6,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 400,
+          "estimated_tokens": 100,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 4.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "rg: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates/cognicode-core/src/application/.worktrees/cogni-cib06/crates/cognicode-core/src/application/single_flight.r"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 400,
+          "estimated_tokens": 100,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 5.0,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "rg: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates/cognicode-core/src/application/crates/cognicode-core/src/application/single_flight.rs: IO error for operati"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 366,
+          "estimated_tokens": 92,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 5.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "find_files",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "SingleFlight"
+          ],
+          "named": [
+            "SingleFlight"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "missing_citation"
+      },
+      "wall_ms": 8762.6,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-single-flight::B::r1",
+      "rep": 1,
+      "position": 6,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-single-flight",
+      "arm": "C",
+      "status": "budget_exhausted",
+      "error": null,
+      "success": true,
+      "named": [
+        "SingleFlight"
+      ],
+      "seen": [
+        "SingleFlight"
+      ],
+      "discarded": [],
+      "calls": 11,
+      "bytes": 1927266,
+      "provider_usage": {
+        "input_tokens": 20959,
+        "output_tokens": 1833,
+        "cache_read_input_tokens": 69760,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 9,
+        "reasoning_tokens": 568,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1545.5,
+          "usage": {
+            "input_tokens": 61,
+            "output_tokens": 108,
+            "cache_read_input_tokens": 3072,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 22
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1967.6,
+          "usage": {
+            "input_tokens": 1438,
+            "output_tokens": 144,
+            "cache_read_input_tokens": 3200,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 30
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1625.0,
+          "usage": {
+            "input_tokens": 6458,
+            "output_tokens": 105,
+            "cache_read_input_tokens": 4608,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 12
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2273.8,
+          "usage": {
+            "input_tokens": 206,
+            "output_tokens": 194,
+            "cache_read_input_tokens": 11008,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 111
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2194.7,
+          "usage": {
+            "input_tokens": 49,
+            "output_tokens": 178,
+            "cache_read_input_tokens": 11392,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 137
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2051.1,
+          "usage": {
+            "input_tokens": 155,
+            "output_tokens": 138,
+            "cache_read_input_tokens": 11520,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 40
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1958.2,
+          "usage": {
+            "input_tokens": 1429,
+            "output_tokens": 160,
+            "cache_read_input_tokens": 11776,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 55
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2601.8,
+          "usage": {
+            "input_tokens": 316,
+            "output_tokens": 275,
+            "cache_read_input_tokens": 13184,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 66
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 4263.8,
+          "usage": {
+            "input_tokens": 10847,
+            "output_tokens": 531,
+            "cache_read_input_tokens": 0,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 95
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 11,
+        "bytes": 1927266,
+        "estimated_tokens": 481820,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 10,
+            "bytes": 12477,
+            "estimated_tokens": 3122,
+            "ms": 85.1
+          },
+          "cogni": {
+            "calls": 1,
+            "bytes": 1914789,
+            "estimated_tokens": 478698,
+            "ms": 143.2
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 20481.5,
+        "tool_ms": 228.3,
+        "wall_ms": 20718.2,
+        "session_setup_ms": 1691.0
+      },
+      "reached_at": {
+        "name": "SingleFlight",
+        "calls": 2,
+        "bytes": 4412
+      },
+      "cost_to_success": {
+        "name": "SingleFlight",
+        "calls": 2,
+        "bytes": 4412
+      },
+      "stopped_by": "budget",
+      "answer": "- `SingleFlight<K, T, E>` \u2014 the core single-flight primitive (leader runs work, followers park and get a copy), declared at `<repo>/crates/cognicode-core/src/application/single_flight.rs:65-67`\n- `SingleFlight::run` \u2014 the plain run-or-join entry point, at `.../application/single_flight.rs:112-112`\n- `SingleFlight::run_cancellable` \u2014 per-caller withdrawal with an aggregate producer signal, at `.../application/single_flight.rs:151-151`\n- `SingleFlight::new` / `SingleFlight::waiting` \u2014 construct and inspect parked followers, at `.../application/single_flight.rs:101-101` and `.../application/single_flight.rs:183-183`\n- `ProducerSignal<T, E>` with `is_set` / `flag` \u2014 the aggregate \"everyone withdrew\" signal handed to the work, at `.../application/single_flight.rs:250-256` and `.../application/single_flight.rs:268-268`\n- `CancellationFlag` \u2014 `Arc<AtomicBool>` used as the withdrawal flag, at `.../application/cancellation.rs:10-10`\n- `SingleFlight` field `graph_builds` in the analysis service (real consumer, deduplicating graph builds by `PathBuf`), at `.../application/services/analysis_service.rs:173-173`, constructed at `:220-220`, exposed by `graph_builds()` at `:802-802`\n- `Coordinator` in `scheduling.rs` is documented as using leader/follower single-flight dedup for work keys (`WorkKey::canonical` at `:75-75`), at `.../application/change_tracking/scheduling.rs:344-344`, `:342-342`, `:73-73`",
+      "trace": [
+        {
+          "tool": "git_grep",
+          "kind": "shell",
+          "bytes": 10,
+          "estimated_tokens": 3,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 53.9,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 4402,
+          "estimated_tokens": 1101,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 400,
+          "estimated_tokens": 100,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 4.5,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "rg: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates/cognicode-core/src/application/crates/cognicode-core/src/application/single_flight.rs: IO error for operati"
+        },
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 1914789,
+          "estimated_tokens": 478698,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 143.2,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 103,
+          "estimated_tokens": 26,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: .worktrees/cogni-cib06/crates/cognicode-core/src/application/single_flight.rs"
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 80,
+          "estimated_tokens": 20,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.2,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/single_flight.rs"
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 136,
+          "estimated_tokens": 34,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 5476,
+          "estimated_tokens": 1369,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.4,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 366,
+          "estimated_tokens": 92,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 3.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1457,
+          "estimated_tokens": 365,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 4.0,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 47,
+          "estimated_tokens": 12,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 3.6,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map",
+        "find_files",
+        "git_grep",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": true,
+        "outcome": "answered",
+        "error": null,
+        "answer_chars": 1485
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "SingleFlight"
+          ],
+          "named": [
+            "SingleFlight"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [
+            {
+              "file": "crates/cognicode-core/src/application/single_flight.rs",
+              "line": 65,
+              "end_line": 67,
+              "resolved_file": "single_flight.rs",
+              "verdict": "current"
+            },
+            {
+              "file": "application/single_flight.rs",
+              "line": 112,
+              "end_line": 112,
+              "resolved_file": "single_flight.rs",
+              "verdict": "stale"
+            },
+            {
+              "file": "application/single_flight.rs",
+              "line": 151,
+              "end_line": 151,
+              "resolved_file": "single_flight.rs",
+              "verdict": "stale"
+            },
+            {
+              "file": "application/single_flight.rs",
+              "line": 101,
+              "end_line": 101,
+              "resolved_file": "single_flight.rs",
+              "verdict": "stale"
+            },
+            {
+              "file": "application/single_flight.rs",
+              "line": 183,
+              "end_line": 183,
+              "resolved_file": "single_flight.rs",
+              "verdict": "stale"
+            },
+            {
+              "file": "application/single_flight.rs",
+              "line": 250,
+              "end_line": 256,
+              "resolved_file": "single_flight.rs",
+              "verdict": "stale"
+            },
+            {
+              "file": "application/single_flight.rs",
+              "line": 268,
+              "end_line": 268,
+              "resolved_file": "single_flight.rs",
+              "verdict": "stale"
+            },
+            {
+              "file": "application/cancellation.rs",
+              "line": 10,
+              "end_line": 10,
+              "resolved_file": "cancellation.rs",
+              "verdict": "wrong_file"
+            },
+            {
+              "file": "application/services/analysis_service.rs",
+              "line": 173,
+              "end_line": 173,
+              "resolved_file": "services/analysis_service.rs",
+              "verdict": "wrong_file"
+            },
+            {
+              "file": "application/change_tracking/scheduling.rs",
+              "line": 344,
+              "end_line": 344,
+              "resolved_file": "change_tracking/scheduling.rs",
+              "verdict": "wrong_file"
+            }
+          ],
+          "ok": true
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "revision_mismatch"
+      },
+      "wall_ms": 22409.2,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-single-flight::C::r2",
+      "rep": 2,
+      "position": 7,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-file-facts-cache",
+      "arm": "D",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "FileFactsCache"
+      ],
+      "seen": [
+        "FileFactsCache"
+      ],
+      "discarded": [],
+      "calls": 8,
+      "bytes": 1946262,
+      "provider_usage": {
+        "input_tokens": 17184,
+        "output_tokens": 962,
+        "cache_read_input_tokens": 51456,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 5,
+        "reasoning_tokens": 261,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1919.8,
+          "usage": {
+            "input_tokens": 742,
+            "output_tokens": 141,
+            "cache_read_input_tokens": 3456,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 55
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1961.9,
+          "usage": {
+            "input_tokens": 7864,
+            "output_tokens": 155,
+            "cache_read_input_tokens": 4224,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 14
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1961.0,
+          "usage": {
+            "input_tokens": 274,
+            "output_tokens": 158,
+            "cache_read_input_tokens": 12032,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 71
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2370.9,
+          "usage": {
+            "input_tokens": 6718,
+            "output_tokens": 225,
+            "cache_read_input_tokens": 12416,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 22
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3007.9,
+          "usage": {
+            "input_tokens": 1586,
+            "output_tokens": 283,
+            "cache_read_input_tokens": 19328,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 99
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 8,
+        "bytes": 1946262,
+        "estimated_tokens": 486567,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "cogni": {
+            "calls": 1,
+            "bytes": 1914864,
+            "estimated_tokens": 478716,
+            "ms": 139.4
+          },
+          "shell": {
+            "calls": 7,
+            "bytes": 31398,
+            "estimated_tokens": 7851,
+            "ms": 18.8
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 11221.5,
+        "tool_ms": 158.2,
+        "wall_ms": 11501.7,
+        "session_setup_ms": 1696.1
+      },
+      "reached_at": {
+        "name": "FileFactsCache",
+        "calls": 2,
+        "bytes": 1919806
+      },
+      "cost_to_success": {
+        "name": "FileFactsCache",
+        "calls": 2,
+        "bytes": 1919806
+      },
+      "stopped_by": "answer",
+      "answer": "The cache lives in `crates/cognicode-core/src/application/services/file_facts_cache.rs`:\n\n- `FileFactsCache` (struct, line 66) \u2014 the per-path store, with methods `lookup`, `remember`, `seed`, `insert`, `invalidate`.\n- `CachedFile` (line 39) \u2014 one remembered file: `mtime`, `size`, `content_hash`, `facts`, `unfolded`.\n- `Remembered` (line 54) \u2014 what a hit answers: `facts: Arc<FileFacts>` plus `unfolded`.\n\nThe facts themselves are `FileFacts` (struct, `crates/cognicode-core/src/application/ingest/types.rs:319`), and the cache is re-exported from `crates/cognicode-core/src/application/services/mod.rs:27`.",
+      "trace": [
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 1914864,
+          "estimated_tokens": 478716,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 139.4,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 4942,
+          "estimated_tokens": 1236,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 12.6,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 92,
+          "estimated_tokens": 23,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.2,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/services/file_facts_cache.rs"
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 79,
+          "estimated_tokens": 20,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.2,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/ingest/types.rs"
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 148,
+          "estimated_tokens": 37,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 20019,
+          "estimated_tokens": 5005,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.5,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 4886,
+          "estimated_tokens": 1222,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 1232,
+          "estimated_tokens": 308,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map",
+        "find_files",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "FileFactsCache"
+          ],
+          "named": [
+            "FileFactsCache"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [
+            {
+              "file": "crates/cognicode-core/src/application/ingest/types.rs",
+              "line": 319,
+              "end_line": null,
+              "resolved_file": "ingest/types.rs",
+              "verdict": "wrong_file"
+            },
+            {
+              "file": "crates/cognicode-core/src/application/services/mod.rs",
+              "line": 27,
+              "end_line": null,
+              "resolved_file": "services/mod.rs",
+              "verdict": "wrong_file"
+            }
+          ],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "stale_citation"
+      },
+      "wall_ms": 13197.8,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-file-facts-cache::D::r1",
+      "rep": 1,
+      "position": 8,
+      "seed": 347,
+      "stratum": "published"
+    },
+    {
+      "case": "cib01-single-flight",
+      "arm": "B",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "SingleFlight"
+      ],
+      "seen": [
+        "SingleFlight"
+      ],
+      "discarded": [],
+      "calls": 7,
+      "bytes": 28541,
+      "provider_usage": {
+        "input_tokens": 8226,
+        "output_tokens": 1022,
+        "cache_read_input_tokens": 25088,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 5,
+        "reasoning_tokens": 343,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1622.1,
+          "usage": {
+            "input_tokens": 24,
+            "output_tokens": 106,
+            "cache_read_input_tokens": 768,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 27
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2022.5,
+          "usage": {
+            "input_tokens": 5143,
+            "output_tokens": 174,
+            "cache_read_input_tokens": 896,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 52
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2750.6,
+          "usage": {
+            "input_tokens": 2373,
+            "output_tokens": 269,
+            "cache_read_input_tokens": 6016,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 132
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1739.7,
+          "usage": {
+            "input_tokens": 512,
+            "output_tokens": 118,
+            "cache_read_input_tokens": 8448,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 77
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3775.6,
+          "usage": {
+            "input_tokens": 174,
+            "output_tokens": 355,
+            "cache_read_input_tokens": 8960,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 55
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 7,
+        "bytes": 28541,
+        "estimated_tokens": 7137,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 7,
+            "bytes": 28541,
+            "estimated_tokens": 7137,
+            "ms": 76.7
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 11910.5,
+        "tool_ms": 76.7,
+        "wall_ms": 11989.9,
+        "session_setup_ms": 0.2
+      },
+      "reached_at": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 4192
+      },
+      "cost_to_success": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 4192
+      },
+      "stopped_by": "answer",
+      "answer": "**Single-flight in this tree** is implemented as a dedicated primitive plus a second, coordinator-embedded leader/follower dedup.\n\n**`SingleFlight<K, T, E>`** \u2014 `single_flight.rs:65` (crate `cognicode-core`, `src/application/single_flight.rs`), with `new` (:101), `run` (:112), `run_cancellable` (:151) and `waiting` (:183); private `Flight<T, E>` (:68), `State` (Running/Done/Abandoned), and the aggregate withdrawal signal `ProducerSignal<T, E>` (:250, `is_set` :256, `flag` :268). Used by `graph_builds: SingleFlight<PathBuf, LoadedGraph, AppError>` in `services/analysis_service.rs:173` (getter `AnalysisService::graph_builds`, :802).\n\n**`Coordinator`** \u2014 `change_tracking/scheduling.rs:344`, whose `schedule`-style path is documented as single-flight dedup (module docs :6, `WorkKey` :53 \"Stable canonical identity used for single-flight dedup\", `Flight<R>` :316, `Decision::{Join, Lead, Refused}` :323, `RunOutcome::joined` :296).\n\nNo other single-flight implementation exists; `mod.rs:93` just re-exports the module.",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 4192,
+          "estimated_tokens": 1048,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 12.2,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "git_grep",
+          "kind": "shell",
+          "bytes": 14632,
+          "estimated_tokens": 3658,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 45.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 6470,
+          "estimated_tokens": 1618,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.4,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 2154,
+          "estimated_tokens": 539,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 591,
+          "estimated_tokens": 148,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 8.0,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 366,
+          "estimated_tokens": 92,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 7.2,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 136,
+          "estimated_tokens": 34,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "find_files",
+        "git_grep",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "SingleFlight"
+          ],
+          "named": [
+            "SingleFlight"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [
+            {
+              "file": "single_flight.rs",
+              "line": 65,
+              "end_line": null,
+              "resolved_file": "single_flight.rs",
+              "verdict": "current"
+            },
+            {
+              "file": "services/analysis_service.rs",
+              "line": 173,
+              "end_line": null,
+              "resolved_file": "services/analysis_service.rs",
+              "verdict": "wrong_file"
+            },
+            {
+              "file": "change_tracking/scheduling.rs",
+              "line": 344,
+              "end_line": null,
+              "resolved_file": "change_tracking/scheduling.rs",
+              "verdict": "wrong_file"
+            },
+            {
+              "file": "mod.rs",
+              "line": 93,
+              "end_line": null,
+              "resolved_file": "mod.rs",
+              "verdict": "wrong_file"
+            }
+          ],
+          "ok": true
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "revision_mismatch"
+      },
+      "wall_ms": 11990.1,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-single-flight::B::r2",
+      "rep": 2,
+      "position": 9,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-file-facts-cache",
+      "arm": "C",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "FileFactsCache"
+      ],
+      "seen": [
+        "FileFactsCache"
+      ],
+      "discarded": [],
+      "calls": 7,
+      "bytes": 1921643,
+      "provider_usage": {
+        "input_tokens": 8575,
+        "output_tokens": 881,
+        "cache_read_input_tokens": 37632,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 5,
+        "reasoning_tokens": 338,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1851.3,
+          "usage": {
+            "input_tokens": 62,
+            "output_tokens": 130,
+            "cache_read_input_tokens": 3072,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 48
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1916.7,
+          "usage": {
+            "input_tokens": 6228,
+            "output_tokens": 123,
+            "cache_read_input_tokens": 3200,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 19
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2593.5,
+          "usage": {
+            "input_tokens": 727,
+            "output_tokens": 275,
+            "cache_read_input_tokens": 9344,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 144
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2223.3,
+          "usage": {
+            "input_tokens": 1427,
+            "output_tokens": 175,
+            "cache_read_input_tokens": 10240,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 127
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2281.3,
+          "usage": {
+            "input_tokens": 131,
+            "output_tokens": 178,
+            "cache_read_input_tokens": 11776,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 7,
+        "bytes": 1921643,
+        "estimated_tokens": 480413,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 6,
+            "bytes": 6854,
+            "estimated_tokens": 1715,
+            "ms": 77.1
+          },
+          "cogni": {
+            "calls": 1,
+            "bytes": 1914789,
+            "estimated_tokens": 478698,
+            "ms": 137.0
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 10866.2,
+        "tool_ms": 214.1,
+        "wall_ms": 11205.5,
+        "session_setup_ms": 1685.0
+      },
+      "reached_at": {
+        "name": "FileFactsCache",
+        "calls": 4,
+        "bytes": 1916447
+      },
+      "cost_to_success": {
+        "name": "FileFactsCache",
+        "calls": 4,
+        "bytes": 1916447
+      },
+      "stopped_by": "answer",
+      "answer": "The file facts cache is `FileFactsCache` \u2014 a `pub(crate) struct` declared in `crates/cognicode-core/src/application/services/file_facts_cache.rs` (line 66, module registered in `.../services/mod.rs:27`), with its methods `lookup`, `remember`, `seed`, `insert` (line 115, the hot symbol) and `invalidate` in the same file.\n\nIts supporting types live there too: `CachedFile` (line 37, one remembered file: `mtime`, `size`, `content_hash`, `facts`, `unfolded`) and `Remembered` (line 51, what a hit returns). What it caches is `FileFacts`, declared in `crates/cognicode-core/src/application/ingest/types.rs:319`.",
+      "trace": [
+        {
+          "tool": "git_grep",
+          "kind": "shell",
+          "bytes": 10,
+          "estimated_tokens": 3,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 50.0,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "codebase_map",
+          "kind": "cogni",
+          "bytes": 1914789,
+          "estimated_tokens": 478698,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 137.0,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 92,
+          "estimated_tokens": 23,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.4,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/services/file_facts_cache.rs"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1556,
+          "estimated_tokens": 389,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 148,
+          "estimated_tokens": 37,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 3.0,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 4886,
+          "estimated_tokens": 1222,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 162,
+          "estimated_tokens": 41,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.6,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "codebase_map",
+        "find_files",
+        "git_grep",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "FileFactsCache"
+          ],
+          "named": [
+            "FileFactsCache"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [
+            {
+              "file": "services/mod.rs",
+              "line": 27,
+              "end_line": null,
+              "resolved_file": "services/mod.rs",
+              "verdict": "wrong_file"
+            },
+            {
+              "file": "crates/cognicode-core/src/application/ingest/types.rs",
+              "line": 319,
+              "end_line": null,
+              "resolved_file": "ingest/types.rs",
+              "verdict": "wrong_file"
+            }
+          ],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "stale_citation"
+      },
+      "wall_ms": 12890.5,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-file-facts-cache::C::r2",
+      "rep": 2,
+      "position": 10,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-single-flight",
+      "arm": "C",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "SingleFlight"
+      ],
+      "seen": [
+        "SingleFlight"
+      ],
+      "discarded": [],
+      "calls": 6,
+      "bytes": 20306,
+      "provider_usage": {
+        "input_tokens": 6284,
+        "output_tokens": 826,
+        "cache_read_input_tokens": 27264,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 5,
+        "reasoning_tokens": 108,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1678.5,
+          "usage": {
+            "input_tokens": 61,
+            "output_tokens": 101,
+            "cache_read_input_tokens": 3072,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 22
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2342.3,
+          "usage": {
+            "input_tokens": 1365,
+            "output_tokens": 230,
+            "cache_read_input_tokens": 3200,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 29
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1859.0,
+          "usage": {
+            "input_tokens": 2574,
+            "output_tokens": 136,
+            "cache_read_input_tokens": 4608,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 36
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1724.6,
+          "usage": {
+            "input_tokens": 1737,
+            "output_tokens": 134,
+            "cache_read_input_tokens": 7296,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 21
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2550.8,
+          "usage": {
+            "input_tokens": 547,
+            "output_tokens": 225,
+            "cache_read_input_tokens": 9088,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 6,
+        "bytes": 20306,
+        "estimated_tokens": 5078,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 6,
+            "bytes": 20306,
+            "estimated_tokens": 5078,
+            "ms": 42.6
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 10155.3,
+        "tool_ms": 42.6,
+        "wall_ms": 10200.7,
+        "session_setup_ms": 1965.6
+      },
+      "reached_at": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 3100
+      },
+      "cost_to_success": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 3100
+      },
+      "stopped_by": "answer",
+      "answer": "The project's single-flight primitive is in `crates/cognicode-core/src/application/single_flight.rs`:\n\n- `SingleFlight<K, T, E>` (a rendezvous of one run shared by all callers for a key), with `new`, `run`, `run_cancellable`, `waiting`, and `Default` \u2014 plus its supporting pieces in the same file: `Flight`, `State`, `Role`, `Leadership`, `Waited`, `lock`, and the public `ProducerSignal<T, E>` (`is_set`, `flag`).\n- The module is declared at `crates/cognicode-core/src/application/mod.rs:93` (`pub mod single_flight;`).\n\nA second leader/follower single-flight lives in `crates/cognicode-core/src/application/change_tracking/scheduling.rs` as `Coordinator` (field `WorkKey::canonical` is the dedup identity, `Coordinator::run` is the joinable entry point); `formal_reuse.rs` only references it in comments.",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 3100,
+          "estimated_tokens": 775,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 10.5,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1091,
+          "estimated_tokens": 273,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.0,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 6470,
+          "estimated_tokens": 1618,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.6,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 2312,
+          "estimated_tokens": 578,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 6.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 5733,
+          "estimated_tokens": 1434,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 10.0,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1600,
+          "estimated_tokens": 400,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 3.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "SingleFlight"
+          ],
+          "named": [
+            "SingleFlight"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [
+            {
+              "file": "crates/cognicode-core/src/application/mod.rs",
+              "line": 93,
+              "end_line": null,
+              "resolved_file": "mod.rs",
+              "verdict": "wrong_file"
+            }
+          ],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "stale_citation"
+      },
+      "wall_ms": 12166.3,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-single-flight::C::r1",
+      "rep": 1,
+      "position": 11,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-file-facts-cache",
+      "arm": "D",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "FileFactsCache"
+      ],
+      "seen": [
+        "FileFactsCache"
+      ],
+      "discarded": [],
+      "calls": 7,
+      "bytes": 32535,
+      "provider_usage": {
+        "input_tokens": 11495,
+        "output_tokens": 827,
+        "cache_read_input_tokens": 72576,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 7,
+        "reasoning_tokens": 203,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1876.8,
+          "usage": {
+            "input_tokens": 1126,
+            "output_tokens": 124,
+            "cache_read_input_tokens": 3072,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 38
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1748.4,
+          "usage": {
+            "input_tokens": 8009,
+            "output_tokens": 123,
+            "cache_read_input_tokens": 4224,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 55
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1494.4,
+          "usage": {
+            "input_tokens": 102,
+            "output_tokens": 59,
+            "cache_read_input_tokens": 12288,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 17
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1490.5,
+          "usage": {
+            "input_tokens": 90,
+            "output_tokens": 99,
+            "cache_read_input_tokens": 12416,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2395.3,
+          "usage": {
+            "input_tokens": 1329,
+            "output_tokens": 185,
+            "cache_read_input_tokens": 12544,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 93
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1580.1,
+          "usage": {
+            "input_tokens": 157,
+            "output_tokens": 46,
+            "cache_read_input_tokens": 13952,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2392.8,
+          "usage": {
+            "input_tokens": 682,
+            "output_tokens": 191,
+            "cache_read_input_tokens": 14080,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 7,
+        "bytes": 32535,
+        "estimated_tokens": 8135,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 7,
+            "bytes": 32535,
+            "estimated_tokens": 8135,
+            "ms": 42.0
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 12978.3,
+        "tool_ms": 42.0,
+        "wall_ms": 13024.5,
+        "session_setup_ms": 1720.2
+      },
+      "reached_at": {
+        "name": "FileFactsCache",
+        "calls": 1,
+        "bytes": 5338
+      },
+      "cost_to_success": {
+        "name": "FileFactsCache",
+        "calls": 1,
+        "bytes": 5338
+      },
+      "stopped_by": "answer",
+      "answer": "The \"file facts cache\" is the module `application::services::file_facts_cache` (`pub mod file_facts_cache;` declared in `crates/cognicode-core/src/application/services/mod.rs`), implemented in `crates/cognicode-core/src/application/services/file_facts_cache.rs`:\n\n- `FileFactsCache` \u2014 the cache itself: an `Arc<Mutex<HashMap<String, CachedFile>>>` with `lookup`, `remember`, `seed`, `invalidate`.\n- `Remembered` \u2014 what a hit returns (`facts: Arc<FileFacts>`, `unfolded`).\n- `CachedFile` \u2014 one remembered file (mtime, size, content_hash, facts, unfolded), private to that file.\n\nThe facts it caches are `FileFacts`, declared in `crates/cognicode-core/src/application/ingest/types.rs`.",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 5338,
+          "estimated_tokens": 1335,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 13.9,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 20019,
+          "estimated_tokens": 5005,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 12.9,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 92,
+          "estimated_tokens": 23,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/services/file_facts_cache.rs"
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 148,
+          "estimated_tokens": 37,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.9,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 4886,
+          "estimated_tokens": 1222,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 116,
+          "estimated_tokens": 29,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.0,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "path escapes the tree root: /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates"
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1936,
+          "estimated_tokens": 484,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.7,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "find_files",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "FileFactsCache"
+          ],
+          "named": [
+            "FileFactsCache"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "missing_citation"
+      },
+      "wall_ms": 14744.7,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-file-facts-cache::D::r2",
+      "rep": 2,
+      "position": 12,
+      "seed": 347,
+      "stratum": "published"
+    },
+    {
+      "case": "cib01-single-flight",
+      "arm": "D",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "SingleFlight"
+      ],
+      "seen": [
+        "SingleFlight"
+      ],
+      "discarded": [],
+      "calls": 10,
+      "bytes": 14521,
+      "provider_usage": {
+        "input_tokens": 6278,
+        "output_tokens": 1212,
+        "cache_read_input_tokens": 43008,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 7,
+        "reasoning_tokens": 309,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 2884.0,
+          "usage": {
+            "input_tokens": 1125,
+            "output_tokens": 126,
+            "cache_read_input_tokens": 3072,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 45
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1543.3,
+          "usage": {
+            "input_tokens": 2237,
+            "output_tokens": 94,
+            "cache_read_input_tokens": 4224,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 11
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2160.5,
+          "usage": {
+            "input_tokens": 188,
+            "output_tokens": 163,
+            "cache_read_input_tokens": 6400,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 70
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1682.7,
+          "usage": {
+            "input_tokens": 138,
+            "output_tokens": 116,
+            "cache_read_input_tokens": 6656,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 22
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 3280.6,
+          "usage": {
+            "input_tokens": 254,
+            "output_tokens": 264,
+            "cache_read_input_tokens": 6784,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 112
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2177.3,
+          "usage": {
+            "input_tokens": 1552,
+            "output_tokens": 189,
+            "cache_read_input_tokens": 7168,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 49
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2423.0,
+          "usage": {
+            "input_tokens": 784,
+            "output_tokens": 260,
+            "cache_read_input_tokens": 8704,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 10,
+        "bytes": 14521,
+        "estimated_tokens": 3634,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 10,
+            "bytes": 14521,
+            "estimated_tokens": 3634,
+            "ms": 43.8
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 16151.4,
+        "tool_ms": 43.8,
+        "wall_ms": 16198.5,
+        "session_setup_ms": 1667.3
+      },
+      "reached_at": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 4402
+      },
+      "cost_to_success": {
+        "name": "SingleFlight",
+        "calls": 1,
+        "bytes": 4402
+      },
+      "stopped_by": "answer",
+      "answer": "The project answers \"single flight\" with the `SingleFlight` primitive, declared in `crates/cognicode-core/src/application/single_flight.rs`:\n\n- `SingleFlight<K, T, E>` (line 65) with `new` (l.101), `run` (l.112), `run_cancellable` (l.151) and `waiting` (l.183) \u2014 one run of work shared by every caller asking for the same key while it runs (leader/follower rendezvous, not a cache).\n- `ProducerSignal<T, E>` (l.250) with `is_set` (l.256) and `flag` (l.268) \u2014 the aggregate cancellation signal handed to the work, set only when every attached caller has withdrawn.\n\nIt is exported by `pub mod single_flight;` in `crates/cognicode-core/src/application/mod.rs` (l.93), and used as `AnalysisService::graph_builds`, a `SingleFlight<PathBuf, LoadedGraph, AppError>` field in `crates/cognicode-core/src/application/services/analysis_service.rs` (l.173, constructor l.220, accessor l.802).",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 4402,
+          "estimated_tokens": 1101,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 12.0,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 2325,
+          "estimated_tokens": 582,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 9.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 80,
+          "estimated_tokens": 20,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/single_flight.rs"
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 103,
+          "estimated_tokens": 26,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: .worktrees/cogni-cib06/crates/cognicode-core/src/application/single_flight.rs"
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 136,
+          "estimated_tokens": 34,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.6,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 205,
+          "estimated_tokens": 52,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.1,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "find: \u00ab/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-cib06/crates/cognicode-core/src/application/crates/cognicode-core/src/application\u00bb: No existe el fichero o el directo"
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 70,
+          "estimated_tokens": 18,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/mod.rs"
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 5476,
+          "estimated_tokens": 1369,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 366,
+          "estimated_tokens": 92,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 4.6,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1358,
+          "estimated_tokens": 340,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.5,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "find_files",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "SingleFlight"
+          ],
+          "named": [
+            "SingleFlight"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "missing_citation"
+      },
+      "wall_ms": 17865.8,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-single-flight::D::r2",
+      "rep": 2,
+      "position": 13,
+      "seed": 347,
+      "stratum": "published"
+    },
+    {
+      "case": "cib01-file-facts-cache",
+      "arm": "A",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "FileFactsCache"
+      ],
+      "seen": [
+        "FileFactsCache"
+      ],
+      "discarded": [],
+      "calls": 3,
+      "bytes": 11612,
+      "provider_usage": {
+        "input_tokens": 3769,
+        "output_tokens": 550,
+        "cache_read_input_tokens": 4096,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 3,
+        "reasoning_tokens": 178,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 1673.6,
+          "usage": {
+            "input_tokens": 114,
+            "output_tokens": 122,
+            "cache_read_input_tokens": 512,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 49
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1806.7,
+          "usage": {
+            "input_tokens": 2269,
+            "output_tokens": 153,
+            "cache_read_input_tokens": 640,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 54
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2505.4,
+          "usage": {
+            "input_tokens": 1386,
+            "output_tokens": 275,
+            "cache_read_input_tokens": 2944,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 75
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 3,
+        "bytes": 11612,
+        "estimated_tokens": 2904,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 3,
+            "bytes": 11612,
+            "estimated_tokens": 2904,
+            "ms": 16.3
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 5985.7,
+        "tool_ms": 16.3,
+        "wall_ms": 6003.1,
+        "session_setup_ms": 0.1
+      },
+      "reached_at": {
+        "name": "FileFactsCache",
+        "calls": 1,
+        "bytes": 5974
+      },
+      "cost_to_success": {
+        "name": "FileFactsCache",
+        "calls": 1,
+        "bytes": 5974
+      },
+      "stopped_by": "answer",
+      "answer": "The file-facts cache is `FileFactsCache` \u2014 a `pub(crate)` `Clone + Default` struct holding `Arc<Mutex<HashMap<String, CachedFile>>>`, declared in `crates/cognicode-core/src/application/services/file_facts_cache.rs` (module exported as `pub mod file_facts_cache` in `crates/cognicode-core/src/application/services/mod.rs`).\n\nIts supporting symbols in the same file:\n- `CachedFile` \u2014 the per-path entry (`mtime`, `size`, `content_hash`, `facts`, `unfolded`).\n- `Remembered` \u2014 the lookup hit handed back to callers.\n\nKey methods on `FileFactsCache`: `lookup`, `remember`, `seed`, `insert` (private), `invalidate`. The cached payload type `FileFacts` itself is declared in `crates/cognicode-core/src/application/ingest/types.rs`.",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 5974,
+          "estimated_tokens": 1494,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 13.1,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 752,
+          "estimated_tokens": 188,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.9,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 4886,
+          "estimated_tokens": 1222,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "find_files",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "FileFactsCache"
+          ],
+          "named": [
+            "FileFactsCache"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "missing_citation"
+      },
+      "wall_ms": 6003.2,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-file-facts-cache::A::r2",
+      "rep": 2,
+      "position": 14,
+      "seed": 347,
+      "stratum": null
+    },
+    {
+      "case": "cib01-file-facts-cache",
+      "arm": "B",
+      "status": "completed",
+      "error": null,
+      "success": true,
+      "named": [
+        "FileFactsCache"
+      ],
+      "seen": [
+        "FileFactsCache"
+      ],
+      "discarded": [],
+      "calls": 6,
+      "bytes": 8660,
+      "provider_usage": {
+        "input_tokens": 2725,
+        "output_tokens": 652,
+        "cache_read_input_tokens": 7424,
+        "cache_creation_input_tokens": 0,
+        "model_calls": 5,
+        "reasoning_tokens": 94,
+        "fields_seen": [
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens",
+          "output_tokens_details"
+        ]
+      },
+      "model_calls": [
+        {
+          "ms": 2566.0,
+          "usage": {
+            "input_tokens": 25,
+            "output_tokens": 112,
+            "cache_read_input_tokens": 768,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 17
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1455.1,
+          "usage": {
+            "input_tokens": 702,
+            "output_tokens": 68,
+            "cache_read_input_tokens": 896,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1786.8,
+          "usage": {
+            "input_tokens": 164,
+            "output_tokens": 144,
+            "cache_read_input_tokens": 1536,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 56
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 1748.9,
+          "usage": {
+            "input_tokens": 543,
+            "output_tokens": 120,
+            "cache_read_input_tokens": 1792,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": 21
+          },
+          "stop_reason": "tool_use",
+          "error": null
+        },
+        {
+          "ms": 2346.6,
+          "usage": {
+            "input_tokens": 1291,
+            "output_tokens": 208,
+            "cache_read_input_tokens": 2432,
+            "cache_creation_input_tokens": 0,
+            "reasoning_tokens": null
+          },
+          "stop_reason": "end_turn",
+          "error": null
+        }
+      ],
+      "tool_io": {
+        "calls": 6,
+        "bytes": 8660,
+        "estimated_tokens": 2166,
+        "estimate_method": "bytes_div_4_heuristic",
+        "by_kind": {
+          "shell": {
+            "calls": 6,
+            "bytes": 8660,
+            "estimated_tokens": 2166,
+            "ms": 29.2
+          }
+        }
+      },
+      "phases": {
+        "model_ms": 9903.4,
+        "tool_ms": 29.2,
+        "wall_ms": 9934.2,
+        "session_setup_ms": 0.2
+      },
+      "reached_at": {
+        "name": "FileFactsCache",
+        "calls": 1,
+        "bytes": 1391
+      },
+      "cost_to_success": {
+        "name": "FileFactsCache",
+        "calls": 1,
+        "bytes": 1391
+      },
+      "stopped_by": "answer",
+      "answer": "`FileFactsCache` is the symbol that answers this, declared in `crates/cognicode-core/src/application/services/file_facts_cache.rs` (`pub(crate) struct FileFactsCache`, with its `lookup`, `remember`, `seed`, `invalidate` methods).\n\nIts supporting types in the same file are:\n- `CachedFile` \u2014 the private per-file entry (mtime, size, content hash, `Arc<FileFacts>`, `unfolded` flag)\n- `Remembered` \u2014 what a cache hit hands back (`pub(crate) struct Remembered` with `facts: Arc<FileFacts>` and `unfolded: bool`)\n\nThe facts it stores are of type `FileFacts`, declared in `crates/cognicode-core/src/application/ingest/types.rs`, and the cache is also referred to in `crates/cognicode-core/src/application/context_pack/selection.rs` (a doc comment).",
+      "trace": [
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1391,
+          "estimated_tokens": 348,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 752,
+          "estimated_tokens": 188,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.8,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 92,
+          "estimated_tokens": 23,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.2,
+          "failed": true,
+          "timed_out": false,
+          "outcome": "unknown",
+          "reason": "no such file in the tree: crates/cognicode-core/src/application/services/file_facts_cache.rs"
+        },
+        {
+          "tool": "find_files",
+          "kind": "shell",
+          "bytes": 148,
+          "estimated_tokens": 37,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 2.6,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "rg_search",
+          "kind": "shell",
+          "bytes": 1391,
+          "estimated_tokens": 348,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 11.5,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        },
+        {
+          "tool": "read_file",
+          "kind": "shell",
+          "bytes": 4886,
+          "estimated_tokens": 1222,
+          "estimate_method": "bytes_div_4_heuristic",
+          "ms": 0.3,
+          "failed": false,
+          "timed_out": false,
+          "outcome": "supported",
+          "reason": ""
+        }
+      ],
+      "invoked_tools": [
+        "find_files",
+        "read_file",
+        "rg_search"
+      ],
+      "forced_final": {
+        "invoked": false,
+        "outcome": "not_invoked",
+        "error": null
+      },
+      "tree": "app",
+      "evaluation": {
+        "fact": {
+          "required": [
+            "FileFactsCache"
+          ],
+          "named": [
+            "FileFactsCache"
+          ],
+          "ok": true
+        },
+        "location": {
+          "citations": [],
+          "ok": false
+        },
+        "revision": {
+          "pinned": "0a2334f251cc81a9c40c5d3d2420b10725d8bd04",
+          "head": "8dcec82ab79280613b642bdf27d4bbd154dd6942",
+          "match": false
+        },
+        "verdict": "missing_citation"
+      },
+      "wall_ms": 9934.4,
+      "timeouts": {
+        "model_s": 120.0,
+        "shell_s": 30.0,
+        "lsp_wait_s": 60.0
+      },
+      "session_id": "cib01-file-facts-cache::B::r2",
+      "rep": 2,
+      "position": 15,
+      "seed": 347,
+      "stratum": null
+    }
+  ],
+  "summary": {
+    "sessions": 16,
+    "completed": 15,
+    "not_run": 0,
+    "confirmatory": false,
+    "provider_usage_absent_sessions": [],
+    "by_arm": {
+      "A": {
+        "sessions": 4,
+        "correct": 0,
+        "verdicts": {
+          "missing_citation": 4
+        },
+        "invoked_tools": [
+          "find_files",
+          "git_grep",
+          "read_file",
+          "rg_search"
+        ],
+        "provider_input_tokens": 24552,
+        "provider_output_tokens": 3624,
+        "tool_bytes": 72775
+      },
+      "B": {
+        "sessions": 4,
+        "correct": 0,
+        "verdicts": {
+          "missing_citation": 3,
+          "revision_mismatch": 1
+        },
+        "invoked_tools": [
+          "find_files",
+          "git_grep",
+          "read_file",
+          "rg_search"
+        ],
+        "provider_input_tokens": 30229,
+        "provider_output_tokens": 3124,
+        "tool_bytes": 92856
+      },
+      "C": {
+        "sessions": 4,
+        "correct": 0,
+        "verdicts": {
+          "revision_mismatch": 2,
+          "stale_citation": 2
+        },
+        "invoked_tools": [
+          "codebase_map",
+          "find_files",
+          "git_grep",
+          "read_file",
+          "rg_search"
+        ],
+        "provider_input_tokens": 45063,
+        "provider_output_tokens": 4320,
+        "tool_bytes": 5793012
+      },
+      "D": {
+        "sessions": 4,
+        "correct": 0,
+        "verdicts": {
+          "missing_citation": 3,
+          "stale_citation": 1
+        },
+        "invoked_tools": [
+          "codebase_map",
+          "find_files",
+          "read_file",
+          "rg_search"
+        ],
+        "provider_input_tokens": 42943,
+        "provider_output_tokens": 3710,
+        "tool_bytes": 2008659
+      }
+    }
+  }
+}
