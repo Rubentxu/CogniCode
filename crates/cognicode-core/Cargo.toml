@@ -80,6 +80,15 @@ test-support = []
 # `evidence` subcommand that shared this feature was retired in
 # CGH-212.04.01; the evidence store now lives in cognicode-explorer.)
 evidence-cli-ladybug = []
+# `smt-z3` enables the in-process Z3 backend for scalar contract
+# verification (AFV-01): `infrastructure::verification::Z3InProcessSolver`.
+# Off by default: it links a system libz3 (headers + library must be
+# discoverable at build time), so the default/published build is
+# unchanged and reports `Unsupported` for solver queries instead.
+# Cost measured in the AFV-01 receipt: default build pulls zero new
+# crates; the feature adds z3/z3-sys (+num-bigint tree) and one
+# bindgen pass.
+smt-z3 = ["dep:z3"]
 
 [dependencies]
 # The domain layer is this crate's own module tree (`src/domain`): the
@@ -96,7 +105,13 @@ cognicode-graph-algos = { workspace = true, features = ["petgraph-adapter"] }
 tree-sitter.workspace = true
 tree-sitter-python.workspace = true
 tree-sitter-rust.workspace = true
-syn.workspace = true
+syn = { workspace = true, features = ["printing"] }
+# AFV-01: span line/column for the scalar frontend come from
+# proc-macro2 spans; `span-locations` is enabled here (feature
+# unification turns it on for syn's own proc-macro2 too).
+proc-macro2 = { version = "1", features = ["span-locations"] }
+# AFV-01 in-process SMT backend (optional, see the `smt-z3` feature).
+z3 = { workspace = true, optional = true }
 tree-sitter-javascript.workspace = true
 tree-sitter-typescript.workspace = true
 tree-sitter-go.workspace = true

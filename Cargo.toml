@@ -89,6 +89,10 @@ tree-sitter-python = "0.23"
 tree-sitter-rust = "0.24"
 # Independent reader of Rust syntax: tells a grammar limit from a real syntax error.
 syn = { version = "2", default-features = false, features = ["full", "parsing"] }
+# AFV-01: in-process SMT backend (Z3). Optional and off by default:
+# it links a system libz3, so the published/musl lane never carries
+# it unless a builder opts in with `--features smt-z3`.
+z3 = "0.19"
 tree-sitter-javascript = "0.23"
 tree-sitter-typescript = "0.23"
 tree-sitter-go = "0.23"

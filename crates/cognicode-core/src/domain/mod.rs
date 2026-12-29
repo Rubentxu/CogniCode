@@ -44,6 +44,11 @@ pub mod intelligence_log;
 pub mod naming;
 // Shared trust vocabulary (`AdmissionSource`) — ungated (cycle e64).
 pub mod trust;
+/// Scalar contract verification (AFV-01): typed bodies, contracts,
+/// symbolic execution to SMT-LIB and stable logical states. Pure
+/// domain; the Rust frontend and SMT backend are infrastructure
+/// adapters behind its ports.
+pub mod verification;
 // Executable Architecture (e77, M10 first slice) — typed architecture
 // constraints and a minimal `use` parser. Pure domain (no I/O, no
 // `sqlx`/`tokio`); ungated. The evaluator and admission flow live in
