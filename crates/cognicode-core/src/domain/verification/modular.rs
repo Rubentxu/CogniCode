@@ -496,7 +496,7 @@ pub struct ModularReport {
 
 // ----- checker -----
 
-fn and_exprs(exprs: Vec<Expr>) -> Expr {
+pub(crate) fn and_exprs(exprs: Vec<Expr>) -> Expr {
     let mut iter = exprs.into_iter();
     let first = iter.next().unwrap_or(Expr::Bool(true));
     iter.fold(first, |acc, e| {
@@ -504,7 +504,7 @@ fn and_exprs(exprs: Vec<Expr>) -> Expr {
     })
 }
 
-fn or_exprs(exprs: Vec<Expr>) -> Expr {
+pub(crate) fn or_exprs(exprs: Vec<Expr>) -> Expr {
     let mut iter = exprs.into_iter();
     let first = iter.next().unwrap_or(Expr::Bool(false));
     iter.fold(first, |acc, e| {
@@ -512,12 +512,12 @@ fn or_exprs(exprs: Vec<Expr>) -> Expr {
     })
 }
 
-fn not_expr(expr: Expr) -> Expr {
+pub(crate) fn not_expr(expr: Expr) -> Expr {
     Expr::Not(Box::new(expr))
 }
 
 /// Names bound by `let`/assignment anywhere in a statement list.
-fn bound_names(stmts: &[Stmt], out: &mut BTreeSet<String>) {
+pub(crate) fn bound_names(stmts: &[Stmt], out: &mut BTreeSet<String>) {
     for stmt in stmts {
         match stmt {
             Stmt::Let { name, .. } | Stmt::Assign { name, .. } => {
@@ -534,7 +534,7 @@ fn bound_names(stmts: &[Stmt], out: &mut BTreeSet<String>) {
 
 /// Instantiate a callee formula (over callee variables, `out` for
 /// the return) with caller argument expressions.
-fn instantiate(
+pub(crate) fn instantiate(
     formula: &Expr,
     callee_vars: &[ScalarParam],
     args: &[Expr],

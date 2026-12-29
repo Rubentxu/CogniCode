@@ -12,7 +12,8 @@ use std::fmt;
 use crate::domain::verification::bmc::{BmcCoverSpec, BmcSpec, parse_bmc_expr};
 use crate::domain::verification::port::{ProviderError, SmtSolver, SourceFile, TypedBodyProvider};
 use crate::domain::verification::{
-    BmcReport, Contract, ContractError, VerificationReport, check_bmc, check_contract,
+    BmcReport, Contract, ContractError, InferenceOptions, InferenceReport, VerificationReport,
+    check_bmc, check_contract, infer_refinements,
 };
 use crate::infrastructure::verification::RustScalarBodyProvider;
 
@@ -71,6 +72,32 @@ pub fn verify_symbol(
     let provider = RustScalarBodyProvider;
     let body = provider.load(sources, symbol)?;
     Ok(check_contract(&body, &contract, solver, target, timeout_ms))
+}
+
+/// Infer selective refinements for `symbol` against `pre`/`post`
+/// (AFV-09). The goal postcondition is fixed: inference only
+/// classifies candidate predicates and reports which ones are
+/// proved facts, which are explicit admitted hypotheses, and
+/// which stay open or discarded — it never returns a weakened
+/// contract. Provider and contract failures are errors, as in
+/// [`verify_symbol`].
+///
+/// # Errors
+/// [`VerifyError`] if the symbol cannot be loaded or the contract
+/// does not parse.
+pub fn infer_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    pre: &str,
+    post: &str,
+    target: &str,
+    solver: &dyn SmtSolver,
+    options: &InferenceOptions,
+) -> Result<InferenceReport, VerifyError> {
+    let contract = Contract::parse(pre, post)?;
+    let provider = RustScalarBodyProvider;
+    let body = provider.load(sources, symbol)?;
+    Ok(infer_refinements(&body, &contract, solver, target, options))
 }
 
 /// Text form of one BMC cover obligation.

@@ -15,6 +15,7 @@ pub mod contract;
 pub mod eval;
 pub mod flux_lane;
 pub mod formula;
+pub mod inference;
 pub mod modular;
 pub mod outcome;
 pub mod port;
@@ -27,6 +28,12 @@ pub use bmc::{
 pub use contract::{Contract, ContractError, parse_expr};
 pub use eval::{EvalError, Value, eval_body};
 pub use formula::{SymbolicBody, build_query, execute};
+pub use inference::{
+    CandidateClass, CandidateKind, CandidateScope, GoalDisposition, InferenceMetrics,
+    InferenceOptions, InferenceReport, ObligationExplanation, ProofGoal, RefinementCandidate,
+    RefinementRole, explain_goal, explain_obligation, infer_call_refinements, infer_refinements,
+    render_expr,
+};
 pub use outcome::{
     AdmissionState, ConfidenceBasis, CoverageReport, LogicalState, ReplayState, VerificationReport,
     check_contract, sha256_hex,
@@ -43,7 +50,7 @@ pub use types::{
 pub use flux_lane::{
     ExpectedOwn, FluxCaseSheet, FluxLaneReport, FluxOptions, FluxVerdict, ParityVerdict,
     RejectionClass, WitnessReplay, all_sheets, classify_rejection, compare_verdicts,
-    laboratory_sheets, lane_report, real_body_sheet,
+    inference_sheets, laboratory_sheets, lane_report, real_body_sheet,
 };
 pub use modular::{
     CallApplication, CallObligation, CalleeSummary, ContractDeclaration, IdentityError,

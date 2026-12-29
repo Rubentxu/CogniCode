@@ -191,6 +191,70 @@ pub fn real_body_sheet() -> FluxCaseSheet {
     }
 }
 
+/// AFV-09 inference sheets (CGH-367): three executed cases in
+/// `fixtures/flux-parity/` (`inf-step-progress-missing-hyp`,
+/// `inf-clamp-range-unbounded`, `inf-mod-advance-call`) where the
+/// prepared Flux contract omits a refinement the inference
+/// engine can name. These are deliberately *not* part of
+/// [`all_sheets`]: that lane's denominator (seven comparable
+/// cases, CGH-361 closure) stays unchanged, and the inference
+/// cases are measured in their own matrix in
+/// `docs/verification/afv09-inference.md`. Every sheet here is
+/// expected to be refuted by the own engine *as stated* — the
+/// inference value is the named missing hypothesis, never a
+/// silent pass.
+#[must_use]
+pub fn inference_sheets() -> Vec<FluxCaseSheet> {
+    let good =
+        "pub fn step(used: i32, limit: i32) -> i32 { if used < limit { used + 1 } else { used } }";
+    let clamp = "pub fn clamp_nonneg(x: i32) -> i32 { if x < 0 { 0 } else { x } }";
+    vec![
+        FluxCaseSheet {
+            id: "inf/step-progress-missing-hyp".to_string(),
+            symbol: "step".to_string(),
+            body_variant: "good".to_string(),
+            property: "progress".to_string(),
+            body_source: good.to_string(),
+            pre: "1 <= limit && limit <= 255".to_string(),
+            post: LAB_PROGRESS_POST.to_string(),
+            flux_sig: "#[flux::opts(check_overflow = \"strict\")]\n#[flux::sig(fn(i32[@u], i32[@l]) -> i32{v: ((u < l && v == u + 1) || (u == l && v == u))}\n    requires 1 <= l && l <= 255)]".to_string(),
+            expected_own: ExpectedOwn::Refuted,
+            flux_status: "not_run".to_string(),
+            flux_not_run_cause: NOT_RUN_CAUSE.to_string(),
+            options: FluxOptions::laboratory(),
+        },
+        FluxCaseSheet {
+            id: "inf/clamp-range-unbounded".to_string(),
+            symbol: "clamp_nonneg".to_string(),
+            body_variant: "clamp".to_string(),
+            property: "range".to_string(),
+            body_source: clamp.to_string(),
+            pre: "true".to_string(),
+            post: "out >= 0 && out <= 10".to_string(),
+            flux_sig: "#[flux::opts(check_overflow = \"strict\")]\n#[flux::sig(fn(i32[@x]) -> i32{v: v >= 0 && v <= 10})]".to_string(),
+            expected_own: ExpectedOwn::Refuted,
+            flux_status: "not_run".to_string(),
+            flux_not_run_cause: NOT_RUN_CAUSE.to_string(),
+            options: FluxOptions::laboratory(),
+        },
+        FluxCaseSheet {
+            id: "inf/mod-advance-call".to_string(),
+            symbol: "advance".to_string(),
+            body_variant: "modular-call".to_string(),
+            property: "call-progress".to_string(),
+            body_source: "modular: advance(used, limit) = inc_bounded(used, limit) with result var r (see fixtures/flux-parity/inf-mod-advance-call/src/lib.rs)".to_string(),
+            pre: "1 <= limit && limit <= 255".to_string(),
+            post: "out == used + 1".to_string(),
+            flux_sig: "#[flux::sig(fn(i32[@x], i32[@l]) -> i32{v: v == x + 1} requires x < l)] pub fn inc_bounded(x: i32, l: i32) -> i32; #[flux::sig(fn(i32[@u], i32[@l]) -> i32{v: v == u + 1} requires 1 <= l && l <= 255)] pub fn advance(used: i32, limit: i32) -> i32"
+                .to_string(),
+            expected_own: ExpectedOwn::Refuted,
+            flux_status: "not_run".to_string(),
+            flux_not_run_cause: NOT_RUN_CAUSE.to_string(),
+            options: FluxOptions::laboratory(),
+        },
+    ]
+}
+
 /// Every prepared sheet: six laboratory + one real body.
 #[must_use]
 pub fn all_sheets() -> Vec<FluxCaseSheet> {
@@ -379,6 +443,38 @@ mod tests {
             assert!(!sheet.flux_not_run_cause.is_empty(), "{}", sheet.id);
             assert!(sheet.flux_sig.contains("check_overflow"), "{}", sheet.id);
         }
+    }
+
+    #[test]
+    fn inference_sheets_expand_the_matrix_without_changing_the_denominator() {
+        use super::super::contract::Contract;
+        let sheets = inference_sheets();
+        assert_eq!(sheets.len(), 3);
+        // The CGH-361 denominator is untouched.
+        assert_eq!(all_sheets().len(), 7);
+        for sheet in &sheets {
+            assert_eq!(
+                Contract::parse(&sheet.pre, &sheet.post).map(|_| ()),
+                Ok(()),
+                "{} pre/post parse in the own DSL",
+                sheet.id
+            );
+            assert_eq!(sheet.expected_own, ExpectedOwn::Refuted, "{}", sheet.id);
+            assert_eq!(
+                sheet.options.flux_version, "9f00f61 (2026-12-24)",
+                "{}",
+                sheet.id
+            );
+        }
+        let ids: Vec<&str> = sheets.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "inf/step-progress-missing-hyp",
+                "inf/clamp-range-unbounded",
+                "inf/mod-advance-call"
+            ]
+        );
     }
 
     #[test]
