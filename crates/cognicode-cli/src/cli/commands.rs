@@ -254,6 +254,30 @@ pub enum CliCommand {
         #[arg(long, default_value_t = 5_000)]
         timeout_ms: u64,
     },
+    /// AFV-03 — Verify a modular program (subcommand
+    /// `verify-modular`) from a declarative JSON manifest:
+    /// caller and callee bodies in the manifest vocabulary over
+    /// the AFV-01 IR, their typed
+    /// contracts, and call applications pinning each callee by
+    /// symbol identity + contract digest. Emits one JSON document
+    /// with the per-callee reports and the modular caller report
+    /// (logical state, per-call obligations, read-sets, witness).
+    /// Exit code 0 whenever reports were produced — including
+    /// `unsupported`/`open`/`refuted_in_model`, which the JSON
+    /// states carry; manifest/contract errors exit non-zero. Real
+    /// verdicts need the `smt-z3` build feature.
+    #[command(name = "verify-modular")]
+    VerifyModular {
+        /// JSON manifest of the modular program.
+        #[arg(long)]
+        manifest: PathBuf,
+        /// Machine triple the scalar types are modelled for.
+        #[arg(long, default_value = "x86_64-unknown-linux-gnu")]
+        target: String,
+        /// Per-query solver timeout in milliseconds.
+        #[arg(long, default_value_t = 5_000)]
+        timeout_ms: u64,
+    },
     /// B3.W2 — Progressive context routing (scaffold).
     ///
     /// PROPOSED: contract under review; see B3.W5.
@@ -660,6 +684,11 @@ impl CommandExecutor {
                 target,
                 *timeout_ms,
             )?),
+            Some(CliCommand::VerifyModular {
+                manifest,
+                target,
+                timeout_ms,
+            }) => Ok(Self::execute_verify_modular(manifest, target, *timeout_ms)?),
 
             Some(CliCommand::AdvisoriesFetch(args)) => Ok(args.execute()),
             None => {
@@ -735,6 +764,33 @@ impl CommandExecutor {
             timeout_ms,
         )?;
         let text = serde_json::to_string_pretty(&report)?;
+        Ok(CommandOutput::Rendered {
+            text,
+            exit_code: Some(0),
+        })
+    }
+
+    /// AFV-03 — `cognicode verify-modular`: read the JSON manifest,
+    /// run the modular refinement use case, and render the outcome
+    /// (per-callee reports + caller report) as one JSON document.
+    /// Manifest/contract errors propagate as `Err`; a produced
+    /// outcome exits 0 whatever its logical states say.
+    fn execute_verify_modular(
+        manifest_path: &PathBuf,
+        target: &str,
+        timeout_ms: u64,
+    ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
+        let text = std::fs::read_to_string(manifest_path)?;
+        let manifest: cognicode_core::application::modular_verification::ModularManifest =
+            serde_json::from_str(&text)?;
+        let solver = cognicode_core::infrastructure::verification::default_solver();
+        let outcome = cognicode_core::application::modular_verification::verify_modular_manifest(
+            &manifest,
+            target,
+            solver.as_ref(),
+            timeout_ms,
+        )?;
+        let text = serde_json::to_string_pretty(&outcome)?;
         Ok(CommandOutput::Rendered {
             text,
             exit_code: Some(0),

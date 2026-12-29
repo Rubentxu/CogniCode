@@ -353,8 +353,8 @@ fn every_dispatch_arm_is_accounted_for() {
     let compiled = arms.iter().filter(|a| !gated.contains(&a.as_str())).count();
 
     assert_eq!(
-        compiled, 15,
-        "se esperaban 15 brazos CliCommand compilados en el build por defecto; \
+        compiled, 16,
+        "se esperaban 16 brazos CliCommand compilados en el build por defecto; \
          se encontraron {arms:?}. Si has añadido uno, clasifícalo aquí o exímelo \
          con un motivo. Variantes añadidas desde el pin a 9: `Identity` (B1.W2, \
          commit 336e743, lectura-only Ok(CommandOutput::Other) — propaga \
@@ -367,7 +367,7 @@ fn every_dispatch_arm_is_accounted_for() {
          gate viaja como dato en CommandOutput::Rendered, nunca matando el proceso desde la \
          lib), y `AdvisoriesFetch` (CGH-130, delega en FetchArgs::execute: el fallo del feed \
          viaja como exit_code Some(1) dentro de CommandOutput::Rendered, como en `Hooks` — \
-         sale no-cero de una operación que no se hizo, nunca lo imprime y sale con 0), y `Verify` (AFV-01/CGH-359, subcomando `verify-scalar`: delega en execute_verify con `?` — los errores de carga/contrato viajan como Err del brazo; un informe producido, sea proved, refuted, open o unsupported, sale con exit_code 0 como dato en CommandOutput::Rendered). \
+         sale no-cero de una operación que no se hizo, nunca lo imprime y sale con 0), y `Verify` (AFV-01/CGH-359, subcomando `verify-scalar`: delega en execute_verify con `?` — los errores de carga/contrato viajan como Err del brazo; un informe producido, sea proved, refuted, open o unsupported, sale con exit_code 0 como dato en CommandOutput::Rendered), y `VerifyModular` (AFV-03/CGH-361, subcomando `verify-modular`: delega en execute_verify_modular con `?` — los errores de manifiesto/contrato viajan como Err del brazo; un outcome producido, sea proved, refuted, open o unsupported, sale con exit_code 0 como dato en CommandOutput::Rendered). \
          Verifica con `grep Some\\ \
          (CliCommand:: crates/cognicode-cli/src/cli/commands.rs`."
     );
