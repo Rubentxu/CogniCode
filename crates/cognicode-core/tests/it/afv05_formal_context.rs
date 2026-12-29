@@ -439,3 +439,77 @@ fn baseline_selection_is_measured_against_the_frozen_labels() {
         );
     }
 }
+
+/// The formal preparation measured against the same frozen labels and the
+/// thresholds the corpus declared before the formal selection existed.
+/// Base: `max_tokens = 1500` under `Utf8UpperBound` over rendered text;
+/// JSON bytes are the exact serialized size; calls are agent-side.
+#[test]
+fn formal_preparation_meets_the_frozen_thresholds() {
+    let corpus = corpus();
+    let worlds = worlds();
+    for task in &corpus.tasks {
+        let world = world_of(&task.world, &worlds);
+        let service = world.service();
+        let formal = cognicode_core::application::context_pack::FormalRequest {
+            revision: "afv05-corpus".to_string(),
+            ..Default::default()
+        };
+        let context = if task.kind == "locate" {
+            service.prepare_formal(&[], task.intent.as_deref(), &formal, MAX_TOKENS)
+        } else {
+            let grant = task.seed.as_ref().expect("edit/impact tasks name a seed");
+            let seed = seed_of(world, &task.world, grant);
+            service.prepare_formal_change(&seed, &[], &formal, MAX_TOKENS)
+        };
+        let delivered: Vec<String> = context
+            .candidates
+            .iter()
+            .map(|candidate| world.key_of(&candidate.id))
+            .filter(|key| {
+                // `key_of` falls back to the raw id for symbols the world
+                // did not register; candidates always come from the world.
+                !key.contains(':')
+            })
+            .collect();
+        let (recall, precision) = score(task, &delivered);
+        eprintln!(
+            "AFV05-FORMAL task={} kind={} recall={recall:.2} precision={precision:.2} \
+             candidates={} preview_delivered={} calls={} text_tokens={} \
+             text_measure={:?} json_bytes={} status={}",
+            task.id,
+            task.kind,
+            context.candidates_total,
+            context.preview.delivered,
+            context.calls,
+            context.text_budget.used.tokens,
+            context.text_budget.used.kind,
+            context.json_budget.tokens,
+            context.status,
+        );
+        assert!(
+            recall >= task.min_recall,
+            "task {} recall {recall:.2} below frozen {} (delivered: {delivered:?})",
+            task.id,
+            task.min_recall
+        );
+        assert!(
+            precision >= task.min_precision,
+            "task {} precision {precision:.2} below frozen {} (delivered: {delivered:?})",
+            task.id,
+            task.min_precision
+        );
+        for excluded_key in &task.excluded {
+            assert!(
+                !delivered.contains(excluded_key),
+                "task {} selected excluded `{excluded_key}`",
+                task.id
+            );
+        }
+        // Counts are complete over all pages and the rendered budget holds.
+        assert_eq!(context.candidates_total, context.candidates.len());
+        assert!(context.text_budget.used.tokens <= MAX_TOKENS);
+        assert_eq!(context.calls, 1);
+        assert!(context.json_budget.kind.is_exact());
+    }
+}
