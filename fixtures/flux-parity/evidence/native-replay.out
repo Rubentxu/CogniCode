@@ -1,0 +1,7 @@
+lab-good: domain=32895 range_violations=0 range_witness=None progress_violations=0 progress_witness=None
+lab-edge: domain=32895 range_violations=255 range_witness=Some((1, 1, 2)) progress_violations=255 progress_witness=Some((1, 1, 2))
+lab-idle: domain=32895 range_violations=0 range_witness=None progress_violations=32640 progress_witness=Some((0, 1, 0))
+named witnesses confirmed: edge(1,1)=2 violates range+progress; idle(0,1)=0 violates progress
+real QueuePolicy::admits (Ci under pre): checked=15504 violations=0 first=None boundary(cap=1,res=MAX,a=0,ci=0)=true
+pre feasible: lab(used=0,limit=1)=true real(cap=1,a=0,ci=0,Ci)=true
+REPLAY OK

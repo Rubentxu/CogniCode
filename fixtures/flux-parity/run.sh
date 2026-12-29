@@ -26,8 +26,8 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$here/../.." && pwd)
 target_base=${FLUX361_TARGET_BASE:-$root/target-flux361/flux}
 tmpdir=${TMPDIR:-$root/.tmp-flux361/tmp}
-results="$here/results"
-mkdir -p "$target_base" "$tmpdir" "$results"
+evidence="$here/evidence"
+mkdir -p "$target_base" "$tmpdir" "$evidence"
 
 nightly_lib="$HOME/.rustup/toolchains/nightly-2026-11-23-x86_64-unknown-linux-gnu/lib"
 driver="$HOME/.flux/sysroot/bin/flux-driver"
@@ -41,14 +41,14 @@ fi
     echo "cargo-flux: $(cargo flux --version 2>&1)"
     echo "rustc (nightly-2026-11-23): $(rustup run nightly-2026-11-23 rustc --version 2>&1)"
     echo "sysroot toolchain: $(grep '^toolchain' "$HOME/.flux/sysroot/sysroot.toml" 2>&1)"
-} > "$results/versions.txt"
+} > "$evidence/versions.txt"
 
 crates="lab-good-range lab-good-progress lab-edge-range lab-edge-progress lab-idle-range lab-idle-progress real-queuepolicy-admits"
 infra_fail=0
 for crate in $crates; do
     target="$target_base/$crate"
     rm -rf "$target"
-    log="$results/$crate.log"
+    log="$evidence/$crate.log"
     echo "== $crate"
     (
         cd "$here/$crate" || exit 1
@@ -68,8 +68,8 @@ for crate in $crates; do
 done
 
 if [ "$infra_fail" != "0" ]; then
-    echo "run.sh: at least one crate timed out (see results/)" >&2
+    echo "run.sh: at least one crate timed out (see evidence/)" >&2
     exit 1
 fi
-echo "run.sh: lane complete; verdicts in $results"
+echo "run.sh: lane complete; verdicts in $evidence"
 exit 0
