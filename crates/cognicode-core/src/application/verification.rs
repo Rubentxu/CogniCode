@@ -16,8 +16,9 @@ use crate::domain::verification::{
     check_bmc, check_contract, infer_refinements,
 };
 use crate::infrastructure::verification::{
-    CScalarBodyProvider, GoScalarBodyProvider, KotlinScalarBodyProvider, PythonScalarBodyProvider,
-    RustScalarBodyProvider, discover_clang_bin,
+    CScalarBodyProvider, CompilerApiSidecar, GoScalarBodyProvider, KotlinScalarBodyProvider,
+    PythonScalarBodyProvider, RustScalarBodyProvider, TypeScriptScalarBodyProvider,
+    discover_clang_bin,
 };
 
 /// Why the use case could not produce a report at all.
@@ -206,6 +207,75 @@ pub fn verify_c_symbol(
     Ok(check_contract(&body, &contract, solver, target, timeout_ms))
 }
 
+
+/// Verify `symbol` (`name` or `module.name`) in TypeScript or
+/// JavaScript `sources` against the contract `pre`/`post`
+/// (AFV-15, the common `typescript-scalar-v1` profile).
+///
+/// The frontend is a pure tree-sitter parse: no user code, no
+/// Node and no compiler is executed during analysis. It lowers
+/// the function into the same typed-body IR and the same
+/// [`check_contract`] backend decides it — no new solver, no
+/// duplicated logic. The report carries
+/// `language = "typescript"` and `profile =
+/// "typescript-scalar-v1"` for both spellings, publishes the
+/// safe-integer/`bigint` assumptions per variable, and declares
+/// the exact-fragment coverage limit. Type annotations are
+/// runtime hypotheses, never guarantees. Out-of-profile sources
+/// (general `number` behaviour, coercions, calls, dynamic
+/// dispatch, `null`/`undefined` values) fail as provider gaps
+/// and produce no report.
+///
+/// # Errors
+/// [`VerifyError`] if the symbol cannot be resolved by module
+/// identity, a file does not parse, the function is outside the
+/// profile, or the contract does not parse.
+pub fn verify_typescript_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    pre: &str,
+    post: &str,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+) -> Result<VerificationReport, VerifyError> {
+    verify_typescript_symbol_with_api(sources, symbol, pre, post, target, solver, timeout_ms, None)
+}
+
+/// [`verify_typescript_symbol`] joined with a pinned TypeScript
+/// Compiler API sidecar resolution (`compiler_api_json`, the
+/// harness-produced JSON document): the symbol must resolve in
+/// the sidecar at the pinned compiler version or the request
+/// fails loudly instead of degrading to tree-sitter-only
+/// identity.
+#[allow(clippy::too_many_arguments)] // mirrors verify_symbol plus the sidecar
+pub fn verify_typescript_symbol_with_api(
+    sources: &[SourceFile],
+    symbol: &str,
+    pre: &str,
+    post: &str,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+    compiler_api_json: Option<&str>,
+) -> Result<VerificationReport, VerifyError> {
+    let contract = Contract::parse(pre, post)?;
+    let provider = match compiler_api_json {
+        Some(json) => {
+            let sidecar = CompilerApiSidecar::parse(json).map_err(|message| {
+                VerifyError::Provider(ProviderError::Parse {
+                    file: "<compiler-api-sidecar>".to_string(),
+                    message,
+                })
+            })?;
+            TypeScriptScalarBodyProvider::with_compiler_api(sidecar)
+        }
+        None => TypeScriptScalarBodyProvider::new(),
+    };
+    let body = provider.load(sources, symbol)?;
+    Ok(check_contract(&body, &contract, solver, target, timeout_ms))
+}
+
 /// Run one bounded check of a C `symbol` under `texts`
 /// (AFV-16): the same BMC engine as Rust/Go/Kotlin/Python,
 /// over the C frontend's typed body. Mirrors
@@ -302,6 +372,58 @@ pub fn verify_kotlin_bmc_symbol(
         check_sufficiency: texts.check_sufficiency,
     };
     let provider = KotlinScalarBodyProvider::new();
+    let body = provider.load(sources, symbol)?;
+    let mut report = check_bmc(&body, &spec, solver, target, timeout_ms);
+    report.evidence.elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    report.evidence.memory_peak_kb = memory_peak_kb();
+    Ok(report)
+}
+
+/// Run one bounded check of a TypeScript/JavaScript `symbol`
+/// under `texts` (AFV-15): the same BMC engine as Rust/Go/Kotlin/
+/// Python, over the JS/TS frontend's typed body. Mirrors
+/// [`verify_kotlin_bmc_symbol`].
+///
+/// # Errors
+/// [`VerifyError`] if the symbol cannot be loaded or a spec text
+/// does not parse. Every solver/bound outcome is a report state.
+pub fn verify_typescript_bmc_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    texts: &BmcTexts,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+) -> Result<BmcReport, VerifyError> {
+    let started = std::time::Instant::now();
+    let mut covers = Vec::with_capacity(texts.covers.len());
+    for cover in &texts.covers {
+        covers.push(BmcCoverSpec {
+            name: cover.name.clone(),
+            expr: parse_bmc_expr(&cover.expr)?,
+            expr_text: cover.expr.clone(),
+            at_step: cover.at_step,
+        });
+    }
+    let spec = BmcSpec {
+        harness: texts.harness.clone(),
+        bound: texts.bound,
+        state_var: texts.state_var.clone(),
+        initial: parse_bmc_expr(&texts.initial)?,
+        initial_text: texts.initial.clone(),
+        assumptions: parse_bmc_expr(&texts.assumptions)?,
+        assumptions_text: texts.assumptions.clone(),
+        invariant: parse_bmc_expr(&texts.invariant)?,
+        invariant_text: texts.invariant.clone(),
+        step_property: match &texts.step_property {
+            Some(text) => Some(parse_bmc_expr(text)?),
+            None => None,
+        },
+        step_property_text: texts.step_property.clone(),
+        covers,
+        check_sufficiency: texts.check_sufficiency,
+    };
+    let provider = TypeScriptScalarBodyProvider::new();
     let body = provider.load(sources, symbol)?;
     let mut report = check_bmc(&body, &spec, solver, target, timeout_ms);
     report.evidence.elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);

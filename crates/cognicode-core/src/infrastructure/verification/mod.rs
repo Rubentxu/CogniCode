@@ -17,6 +17,7 @@ pub mod python_frontend;
 pub mod rust_verifier;
 pub mod scalar_backend;
 pub mod scalar_frontend;
+pub mod typescript_frontend;
 pub mod unsupported_solver;
 #[cfg(feature = "smt-z3")]
 pub mod z3_solver;
@@ -31,6 +32,9 @@ pub use python_frontend::{PythonScalarBodyProvider, PythonTranslationMeta};
 pub use rust_verifier::RustVerifier;
 pub use scalar_backend::ScalarSymbolicBackend;
 pub use scalar_frontend::{RustLoopBodyProvider, RustScalarBodyProvider};
+pub use typescript_frontend::{
+    CompilerApiSidecar, TypeScriptScalarBodyProvider, TypeScriptTranslationMeta,
+};
 pub use unsupported_solver::UnsupportedSolver;
 #[cfg(feature = "smt-z3")]
 pub use z3_solver::Z3InProcessSolver;
