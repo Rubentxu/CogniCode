@@ -71,6 +71,14 @@ tools offered, and each trace entry carries a coverage outcome:
 `supported`, `unsupported` (not offered / denied) or `unknown` (failed /
 timed out), with its reason.
 
+CIB-04 (`--cib04`, CGH-349) runs the same profiles over the CIB-03 pilot
+split (4 questions x 2 prompt replicas x 4 profiles = 32 sessions, frozen
+in `cib04_preregistro.md` before any session). Its corpus carries prompts
+only, so its runner verdict is `deferred_blind_scoring`: answers are
+sealed first and scored afterwards, blind to arm, with the corpus scorer.
+CIB-04 trace entries additionally carry `elapsed_ms` (time to first
+supported evidence); legacy modes are byte-for-byte unchanged.
+
 What a CIB-01 run records, separately and never merged into one another:
 
   provider usage   what the provider supplied per model call and in total:
@@ -288,6 +296,20 @@ SYSTEM = (
     "If the tools show that the project does not hold it, say that it does not "
     "hold it, and do not invent a symbol. "
     "Answer in a few lines."
+)
+
+# CIB-04 (CGH-349) system prompt, frozen in cib04_preregistro.md/.json before
+# any pilot session: the CIB-01/02 SYSTEM without its final "Answer in a few
+# lines." sentence, because the pilot questions are multi-part reading
+# questions scored on atomic claims. The preregistration test pins this text
+# to the preregistered string so code and preregistration cannot drift.
+CIB04_SYSTEM = (
+    "You are an agent that answers questions about a codebase. "
+    "You have tools over the project the session holds. "
+    "Use them to find the truth on the ground before you answer. "
+    "Name the symbols you answer with, and the file they are declared in. "
+    "If the tools show that the project does not hold it, say that it does not "
+    "hold it, and do not invent a symbol."
 )
 
 NAVIGATE_PROTOCOL = (
@@ -1042,6 +1064,22 @@ def schemas_of(catalogue: list[dict], names: tuple[str, ...]) -> list[dict]:
 
 def question_of(case: dict) -> str:
     """The request of the case, as an agent receives it."""
+    cib04 = case.get("cib04")
+    if cib04:
+        # Frozen CIB-04 user-message template (cib04_preregistro.md): the
+        # replica prompt plus the atomic-claims/evidence contract. This is
+        # the only prompt shape the pilot sessions may use.
+        return (
+            f"{case['query']}\n\n"
+            f"Answer from the tree you have access to, at the pinned commit "
+            f"{cib04['pinned_commit']} of {cib04['repo']}. Break the answer "
+            "into short atomic claims, one fact per line prefixed with '- '. "
+            "After each claim, cite evidence as path:startline-endline from "
+            "the project root you were given that supports exactly that "
+            "claim. Cover every part of the question. If the evidence does "
+            "not answer a part, say so explicitly for that part instead of "
+            "guessing."
+        )
     return (
         f"{case['query']}\n"
         "Name the symbol or symbols of the project that answer this, with the file "
@@ -1171,7 +1209,10 @@ def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
     protocol = NAVIGATE_PROTOCOL if arm == "navigate" else (
         PACK_STATIC_PROTOCOL if arm == "pack_static" else ""
     )
-    system = f"{SYSTEM}\n{protocol}".strip()
+    # CIB-04 cases carry their own frozen system prompt (see CIB04_SYSTEM);
+    # every other mode keeps the original SYSTEM byte-for-byte.
+    base_system = CIB04_SYSTEM if case.get("cib04") else SYSTEM
+    system = f"{base_system}\n{protocol}".strip()
     messages = [{"role": "user", "content": question_of(case)}]
     expected = list(case["ground_truth"].get("required") or [])
     trace: list[dict] = []
@@ -1245,6 +1286,13 @@ def run_case(executor, model: Model, case: dict, arm: str, tools: list[dict],
                 "outcome": outcome,
                 "reason": reason,
             })
+            if case.get("cib04"):
+                # CIB-04 only: elapsed session time when this tool result
+                # returned, so time-to-first-evidence is measured from the
+                # trace itself instead of reconstructed after the fact.
+                # Legacy modes keep their trace shape byte-for-byte.
+                trace[-1]["elapsed_ms"] = round(
+                    (time.perf_counter() - started) * 1000, 1)
             if reached_at is None:
                 for name in expected:
                     if mentions(text, name):
@@ -1826,6 +1874,234 @@ def _run_cib02(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
     return 0
 
 
+def _run_cib04(args, repo: str, corpus: dict, cases: list[dict], trees: dict,
+               endpoint: str, model_name: str, token: str,
+               redact: Callable[[str], str], command: list[str]) -> int:
+    """The CIB-04 pilot receipt: pilot split x profiles A-D x 2 replicas.
+
+    Frozen in cib04_preregistro.md (the first commit of this branch):
+    8 prompt-cases (4 questions x 2 replicas) x 4 profiles x 1 rep = 32
+    sessions in a seed-shuffled recorded order. The runner corpus carries
+    prompts only -- no gold -- so the runner evaluation here is deferred:
+    answers are scored blind afterwards with the CIB-03 corpus scorer, and
+    the scores are sealed before the arm labels are unmasked (see the
+    preregistration). The receipt is rewritten after every session, so an
+    interrupted attempt keeps every record produced so far and the rest
+    stays NOT_RUN by absence, declared incomplete in the manifest summary.
+    """
+    import datetime  # only the receipt stamps a moment
+
+    arms = [name.strip() for name in (args.arms or "A,B,C,D").split(",") if name.strip()]
+    unknown = [name for name in arms if name not in PROFILES]
+    if unknown or not arms:
+        print(f"unknown CIB-04 profiles: {unknown or arms}; expected from {PROFILES}",
+              file=sys.stderr)
+        return 2
+    timeouts = {"model_s": args.model_timeout, "shell_s": args.shell_timeout,
+                "lsp_wait_s": args.lsp_wait}
+    corpus_bytes = Path(args.corpus).read_bytes()
+    strata = cib02_strata(args.guard_stratum, args.guard_server,
+                          args.guard_local_server)
+    selected_guard = (args.guard_server if args.guard_stratum == "published"
+                      else args.guard_local_server)
+    selected_stratum = strata[args.guard_stratum]
+    plan = cib02_plan(cases, arms, 1, args.seed)
+    prereg_path = Path(repo) / "scripts" / "measure" / "cib04_preregistro.json"
+    manifest = {
+        "kind": "cib04-pilot-receipt",
+        "version": 1,
+        "confirmatory": False,
+        "declaration": (
+            "CIB-04 pilot (CGH-349): 4 pilot questions x 2 replicas x 4 "
+            "profiles = 32 sessions. Scoring is deferred to blind "
+            "post-sealing evaluation with the CIB-03 corpus scorer; the "
+            "runner verdict here is deferred_blind_scoring, never a score. "
+            "Corpus seal SEALED_UNSIGNED_PENDING_HUMAN_SIGNATURE. Provider "
+            "tokens are recorded as supplied; absent usage is absent."),
+        "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "split": "pilot",
+        "seed": args.seed,
+        "execution_order": [session["session_id"] for session in plan],
+        "sessions_planned": len(plan),
+        "preregistration": {
+            "path": "scripts/measure/cib04_preregistro.json",
+            "sha256": _sha256_of(str(prereg_path)) if prereg_path.is_file() else None,
+        },
+        "corpus": {
+            "path": args.corpus,
+            "sha256": hashlib.sha256(corpus_bytes).hexdigest(),
+            "cases": [case["id"] for case in cases],
+            "questions": [
+                {"id": case["id"], "question_id": case["cib04"]["question_id"],
+                 "replica_index": case["cib04"]["replica_index"],
+                 "tree": case["tree"], "pinned_commit": case["cib04"]["pinned_commit"]}
+                for case in cases
+            ],
+        },
+        "arms": {
+            name: {"allowed": list(ARM_TOOL_NAMES[name]),
+                   "denied": list(ARM_DENIED_TOOLS[name])}
+            for name in arms
+        },
+        "strata": strata,
+        "index": {"backend_profile": "full",
+                  "warmed_by": "build_executor index warmup (arms C/D)"},
+        "budget": {"max_calls": args.max_calls, "max_tokens": args.max_tokens,
+                   "reps": 1, "timeouts": timeouts},
+        "provider": {"model": model_name or None, "endpoint": endpoint or None,
+                     "protocol": "messages"},
+        "binaries": {"server": args.server or None,
+                     "lsp_server": args.lsp_server,
+                     "guard_mcp": selected_guard or None,
+                     "guard_stratum": args.guard_stratum},
+        "hashes": {
+            "server_sha256": _sha256_of(args.server),
+            "lsp_server_sha256": _sha256_of(args.lsp_server),
+            "guard_mcp_sha256": _sha256_of(selected_guard),
+            "corpus_sha256": hashlib.sha256(corpus_bytes).hexdigest(),
+        },
+        "versions": {
+            "python": sys.version.split()[0],
+            "rg": _version_of(["rg", "--version"]) if shutil.which("rg") else "unavailable",
+            "git": _version_of(["git", "--version"]),
+            "find": _version_of(["find", "--version"]) if shutil.which("find") else "unavailable",
+            "cognicode_mcp": _version_of([args.server, "--version"]) if _executable(args.server) else "unavailable",
+            "rust_analyzer": _version_of([args.lsp_server, "--version"]) if _executable(args.lsp_server) else "unavailable",
+            "guard_mcp": _version_of([selected_guard, "--version"]) if _executable(selected_guard) else "unavailable",
+            "runner_head": _head_sha(repo),
+        },
+        "command": command,
+    }
+    provider_configured = bool(endpoint and model_name and token)
+    by_id = {case["id"]: case for case in cases}
+    runs: list[dict] = []
+
+    def session_fields(session: dict, case: dict) -> dict:
+        meta = case["cib04"]
+        return {
+            "session_id": session["session_id"],
+            "rep": session["rep"],
+            "position": session["position"],
+            "seed": args.seed,
+            "stratum": args.guard_stratum if session["arm"] == "D" else None,
+            "question_id": meta["question_id"],
+            "replica_index": meta["replica_index"],
+            "difficulty": meta["difficulty"],
+            "family": meta["family"],
+            "question_repo": meta["repo"],
+            "pinned_commit": meta["pinned_commit"],
+            "negative_design": meta["negative_design"],
+        }
+
+    def write_report(complete: bool) -> None:
+        summary: dict = {
+            "sessions_planned": len(plan),
+            "sessions_recorded": len(runs),
+            "complete": complete,
+            "completed": sum(1 for run in runs if run["status"] == "completed"),
+            "not_run": sum(1 for run in runs if run["status"] in ("NOT_RUN", "session_error")),
+            "confirmatory": False,
+            "provider_usage_absent_sessions": [
+                run.get("session_id") for run in runs if run.get("provider_usage") is None
+            ],
+            "by_arm": {},
+        }
+        for arm in arms:
+            arm_runs = [run for run in runs if run["arm"] == arm]
+            verdicts: dict[str, int] = {}
+            for run in arm_runs:
+                verdict = (run.get("evaluation") or {}).get("verdict", "unknown")
+                verdicts[verdict] = verdicts.get(verdict, 0) + 1
+            summary["by_arm"][arm] = {
+                "sessions": len(arm_runs),
+                "verdicts": verdicts,
+                "invoked_tools": sorted({tool for run in arm_runs
+                                         for tool in run.get("invoked_tools", [])}),
+                "provider_input_tokens": sum(
+                    (run.get("provider_usage") or {}).get("input_tokens", 0) for run in arm_runs),
+                "provider_output_tokens": sum(
+                    (run.get("provider_usage") or {}).get("output_tokens", 0) for run in arm_runs),
+                "tool_bytes": sum(run["tool_io"]["bytes"] for run in arm_runs),
+            }
+        report = {"manifest": manifest, "runs": runs, "summary": summary}
+        if args.out:
+            Path(args.out).write_text(json.dumps(report, indent=2) + "\n",
+                                      encoding="utf-8")
+
+    for session in plan:
+        case = by_id[session["case"]]
+        arm = session["arm"]
+        tree = trees[case["tree"]]
+        root = str((Path(repo) / tree["path"]).resolve())
+        if not provider_configured:
+            record = _not_run_record(case, arm, tree["id"],
+                                     "model of the machine is not configured")
+            record["timeouts"] = timeouts
+            record["invoked_tools"] = []
+            record.update(session_fields(session, case))
+            runs.append(record)
+            write_report(False)
+            print(f"{session['session_id']:<55} NOT_RUN (model not configured)", flush=True)
+            continue
+        if arm == "D" and selected_stratum["status"] == "NOT_RUN":
+            record = _not_run_record(case, arm, tree["id"],
+                                     selected_stratum.get("cause", "stratum NOT_RUN"))
+            record["timeouts"] = timeouts
+            record["invoked_tools"] = []
+            record.update(session_fields(session, case))
+            runs.append(record)
+            write_report(False)
+            print(f"{session['session_id']:<55} NOT_RUN ({record['error']})", flush=True)
+            continue
+        model = Model(endpoint, model_name, token, timeout=args.model_timeout)
+        executor = None
+        try:
+            executor, tools, setup_ms = build_executor(
+                arm, args.server, args.lsp_server, root,
+                shell_timeout_s=args.shell_timeout, lsp_wait_s=args.lsp_wait,
+                guard_server=selected_guard)
+            result = run_case(executor, model, case, arm, tools,
+                              args.max_calls, args.max_tokens)
+        except Exception as error:  # noqa: BLE001 - a fallen session keeps its record
+            cause = f"{type(error).__name__}: {error}"[:300]
+            record = _not_run_record(case, arm, tree["id"], cause)
+            if "not executable" not in cause:
+                record["status"] = "session_error"
+            record["provider_usage"] = model.usage_snapshot()
+            record["model_calls"] = list(model.per_call)
+            record["timeouts"] = timeouts
+            record["invoked_tools"] = []
+            record.update(session_fields(session, case))
+            runs.append(record)
+            write_report(False)
+            print(f"{session['session_id']:<55} {record['status']}={cause}", flush=True)
+            continue
+        finally:
+            if executor is not None:
+                executor.close()  # type: ignore[attr-defined]
+        result["tree"] = tree["id"]
+        result["answer"] = redact(result["answer"])
+        tree_head = _head_sha(root)
+        result["evaluation"] = {
+            "verdict": "deferred_blind_scoring",
+            "citations": parse_citations(result["answer"]),
+            "tree_head": tree_head,
+            "pinned_commit": case["cib04"]["pinned_commit"],
+            "revision_match": tree_head == case["cib04"]["pinned_commit"],
+        }
+        result["phases"]["session_setup_ms"] = round(setup_ms, 1)
+        result["wall_ms"] = round(setup_ms + result["phases"]["wall_ms"], 1)
+        result["timeouts"] = timeouts
+        result.update(session_fields(session, case))
+        runs.append(result)
+        write_report(False)
+        print(
+            f"{session['session_id']:<55} status={result['status']} "
+            f"invoked={result['invoked_tools']}", flush=True)
+    write_report(True)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--server", default="", help="path to the cognicode-mcp binary (required unless --cib01 arm A only)")
@@ -1834,6 +2110,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--arm", default="with_pack", choices=sorted(set(ARM_TOOLS) | set(CIB01_ARMS) | set(PROFILES)))
     parser.add_argument("--cib01", action="store_true", help="run the CIB-01 arms and write the four-run receipt")
     parser.add_argument("--cib02", action="store_true", help="run the CIB-02 smoke (2x4x2) and write its receipt")
+    parser.add_argument("--cib04", action="store_true", help="run the CIB-04 pilot (8 prompt-cases x4 profiles = 32 sessions) and write its receipt incrementally")
     parser.add_argument("--arms", default="A,C", help="comma separated arms/profiles (with --cib01 or --cib02)")
     parser.add_argument("--reps", type=int, default=2, help="repetitions per profile in the CIB-02 smoke")
     parser.add_argument("--seed", type=int, default=347, help="seed of the recorded CIB-02 shuffled order")
@@ -1860,7 +2137,7 @@ def main(argv: list[str] | None = None) -> int:
     repo = str(Path(args.repo).resolve())
     corpus = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
     endpoint, model_name, token = runtime_configuration(args.model or None, args.auth_file)
-    if not (endpoint and model_name and token) and not args.cib01 and not args.cib02:
+    if not (endpoint and model_name and token) and not args.cib01 and not args.cib02 and not args.cib04:
         print("the model of the machine is not configured", file=sys.stderr)
         return 2
     redact = redactor(repo)
@@ -1876,6 +2153,9 @@ def main(argv: list[str] | None = None) -> int:
                           token, redact, command)
     if args.cib02:
         return _run_cib02(args, repo, corpus, cases, trees, endpoint, model_name,
+                          token, redact, command)
+    if args.cib04:
+        return _run_cib04(args, repo, corpus, cases, trees, endpoint, model_name,
                           token, redact, command)
     model = Model(endpoint, model_name, token, timeout=args.model_timeout)
     results = []
