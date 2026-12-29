@@ -239,16 +239,20 @@ pub enum CliCommand {
     Verify {
         /// Rust file, or directory scanned recursively for `.rs` files.
         /// With `--language go`: Go file, or directory (module snapshot)
+        /// scanned recursively for `.go` files. With `--language kotlin`:
+        /// Kotlin file, or directory scanned recursively for `.kt` files
+        /// (plus any `cognicode.kotlin.json` module configuration).
         /// scanned recursively for `.go` files. With `--language python`:
         /// Python file, or directory scanned recursively for `.py` files.
         #[arg(long)]
         path: PathBuf,
         /// Symbol to verify: `name` or `Type::name` (Rust);
         /// `<import-path>.<FuncName>` (Go, AFV-12);
+        /// `<package>.<function>` / `<package>.<Type>.<member>` (Kotlin, AFV-13);
         /// `name` or `<module>.<FuncName>` (Python, AFV-14).
         #[arg(long)]
         symbol: String,
-        /// Source language/profile: `rust` (default), `go` or `python`.
+        /// Source language/profile: `rust` (default), `go`, `kotlin` or `python`.
         #[arg(long, default_value = "rust")]
         language: String,
         /// Go only (AFV-12): path to the built `go/types`+`go/ssa`
@@ -925,7 +929,7 @@ impl CommandExecutor {
     ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
         let language = cognicode_core::domain::verification::LanguageId::parse(language)
             .ok_or_else(|| -> Box<dyn std::error::Error> {
-                format!("unknown --language `{language}` (expected `rust`, `go` or `python`)")
+                format!("unknown --language `{language}` (expected `rust`, `go`, `kotlin` or `python`)")
                     .into()
             })?;
         let solver = cognicode_core::infrastructure::verification::default_solver();
@@ -964,6 +968,21 @@ impl CommandExecutor {
                     solver.as_ref(),
                     timeout_ms,
                     &helper,
+                )?;
+                serde_json::to_string_pretty(&report)?
+            }
+            cognicode_core::domain::verification::LanguageId::Kotlin => {
+                // AFV-13: same command, same report shape, Kotlin profile.
+                // Pure source lowering: no compiler/JVM bridge is executed.
+                let sources = Self::collect_kotlin_sources(path)?;
+                let report = cognicode_core::application::verification::verify_kotlin_symbol(
+                    &sources,
+                    symbol,
+                    pre,
+                    post,
+                    target,
+                    solver.as_ref(),
+                    timeout_ms,
                 )?;
                 serde_json::to_string_pretty(&report)?
             }
@@ -1037,6 +1056,59 @@ impl CommandExecutor {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "source.go".to_string());
+            sources.push(cognicode_core::domain::verification::SourceFile { path: base, text });
+        }
+        Ok(sources)
+    }
+
+    /// AFV-13 — read a Kotlin file, or a directory snapshot scanned
+    /// recursively for `.kt` files (plus any `cognicode.kotlin.json`
+    /// module configuration), as verification sources. Paths are
+    /// snapshot-relative so spans and digests name the snapshot.
+    fn collect_kotlin_sources(
+        path: &PathBuf,
+    ) -> Result<Vec<cognicode_core::domain::verification::SourceFile>, Box<dyn std::error::Error>>
+    {
+        let mut sources = Vec::new();
+        if path.is_dir() {
+            fn collect(dir: &std::path::Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+                for entry in std::fs::read_dir(dir)? {
+                    let entry = entry?;
+                    let entry_path = entry.path();
+                    let name = entry_path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    if entry_path.is_dir() {
+                        if name != "target" && name != ".git" && !name.starts_with('.') {
+                            collect(&entry_path, out)?;
+                        }
+                    } else if entry_path.extension().is_some_and(|e| e == "kt")
+                        || name == "cognicode.kotlin.json"
+                     {
+                        out.push(entry_path);
+                    }
+                }
+                Ok(())
+            }
+            let mut files = Vec::new();
+            collect(path, &mut files)?;
+            files.sort();
+            for file in files {
+                let rel = file
+                    .strip_prefix(path)
+                    .unwrap_or(&file)
+                    .display()
+                    .to_string();
+                let text = std::fs::read_to_string(&file)?;
+                sources.push(cognicode_core::domain::verification::SourceFile { path: rel, text });
+            }
+        } else {
+            let text = std::fs::read_to_string(path)?;
+            let base = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "source.kt".to_string());
             sources.push(cognicode_core::domain::verification::SourceFile { path: base, text });
         }
         Ok(sources)

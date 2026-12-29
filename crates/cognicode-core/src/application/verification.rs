@@ -16,7 +16,8 @@ use crate::domain::verification::{
     check_bmc, check_contract, infer_refinements,
 };
 use crate::infrastructure::verification::{
-    GoScalarBodyProvider, PythonScalarBodyProvider, RustScalarBodyProvider,
+    GoScalarBodyProvider, KotlinScalarBodyProvider, PythonScalarBodyProvider,
+    RustScalarBodyProvider,
 };
 
 /// Why the use case could not produce a report at all.
@@ -107,6 +108,35 @@ pub fn verify_go_symbol(
     Ok(check_contract(&body, &contract, solver, target, timeout_ms))
 }
 
+/// Verify `symbol` (fully qualified Kotlin name) in Kotlin `sources`
+/// against the contract `pre`/`post` (AFV-13).
+///
+/// The Kotlin source frontend lowers the function into the same
+/// typed-body IR and the same [`check_contract`] backend decides
+/// it — no new solver, no duplicated logic, and no JVM bridge is
+/// executed. The report carries `language = "kotlin"` and
+/// `profile = "kotlin-scalar-v1"`; out-of-profile Kotlin functions
+/// fail as provider gaps and produce no report.
+///
+/// # Errors
+/// [`VerifyError`] if the module configuration is stale, the symbol
+/// cannot be resolved by fully qualified name, the function is
+/// outside the Kotlin profile, or the contract does not parse.
+pub fn verify_kotlin_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    pre: &str,
+    post: &str,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+) -> Result<VerificationReport, VerifyError> {
+    let contract = Contract::parse(pre, post)?;
+    let provider = KotlinScalarBodyProvider::new();
+    let body = provider.load(sources, symbol)?;
+    Ok(check_contract(&body, &contract, solver, target, timeout_ms))
+}
+
 /// Verify `symbol` (`name` or `module.name`) in Python `sources`
 /// against the contract `pre`/`post` (AFV-14).
 ///
@@ -138,6 +168,57 @@ pub fn verify_python_symbol(
     let provider = PythonScalarBodyProvider;
     let body = provider.load(sources, symbol)?;
     Ok(check_contract(&body, &contract, solver, target, timeout_ms))
+}
+
+/// Run one bounded check of a Kotlin `symbol` under `texts`
+/// (AFV-13): the same BMC engine as Rust/Go, over the Kotlin
+/// frontend's typed body. Mirrors [`verify_bmc_symbol`].
+///
+/// # Errors
+/// [`VerifyError`] if the symbol cannot be loaded or a spec text
+/// does not parse. Every solver/bound outcome is a report state.
+pub fn verify_kotlin_bmc_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    texts: &BmcTexts,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+) -> Result<BmcReport, VerifyError> {
+    let started = std::time::Instant::now();
+    let mut covers = Vec::with_capacity(texts.covers.len());
+    for cover in &texts.covers {
+        covers.push(BmcCoverSpec {
+            name: cover.name.clone(),
+            expr: parse_bmc_expr(&cover.expr)?,
+            expr_text: cover.expr.clone(),
+            at_step: cover.at_step,
+        });
+    }
+    let spec = BmcSpec {
+        harness: texts.harness.clone(),
+        bound: texts.bound,
+        state_var: texts.state_var.clone(),
+        initial: parse_bmc_expr(&texts.initial)?,
+        initial_text: texts.initial.clone(),
+        assumptions: parse_bmc_expr(&texts.assumptions)?,
+        assumptions_text: texts.assumptions.clone(),
+        invariant: parse_bmc_expr(&texts.invariant)?,
+        invariant_text: texts.invariant.clone(),
+        step_property: match &texts.step_property {
+            Some(text) => Some(parse_bmc_expr(text)?),
+            None => None,
+        },
+        step_property_text: texts.step_property.clone(),
+        covers,
+        check_sufficiency: texts.check_sufficiency,
+    };
+    let provider = KotlinScalarBodyProvider::new();
+    let body = provider.load(sources, symbol)?;
+    let mut report = check_bmc(&body, &spec, solver, target, timeout_ms);
+    report.evidence.elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    report.evidence.memory_peak_kb = memory_peak_kb();
+    Ok(report)
 }
 
 /// Infer selective refinements for `symbol` against `pre`/`post`

@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use super::contract::Contract;
 use super::formula::{bound_assumption, build_query, execute};
 use super::port::{SmtSolver, SolverError, SolverOutcome};
-use super::profile::{GO_PROFILE_ID, LanguageId, PYTHON_PROFILE_ID};
+use super::profile::{GO_PROFILE_ID, KOTLIN_PROFILE_ID, LanguageId, PYTHON_PROFILE_ID};
 use super::types::{Expr, SourceSpan, TypedBody};
 
 /// Stable logical states published by the scalar verifier.
@@ -280,7 +280,19 @@ pub fn check_contract(
             coverage: CoverageReport {
                 paths: symbolic.path_count,
                 variables: var_names.clone(),
-                overflow_model: if body.profile == PYTHON_PROFILE_ID {
+                overflow_model: if body.profile == KOTLIN_PROFILE_ID {
+                    // Kotlin/JVM Int/Long arithmetic wraps modulo 2^n
+                    // silently; the shared IR's checked operations
+                    // instead carry per-path overflow-freedom guards,
+                    // so the model is exact on the non-overflowing
+                    // subset and wrapping executions are outside the
+                    // modelled paths. AFV-13 declares this subset
+                    // semantics in the profile; it is never silent.
+                    "kotlin profile: wrapping Int/Long arithmetic is modelled by the shared checked \
+                     operations, which carry per-path overflow-freedom guards; inputs \
+                     that wrap on the JVM are outside the modelled paths"
+.to_string()
+                } else if body.profile == PYTHON_PROFILE_ID {
                     // AFV-14: Python `int` is the exact mathematical
                     // integer. The SMT `Int` sort is unbounded, no
                     // bounds are asserted for it and `+ - *` carry
