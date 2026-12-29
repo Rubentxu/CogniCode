@@ -83,7 +83,7 @@ fn check_range(
     Ok(value)
 }
 
-fn eval_expr(expr: &Expr, env: &BTreeMap<String, Value>) -> Result<Value, EvalError> {
+pub(crate) fn eval_expr(expr: &Expr, env: &BTreeMap<String, Value>) -> Result<Value, EvalError> {
     match expr {
         Expr::Int(v) => Ok(Value::Int(*v, ScalarType::I32)),
         Expr::Bool(b) => Ok(Value::Bool(*b)),
@@ -135,12 +135,15 @@ fn eval_expr(expr: &Expr, env: &BTreeMap<String, Value>) -> Result<Value, EvalEr
     }
 }
 
-enum Flow {
+pub(crate) enum Flow {
     Continue,
     Return(Value),
 }
 
-fn exec_block(stmts: &[Stmt], env: &mut BTreeMap<String, Value>) -> Result<Flow, EvalError> {
+pub(crate) fn exec_block(
+    stmts: &[Stmt],
+    env: &mut BTreeMap<String, Value>,
+) -> Result<Flow, EvalError> {
     for stmt in stmts {
         match stmt {
             Stmt::Let { name, expr } | Stmt::Assign { name, expr } => {

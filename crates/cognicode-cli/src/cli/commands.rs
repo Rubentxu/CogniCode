@@ -331,6 +331,52 @@ pub enum CliCommand {
         #[arg(long, default_value_t = 5_000)]
         timeout_ms: u64,
     },
+    /// AFV-10 — Loop-invariant verification (subcommand
+    /// `verify-loop`): check one `while`-loop symbol (init; while;
+    /// tail over pure scalar local state) against `--pre`,
+    /// `--invariant`, optional `--variant` and `--post`. Without
+    /// `--bound` the inductive VCs (initiation, preservation, exit)
+    /// are discharged for every iteration and termination is proved
+    /// only through the declared `--variant`; with `--bound k` the
+    /// loop is unwound BMC-style to depth k and the report declares
+    /// whether the unwinding is sufficient. Emits the loop report
+    /// as JSON. Exit code 0 whenever a report was produced;
+    /// load/spec errors exit non-zero. Real verdicts need the
+    /// `smt-z3` build feature.
+    #[command(name = "verify-loop")]
+    VerifyLoop {
+        /// Rust file, or directory scanned recursively for `.rs` files.
+        #[arg(long)]
+        path: PathBuf,
+        /// Loop symbol to check (plain free-function name).
+        #[arg(long)]
+        symbol: String,
+        /// Precondition over params/state (e.g. `"n <= 10"`).
+        #[arg(long)]
+        pre: String,
+        /// Loop invariant over params + state, for every iteration.
+        #[arg(long)]
+        invariant: String,
+        /// Optional termination variant expression (e.g. `"n - i"`).
+        /// Without it, termination stays pending by construction.
+        #[arg(long)]
+        variant: Option<String>,
+        /// Postcondition over params/state and `out` at loop exit.
+        #[arg(long)]
+        post: String,
+        /// Bounded (BMC) unwinding depth k; omit for inductive mode.
+        #[arg(long)]
+        bound: Option<usize>,
+        /// Harness identity recorded in every check row.
+        #[arg(long, default_value = "loop")]
+        harness: String,
+        /// Machine triple the scalar types are modelled for.
+        #[arg(long, default_value = "x86_64-unknown-linux-gnu")]
+        target: String,
+        /// Per-query solver timeout in milliseconds.
+        #[arg(long, default_value_t = 5_000)]
+        timeout_ms: u64,
+    },
     /// B3.W2 — Progressive context routing (scaffold).
     ///
     /// PROPOSED: contract under review; see B3.W5.
@@ -531,6 +577,20 @@ struct VerifyBmcArgs {
     harness: String,
     cover: Vec<String>,
     no_sufficiency: bool,
+    target: String,
+    timeout_ms: u64,
+}
+
+/// Arguments of `verify-loop` (AFV-10), grouped for the executor.
+struct VerifyLoopArgs {
+    path: PathBuf,
+    symbol: String,
+    pre: String,
+    invariant: String,
+    variant: Option<String>,
+    post: String,
+    bound: Option<usize>,
+    harness: String,
     target: String,
     timeout_ms: u64,
 }
@@ -789,6 +849,30 @@ impl CommandExecutor {
                 timeout_ms: *timeout_ms,
             })?),
 
+            Some(CliCommand::VerifyLoop {
+                path,
+                symbol,
+                pre,
+                invariant,
+                variant,
+                post,
+                bound,
+                harness,
+                target,
+                timeout_ms,
+            }) => Ok(Self::execute_verify_loop(VerifyLoopArgs {
+                path: path.clone(),
+                symbol: symbol.clone(),
+                pre: pre.clone(),
+                invariant: invariant.clone(),
+                variant: variant.clone(),
+                post: post.clone(),
+                bound: *bound,
+                harness: harness.clone(),
+                target: target.clone(),
+                timeout_ms: *timeout_ms,
+            })?),
+
             Some(CliCommand::AdvisoriesFetch(args)) => Ok(args.execute()),
             None => {
                 info!("CogniCode CLI initialized");
@@ -916,6 +1000,40 @@ impl CommandExecutor {
         };
         let solver = cognicode_core::infrastructure::verification::default_solver();
         let report = cognicode_core::application::verification::verify_bmc_symbol(
+            &sources,
+            &args.symbol,
+            &texts,
+            &args.target,
+            solver.as_ref(),
+            args.timeout_ms,
+        )?;
+        let text = serde_json::to_string_pretty(&report)?;
+        Ok(CommandOutput::Rendered {
+            text,
+            exit_code: Some(0),
+        })
+    }
+
+    /// AFV-10 — `cognicode verify-loop`: loop-invariant checking
+    /// of one `while`-loop symbol. The analyzer never executes
+    /// analyzed code; witnesses are replayed only through the
+    /// lowered IR inside the pure checker. The only solver is the
+    /// build-selected backend (real Z3 under `smt-z3`, otherwise an
+    /// explicit `unsupported` state in the report).
+    fn execute_verify_loop(
+        args: VerifyLoopArgs,
+    ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
+        let sources = Self::collect_sources(&args.path)?;
+        let texts = cognicode_core::application::verification::LoopTexts {
+            harness: args.harness,
+            bound: args.bound,
+            pre: args.pre,
+            invariant: args.invariant,
+            variant: args.variant,
+            post: args.post,
+        };
+        let solver = cognicode_core::infrastructure::verification::default_solver();
+        let report = cognicode_core::application::verification::verify_loop_symbol(
             &sources,
             &args.symbol,
             &texts,

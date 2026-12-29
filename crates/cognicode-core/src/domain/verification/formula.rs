@@ -41,7 +41,7 @@ fn true_expr() -> Expr {
 
 /// Substitute variables through `env`, collecting overflow guards for
 /// checked arithmetic when `width` is a machine type.
-fn expand(expr: &Expr, env: &BTreeMap<String, Expr>, guards: &mut Vec<Expr>) -> Expr {
+pub(crate) fn expand(expr: &Expr, env: &BTreeMap<String, Expr>, guards: &mut Vec<Expr>) -> Expr {
     match expr {
         Expr::Var(name) => env.get(name).cloned().unwrap_or_else(|| expr.clone()),
         Expr::BinOp {

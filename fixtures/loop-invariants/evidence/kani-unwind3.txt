@@ -1,0 +1,182 @@
+Kani Rust Verifier 0.69.0 (standalone)
+CBMC 6.11.0
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+
+warning: 1 warning emitted
+
+Checking harness check_count_double_mutant...
+CBMC 6.11.0 (cbmc-6.11.0)
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
+Reading GOTO program from file /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness__RNvCs9jydRB0lJxi_12kani_harness25check_count_double_mutant.out
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Running with 16 object bits, 48 offset bits (user-specified)
+Starting Bounded Model Checking
+Unwinding loop _RNvCs9jydRB0lJxi_12kani_harness19count_double_mutant.0 iteration 1 file /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness.rs line 20 column 5 function count_double_mutant thread 0
+Unwinding loop _RNvCs9jydRB0lJxi_12kani_harness19count_double_mutant.0 iteration 2 file /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness.rs line 20 column 5 function count_double_mutant thread 0
+Not unwinding loop _RNvCs9jydRB0lJxi_12kani_harness19count_double_mutant.0 iteration 3 file /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness.rs line 20 column 5 function count_double_mutant thread 0
+Runtime Symex: 0.00693594s
+size of program expression: 284 steps
+slicing removed 170 assignments
+Generated 17 VCC(s), 11 remaining after simplification
+Runtime Postprocess Equation: 6.8985e-05s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.000587234s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 7.734e-06s
+Solving with CaDiCaL 3.0.0
+342 variables, 634 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 8.9212e-05s
+Runtime decision procedure: 0.000781657s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+343 variables, 635 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 4.9032e-05s
+Runtime decision procedure: 8.8588e-05s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+344 variables, 636 clauses
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 1.9834e-05s
+Runtime decision procedure: 4.934e-05s
+
+RESULTS:
+Check 1: count_double_mutant.panic.1
+	 - Status: UNDETERMINED
+	 - Description: "attempt to add with overflow"
+	 - Location: kani/kani_harness.rs:21:9 in function count_double_mutant
+
+Check 2: count_double_mutant.panic.2
+	 - Status: UNDETERMINED
+	 - Description: "attempt to add with overflow"
+	 - Location: kani/kani_harness.rs:22:9 in function count_double_mutant
+
+Check 3: check_count_double_mutant.panic.1
+	 - Status: UNDETERMINED
+	 - Description: "attempt to multiply with overflow"
+	 - Location: kani/kani_harness.rs:38:40 in function check_count_double_mutant
+
+Check 4: check_count_double_mutant.panic.2
+	 - Status: FAILURE
+	 - Description: "assertion failed: count_double_mutant(n) == 2 * n"
+	 - Location: kani/kani_harness.rs:38:5 in function check_count_double_mutant
+
+Check 5: count_double_mutant.unwind.0
+	 - Status: FAILURE
+	 - Description: "unwinding assertion loop 0"
+	 - Location: kani/kani_harness.rs:20:5 in function count_double_mutant
+
+
+SUMMARY:
+ ** 2 of 5 failed (3 undetermined)
+Failed Checks: assertion failed: count_double_mutant(n) == 2 * n
+ File: "/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness.rs", line 38, in check_count_double_mutant
+Failed Checks: unwinding assertion loop 0
+ File: "/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness.rs", line 20, in count_double_mutant
+
+VERIFICATION:- FAILED
+[Kani] info: Verification output shows one or more unwinding failures.
+[Kani] tip: Consider increasing the unwinding value or disabling `--unwinding-assertions`.
+Verification Time: 0.033153165s
+
+Checking harness check_count_double...
+CBMC 6.11.0 (cbmc-6.11.0)
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
+Reading GOTO program from file /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness__RNvCs9jydRB0lJxi_12kani_harness18check_count_double.out
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Running with 16 object bits, 48 offset bits (user-specified)
+Starting Bounded Model Checking
+Unwinding loop _RNvCs9jydRB0lJxi_12kani_harness12count_double.0 iteration 1 file /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness.rs line 9 column 5 function count_double thread 0
+Unwinding loop _RNvCs9jydRB0lJxi_12kani_harness12count_double.0 iteration 2 file /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness.rs line 9 column 5 function count_double thread 0
+Not unwinding loop _RNvCs9jydRB0lJxi_12kani_harness12count_double.0 iteration 3 file /var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness.rs line 9 column 5 function count_double thread 0
+Runtime Symex: 0.00757285s
+size of program expression: 281 steps
+slicing removed 171 assignments
+Generated 17 VCC(s), 11 remaining after simplification
+Runtime Postprocess Equation: 8.1628e-05s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.000689966s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 8.053e-06s
+Solving with CaDiCaL 3.0.0
+414 variables, 785 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.0001076s
+Runtime decision procedure: 0.000890642s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+415 variables, 786 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 6.3389e-05s
+Runtime decision procedure: 9.7044e-05s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+416 variables, 787 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 7.2278e-05s
+Runtime decision procedure: 9.8096e-05s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+417 variables, 788 clauses
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.000300711s
+Runtime decision procedure: 0.000336903s
+
+RESULTS:
+Check 1: count_double.panic.1
+	 - Status: UNDETERMINED
+	 - Description: "attempt to add with overflow"
+	 - Location: kani/kani_harness.rs:10:9 in function count_double
+
+Check 2: count_double.panic.2
+	 - Status: UNDETERMINED
+	 - Description: "attempt to add with overflow"
+	 - Location: kani/kani_harness.rs:11:9 in function count_double
+
+Check 3: check_count_double.panic.1
+	 - Status: UNDETERMINED
+	 - Description: "attempt to multiply with overflow"
+	 - Location: kani/kani_harness.rs:31:33 in function check_count_double
+
+Check 4: check_count_double.panic.2
+	 - Status: UNDETERMINED
+	 - Description: "assertion failed: count_double(n) == 2 * n"
+	 - Location: kani/kani_harness.rs:31:5 in function check_count_double
+
+Check 5: count_double.unwind.0
+	 - Status: FAILURE
+	 - Description: "unwinding assertion loop 0"
+	 - Location: kani/kani_harness.rs:9:5 in function count_double
+
+
+SUMMARY:
+ ** 1 of 5 failed (4 undetermined)
+Failed Checks: unwinding assertion loop 0
+ File: "/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/kani/kani_harness.rs", line 9, in count_double
+
+VERIFICATION:- FAILED
+[Kani] info: Verification output shows one or more unwinding failures.
+[Kani] tip: Consider increasing the unwinding value or disabling `--unwinding-assertions`.
+Verification Time: 0.033387955s
+
+Manual Harness Summary:
+Verification failed for - check_count_double_mutant
+Verification failed for - check_count_double
+Complete - 0 successfully verified harnesses, 2 failures, 2 total.

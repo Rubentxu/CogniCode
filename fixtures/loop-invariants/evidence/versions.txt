@@ -1,0 +1,3 @@
+kani: Kani Rust Verifier 0.69.0 (standalone)
+flux: flux 9f00f61 (2026-12-24)
+rustc (nightly-2026-11-23): rustc 1.102.0-nightly (137d1d494 2026-11-22)

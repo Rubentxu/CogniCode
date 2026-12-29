@@ -1,0 +1,20 @@
+    Checking flux-loop-accumulator v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/flux/accumulator)
+error[E0999]: arithmetic operation may overflow
+  --> src/lib.rs:18:9
+   |
+18 |         acc += 2;
+   |         ^^^^^^^^
+
+error[E0999]: refinement type error
+  --> src/lib.rs:21:5
+   |
+21 |     acc
+   |     ^^^ a postcondition cannot be proved
+   |
+note: this is the condition that cannot be proved
+  --> src/lib.rs:12:39
+   |
+12 | #[flux::sig(fn(usize[@n]) -> usize{v: v == 2 * n}
+   |                                       ^^^^^^^^^^
+
+error: could not compile `flux-loop-accumulator` (lib) due to 2 previous errors
