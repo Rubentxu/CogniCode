@@ -48,7 +48,7 @@ infra_fail=0
 for crate in $crates; do
     target="$target_base/$crate"
     rm -rf "$target"
-    log="$evidence/$crate.log"
+    log="$evidence/$crate.txt"
     echo "== $crate"
     (
         cd "$here/$crate" || exit 1

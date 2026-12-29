@@ -1,0 +1,8 @@
+    Checking flux-parity-real-queuepolicy-admits v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-flux361/fixtures/flux-parity/real-queuepolicy-admits)
+error[E0999]: refinement type error
+  --> src/lib.rs:27:20
+   |
+27 |             return false;
+   |                    ^^^^^ a postcondition cannot be proved
+
+error: could not compile `flux-parity-real-queuepolicy-admits` (lib) due to 1 previous error
