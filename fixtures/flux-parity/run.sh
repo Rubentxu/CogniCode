@@ -3,7 +3,10 @@
 #
 # Executes the real Flux checker (flux-driver) over the seven
 # comparable sheets: six laboratory fixtures (good/edge/idle x
-# range/progress) and the real QueuePolicy::admits body. Each
+# range/progress) and the real QueuePolicy::admits body, plus
+# the three AFV-09 inference cases (CGH-367: a missing relational
+# hypothesis, an unbounded clamp range, and a modular call whose
+# caller omits the callee precondition). Each
 # crate is checked independently; a rejection (exit 101) is an
 # expected verdict for refuted sheets, not a runner failure.
 # The runner exits 0 when every crate produced a verdict,
@@ -43,7 +46,7 @@ fi
     echo "sysroot toolchain: $(grep '^toolchain' "$HOME/.flux/sysroot/sysroot.toml" 2>&1)"
 } > "$evidence/versions.txt"
 
-crates="lab-good-range lab-good-progress lab-edge-range lab-edge-progress lab-idle-range lab-idle-progress real-queuepolicy-admits"
+crates="lab-good-range lab-good-progress lab-edge-range lab-edge-progress lab-idle-range lab-idle-progress real-queuepolicy-admits inf-step-progress-missing-hyp inf-clamp-range-unbounded inf-mod-advance-call"
 infra_fail=0
 for crate in $crates; do
     target="$target_base/$crate"

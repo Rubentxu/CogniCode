@@ -1,0 +1,14 @@
+    Checking flux-parity-inf-mod-advance-call v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-367inf/fixtures/flux-parity/inf-mod-advance-call)
+error[E0999]: refinement type error
+  --> src/lib.rs:12:5
+   |
+12 |     inc_bounded(used, limit)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ a precondition cannot be proved
+   |
+note: this is the condition that cannot be proved
+  --> src/lib.rs:5:14
+   |
+ 5 |     requires x < l)]
+   |              ^^^^^
+
+error: could not compile `flux-parity-inf-mod-advance-call` (lib) due to 1 previous error
