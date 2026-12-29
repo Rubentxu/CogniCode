@@ -254,6 +254,59 @@ pub enum CliCommand {
         #[arg(long, default_value_t = 5_000)]
         timeout_ms: u64,
     },
+    /// AFV-02 — Bounded model checking (subcommand `verify-bmc`):
+    /// unwind one transition symbol `step(state, inputs…)` to depth
+    /// `--bound` from `--init`, assert `--invariant` at every trace
+    /// state (plus optional `--step-property` per transition), check
+    /// `--cover name@step:expr` obligations, and only promote a clean
+    /// bounded result to `proved_in_model` after the induction
+    /// (sufficiency) probe passes. Emits the BMC report as JSON with
+    /// per-check verdicts, replayed witness trace and evidence
+    /// (elapsed/memory/frontier). Exit code 0 whenever a report was
+    /// produced; load/spec errors exit non-zero. Real verdicts need
+    /// the `smt-z3` build feature.
+    #[command(name = "verify-bmc")]
+    VerifyBmc {
+        /// Rust file, or directory scanned recursively for `.rs` files.
+        #[arg(long)]
+        path: PathBuf,
+        /// Transition symbol to unwind: `name` or `Type::name`.
+        #[arg(long)]
+        symbol: String,
+        /// State variable carried across steps (e.g. `used`).
+        #[arg(long)]
+        state_var: String,
+        /// Initial-state expression over the state variable (e.g. `"used == 0"`).
+        #[arg(long)]
+        init: String,
+        /// Assumptions over the symbolic inputs (e.g. `"1 <= limit && limit <= 255"`).
+        #[arg(long)]
+        assumptions: String,
+        /// Invariant over state + inputs, asserted at every prefix.
+        #[arg(long)]
+        invariant: String,
+        /// Optional per-transition property over state, `out` and inputs.
+        #[arg(long)]
+        step_property: Option<String>,
+        /// Unwinding depth k.
+        #[arg(long, default_value_t = 2)]
+        bound: usize,
+        /// Harness identity recorded in every check row.
+        #[arg(long, default_value = "bmc")]
+        harness: String,
+        /// Cover obligation `name@step:expr` (repeatable).
+        #[arg(long)]
+        cover: Vec<String>,
+        /// Skip the induction probe (result can then never be proved).
+        #[arg(long)]
+        no_sufficiency: bool,
+        /// Machine triple the scalar types are modelled for.
+        #[arg(long, default_value = "x86_64-unknown-linux-gnu")]
+        target: String,
+        /// Per-query solver timeout in milliseconds.
+        #[arg(long, default_value_t = 5_000)]
+        timeout_ms: u64,
+    },
     /// B3.W2 — Progressive context routing (scaffold).
     ///
     /// PROPOSED: contract under review; see B3.W5.
@@ -439,6 +492,23 @@ pub enum RefactorOperation {
     Inline,
     /// Move a symbol
     Move,
+}
+
+/// Arguments of `verify-bmc` (AFV-02), grouped for the executor.
+struct VerifyBmcArgs {
+    path: PathBuf,
+    symbol: String,
+    state_var: String,
+    init: String,
+    assumptions: String,
+    invariant: String,
+    step_property: Option<String>,
+    bound: usize,
+    harness: String,
+    cover: Vec<String>,
+    no_sufficiency: bool,
+    target: String,
+    timeout_ms: u64,
 }
 
 /// Command executor for the CLI
@@ -660,6 +730,35 @@ impl CommandExecutor {
                 target,
                 *timeout_ms,
             )?),
+            Some(CliCommand::VerifyBmc {
+                path,
+                symbol,
+                state_var,
+                init,
+                assumptions,
+                invariant,
+                step_property,
+                bound,
+                harness,
+                cover,
+                no_sufficiency,
+                target,
+                timeout_ms,
+            }) => Ok(Self::execute_verify_bmc(VerifyBmcArgs {
+                path: path.clone(),
+                symbol: symbol.clone(),
+                state_var: state_var.clone(),
+                init: init.clone(),
+                assumptions: assumptions.clone(),
+                invariant: invariant.clone(),
+                step_property: step_property.clone(),
+                bound: *bound,
+                harness: harness.clone(),
+                cover: cover.clone(),
+                no_sufficiency: *no_sufficiency,
+                target: target.clone(),
+                timeout_ms: *timeout_ms,
+            })?),
 
             Some(CliCommand::AdvisoriesFetch(args)) => Ok(args.execute()),
             None => {
@@ -687,6 +786,30 @@ impl CommandExecutor {
         target: &str,
         timeout_ms: u64,
     ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
+        let sources = Self::collect_sources(path)?;
+        let solver = cognicode_core::infrastructure::verification::default_solver();
+        let report = cognicode_core::application::verification::verify_symbol(
+            &sources,
+            symbol,
+            pre,
+            post,
+            target,
+            solver.as_ref(),
+            timeout_ms,
+        )?;
+        let text = serde_json::to_string_pretty(&report)?;
+        Ok(CommandOutput::Rendered {
+            text,
+            exit_code: Some(0),
+        })
+    }
+
+    /// Read a Rust file, or a directory scanned recursively for
+    /// `.rs` files, as verification sources (AFV-01/AFV-02 shared).
+    fn collect_sources(
+        path: &PathBuf,
+    ) -> Result<Vec<cognicode_core::domain::verification::SourceFile>, Box<dyn std::error::Error>>
+    {
         let mut sources = Vec::new();
         if path.is_dir() {
             fn collect(dir: &std::path::Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
@@ -724,15 +847,52 @@ impl CommandExecutor {
                 text,
             });
         }
+        Ok(sources)
+    }
+
+    /// AFV-02 — `cognicode verify-bmc`: bounded model checking of
+    /// one transition symbol. The analyzer never executes analyzed
+    /// code; witnesses are replayed only through the lowered IR
+    /// inside the pure checker. The only solver is the
+    /// build-selected backend (real Z3 under `smt-z3`, otherwise an
+    /// explicit `unsupported` state in the report).
+    fn execute_verify_bmc(
+        args: VerifyBmcArgs,
+    ) -> Result<CommandOutput, Box<dyn std::error::Error>> {
+        let sources = Self::collect_sources(&args.path)?;
+        let mut covers = Vec::with_capacity(args.cover.len());
+        for raw in &args.cover {
+            let invalid = || -> Box<dyn std::error::Error> {
+                format!("invalid --cover `{raw}` (expected name@step:expr)").into()
+            };
+            let (name, rest) = raw.split_once('@').ok_or_else(invalid)?;
+            let (step, expr) = rest.split_once(':').ok_or_else(invalid)?;
+            let at_step: usize = step.parse().map_err(|_| invalid())?;
+            covers.push(cognicode_core::application::verification::BmcCoverText {
+                name: name.to_string(),
+                at_step,
+                expr: expr.to_string(),
+            });
+        }
+        let texts = cognicode_core::application::verification::BmcTexts {
+            harness: args.harness,
+            bound: args.bound,
+            state_var: args.state_var,
+            initial: args.init,
+            assumptions: args.assumptions,
+            invariant: args.invariant,
+            step_property: args.step_property,
+            covers,
+            check_sufficiency: !args.no_sufficiency,
+        };
         let solver = cognicode_core::infrastructure::verification::default_solver();
-        let report = cognicode_core::application::verification::verify_symbol(
+        let report = cognicode_core::application::verification::verify_bmc_symbol(
             &sources,
-            symbol,
-            pre,
-            post,
-            target,
+            &args.symbol,
+            &texts,
+            &args.target,
             solver.as_ref(),
-            timeout_ms,
+            args.timeout_ms,
         )?;
         let text = serde_json::to_string_pretty(&report)?;
         Ok(CommandOutput::Rendered {
