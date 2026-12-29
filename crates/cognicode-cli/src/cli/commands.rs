@@ -1329,28 +1329,6 @@ impl CommandExecutor {
         Ok(sources)
     }
 
-            files.sort();
-            for file in files {
-                let rel = file
-                    .strip_prefix(path)
-                    .unwrap_or(&file)
-                    .display()
-                    .to_string();
-                let text = std::fs::read_to_string(&file)?;
-                sources.push(cognicode_core::domain::verification::SourceFile { path: rel, text });
-            }
-        } else {
-            let text = std::fs::read_to_string(path)?;
-            let base = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "source.c".to_string());
-                .unwrap_or_else(|| "source.ts".to_string());
-            sources.push(cognicode_core::domain::verification::SourceFile { path: base, text });
-        }
-        Ok(sources)
-    }
-
     /// Read a Rust file, or a directory scanned recursively for
     /// `.rs` files, as verification sources (AFV-01/AFV-02 shared).
     fn collect_sources(
