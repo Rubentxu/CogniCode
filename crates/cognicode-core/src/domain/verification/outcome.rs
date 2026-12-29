@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use super::contract::Contract;
 use super::formula::{bound_assumption, build_query, execute};
 use super::port::{SmtSolver, SolverError, SolverOutcome};
-use super::profile::{GO_PROFILE_ID, LanguageId};
+use super::profile::{GO_PROFILE_ID, LanguageId, PYTHON_PROFILE_ID};
 use super::types::{Expr, SourceSpan, TypedBody};
 
 /// Stable logical states published by the scalar verifier.
@@ -203,6 +203,15 @@ fn from_solver_error(builder: ReportBuilder, error: SolverError) -> Verification
 /// (`bounds ∧ Pre ∧ path ∧ ¬Post[out := output]`) decides proof or
 /// refutation. Unknown/timeout never becomes success.
 ///
+/// Bodies with modelled raises (AFV-14, Python profile) add two
+/// queries before that flow: precondition feasibility alone decides
+/// vacuity, then each exceptional path is queried under `Pre`. A
+/// reachable modelled exception refutes the contract in total form
+/// (`RefutedInModel` with witness): the function raises instead of
+/// establishing `Post`. Only when every exceptional path is
+/// unreachable under `Pre` does the returning-path proof proceed,
+/// and the report then states that exclusion explicitly.
+///
 /// # Panics
 /// Never. Malformed contracts and unmodelled bodies produce a
 /// `Failed`/`Unsupported` report instead.
@@ -271,7 +280,21 @@ pub fn check_contract(
             coverage: CoverageReport {
                 paths: symbolic.path_count,
                 variables: var_names.clone(),
-                overflow_model: if body.profile == GO_PROFILE_ID {
+                overflow_model: if body.profile == PYTHON_PROFILE_ID {
+                    // AFV-14: Python `int` is the exact mathematical
+                    // integer. The SMT `Int` sort is unbounded, no
+                    // bounds are asserted for it and `+ - *` carry
+                    // no overflow guard — this text is where that
+                    // semantics is declared, so `int` is never read
+                    // as a machine width such as Rust `u32`.
+                    "python profile: `int` is the exact mathematical integer (unbounded \
+                     Int, no wrap, no machine bounds) and `+ - *` are exact integer \
+                     operations; `bool` is modelled as 0/1 and never mixed with `int` \
+                     (Python bool-is-int aliasing is outside the profile); modelled \
+                     raises are explicit exceptional paths, excluded from the \
+                     returning path condition"
+                        .to_string()
+                } else if body.profile == GO_PROFILE_ID {
                     // Go integer arithmetic wraps modulo 2^n; the
                     // shared IR's checked operations instead carry
                     // per-path overflow-freedom guards, so the model
@@ -312,6 +335,66 @@ pub fn check_contract(
         );
     }
 
+    // AFV-14 modelled-raise gate: a reachable exception under
+    // `Pre` refutes the contract before any returning-path proof.
+    // Bodies without raises skip this block unchanged.
+    if !symbolic.exception_paths.is_empty() {
+        let pre_query = build_query(&vars, std::slice::from_ref(&contract.pre));
+        match solver.check(&pre_query, &var_names, timeout_ms) {
+            Ok(SolverOutcome::Unsat) => {
+                return builder.finish(
+                    LogicalState::Vacuous,
+                    ConfidenceBasis::ExhaustiveModel,
+                    None,
+                    Some("precondition admits no modelled input".to_string()),
+                );
+            }
+            Ok(SolverOutcome::Unknown(reason)) => {
+                return builder.finish(
+                    LogicalState::Open,
+                    ConfidenceBasis::None,
+                    None,
+                    Some(format!("precondition feasibility undecided: {reason}")),
+                );
+            }
+            Ok(SolverOutcome::Sat(_)) => {}
+            Err(error) => return from_solver_error(builder, error),
+        }
+        for path in &symbolic.exception_paths {
+            let raise_query = build_query(&vars, &[contract.pre.clone(), path.condition.clone()]);
+            match solver.check(&raise_query, &var_names, timeout_ms) {
+                Ok(SolverOutcome::Sat(model)) => {
+                    let mut builder = builder;
+                    builder.base.formula = raise_query;
+                    return builder.finish(
+                        LogicalState::RefutedInModel,
+                        ConfidenceBasis::SatisfyingModel,
+                        Some(model),
+                        Some(format!(
+                            "modelled exception `{}` is reachable under the \
+                             precondition; the function raises instead of \
+                             establishing the postcondition",
+                            path.exception
+                        )),
+                    );
+                }
+                Ok(SolverOutcome::Unsat) => {}
+                Ok(SolverOutcome::Unknown(reason)) => {
+                    return builder.finish(
+                        LogicalState::Open,
+                        ConfidenceBasis::None,
+                        None,
+                        Some(format!(
+                            "modelled exception `{}` reachability undecided: {reason}",
+                            path.exception
+                        )),
+                    );
+                }
+                Err(error) => return from_solver_error(builder, error),
+            }
+        }
+    }
+
     let feasibility = match solver.check(&feasibility_query, &var_names, timeout_ms) {
         Ok(outcome) => outcome,
         Err(error) => return from_solver_error(builder, error),
@@ -339,7 +422,19 @@ pub fn check_contract(
                     LogicalState::ProvedInModel,
                     ConfidenceBasis::ExhaustiveModel,
                     None,
-                    None,
+                    (!symbolic.exception_paths.is_empty()).then(|| {
+                        let mut names: Vec<&str> = Vec::new();
+                        for path in &symbolic.exception_paths {
+                            if !names.contains(&path.exception.as_str()) {
+                                names.push(path.exception.as_str());
+                            }
+                        }
+                        format!(
+                            "modelled exception(s) {} are unreachable under the \
+                             precondition (proved); the proof covers returning paths",
+                            names.join(", ")
+                        )
+                    }),
                 ),
                 SolverOutcome::Sat(model) => builder.finish(
                     LogicalState::RefutedInModel,

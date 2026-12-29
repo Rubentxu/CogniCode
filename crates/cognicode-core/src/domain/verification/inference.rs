@@ -470,6 +470,7 @@ fn collect_ints_stmts(stmts: &[Stmt], out: &mut Vec<i128>) {
                 collect_ints_stmts(then, out);
                 collect_ints_stmts(else_, out);
             }
+            Stmt::Raise { .. } => {}
         }
     }
 }

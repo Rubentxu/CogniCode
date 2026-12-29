@@ -13,15 +13,32 @@ use std::collections::BTreeMap;
 
 use super::types::{BinOpKind, Expr, ScalarParam, ScalarType, Stmt, TypedBody};
 
+/// One modelled exceptional exit (AFV-14): inputs satisfying
+/// `condition` raise `exception` instead of returning a value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExceptionPath {
+    /// Path condition conjoined with its overflow guards.
+    pub condition: Expr,
+    /// Exception name as written at the `raise` site.
+    pub exception: String,
+}
+
 /// Symbolic execution result: path condition + output expression.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SymbolicBody {
-    /// Disjunction over execution paths (with overflow guards).
+    /// Disjunction over *returning* execution paths (with overflow
+    /// guards). Modelled-raise paths are excluded here and carried
+    /// separately in [`SymbolicBody::exception_paths`], so a proof
+    /// over this condition alone never claims anything about
+    /// raising executions.
     pub path_condition: Expr,
     /// Return value as one expression over the variables.
     pub output: Expr,
-    /// Number of execution paths joined.
+    /// Number of execution paths joined (returning + raising).
     pub path_count: usize,
+    /// Modelled exceptional exits, in execution order. Empty for
+    /// every body without a `Stmt::Raise` (Rust and Go bodies).
+    pub exception_paths: Vec<ExceptionPath>,
 }
 
 /// One execution path: condition, overflow guards, return value.
@@ -29,6 +46,19 @@ struct Path {
     condition: Expr,
     guards: Vec<Expr>,
     value: Expr,
+    /// `Some(name)` when this path raises instead of returning.
+    exception: Option<String>,
+}
+
+impl Path {
+    /// Path condition conjoined with its overflow guards.
+    fn antecedent(&self) -> Expr {
+        let mut conjunct = self.condition.clone();
+        for guard in &self.guards {
+            conjunct = and2(conjunct, guard.clone());
+        }
+        conjunct
+    }
 }
 
 fn and2(a: Expr, b: Expr) -> Expr {
@@ -60,6 +90,7 @@ pub(crate) fn expand(expr: &Expr, env: &BTreeMap<String, Expr>, guards: &mut Vec
             };
             if matches!(op, BinOpKind::Add | BinOpKind::Sub | BinOpKind::Mul)
                 && let Some(width_ty) = width
+                && !width_ty.is_unbounded()
             {
                 let (min, max) = width_ty.range();
                 let in_range = and2(
@@ -99,6 +130,7 @@ fn run(
             condition: and2(condition, Expr::Bool(false)),
             guards,
             value: Expr::Int(0),
+            exception: None,
         });
         return;
     }
@@ -117,6 +149,15 @@ fn run(
                 condition,
                 guards: next_guards,
                 value,
+                exception: None,
+            });
+        }
+        Stmt::Raise { exception } => {
+            out.push(Path {
+                condition,
+                guards,
+                value: Expr::Int(0),
+                exception: Some(exception.clone()),
             });
         }
         Stmt::If { cond, then, else_ } => {
@@ -156,12 +197,23 @@ pub fn execute(body: &TypedBody) -> SymbolicBody {
     run(&body.body, &env, true_expr(), Vec::new(), &mut paths);
     let path_count = paths.len();
 
+    // Returning paths feed the path condition and the output;
+    // raising paths are published separately and never joined into
+    // either (AFV-14). Bodies without `Stmt::Raise` are unchanged.
+    let returning: Vec<&Path> = paths.iter().filter(|p| p.exception.is_none()).collect();
+    let exception_paths: Vec<ExceptionPath> = paths
+        .iter()
+        .filter_map(|p| {
+            p.exception.as_ref().map(|exception| ExceptionPath {
+                condition: p.antecedent(),
+                exception: exception.clone(),
+            })
+        })
+        .collect();
+
     let mut condition: Option<Expr> = None;
-    for path in &paths {
-        let mut conjunct = path.condition.clone();
-        for guard in &path.guards {
-            conjunct = and2(conjunct, guard.clone());
-        }
+    for path in &returning {
+        let conjunct = path.antecedent();
         condition = Some(match condition {
             None => conjunct,
             Some(prev) => Expr::bin(BinOpKind::Or, prev, conjunct, None),
@@ -169,17 +221,13 @@ pub fn execute(body: &TypedBody) -> SymbolicBody {
     }
 
     // Output as an ite chain over guarded path conditions.
-    let mut output = paths
+    let mut output = returning
         .last()
         .map(|p| p.value.clone())
         .unwrap_or_else(|| Expr::Int(0));
-    for path in paths.iter().rev().skip(1) {
-        let mut conjunct = path.condition.clone();
-        for guard in &path.guards {
-            conjunct = and2(conjunct, guard.clone());
-        }
+    for path in returning.iter().rev().skip(1) {
         output = Expr::If {
-            cond: Box::new(conjunct),
+            cond: Box::new(path.antecedent()),
             then: Box::new(path.value.clone()),
             else_: Box::new(output),
         };
@@ -189,15 +237,26 @@ pub fn execute(body: &TypedBody) -> SymbolicBody {
         path_condition: condition.unwrap_or(Expr::Bool(false)),
         output,
         path_count,
+        exception_paths,
     }
 }
 
 /// Machine-bound assumption text for one variable (also published in
 /// the report so the model's assumptions are inspectable).
+///
+/// The Python mathematical integer (AFV-14) gets its explicit
+/// unbounded assumption instead of a bracketed machine range: this
+/// is where the report states that no wrap and no machine bound
+/// apply, so a Python `int` is never read as a Rust `u32`.
 #[must_use]
 pub fn bound_assumption(param: &ScalarParam) -> String {
     let (min, max) = param.ty.range();
     match &param.ty {
+        ScalarType::PyInt => format!(
+            "int `{}`: mathematical integer, unbounded (exact Python int assumed; \
+             no wrap, no machine bounds)",
+            param.name
+        ),
         ScalarType::Enum { type_name, .. } => format!(
             "{} `{}` in [0, {}] (enum discriminants by match-arm order)",
             type_name, param.name, max
@@ -318,6 +377,11 @@ fn emit_bool(expr: &Expr) -> String {
 /// Build one normalized SMT-LIB2 query: sorted declarations, machine
 /// bounds, then the given assertions in order. Normalization is purely
 /// syntactic and deterministic for a given body+contract.
+///
+/// Unbounded variables ([`ScalarType::PyInt`], AFV-14) get no bounds
+/// assertion: the solver's `Int` sort is already unbounded, and
+/// asserting the host `i128` envelope would silently turn a Python
+/// `int` into a machine integer.
 #[must_use]
 pub fn build_query(vars: &[ScalarParam], assertions: &[Expr]) -> String {
     let mut sorted: Vec<&ScalarParam> = vars.iter().collect();
@@ -328,6 +392,9 @@ pub fn build_query(vars: &[ScalarParam], assertions: &[Expr]) -> String {
         out.push_str(&format!("(declare-const {} Int)\n", var.name));
     }
     for var in &sorted {
+        if var.ty.is_unbounded() {
+            continue;
+        }
         let (min, max) = var.ty.range();
         out.push_str(&format!(
             "(assert (and (>= {} {}) (<= {} {})))\n",

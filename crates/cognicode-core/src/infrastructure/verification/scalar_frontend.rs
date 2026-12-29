@@ -778,7 +778,7 @@ fn collect_written(stmts: &[IrStmt], out: &mut Vec<String>) {
                 collect_written(then, out);
                 collect_written(else_, out);
             }
-            IrStmt::Return(_) => {}
+            IrStmt::Return(_) | IrStmt::Raise { .. } => {}
         }
     }
 }
@@ -795,7 +795,7 @@ fn collect_lets(stmts: &[IrStmt], out: &mut Vec<String>) {
                 collect_lets(then, out);
                 collect_lets(else_, out);
             }
-            IrStmt::Assign { .. } | IrStmt::Return(_) => {}
+            IrStmt::Assign { .. } | IrStmt::Return(_) | IrStmt::Raise { .. } => {}
         }
     }
 }

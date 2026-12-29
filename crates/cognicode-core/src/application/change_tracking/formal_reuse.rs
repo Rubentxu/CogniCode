@@ -347,6 +347,10 @@ fn encode_stmts(stmts: &[crate::domain::verification::Stmt], out: &mut String) {
                 encode_expr(expr, out);
                 out.push(')');
             }
+            Stmt::Raise { exception } => {
+                out.push_str("raise=");
+                push_field(out, exception);
+            }
         }
     }
     out.push(')');

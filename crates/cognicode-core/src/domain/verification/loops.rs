@@ -288,6 +288,15 @@ fn exec_paths(
             env: env.clone(),
             returned: true,
         }),
+        // A modelled raise terminates the path like a return. Loop
+        // programs come from the Rust loop frontend, which never
+        // produces `Raise`; this arm only keeps the match total.
+        Stmt::Raise { .. } => out.push(SymPath {
+            condition,
+            guards,
+            env: env.clone(),
+            returned: true,
+        }),
         Stmt::If { cond, then, else_ } => {
             let mut then_guards = guards.clone();
             let c = expand(cond, env, &mut then_guards);
@@ -444,6 +453,9 @@ pub fn eval_loop_concrete(
                 "return inside loop init".to_string(),
             ));
         }
+        super::eval::Flow::Raise(exception) => {
+            return Err(EvalError::Raised { exception });
+        }
     }
     let mut iterations = 0usize;
     while eval_expr(&prog.guard, &env)?.as_bool() {
@@ -458,6 +470,9 @@ pub fn eval_loop_concrete(
                 return Err(EvalError::Unsupported(
                     "return inside loop body".to_string(),
                 ));
+            }
+            super::eval::Flow::Raise(exception) => {
+                return Err(EvalError::Raised { exception });
             }
         }
         iterations += 1;
@@ -482,6 +497,9 @@ fn concrete_prefix(
                 "return inside loop init".to_string(),
             ));
         }
+        super::eval::Flow::Raise(exception) => {
+            return Err(EvalError::Raised { exception });
+        }
     }
     for _ in 0..steps {
         if !eval_expr(&prog.guard, &env)?.as_bool() {
@@ -493,6 +511,9 @@ fn concrete_prefix(
                 return Err(EvalError::Unsupported(
                     "return inside loop body".to_string(),
                 ));
+            }
+            super::eval::Flow::Raise(exception) => {
+                return Err(EvalError::Raised { exception });
             }
         }
     }
@@ -536,6 +557,9 @@ fn replay_outcome(result: Result<(), EvalError>) -> ReplayVerdict {
             reason: format!("replay missing variable `{name}`"),
         },
         Err(EvalError::Unsupported(reason)) => ReplayVerdict::Failed { reason },
+        Err(EvalError::Raised { exception }) => ReplayVerdict::Failed {
+            reason: format!("replay raised modelled exception `{exception}`"),
+        },
     }
 }
 
@@ -554,6 +578,7 @@ fn confirm(
             super::eval::Flow::Return(_) => Err(EvalError::Unsupported(
                 "return inside loop body".to_string(),
             )),
+            super::eval::Flow::Raise(exception) => Err(EvalError::Raised { exception }),
         }
     };
     let result: Result<(), EvalError> = (|| match kind {

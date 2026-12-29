@@ -53,6 +53,17 @@ pub struct ScalarParam {
 /// previously published JSON still deserializes unchanged — and they
 /// share the existing range/bounds machinery, so the backend decides
 /// Go bodies with the same solver path as Rust bodies.
+///
+/// AFV-14 (CGH-372) adds [`ScalarType::PyInt`], the mathematical
+/// integer of the Python profile (`python-scalar-v1`). It is *not* a
+/// machine width: it has no wrap, no overflow and no bounds
+/// assertion in the SMT query (the solver's `Int` sort is already
+/// unbounded). It must never be conflated with a Rust `u32`/`i32`:
+/// the report publishes it under its own name with an explicit
+/// assumption string (see `formula::bound_assumption`). The
+/// `(i128, i128)` pair [`ScalarType::range`] returns for it is only
+/// the host-side literal/concrete-evaluation envelope, never an
+/// assertion.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScalarType {
@@ -65,6 +76,9 @@ pub enum ScalarType {
     U32,
     U64,
     Usize,
+    /// Python `int`: exact mathematical integer, unbounded. Only
+    /// the Python frontend produces it (AFV-14).
+    PyInt,
     Bool,
     /// Fieldless enum parameter. Discriminants follow the source order
     /// of the `match` arms over this parameter, starting at 0.
@@ -75,7 +89,20 @@ pub enum ScalarType {
 }
 
 impl ScalarType {
+    /// Whether this type is the unbounded mathematical integer
+    /// (AFV-14): no machine bounds exist to assert, and checked
+    /// operations over it carry no overflow guard.
+    #[must_use]
+    pub fn is_unbounded(&self) -> bool {
+        matches!(self, Self::PyInt)
+    }
+
     /// Inclusive `(min, max)` mathematical range used by the model.
+    ///
+    /// For [`ScalarType::PyInt`] this is the host `i128` envelope
+    /// only; the SMT query asserts no bounds for it (see
+    /// `formula::build_query`), so the pair never constrains the
+    /// solver.
     #[must_use]
     pub fn range(&self) -> (i128, i128) {
         match self {
@@ -88,6 +115,7 @@ impl ScalarType {
             Self::U32 => (0, u32::MAX as i128),
             Self::U64 => (0, u64::MAX as i128),
             Self::Usize => (0, u64::MAX as i128),
+            Self::PyInt => (i128::MIN, i128::MAX),
             Self::Bool => (0, 1),
             Self::Enum { variant_count, .. } => (0, variant_count.saturating_sub(1) as i128),
         }
@@ -106,6 +134,7 @@ impl ScalarType {
             Self::U32 => "u32".to_string(),
             Self::U64 => "u64".to_string(),
             Self::Usize => "usize".to_string(),
+            Self::PyInt => "py_int".to_string(),
             Self::Bool => "bool".to_string(),
             Self::Enum { type_name, .. } => type_name.clone(),
         }
@@ -245,6 +274,15 @@ pub enum Stmt {
         else_: Vec<Stmt>,
     },
     Return(Expr),
+    /// Modelled exception exit (AFV-14): the path raises the named
+    /// exception instead of returning. Only the Python frontend
+    /// produces it, and only for explicit `raise` statements whose
+    /// exception identity is a plain name in the source. Symbolic
+    /// execution keeps these paths separate from returning paths;
+    /// see `formula::ExceptionPath`.
+    Raise {
+        exception: String,
+    },
 }
 
 /// A function body lowered to the scalar fragment, with provenance.
