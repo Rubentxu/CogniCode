@@ -29,20 +29,21 @@ capture directory also keeps a per-harness `-Z export-json`
 evidence file (versions, resolved unwind, verification time,
 `unsupported_constructs` — empty for all 14 harnesses).
 
-The one discrepancy is classified, not hidden:
-`edge_range.rs` / `assert_range_step` — the manifest oracle
-expects `pass`, Kani reports `assertion_failure`
+The first real run surfaced exactly one discrepancy, classified
+not hidden: `edge_range.rs` / `assert_range_step` — the manifest
+oracle expected `pass`, Kani reported `assertion_failure`
 (`check_step.panic.1 FAILURE 'assertion failed: y >= 0 && y <= limit'`
-at `edge_range.rs:14`). The expectation is the wrong side: the
+at `edge_range.rs:14`). The expectation was the wrong side: the
 edge step returns `used + 1` whenever `used <= limit`, and the
 `full` cover (`used == limit`) is SATISFIED, so `y = limit + 1`
-violates the range assertion. Per the parity-closure rules the
-manifest expectation was **not** edited after seeing verdicts;
-correcting it is a supervisor/oracle decision. Parity closure
-(AC4 "zero discrepancies") therefore remains open on exactly
-this obligation; the other 50 obligations agree, including the
-expected failures (edge k2 range, edge/idle progress) and the
-queue control mutant.
+violates the range assertion. AFV-02's own BMC oracle agrees
+(edge mutant refuted at k=1 with witness `used__0=1, limit=1`;
+k=2 trace `0 -> 1 -> 2` replayed by the native twin in
+`afv02_bmc_verification.rs`). By supervisor/oracle decision the
+single manifest expectation was corrected `pass -> fail` and the
+lane re-run green: 51/51 decided, 0 discrepancies, including the
+expected failures (edge range, edge k2 range, edge/idle
+progress) and the queue control mutant.
 
 Declared harness/normalizer fixes from the first real run
 (case semantics and fixture hashes untouched):
@@ -92,7 +93,8 @@ Expected verdicts in the manifest come from the independent oracle
 edge `assert_range_k2` and edge/idle `assert_progress` are expected
 failures; the mutant control's failure counts as agreement. All 14
 fixtures verified under real Kani 0.69.0 in the 2026-12-29 run
-(declared exception: the `edge_range` oracle expectation above).
+(after the supervisor-decided `edge_range` expectation
+correction described above).
 The `QueuePolicy` fixture copies the
 scalar logic stand-alone — a harness linked to the original crate
 code is declared future work in the manifest, not silently

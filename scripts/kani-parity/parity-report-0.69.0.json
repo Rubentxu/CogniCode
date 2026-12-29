@@ -8,16 +8,7 @@
   "denominator": 51,
   "decided": 51,
   "gaps": [],
-  "discrepancies": [
-    {
-      "harness": "check_step",
-      "obligation": "assert_range_step",
-      "kind": "assertion",
-      "expected": "pass",
-      "verdict": "assertion_failure",
-      "detail": "check_step.panic.1 FAILURE 'assertion failed: y >= 0 && y <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_range.rs:14:5 in function check_step"
-    }
-  ],
+  "discrepancies": [],
   "unmatched_records": 0,
   "per_harness": [
     {
@@ -294,7 +285,7 @@
           "harness": "check_step",
           "obligation": "assert_range_step",
           "kind": "assertion",
-          "expected": "pass",
+          "expected": "fail",
           "verdict": "assertion_failure",
           "detail": "check_step.panic.1 FAILURE 'assertion failed: y >= 0 && y <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_range.rs:14:5 in function check_step"
         },
