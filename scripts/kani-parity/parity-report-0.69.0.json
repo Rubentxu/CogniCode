@@ -1,0 +1,544 @@
+{
+  "tool": "kani-parity-normalizer",
+  "ticket": "CGH-360 (AFV-02)",
+  "pinned_kani_version": "0.69.0",
+  "observed_kani_version": "0.69.0",
+  "lane_status": "decided",
+  "reason": null,
+  "denominator": 51,
+  "decided": 51,
+  "gaps": [],
+  "discrepancies": [
+    {
+      "harness": "check_step",
+      "obligation": "assert_range_step",
+      "kind": "assertion",
+      "expected": "pass",
+      "verdict": "assertion_failure",
+      "detail": "check_step.panic.1 FAILURE 'assertion failed: y >= 0 && y <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_range.rs:14:5 in function check_step"
+    }
+  ],
+  "unmatched_records": 0,
+  "per_harness": [
+    {
+      "harness": "check_prefix",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/good_k1.rs",
+      "variant": "good",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_prefix",
+          "obligation": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_prefix.panic.1 SUCCESS 'assertion failed: x1 <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/good_k1.rs:13:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_prefix.cover.1 SATISFIED 'smallest limit' at crates/cognicode-core/tests/fixtures/kani_afv02/good_k1.rs:10:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_prefix",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/good_k2.rs",
+      "variant": "good",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_prefix",
+          "obligation": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_prefix.panic.1 SUCCESS 'assertion failed: x1 <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/good_k2.rs:13:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "assert_range_k2",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_prefix.panic.2 SUCCESS 'assertion failed: x2 <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/good_k2.rs:15:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_prefix.cover.1 SATISFIED 'smallest limit' at crates/cognicode-core/tests/fixtures/kani_afv02/good_k2.rs:10:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_step",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/good_progress.rs",
+      "variant": "good",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_step",
+          "obligation": "assert_progress",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_step.panic.2 SUCCESS 'assertion failed: (used < limit && y == used + 1) || (used == limit && y == used)' at crates/cognicode-core/tests/fixtures/kani_afv02/good_progress.rs:14:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.1 SATISFIED 'full' at crates/cognicode-core/tests/fixtures/kani_afv02/good_progress.rs:11:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.2 SATISFIED 'free slot' at crates/cognicode-core/tests/fixtures/kani_afv02/good_progress.rs:12:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_step",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/good_range.rs",
+      "variant": "good",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_step",
+          "obligation": "assert_range_step",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_step.panic.1 SUCCESS 'assertion failed: y >= 0 && y <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/good_range.rs:14:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.1 SATISFIED 'full' at crates/cognicode-core/tests/fixtures/kani_afv02/good_range.rs:11:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.2 SATISFIED 'free slot' at crates/cognicode-core/tests/fixtures/kani_afv02/good_range.rs:12:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_prefix",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/edge_k1.rs",
+      "variant": "edge",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_prefix",
+          "obligation": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_prefix.panic.1 SUCCESS 'assertion failed: x1 <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_k1.rs:13:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_prefix.cover.1 SATISFIED 'smallest limit' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_k1.rs:10:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_prefix",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/edge_k2.rs",
+      "variant": "edge",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_prefix",
+          "obligation": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_prefix.panic.1 SUCCESS 'assertion failed: x1 <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_k2.rs:13:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "assert_range_k2",
+          "kind": "assertion",
+          "expected": "fail",
+          "verdict": "assertion_failure",
+          "detail": "check_prefix.panic.2 FAILURE 'assertion failed: x2 <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_k2.rs:15:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_prefix.cover.1 SATISFIED 'smallest limit' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_k2.rs:10:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_step",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/edge_progress.rs",
+      "variant": "edge",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_step",
+          "obligation": "assert_progress",
+          "kind": "assertion",
+          "expected": "fail",
+          "verdict": "assertion_failure",
+          "detail": "check_step.panic.2 FAILURE 'assertion failed: (used < limit && y == used + 1) || (used == limit && y == used)' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_progress.rs:14:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.1 SATISFIED 'full' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_progress.rs:11:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.2 SATISFIED 'free slot' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_progress.rs:12:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_step",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/edge_range.rs",
+      "variant": "edge",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_step",
+          "obligation": "assert_range_step",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "assertion_failure",
+          "detail": "check_step.panic.1 FAILURE 'assertion failed: y >= 0 && y <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_range.rs:14:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.1 SATISFIED 'full' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_range.rs:11:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.2 SATISFIED 'free slot' at crates/cognicode-core/tests/fixtures/kani_afv02/edge_range.rs:12:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_prefix",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/idle_k1.rs",
+      "variant": "idle",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_prefix",
+          "obligation": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_prefix.panic.1 SUCCESS 'assertion failed: x1 <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_k1.rs:13:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_prefix.cover.1 SATISFIED 'smallest limit' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_k1.rs:10:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_prefix",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/idle_k2.rs",
+      "variant": "idle",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_prefix",
+          "obligation": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_prefix.panic.1 SUCCESS 'assertion failed: x1 <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_k2.rs:13:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "assert_range_k2",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_prefix.panic.2 SUCCESS 'assertion failed: x2 <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_k2.rs:15:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_prefix.cover.1 SATISFIED 'smallest limit' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_k2.rs:10:5 in function check_prefix"
+        },
+        {
+          "harness": "check_prefix",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_step",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/idle_progress.rs",
+      "variant": "idle",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_step",
+          "obligation": "assert_progress",
+          "kind": "assertion",
+          "expected": "fail",
+          "verdict": "assertion_failure",
+          "detail": "check_step.panic.2 FAILURE 'assertion failed: (used < limit && y == used + 1) || (used == limit && y == used)' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_progress.rs:14:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.1 SATISFIED 'full' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_progress.rs:11:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.2 SATISFIED 'free slot' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_progress.rs:12:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_step",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/idle_range.rs",
+      "variant": "idle",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_step",
+          "obligation": "assert_range_step",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_step.panic.1 SUCCESS 'assertion failed: y >= 0 && y <= limit' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_range.rs:14:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.1 SATISFIED 'full' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_range.rs:11:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_step.cover.2 SATISFIED 'free slot' at crates/cognicode-core/tests/fixtures/kani_afv02/idle_range.rs:12:5 in function check_step"
+        },
+        {
+          "harness": "check_step",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_admits",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/queue_admits.rs",
+      "variant": "queue_policy",
+      "control": false,
+      "obligations": [
+        {
+          "harness": "check_admits",
+          "obligation": "assert_agent_total_lt_capacity",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_admits.panic.1 SUCCESS 'assertion failed: !agent_ok || total < capacity' at crates/cognicode-core/tests/fixtures/kani_afv02/queue_admits.rs:44:5 in function check_admits"
+        },
+        {
+          "harness": "check_admits",
+          "obligation": "assert_agent_bound",
+          "kind": "assertion",
+          "expected": "pass",
+          "verdict": "pass",
+          "detail": "check_admits.panic.3 SUCCESS 'assertion failed: !agent_ok || agent_active + ci_reserved < capacity || ci_reserved > capacity' at crates/cognicode-core/tests/fixtures/kani_afv02/queue_admits.rs:45:5 in function check_admits"
+        },
+        {
+          "harness": "check_admits",
+          "obligation": "cover_reserve_in_play",
+          "kind": "cover",
+          "expected": "reached",
+          "verdict": "pass",
+          "detail": "check_admits.cover.1 SATISFIED 'reserve in play' at crates/cognicode-core/tests/fixtures/kani_afv02/queue_admits.rs:37:5 in function check_admits"
+        },
+        {
+          "harness": "check_admits",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    },
+    {
+      "harness": "check_admits_mutant",
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/queue_admits_mutant.rs",
+      "variant": "queue_policy_mutant",
+      "control": true,
+      "obligations": [
+        {
+          "harness": "check_admits_mutant",
+          "obligation": "assert_admits_total_lt_capacity_control",
+          "kind": "assertion",
+          "expected": "fail",
+          "verdict": "assertion_failure",
+          "detail": "check_admits_mutant.panic.1 FAILURE 'assertion failed: !ci_ok || total < capacity' at crates/cognicode-core/tests/fixtures/kani_afv02/queue_admits_mutant.rs:37:5 in function check_admits_mutant"
+        },
+        {
+          "harness": "check_admits_mutant",
+          "obligation": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "verdict": "assumed",
+          "detail": "harness decided; assumption accepted"
+        }
+      ]
+    }
+  ]
+}

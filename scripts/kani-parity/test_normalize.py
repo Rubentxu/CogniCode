@@ -3,9 +3,10 @@
 
 These samples are hand-built to the classification contract
 (assertion failure vs unwinding vs unknown vs unsupported vs
-not_run). They do NOT validate the real Kani 0.69.0 schema: that
-validation requires an actual Kani run, which is NOT_RUN in this
-environment. Run: python3 scripts/kani-parity/test_normalize.py
+not_run). The `real_*` captures below transcribe the actual
+Kani 0.69.0 `regular` output shape (per-check Status/Description
+blocks, SATISFIED covers) observed in the first real lane run.
+Run: python3 scripts/kani-parity/test_normalize.py
 """
 
 import json
@@ -97,6 +98,75 @@ def main():
         d["obligation"] == "assert_agent_total_lt_capacity"
         for d in report["discrepancies"]
     ), report["discrepancies"]
+
+    # Real Kani 0.69.0 `regular` format: per-check blocks with the
+    # Status line BEFORE the Description; covers report SATISFIED.
+    # Transcribed from an actual 0.69.0 run (good_k1/good_k2 shape).
+    real_prefix = """Kani Rust Verifier 0.69.0 (standalone)
+Checking harness check_prefix...
+RESULTS:
+Check 1: step.panic.1
+\t - Status: SUCCESS
+\t - Description: "attempt to add with overflow"
+\t - Location: fixtures/good_k1.rs:3:23 in function step
+
+Check 2: check_prefix.cover.1
+\t - Status: SATISFIED
+\t - Description: "smallest limit"
+\t - Location: fixtures/good_k1.rs:10:5 in function check_prefix
+
+Check 3: check_prefix.panic.1
+\t - Status: SUCCESS
+\t - Description: "assertion failed: x1 <= limit"
+\t - Location: fixtures/good_k1.rs:13:5 in function check_prefix
+
+Check 4: check_prefix.panic.2
+\t - Status: SUCCESS
+\t - Description: "assertion failed: x2 <= limit"
+\t - Location: fixtures/good_k2.rs:15:5 in function check_prefix
+
+SUMMARY:
+ ** 0 of 2 failed
+ ** 1 of 1 cover properties satisfied
+VERIFICATION:- SUCCESSFUL
+"""
+    real_queue = """RESULTS:
+Check 1: check_admits.cover.1
+\t - Status: SATISFIED
+\t - Description: "reserve in play"
+\t - Location: fixtures/queue_admits.rs:36:5 in function check_admits
+
+Check 2: check_admits.panic.1
+\t - Status: SUCCESS
+\t - Description: "assertion failed: !agent_ok || total < capacity"
+\t - Location: fixtures/queue_admits.rs:42:5 in function check_admits
+
+Check 3: check_admits.panic.2
+\t - Status: SUCCESS
+\t - Description: "assertion failed: !agent_ok || agent_active + ci_reserved < capacity || ci_reserved > capacity"
+\t - Location: fixtures/queue_admits.rs:43:5 in function check_admits
+
+VERIFICATION:- SUCCESSFUL
+"""
+    real = run_normalizer({
+        "good__check_prefix": real_prefix,
+        "queue_policy__check_admits": real_queue,
+        # Lane timeout marker (run-kani-parity.sh appends to .err):
+        # obligations classify unknown, never silently not_run.
+        "idle__check_prefix": "UNKNOWN timeout after 180s\n",
+    })
+    assert verdict(real, "check_prefix", "assert_range_k1", "good") == "pass"
+    assert verdict(real, "check_prefix", "assert_range_k2", "good") == "pass"
+    assert verdict(real, "check_prefix", "cover_smallest_limit", "good") == "pass"
+    assert verdict(real, "check_prefix", "assume_bounds", "good") == "assumed"
+    assert verdict(real, "check_admits", "assert_agent_total_lt_capacity") == "pass"
+    assert verdict(real, "check_admits", "assert_agent_bound") == "pass"
+    assert verdict(real, "check_admits", "cover_reserve_in_play") == "pass"
+    assert verdict(real, "check_prefix", "assert_range_k1", "idle") == "unknown"
+    assert any(
+        g["obligation"] == "assert_range_k1" and g.get("variant", "idle") == "idle"
+        for g in real["gaps"]
+    ), real["gaps"]
 
     empty = run_normalizer({}, reason="kani absent (synthetic)")
     assert empty["lane_status"] == "not_run"
