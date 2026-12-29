@@ -12,7 +12,9 @@
 
 pub mod contract;
 pub mod eval;
+pub mod flux_lane;
 pub mod formula;
+pub mod modular;
 pub mod outcome;
 pub mod port;
 pub mod types;
@@ -29,4 +31,17 @@ pub use port::{
 };
 pub use types::{
     BinOpKind, Expr, PROFILE_ID, ScalarParam, ScalarType, SourceSpan, Stmt, TypedBody,
+};
+// AFV-03: modular refinement checking + prepared Flux lane. The
+// `ContractDeclaration` is the single typed contract declaration
+// shared with the BMC engine (AFV-02) via `contract()`.
+pub use flux_lane::{
+    ExpectedOwn, FluxCaseSheet, FluxLaneReport, FluxOptions, FluxVerdict, ParityVerdict,
+    RejectionClass, WitnessReplay, all_sheets, classify_rejection, compare_verdicts,
+    laboratory_sheets, lane_report, real_body_sheet,
+};
+pub use modular::{
+    CallApplication, CallObligation, CalleeSummary, ContractDeclaration, IdentityError,
+    LookupError, ModularReport, ObligationKey, ObligationState, SummaryRegistry, SymbolIdentity,
+    body_read_set, check_modular_caller, eval_modular,
 };
