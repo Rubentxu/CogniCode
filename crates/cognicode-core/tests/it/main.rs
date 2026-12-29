@@ -34,6 +34,7 @@ mod adaptive_pack_real_tree;
 mod adaptive_pack_storage;
 mod adaptive_pack_world;
 mod afv01_scalar_verification;
+mod afv02_bmc_verification;
 mod afv03_modular_verification;
 #[cfg(feature = "persistence")]
 mod an_edited_file_is_read_once;

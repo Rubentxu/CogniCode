@@ -9,8 +9,11 @@
 
 use std::fmt;
 
+use crate::domain::verification::bmc::{BmcCoverSpec, BmcSpec, parse_bmc_expr};
 use crate::domain::verification::port::{ProviderError, SmtSolver, SourceFile, TypedBodyProvider};
-use crate::domain::verification::{Contract, ContractError, VerificationReport, check_contract};
+use crate::domain::verification::{
+    BmcReport, Contract, ContractError, VerificationReport, check_bmc, check_contract,
+};
 use crate::infrastructure::verification::RustScalarBodyProvider;
 
 /// Why the use case could not produce a report at all.
@@ -68,4 +71,93 @@ pub fn verify_symbol(
     let provider = RustScalarBodyProvider;
     let body = provider.load(sources, symbol)?;
     Ok(check_contract(&body, &contract, solver, target, timeout_ms))
+}
+
+/// Text form of one BMC cover obligation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BmcCoverText {
+    pub name: String,
+    pub at_step: usize,
+    pub expr: String,
+}
+
+/// Text form of a bounded-check request (AFV-02). Parsed here so the
+/// CLI never builds domain `Expr`s itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BmcTexts {
+    pub harness: String,
+    pub bound: usize,
+    pub state_var: String,
+    pub initial: String,
+    pub assumptions: String,
+    pub invariant: String,
+    pub step_property: Option<String>,
+    pub covers: Vec<BmcCoverText>,
+    pub check_sufficiency: bool,
+}
+
+/// Peak RSS of this process in KiB, when the host exposes it
+/// (`/proc/self/status` `VmHWM` on Linux). Evidence only.
+fn memory_peak_kb() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("VmHWM:") {
+            return rest
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse::<u64>().ok());
+        }
+    }
+    None
+}
+
+/// Run one bounded check of `symbol` under `texts` and stamp the
+/// report with attributable evidence (elapsed time, peak memory,
+/// frontier in `coverage`). The pure checker stays clock-free.
+///
+/// # Errors
+/// [`VerifyError`] if the symbol cannot be loaded or a spec text
+/// does not parse. Every solver/bound outcome is a report state.
+pub fn verify_bmc_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    texts: &BmcTexts,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+) -> Result<BmcReport, VerifyError> {
+    let started = std::time::Instant::now();
+    let mut covers = Vec::with_capacity(texts.covers.len());
+    for cover in &texts.covers {
+        covers.push(BmcCoverSpec {
+            name: cover.name.clone(),
+            expr: parse_bmc_expr(&cover.expr)?,
+            expr_text: cover.expr.clone(),
+            at_step: cover.at_step,
+        });
+    }
+    let spec = BmcSpec {
+        harness: texts.harness.clone(),
+        bound: texts.bound,
+        state_var: texts.state_var.clone(),
+        initial: parse_bmc_expr(&texts.initial)?,
+        initial_text: texts.initial.clone(),
+        assumptions: parse_bmc_expr(&texts.assumptions)?,
+        assumptions_text: texts.assumptions.clone(),
+        invariant: parse_bmc_expr(&texts.invariant)?,
+        invariant_text: texts.invariant.clone(),
+        step_property: match &texts.step_property {
+            Some(text) => Some(parse_bmc_expr(text)?),
+            None => None,
+        },
+        step_property_text: texts.step_property.clone(),
+        covers,
+        check_sufficiency: texts.check_sufficiency,
+    };
+    let provider = RustScalarBodyProvider;
+    let body = provider.load(sources, symbol)?;
+    let mut report = check_bmc(&body, &spec, solver, target, timeout_ms);
+    report.evidence.elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    report.evidence.memory_peak_kb = memory_peak_kb();
+    Ok(report)
 }

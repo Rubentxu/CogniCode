@@ -1,0 +1,646 @@
+{
+  "schema": "cgh360-kani-parity-manifest/v1",
+  "ticket": "CGH-360 (AFV-02)",
+  "pinned_kani_version": "0.69.0",
+  "pinned_toolchain": "rustc 1.96.0 (repo rust-toolchain.toml); kani-driver must match the pinned kani-verifier release",
+  "install_candidate_not_executed": [
+    "cargo install --locked kani-verifier --version 0.69.0",
+    "cargo kani setup",
+    "kani --version  # must print 0.69.0 before any parity claim"
+  ],
+  "denominator_obligations": 51,
+  "denominator_note": "12 step fixtures x (k1:3, k2:4, progress:4, range:4)=45, queue_admits 4, queue_admits_mutant control 2; total declared here and recomputed by the normalizer from this file.",
+  "oracle": "AFV-02 BMC (domain::verification::bmc) + native execution of the same step implementations; expected verdicts above come from that oracle, not from Kani.",
+  "harnesses": [
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/good_k1.rs",
+      "sha256": "1a359de156979ec452e24dbf579154130a14c18a92b3e4f6fd3eda49e4093fef",
+      "harness": "check_prefix",
+      "unwind": 1,
+      "variant": "good",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "x1 <= limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "smallest limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/good_k2.rs",
+      "sha256": "5e460161319081d68fee2d3dc5e2799cd1eb1e58af67269958663d07d2034a22",
+      "harness": "check_prefix",
+      "unwind": 2,
+      "variant": "good",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "x1 <= limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assert_range_k2",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "x2 <= limit"
+          ],
+          "note": "edge mutant: 0->1->2 with limit=1 (BMC witness, CGH-360)"
+        },
+        {
+          "id": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "smallest limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/good_progress.rs",
+      "sha256": "25432678a410e26879e21133d5165abb64ca972ffcc68230ab0806e2c32f8b48",
+      "harness": "check_step",
+      "unwind": 1,
+      "variant": "good",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_progress",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "y == used + 1",
+            "used < limit && y"
+          ],
+          "note": "edge: at used==limit, step returns used+1; idle: never progresses"
+        },
+        {
+          "id": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "full"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "free slot"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/good_range.rs",
+      "sha256": "153bbab56a66b9c0a39f00a41394536fa2c18cf6e27694e5d3d8621a0fd072f5",
+      "harness": "check_step",
+      "unwind": 1,
+      "variant": "good",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_range_step",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "y >= 0 && y <= limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "full"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "free slot"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/edge_k1.rs",
+      "sha256": "644e37af1bcf392203d64999ded5b95d59396f8bac6013facee9519e3b2fd335",
+      "harness": "check_prefix",
+      "unwind": 1,
+      "variant": "edge",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "x1 <= limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "smallest limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/edge_k2.rs",
+      "sha256": "d6d6a227195b35e7759b1dddeb3a9720e499bd325fe05dc779e8e47c337913b4",
+      "harness": "check_prefix",
+      "unwind": 2,
+      "variant": "edge",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "x1 <= limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assert_range_k2",
+          "kind": "assertion",
+          "expected": "fail",
+          "match": [
+            "x2 <= limit"
+          ],
+          "note": "edge mutant: 0->1->2 with limit=1 (BMC witness, CGH-360)"
+        },
+        {
+          "id": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "smallest limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/edge_progress.rs",
+      "sha256": "195bb928c8de48c3f44d61e1021abdd4e611b9a99c61ae76b26309e5a65e9750",
+      "harness": "check_step",
+      "unwind": 1,
+      "variant": "edge",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_progress",
+          "kind": "assertion",
+          "expected": "fail",
+          "match": [
+            "y == used + 1",
+            "used < limit && y"
+          ],
+          "note": "edge: at used==limit, step returns used+1; idle: never progresses"
+        },
+        {
+          "id": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "full"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "free slot"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/edge_range.rs",
+      "sha256": "fe8baba4df5e0c5da0a2ddd0e73c11f0e09e8eab569f8a87616fb2af14e133a7",
+      "harness": "check_step",
+      "unwind": 1,
+      "variant": "edge",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_range_step",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "y >= 0 && y <= limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "full"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "free slot"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/idle_k1.rs",
+      "sha256": "5a1ece8f23079be0897c0390438bb00d5e54182f0a284f8446dbe86748b5831f",
+      "harness": "check_prefix",
+      "unwind": 1,
+      "variant": "idle",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "x1 <= limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "smallest limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/idle_k2.rs",
+      "sha256": "2e4012329944f5c3a9d45f3382b329377fa209602d7966bee46fe4b6234f83ab",
+      "harness": "check_prefix",
+      "unwind": 2,
+      "variant": "idle",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_range_k1",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "x1 <= limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assert_range_k2",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "x2 <= limit"
+          ],
+          "note": "edge mutant: 0->1->2 with limit=1 (BMC witness, CGH-360)"
+        },
+        {
+          "id": "cover_smallest_limit",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "smallest limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/idle_progress.rs",
+      "sha256": "71a64cb0be03f40ddec4bb5e64791ec4afb3aac8a8b84a5dfe8231108ee97a88",
+      "harness": "check_step",
+      "unwind": 1,
+      "variant": "idle",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_progress",
+          "kind": "assertion",
+          "expected": "fail",
+          "match": [
+            "y == used + 1",
+            "used < limit && y"
+          ],
+          "note": "edge: at used==limit, step returns used+1; idle: never progresses"
+        },
+        {
+          "id": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "full"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "free slot"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/idle_range.rs",
+      "sha256": "ea0528dde6023e3431776aa6c1b213736b14ada4daecd0e814189b3f088bcb46",
+      "harness": "check_step",
+      "unwind": 1,
+      "variant": "idle",
+      "control": false,
+      "source": "laboratory fixture copied verbatim (provenance: /tmp/cgafb-QSzaSZ/laboratorio/references/kani), harness over the fixture's own step implementation",
+      "obligations": [
+        {
+          "id": "assert_range_step",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "y >= 0 && y <= limit"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_full",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "full"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_free_slot",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "free slot"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/queue_admits.rs",
+      "sha256": "3aa8270d7ae07fadd414040d86b43d0f8c594055dc6efd99a9c86a3978a4d25a",
+      "harness": "check_admits",
+      "unwind": 1,
+      "variant": "queue_policy",
+      "control": false,
+      "source": "scalar logic copied stand-alone from QueuePolicy::admits (scheduling.rs); linked-original in-crate harness is future work, declared not hidden",
+      "obligations": [
+        {
+          "id": "assert_agent_total_lt_capacity",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "total < capacity"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assert_agent_bound",
+          "kind": "assertion",
+          "expected": "pass",
+          "match": [
+            "agent_active + ci_reserved < capacity"
+          ],
+          "note": ""
+        },
+        {
+          "id": "cover_reserve_in_play",
+          "kind": "cover",
+          "expected": "reached",
+          "match": [
+            "reserve in play"
+          ],
+          "note": ""
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    },
+    {
+      "file": "crates/cognicode-core/tests/fixtures/kani_afv02/queue_admits_mutant.rs",
+      "sha256": "af7fcacd67dc08394a152becc39f25ebcb8d6bedc5b84b93fe664d092165d987",
+      "harness": "check_admits_mutant",
+      "unwind": 1,
+      "variant": "queue_policy_mutant",
+      "control": true,
+      "source": "control mutant: capacity guard removed from queue_admits; assertion expected to FAIL",
+      "obligations": [
+        {
+          "id": "assert_admits_total_lt_capacity_control",
+          "kind": "assertion",
+          "expected": "fail",
+          "match": [
+            "total < capacity"
+          ],
+          "note": "control: expected failure counts as agreement"
+        },
+        {
+          "id": "assume_bounds",
+          "kind": "assumption",
+          "expected": "assumed",
+          "match": [
+            "kani::assume",
+            "assume("
+          ],
+          "note": "inputs restricted by kani::assume"
+        }
+      ]
+    }
+  ]
+}

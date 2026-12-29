@@ -273,6 +273,12 @@ test-lifecycle:
 fast:
     bash scripts/ci/fast-gate.sh
 
+# AFV-02 (CGH-360) — Kani parity lane, outside Guard/production.
+# Without the pinned Kani it reports NOT_RUN (never PASS); see
+# scripts/kani-parity/README.md. PipelineK may call the same script.
+kani-parity:
+    bash scripts/kani-parity/run-kani-parity.sh
+
 # ─── Docs ──────────────────────────────────────────────────────────────────────
 
 # Open documentation
