@@ -93,11 +93,19 @@ pub(crate) fn eval_expr(expr: &Expr, env: &BTreeMap<String, Value>) -> Result<Va
             .ok_or_else(|| EvalError::MissingVariable(name.clone())),
         Expr::Not(inner) => Ok(Value::Bool(!eval_expr(inner, env)?.as_bool())),
         Expr::Neg(inner) => {
-            let v = eval_expr(inner, env)?.as_int();
-            // Unary negation overflow is only possible at i32::MIN;
-            // the corpus compares this against native behaviour.
-            let result = check_range(-v, &Some(ScalarType::I32), "neg")?;
-            Ok(Value::Int(result, ScalarType::I32))
+            let value = eval_expr(inner, env)?;
+            let v = value.as_int();
+            // Unary negation overflow is only possible at the signed
+            // minimum of the operand type; the corpus compares this
+            // against native behaviour. The operand's own type rules
+            // (AFV-12 fixed-width types included); a boolean operand
+            // keeps the historical i32 check.
+            let ty = match &value {
+                Value::Int(_, ty) => ty.clone(),
+                Value::Bool(_) => ScalarType::I32,
+            };
+            let result = check_range(-v, &Some(ty.clone()), "neg")?;
+            Ok(Value::Int(result, ty))
         }
         Expr::If { cond, then, else_ } => {
             if eval_expr(cond, env)?.as_bool() {
