@@ -1,0 +1,234 @@
+{
+  "corpus_version": "cib06-dev-gate/v1",
+  "description": "CIB-06 Fase A gate (CGH-351): dev split of CIB-03 (CIB-Q01..Q04, two prompt replicas each = 8 prompt-cases) measured with profiles A/B/C/D under the corrected design (24 exploration turns + forced final round). Prompts only; no gold in this file. Trees point at sibling checkouts pinned at each question commit (see cib06_preregistro.json). Tree paths are relative to the CogniCode worktree root (--repo .), hence ../../ to the sibling checkouts.",
+  "base_revision": "e8c5d93ade2e5b579cf7e7b2eb5838524418e5f7",
+  "repo": ".",
+  "trees": [
+    {
+      "id": "cogni-root",
+      "path": "../../CogniCode",
+      "language": "rust",
+      "label": "CogniCode root tree at pinned commit 6c838c56ee587ff5d64b9d417859581da1694b62 (CIB-Q01)"
+    },
+    {
+      "id": "guard-root",
+      "path": "../../cognicode-guard",
+      "language": "rust",
+      "label": "cognicode-guard tree at pinned commit c9499a33028ca5208d2825e1ed08f7043e17293e (CIB-Q02)"
+    },
+    {
+      "id": "explorer-root",
+      "path": "../../cognicode-explorer",
+      "language": "rust",
+      "label": "cognicode-explorer tree at pinned commit 9a9cdd6196b7e95dd384aca6397814a0afa3c703 (CIB-Q03)"
+    },
+    {
+      "id": "go-hello",
+      "path": "../../CogniCode/sandbox/fixtures/go-hello",
+      "language": "go",
+      "label": "CogniCode Go sandbox fixture at pinned commit 6c838c56ee587ff5d64b9d417859581da1694b62 (CIB-Q04)"
+    }
+  ],
+  "cases": [
+    {
+      "id": "CIB-Q01-r1",
+      "tree": "cogni-root",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "Trace the paginated content-search path in CogniCode source from handler to service and state the concrete page bound and token validation.",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "note": "CIB-06 Fase A (gate) prompt-case on the dev split. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib06_preregistro.md), so no gold fact can leak into a session.",
+      "cib06": {
+        "question_id": "CIB-Q01",
+        "replica_index": 1,
+        "split": "dev",
+        "difficulty": "medium",
+        "family": "reachability",
+        "repo": "CogniCode",
+        "pinned_commit": "6c838c56ee587ff5d64b9d417859581da1694b62",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q01-r2",
+      "tree": "cogni-root",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "For CogniCode search_content at the pinned commit: which components pass the request along, what limits a page, and what must a cursor match to be resumed?",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "note": "CIB-06 Fase A (gate) prompt-case on the dev split. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib06_preregistro.md), so no gold fact can leak into a session.",
+      "cib06": {
+        "question_id": "CIB-Q01",
+        "replica_index": 2,
+        "split": "dev",
+        "difficulty": "medium",
+        "family": "reachability",
+        "repo": "CogniCode",
+        "pinned_commit": "6c838c56ee587ff5d64b9d417859581da1694b62",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q02-r1",
+      "tree": "guard-root",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "Describe how the guard Kotlin DSL runner processes a ruleset script end to end: where it executes, what gates the output, what form the output takes, and what happens on invalid input.",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "note": "CIB-06 Fase A (gate) prompt-case on the dev split. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib06_preregistro.md), so no gold fact can leak into a session.",
+      "cib06": {
+        "question_id": "CIB-Q02",
+        "replica_index": 1,
+        "split": "dev",
+        "difficulty": "easy",
+        "family": "reachability",
+        "repo": "cognicode-guard",
+        "pinned_commit": "c9499a33028ca5208d2825e1ed08f7043e17293e",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q02-r2",
+      "tree": "guard-root",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "In the guard DSL production runner, which steps separate script evaluation from analysis, and what exit behaviour follows a rule pack that fails validation?",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "note": "CIB-06 Fase A (gate) prompt-case on the dev split. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib06_preregistro.md), so no gold fact can leak into a session.",
+      "cib06": {
+        "question_id": "CIB-Q02",
+        "replica_index": 2,
+        "split": "dev",
+        "difficulty": "easy",
+        "family": "reachability",
+        "repo": "cognicode-guard",
+        "pinned_commit": "c9499a33028ca5208d2825e1ed08f7043e17293e",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q03-r1",
+      "tree": "explorer-root",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "Map cognicode-explorer responsibilities: which parts compute the dependency model, which parts change it, and which parts draw it?",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "note": "CIB-06 Fase A (gate) prompt-case on the dev split. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib06_preregistro.md), so no gold fact can leak into a session.",
+      "cib06": {
+        "question_id": "CIB-Q03",
+        "replica_index": 1,
+        "split": "dev",
+        "difficulty": "medium",
+        "family": "responsibility",
+        "repo": "cognicode-explorer",
+        "pinned_commit": "9a9cdd6196b7e95dd384aca6397814a0afa3c703",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q03-r2",
+      "tree": "explorer-root",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "In explorer, distinguish the engine that reads a project from the canvas that renders it, naming the concrete crates and UI areas for each role.",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "note": "CIB-06 Fase A (gate) prompt-case on the dev split. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib06_preregistro.md), so no gold fact can leak into a session.",
+      "cib06": {
+        "question_id": "CIB-Q03",
+        "replica_index": 2,
+        "split": "dev",
+        "difficulty": "medium",
+        "family": "responsibility",
+        "repo": "cognicode-explorer",
+        "pinned_commit": "9a9cdd6196b7e95dd384aca6397814a0afa3c703",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q04-r1",
+      "tree": "go-hello",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "For the go-hello fixture: which file and function produce the greeting, which test consumes it, and how are they related by package?",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "note": "CIB-06 Fase A (gate) prompt-case on the dev split. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib06_preregistro.md), so no gold fact can leak into a session.",
+      "cib06": {
+        "question_id": "CIB-Q04",
+        "replica_index": 1,
+        "split": "dev",
+        "difficulty": "easy",
+        "family": "reachability",
+        "repo": "CogniCode",
+        "pinned_commit": "6c838c56ee587ff5d64b9d417859581da1694b62",
+        "negative_design": false
+      }
+    },
+    {
+      "id": "CIB-Q04-r2",
+      "tree": "go-hello",
+      "task_type": "diagnose",
+      "style": "reading",
+      "mode": "diagnose",
+      "query": "Trace the go-hello fixture from test assertion back to the function under test, naming files, functions and package.",
+      "anchor": null,
+      "negative": false,
+      "ground_truth": {
+        "symbols": [],
+        "required": []
+      },
+      "note": "CIB-06 Fase A (gate) prompt-case on the dev split. ground_truth is intentionally empty in the runner corpus: scoring is blind via the CIB-03 corpus scorer after answers are sealed (see cib06_preregistro.md), so no gold fact can leak into a session.",
+      "cib06": {
+        "question_id": "CIB-Q04",
+        "replica_index": 2,
+        "split": "dev",
+        "difficulty": "easy",
+        "family": "reachability",
+        "repo": "CogniCode",
+        "pinned_commit": "6c838c56ee587ff5d64b9d417859581da1694b62",
+        "negative_design": false
+      }
+    }
+  ]
+}
