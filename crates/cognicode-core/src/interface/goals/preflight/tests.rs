@@ -102,6 +102,100 @@ fn git_state(root: &Path) -> (String, String, String) {
     )
 }
 
+/// CGH-377: a delete names a tracked path, and the overlay must find
+/// it in the BASE the caller named — never in whatever repository the
+/// process happens to run inside. Regression for the drift where the
+/// facts of the wrong repository answered for the candidate: deletes
+/// were refused ("does not track"), cross-file edges were missing and
+/// a side could read as complete by another repo's facts.
+#[test]
+fn deleting_a_tracked_file_of_the_named_base_is_laid_over_it() {
+    let repo = standard();
+
+    let answer = preflight(
+        repo.path(),
+        None,
+        &input(&[
+            ("b.rs", None),
+            ("a.rs", Some("pub fn alpha() { second(); }\n")),
+        ]),
+    )
+    .expect("preflight over the named base");
+
+    assert_eq!(
+        answer.base.revision,
+        git(repo.path(), &["rev-parse", "HEAD"]).trim()
+    );
+    assert_eq!(answer.cost.changed_paths, 2);
+    assert_eq!(answer.base.tracked_files, 3);
+    assert_eq!(
+        answer.candidate.tracked_files, 2,
+        "b.rs is gone from the candidate"
+    );
+    assert_eq!(
+        answer.impact_status, "evaluated",
+        "{}",
+        answer.impact_reason
+    );
+}
+
+/// CGH-377: the candidate's facts are the facts of the named base plus
+/// the edits. A call the candidate introduces into one file towards a
+/// symbol of another is a fact of the candidate side.
+#[test]
+fn a_call_introduced_across_files_is_a_candidate_fact() {
+    let repo = repository(&[
+        ("a.rs", "pub fn alpha() { beta(); }\n"),
+        ("b.rs", "pub fn beta() {}\n"),
+    ]);
+
+    let answer = preflight(
+        repo.path(),
+        None,
+        &input(&[("b.rs", Some("pub fn beta() { alpha(); }\n"))]),
+    )
+    .expect("preflight");
+
+    assert!(
+        answer.delta.added.iter().any(|fact| {
+            fact.path == "b.rs" && fact.predicate == "core:calls" && fact.object == "alpha"
+        }),
+        "the cross-file call alpha is not a candidate fact: {:?}",
+        answer.delta.added
+    );
+    assert_eq!(answer.cost.base.coverage, "full");
+    assert_eq!(answer.cost.candidate.coverage, "full");
+}
+
+/// CGH-377: a side with a file no reader could read is partial on
+/// BOTH sides and its coverage says so — a partial side never reads
+/// as `full`, so no consumer can verify it as complete.
+#[test]
+fn an_unreadable_file_keeps_both_sides_partial() {
+    let repo = repository(&[("a.rs", ALPHA), ("b.rs", BETA)]);
+    std::fs::write(repo.path().join("raw.rs"), [0xff, 0xfe, 0x00, 0x9f]).expect("binary file");
+    git(repo.path(), &["add", "-A"]);
+    git(repo.path(), &["commit", "--quiet", "-m", "binary"]);
+
+    let answer = preflight(
+        repo.path(),
+        None,
+        &input(&[("a.rs", Some("pub fn alpha() { second(); }\n"))]),
+    )
+    .expect("preflight");
+
+    for side in [&answer.cost.base, &answer.cost.candidate] {
+        assert_eq!(side.coverage, "partial", "gaps: {:?}", side.gaps);
+        assert!(
+            side.gaps.iter().any(|gap| gap.path == "raw.rs"),
+            "the unreadable file is not a named gap: {:?}",
+            side.gaps
+        );
+    }
+    assert_eq!(answer.impact_status, "partial");
+    assert_eq!(answer.delta.gap_paths, vec!["raw.rs".to_string()]);
+}
+
 #[test]
 fn edits_in_give_a_facts_delta_and_its_cost_out() {
     let repo = standard();
