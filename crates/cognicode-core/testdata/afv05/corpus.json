@@ -1,0 +1,86 @@
+{
+  "corpus": "afv05-formal-context-contrast",
+  "frozen": "2026-12-29, before any formal-selection code existed in this branch. Labels were written by reading the worlds below (the QueuePolicy world mirrors crates/cognicode-core/src/application/change_tracking/scheduling.rs at base 447b5d82e16cce6604fa0062a4dd358ba1d529f2) and deciding, by hand, which symbols a reader needs for each task. Relevant and excluded sets are disjoint by construction. Later commits must not edit this file; a label change is a new corpus.",
+  "base": "447b5d82e16cce6604fa0062a4dd358ba1d529f2",
+  "budget": {
+    "max_tokens": 1500,
+    "measure": "Utf8UpperBound over rendered text (upper bound, never exact); JSON size is the exact byte count of the serialized formal context",
+    "calls": "agent-side calls: 1 preparation, plus 1 per detail fetch by symbol or property"
+  },
+  "worlds": {
+    "queue": "QueuePolicy-shaped world: QueuePolicy{capacity, ci_reserved}, QueuePolicy::admits (CI reservation), ConsumerClass{Agent, Ci}, Coordinator::run (calls admits, references CostMetrics, calls publish_progress), publish_progress, cosmetic_format (formatting helper, never needed), unrelated_invariant_check (nothing reaches it), tests test_admits_ci_reserved and test_agent_shed (both call admits; the first also references QueuePolicy). admits references ConsumerClass and QueuePolicy (it reads self.capacity/self.ci_reserved).",
+    "storage": "Storage-shaped world: trait Storage, FileStorage implements it, FileStorage::save calls save_header, backup_job calls save, test_save_roundtrip calls save, cosmetic format_bytes and unreached checksum_invariant are never relevant."
+  },
+  "tasks": [
+    {
+      "id": "locate-queue-admission",
+      "kind": "locate",
+      "world": "queue",
+      "intent": "queue policy admits",
+      "relevant": ["queue_policy", "admits", "consumer_class", "run", "test_admits_ci_reserved"],
+      "excluded": ["cosmetic_format", "unrelated_invariant"],
+      "min_recall": 0.6,
+      "min_precision": 0.4
+    },
+    {
+      "id": "queue-ci-reserved-progress",
+      "kind": "locate",
+      "world": "queue",
+      "intent": "ci reserved capacity progress metrics",
+      "relevant": ["admits", "run", "publish_progress", "cost_metrics"],
+      "excluded": ["cosmetic_format", "unrelated_invariant"],
+      "min_recall": 0.75,
+      "min_precision": 0.4
+    },
+    {
+      "id": "edit-admits-signature",
+      "kind": "edit",
+      "world": "queue",
+      "seed": {"symbol": "admits", "how": "signature"},
+      "relevant": ["admits", "run", "test_admits_ci_reserved", "test_agent_shed"],
+      "excluded": ["cosmetic_format", "unrelated_invariant", "publish_progress"],
+      "min_recall": 1.0,
+      "min_precision": 0.5
+    },
+    {
+      "id": "impact-queue-policy-field",
+      "kind": "impact",
+      "world": "queue",
+      "seed": {"symbol": "queue_policy", "how": "signature"},
+      "relevant": ["queue_policy", "admits", "run", "test_admits_ci_reserved", "test_agent_shed"],
+      "excluded": ["cosmetic_format", "unrelated_invariant", "publish_progress", "consumer_class"],
+      "min_recall": 1.0,
+      "min_precision": 0.5
+    },
+    {
+      "id": "locate-storage-save",
+      "kind": "locate",
+      "world": "storage",
+      "intent": "storage save file",
+      "relevant": ["storage", "file_storage", "save", "backup_job", "test_save_roundtrip"],
+      "excluded": ["format_bytes", "checksum_invariant"],
+      "min_recall": 0.6,
+      "min_precision": 0.4
+    },
+    {
+      "id": "edit-save-signature",
+      "kind": "edit",
+      "world": "storage",
+      "seed": {"symbol": "save", "how": "signature"},
+      "relevant": ["save", "backup_job", "test_save_roundtrip"],
+      "excluded": ["format_bytes", "checksum_invariant"],
+      "min_recall": 1.0,
+      "min_precision": 0.5
+    },
+    {
+      "id": "edit-save-body-only",
+      "kind": "edit",
+      "world": "storage",
+      "seed": {"symbol": "save", "how": "body"},
+      "relevant": ["save", "test_save_roundtrip"],
+      "excluded": ["backup_job", "format_bytes", "checksum_invariant"],
+      "min_recall": 1.0,
+      "min_precision": 0.5
+    }
+  ]
+}
