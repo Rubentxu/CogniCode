@@ -35,6 +35,8 @@ mod adaptive_pack_storage;
 mod adaptive_pack_world;
 mod afv01_scalar_verification;
 mod afv02_bmc_verification;
+mod afv03_modular_verification;
+mod afv05_formal_context;
 mod afv06_formal_reuse;
 #[cfg(feature = "persistence")]
 mod an_edited_file_is_read_once;

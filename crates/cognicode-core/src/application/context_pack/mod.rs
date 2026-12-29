@@ -16,6 +16,7 @@ pub mod detail;
 #[cfg(feature = "evidence-kernel")]
 pub mod delta;
 pub mod expansion;
+pub mod formal;
 pub mod measure;
 pub mod policy;
 pub mod ports;
@@ -48,6 +49,10 @@ pub use delta::{
 pub use detail::{Representation, Segment};
 pub use expansion::{
     DEFAULT_MAX_VISITS, ExpansionReport, ExpansionStatus, Interrupt, NoInterrupt, Stop, WorkBudget,
+};
+pub use formal::{
+    DeclaredContractInput, Disposition, FormalCandidate, FormalContext, FormalDetail,
+    FormalDetailError, FormalRequest, PreviewReport, PropertyCandidate, Provenance,
 };
 pub use measure::{LexicalV1, MeasureKind, Measured, TokenMeasure, Utf8UpperBound, measure_named};
 pub use policy::{Detail, Expansion, POLICY_VERSION, Purpose, Role, SelectionPolicy, Weights};
