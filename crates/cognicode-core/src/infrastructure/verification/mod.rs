@@ -18,7 +18,7 @@ pub mod z3_solver;
 
 pub use rust_verifier::RustVerifier;
 pub use scalar_backend::ScalarSymbolicBackend;
-pub use scalar_frontend::RustScalarBodyProvider;
+pub use scalar_frontend::{RustLoopBodyProvider, RustScalarBodyProvider};
 pub use unsupported_solver::UnsupportedSolver;
 #[cfg(feature = "smt-z3")]
 pub use z3_solver::Z3InProcessSolver;

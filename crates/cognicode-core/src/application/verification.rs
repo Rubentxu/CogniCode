@@ -188,3 +188,59 @@ pub fn verify_bmc_symbol(
     report.evidence.memory_peak_kb = memory_peak_kb();
     Ok(report)
 }
+
+/// Text form of a loop-check request (AFV-10). Parsed here so the
+/// CLI never builds domain `Expr`s itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoopTexts {
+    pub harness: String,
+    /// `None` = inductive mode; `Some(k)` = bounded (BMC) mode.
+    pub bound: Option<usize>,
+    pub pre: String,
+    pub invariant: String,
+    /// `None` leaves the termination obligations pending.
+    pub variant: Option<String>,
+    pub post: String,
+}
+
+/// Run one loop check of `symbol` under `texts` and stamp the
+/// report with attributable evidence (elapsed time, peak memory),
+/// mirroring [`verify_bmc_symbol`]. The pure checker stays
+/// clock-free.
+///
+/// # Errors
+/// [`VerifyError`] if the symbol cannot be loaded as a loop program
+/// or a spec text does not parse. Every solver/bound/termination
+/// outcome is a report state.
+pub fn verify_loop_symbol(
+    sources: &[SourceFile],
+    symbol: &str,
+    texts: &LoopTexts,
+    target: &str,
+    solver: &dyn SmtSolver,
+    timeout_ms: u64,
+) -> Result<crate::domain::verification::LoopReport, VerifyError> {
+    let started = std::time::Instant::now();
+    let spec = crate::domain::verification::LoopSpec {
+        harness: texts.harness.clone(),
+        bound: texts.bound,
+        pre: parse_bmc_expr(&texts.pre)?,
+        pre_text: texts.pre.clone(),
+        invariant: parse_bmc_expr(&texts.invariant)?,
+        invariant_text: texts.invariant.clone(),
+        variant: match &texts.variant {
+            Some(text) => Some(parse_bmc_expr(text)?),
+            None => None,
+        },
+        variant_text: texts.variant.clone(),
+        post: parse_bmc_expr(&texts.post)?,
+        post_text: texts.post.clone(),
+    };
+    let provider = crate::infrastructure::verification::RustLoopBodyProvider;
+    let prog = provider.load_loop(sources, symbol)?;
+    let mut report =
+        crate::domain::verification::check_loop(&prog, &spec, solver, target, timeout_ms);
+    report.evidence.elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    report.evidence.memory_peak_kb = memory_peak_kb();
+    Ok(report)
+}

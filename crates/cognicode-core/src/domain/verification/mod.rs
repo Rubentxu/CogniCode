@@ -16,6 +16,7 @@ pub mod eval;
 pub mod flux_lane;
 pub mod formula;
 pub mod inference;
+pub mod loops;
 pub mod modular;
 pub mod outcome;
 pub mod port;
@@ -33,6 +34,10 @@ pub use inference::{
     InferenceOptions, InferenceReport, ObligationExplanation, ProofGoal, RefinementCandidate,
     RefinementRole, explain_goal, explain_obligation, infer_call_refinements, infer_refinements,
     render_expr,
+};
+pub use loops::{
+    LOOP_MAX_BOUND, LOOP_PROFILE_ID, LoopCheck, LoopProgram, LoopReport, LoopSpec, LoopState,
+    TerminationState, check_loop, eval_loop_concrete, loop_spec_digest, parse_loop_expr,
 };
 pub use outcome::{
     AdmissionState, ConfidenceBasis, CoverageReport, LogicalState, ReplayState, VerificationReport,
