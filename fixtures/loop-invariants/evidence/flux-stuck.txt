@@ -1,0 +1,22 @@
+    Checking flux-loop-stuck v0.1.0 (/var/mnt/DiscoAgentic/Proyectos/10-rust/cognicode-platform/.worktrees/cogni-368loops/fixtures/loop-invariants/flux/stuck)
+warning: variable does not need to be mutable
+  --> src/lib.rs:14:13
+   |
+14 |     let mut i: usize = 0;
+   |         ----^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: feature `custom_inner_attributes` is declared but not used
+ --> <crate attribute>:1:27
+  |
+1 | #![feature(register_tool, custom_inner_attributes)]
+  |                           ^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_features)]` (part of `#[warn(unused)]`) on by default
+
+summary. 1 functions processed: 1 checked; 0 trusted; 0 ignored. 1 constraints solved. Finished in 45.24ms
+warning: `flux-loop-stuck` (lib) generated 2 warnings (run `cargo fix --lib -p flux-loop-stuck` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
